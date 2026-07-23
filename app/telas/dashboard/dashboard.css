@@ -1,0 +1,29 @@
+/* ============================================================
+   REGRA 3 — Painel provisório (pós-login)
+   ============================================================ */
+
+.tela-dashboard {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.caixa {
+  max-width: 460px;
+  text-align: center;
+  padding: 44px 40px 36px;
+}
+
+.caixa img {
+  width: 200px;
+  filter: invert(1); /* logo branco vira preto sobre o cartão claro */
+}
+
+.caixa h2 { margin-top: 22px; }
+
+#usuario { font-weight: 600; color: var(--texto); }
+
+#btn-sair { margin-top: 26px; }

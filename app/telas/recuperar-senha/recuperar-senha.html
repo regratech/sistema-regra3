@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regra 3 — Redefinir senha</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../compartilhado/base.css">
+  <link rel="stylesheet" href="recuperar-senha.css">
+</head>
+<body>
+
+  <main class="tela-recuperar">
+
+    <img class="logo" src="../../assets/logo-regra3.png" alt="Regra 3 — Escola de Buffet">
+
+    <!-- Estado: definir nova senha -->
+    <div class="cartao" id="painel-form">
+      <h2>Redefinir senha</h2>
+      <p class="cartao-sub">Escolha uma nova senha para a sua conta.</p>
+
+      <form id="form-senha" novalidate>
+        <label for="campo-nova">Nova senha</label>
+        <div class="campo-senha-wrap">
+          <input type="password" id="campo-nova" placeholder="Mínimo de 8 caracteres"
+                 autocomplete="new-password" minlength="8" required>
+          <button type="button" id="btn-olho" class="btn-olho" aria-label="Mostrar senha">
+            <svg id="olho-aberto" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg id="olho-fechado" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+
+        <label for="campo-confirma">Confirmar nova senha</label>
+        <input type="password" id="campo-confirma" placeholder="Repita a nova senha"
+               autocomplete="new-password" minlength="8" required>
+
+        <div id="mensagem" class="mensagem" role="alert"></div>
+
+        <button type="submit" id="btn-salvar" class="btn btn-primario">Salvar nova senha</button>
+      </form>
+    </div>
+
+    <!-- Estado: link inválido/expirado -->
+    <div class="cartao" id="painel-invalido" hidden>
+      <h2>Link inválido ou expirado</h2>
+      <p class="cartao-sub">
+        Este link de redefinição não é mais válido. Volte à tela de login e
+        clique em "Esqueci minha senha" para receber um novo.
+      </p>
+      <a class="btn btn-primario btn-link" href="../login/login.html">Voltar ao login</a>
+    </div>
+
+    <!-- Estado: sucesso -->
+    <div class="cartao" id="painel-sucesso" hidden>
+      <h2>Senha alterada!</h2>
+      <p class="cartao-sub">Sua nova senha já está valendo. Bom trabalho!</p>
+      <a class="btn btn-primario btn-link" href="../dashboard/dashboard.html">Entrar no sistema</a>
+    </div>
+
+    <p class="rodape">Sistema Regra 3 · Gestão para buffets</p>
+  </main>
+
+  <script type="module" src="recuperar-senha.js"></script>
+</body>
+</html>

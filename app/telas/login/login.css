@@ -1,0 +1,183 @@
+/* ============================================================
+   REGRA 3 — Tela de Login (layout específico)
+   Estilos de componentes vêm de compartilhado/base.css
+   ============================================================ */
+
+.tela-login {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+}
+
+/* Desktop: tela fixa, sem barra de rolagem */
+@media (min-width: 901px) {
+  body { overflow: hidden; }
+}
+
+/* ============ Painel da marca (esquerda) ============ */
+
+.painel-marca {
+  position: relative;
+  flex: 1 1 52%;
+  background:
+    radial-gradient(900px 500px at 85% 110%, rgba(232, 161, 58, .16), transparent 60%),
+    radial-gradient(700px 420px at -10% -10%, rgba(255, 255, 255, .05), transparent 55%),
+    var(--preto);
+  color: var(--branco);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(28px, 5vh, 52px) clamp(36px, 4.5vw, 60px);
+  overflow: hidden;
+}
+
+/* "3" gigante decorativo ao fundo */
+.marca-tres {
+  position: absolute;
+  right: -60px;
+  bottom: -140px;
+  font-family: 'Archivo', sans-serif;
+  font-weight: 800;
+  font-size: 560px;
+  line-height: 1;
+  color: transparent;
+  -webkit-text-stroke: 2px rgba(255, 255, 255, .07);
+  user-select: none;
+  pointer-events: none;
+}
+
+.marca-logo {
+  width: min(320px, 62%);
+  height: auto;
+  mix-blend-mode: screen; /* funde o fundo preto do PNG com o painel escuro */
+}
+
+.marca-conteudo { position: relative; max-width: 520px; }
+
+.marca-conteudo h1 {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 800;
+  font-size: clamp(30px, 3.2vw, 46px);
+  line-height: 1.12;
+  letter-spacing: -.01em;
+}
+
+.marca-conteudo h1 em {
+  font-style: normal;
+  color: var(--ambar);
+}
+
+.marca-sub {
+  margin-top: 14px;
+  font-size: 16px;
+  color: rgba(255, 255, 255, .72);
+}
+
+.marca-pilares {
+  list-style: none;
+  margin-top: clamp(18px, 3.5vh, 32px);
+  display: grid;
+  gap: clamp(10px, 1.8vh, 15px);
+}
+
+.marca-pilares li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+  color: rgba(255, 255, 255, .88);
+}
+
+.pilar-icone {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(232, 161, 58, .14);
+  border: 1px solid rgba(232, 161, 58, .45);
+  position: relative;
+}
+
+.pilar-icone::after {
+  content: '';
+  position: absolute;
+  left: 9px; top: 5px;
+  width: 5px; height: 10px;
+  border: solid var(--ambar);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.marca-rodape {
+  position: relative;
+  font-size: 13px;
+  color: rgba(255, 255, 255, .38);
+}
+
+/* ============ Painel do formulário (direita) ============ */
+
+.painel-form {
+  position: relative;
+  flex: 1 1 48%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+
+.faixa-mobile { display: none; }
+
+.linha-senha {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.linha-senha label { margin-bottom: 6px; }
+
+#btn-google { margin-top: 22px; }
+
+#btn-entrar { margin-top: 18px; }
+
+.rodape-form {
+  position: absolute;
+  bottom: 18px;
+  font-size: 12.5px;
+  color: #a39c8f;
+}
+
+/* ============ Responsivo ============ */
+
+@media (max-width: 900px) {
+  body { overflow-y: auto; }
+
+  .tela-login { height: auto; min-height: 100vh; min-height: 100dvh; }
+
+  .painel-marca { display: none; }
+
+  .painel-form {
+    background: var(--preto);
+    justify-content: flex-start;
+    padding: 36px 20px 64px;
+    gap: 26px;
+  }
+
+  .faixa-mobile {
+    display: block;
+    text-align: center;
+  }
+
+  .faixa-mobile img {
+    width: min(230px, 62vw);
+    height: auto;
+    mix-blend-mode: screen;
+  }
+
+  .rodape-form { color: rgba(255, 255, 255, .4); }
+}
+
+@media (max-width: 480px) {
+  .cartao { padding: 28px 22px 24px; }
+  .cartao h2 { font-size: 22px; }
+}

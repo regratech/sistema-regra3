@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "regra3-app",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["-y", "http-server", "app", "-p", "5500", "-c-1", "--cors"],
+      "port": 5500
+    }
+  ]
+}

@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regra 3 — Entrar</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../compartilhado/base.css">
+  <link rel="stylesheet" href="login.css">
+</head>
+<body>
+
+  <main class="tela-login">
+
+    <!-- ===== Painel da marca (esquerda) ===== -->
+    <section class="painel-marca" aria-hidden="true">
+      <span class="marca-tres">3</span>
+
+      <img class="marca-logo" src="../../assets/logo-regra3.png" alt="Regra 3 — Escola de Buffet">
+
+      <div class="marca-conteudo">
+        <h1>Menos erros.<br>Menos desperdício.<br><em>Mais lucro.</em></h1>
+        <p class="marca-sub">O sistema de gestão do método Regra 3 para o seu buffet.</p>
+
+        <ul class="marca-pilares">
+          <li>
+            <span class="pilar-icone"></span>
+            <span>Precifique cada evento com exatidão — sem chutômetro</span>
+          </li>
+          <li>
+            <span class="pilar-icone"></span>
+            <span>Estoque, louças, compras e equipe em um só lugar</span>
+          </li>
+          <li>
+            <span class="pilar-icone"></span>
+            <span>Veja o lucro real de cada evento, do orçamento ao DRE</span>
+          </li>
+        </ul>
+      </div>
+
+      <p class="marca-rodape">© 2026 Regra 3 · Escola de Buffet</p>
+    </section>
+
+    <!-- ===== Painel do formulário (direita) ===== -->
+    <section class="painel-form">
+
+      <!-- faixa da marca visível só no mobile -->
+      <div class="faixa-mobile">
+        <img src="../../assets/logo-regra3.png" alt="Regra 3 — Escola de Buffet">
+      </div>
+
+      <div class="cartao">
+        <h2>Bem-vindo de volta</h2>
+        <p class="cartao-sub">Entre para gerenciar o seu buffet.</p>
+
+        <button type="button" id="btn-google" class="btn btn-google">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          Entrar com o Google
+        </button>
+
+        <div class="divisor"><span>ou entre com e-mail</span></div>
+
+        <form id="form-login" novalidate>
+          <label for="campo-email">E-mail</label>
+          <input type="email" id="campo-email" name="email" placeholder="voce@regra3.com.br"
+                 autocomplete="email" required>
+
+          <div class="linha-senha">
+            <label for="campo-senha">Senha</label>
+            <a href="#" id="link-esqueci" class="link-discreto">Esqueci minha senha</a>
+          </div>
+          <div class="campo-senha-wrap">
+            <input type="password" id="campo-senha" name="senha" placeholder="Sua senha"
+                   autocomplete="current-password" required>
+            <button type="button" id="btn-olho" class="btn-olho" aria-label="Mostrar senha">
+              <svg id="olho-aberto" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              <svg id="olho-fechado" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+            </button>
+          </div>
+
+          <div id="mensagem" class="mensagem" role="alert"></div>
+
+          <button type="submit" id="btn-entrar" class="btn btn-primario">Entrar</button>
+        </form>
+      </div>
+
+      <p class="rodape-form">Sistema Regra 3 · Gestão para buffets</p>
+    </section>
+
+  </main>
+
+  <script type="module" src="login.js"></script>
+</body>
+</html>
