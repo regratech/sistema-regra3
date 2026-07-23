@@ -21,7 +21,9 @@ end $$;
 
 -- updated_at automático
 create or replace function calendario.set_updated_at()
-returns trigger language plpgsql as $$
+returns trigger language plpgsql
+set search_path = ''
+as $$
 begin new.updated_at = now(); return new; end;
 $$;
 
