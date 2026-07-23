@@ -1,0 +1,861 @@
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react'; // rebuilt
+import { useParams, Link } from 'react-router-dom';
+import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, DbEvent, DbAction } from '@/lib/supabase-store';
+import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, EVENT_CATEGORIES, getCategoryColor, getCategoryLabel, type EventCategoryKey } from '@/lib/types';
+import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { toast } from 'sonner';
+import { useIsAdmin } from '@/hooks/use-is-admin';
+import { useAuth } from '@/contexts/AuthContext';
+
+export default function EventoDetalhePage() {
+  const { id } = useParams<{ id: string }>();
+  const { user } = useAuth();
+  const [evento, setEvento] = useState<DbEvent | null>(null);
+  const [acoes, setAcoes] = useState<DbAction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [sortByDate, setSortByDate] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<string | null>(null);
+  const [showNewCategoryDropdown, setShowNewCategoryDropdown] = useState(false);
+  const [showCustomCategoryInput, setShowCustomCategoryInput] = useState(false);
+  const [customCategoryName, setCustomCategoryName] = useState('');
+  const [suggestionLocal, setSuggestionLocal] = useState('');
+  const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { isAdmin } = useIsAdmin();
+  const [editingName, setEditingName] = useState('');
+  const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadData = useCallback(async () => {
+    if (!id) return;
+    try {
+      const [ev, ac] = await Promise.all([getEvento(id), getAcoesByEvento(id)]);
+      setEvento(ev);
+      if (ev) {
+        setSuggestionLocal(ev.suggestion || '');
+        setEditingName(ev.name);
+      }
+      setAcoes(ac);
+    } catch (err) {
+      console.error('Erro ao carregar evento:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+
+  useEffect(() => { loadData(); }, [loadData]);
+
+  const visibleAcoes = useMemo(() => acoes.filter((a) => !a.hidden), [acoes]);
+  const hiddenAcoes = useMemo(() => acoes.filter((a) => a.hidden), [acoes]);
+
+  const grouped = useMemo(() => {
+    const groups: Record<string, DbAction[]> = {};
+    const sorted = [...visibleAcoes].sort((a, b) => {
+      if (sortByDate) return (a.delivery_date || '').localeCompare(b.delivery_date || '');
+      return 0;
+    });
+    sorted.forEach((a) => {
+      if (!groups[a.category_key]) groups[a.category_key] = [];
+      groups[a.category_key].push(a);
+    });
+    return groups;
+  }, [visibleAcoes, sortByDate]);
+
+  const hiddenGrouped = useMemo(() => {
+    const groups: Record<string, DbAction[]> = {};
+    hiddenAcoes.forEach((a) => {
+      if (!groups[a.category_key]) groups[a.category_key] = [];
+      groups[a.category_key].push(a);
+    });
+    return groups;
+  }, [hiddenAcoes]);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const isOverdue = (a: DbAction) => a.delivery_date && a.delivery_date < today && a.status !== 'Concluído';
+
+  const maxDeliveryDate = useMemo(() => {
+    if (!evento?.event_date) return '';
+    return format(subDays(parseISO(evento.event_date), 30), 'yyyy-MM-dd');
+  }, [evento?.event_date]);
+
+  const handleEventoFieldUpdate = async (field: string, value: string | boolean) => {
+    if (!evento) return;
+    await updateEvento(evento.id, { [field]: value });
+    setEvento((prev) => prev ? { ...prev, [field]: value } as DbEvent : prev);
+
+    // Admin propagation
+    if (isAdmin) {
+      if (field === 'sales_potential' && typeof value === 'string') {
+        await propagateSalesPotential(evento.name, evento.event_date, value);
+      }
+      if (field === 'has_actions' && typeof value === 'boolean') {
+        await propagateHasActions(evento.name, evento.event_date, value);
+      }
+    }
+  };
+
+  const handleDateChange = async (newDate: string) => {
+    if (!evento || !newDate) return;
+    const oldDate = evento.event_date;
+    await updateEvento(evento.id, { event_date: newDate });
+    setEvento((prev) => prev ? { ...prev, event_date: newDate } as DbEvent : prev);
+    if (isAdmin) {
+      await propagateEventDate(evento.name, oldDate, newDate);
+    }
+    // Recalculate delivery_date for all actions with days_to_delivery
+    const newEventDate = parseISO(newDate);
+    const updatedAcoes = acoes.filter(a => a.days_to_delivery != null);
+    for (const acao of updatedAcoes) {
+      const newDeliveryDate = format(subDays(newEventDate, acao.days_to_delivery!), 'yyyy-MM-dd');
+      await updateAcao(acao.id, { delivery_date: newDeliveryDate });
+    }
+    if (updatedAcoes.length > 0) {
+      loadData();
+    }
+    toast.success('Data do evento atualizada');
+  };
+
+  const handleNameChange = (newName: string) => {
+    if (!evento) return;
+    setEditingName(newName);
+    if (nameTimer.current) clearTimeout(nameTimer.current);
+    nameTimer.current = setTimeout(async () => {
+      const oldName = evento.name;
+      await updateEvento(evento.id, { name: newName });
+      setEvento(prev => prev ? { ...prev, name: newName } as DbEvent : prev);
+      if (isAdmin) {
+        await propagateEventName(oldName, evento.event_date, newName);
+      }
+    }, 600);
+  };
+
+  const handleAcaoUpdate = async (acaoId: string, field: keyof DbAction, value: string | number | null) => {
+    const acao = acoes.find((a) => a.id === acaoId);
+    if (!acao || !evento) return;
+    const oldWhatToDo = acao.what_to_do;
+    const updates: Record<string, string | number | null> = { [field]: value };
+
+    if (field === 'days_to_delivery' && typeof value === 'number' && evento.event_date) {
+      const eventDate = parseISO(evento.event_date);
+      const actionDate = subDays(eventDate, value);
+      updates.delivery_date = format(actionDate, 'yyyy-MM-dd');
+    }
+    if (field === 'delivery_date' && typeof value === 'string' && value && evento.event_date) {
+      const diff = differenceInCalendarDays(parseISO(evento.event_date), parseISO(value));
+      updates.days_to_delivery = Math.max(0, diff);
+    }
+
+    const updatedAcao = { ...acao, ...updates } as DbAction;
+    setAcoes((prev) =>
+      prev.map((a) => (a.id === acaoId ? updatedAcao : a))
+    );
+
+    await updateAcao(acaoId, updates);
+
+    // Admin propagation for action content fields
+    if (isAdmin && (field === 'what_to_do' || field === 'days_to_delivery' || field === 'delivery_date')) {
+      await propagateActionUpdate(
+        evento.name,
+        evento.event_date,
+        acao.category_key,
+        oldWhatToDo,
+        updatedAcao.what_to_do,
+        updatedAcao.days_to_delivery,
+        updatedAcao.delivery_date,
+      );
+    }
+  };
+
+  const handleToggleAcaoOculta = async (acaoId: string, currentHidden: boolean) => {
+    await updateAcao(acaoId, { hidden: !currentHidden });
+    loadData();
+  };
+
+  const handleAddAcao = async (categoryKey: string) => {
+    if (!evento || !user) return;
+    const daysToDelivery = 30;
+    await saveAcao({
+      event_id: evento.id,
+      user_id: user.id,
+      category_key: categoryKey,
+      what_to_do: '',
+      days_to_delivery: daysToDelivery,
+      delivery_date: maxDeliveryDate,
+      status: 'Pendente',
+      is_user_created: true,
+    });
+    // If admin, propagate
+    if (isAdmin) {
+      await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
+    }
+    loadData();
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    await deleteAcao(deleteTarget);
+    setDeleteTarget(null);
+    loadData();
+    toast.success('Ação excluída com sucesso');
+  };
+
+  const handleConfirmDeleteCategory = async () => {
+    if (!deleteCategoryTarget || !evento) return;
+    // If admin, propagate deletion to all users
+    if (isAdmin) {
+      await propagateDeleteActionCategory(evento.name, evento.event_date, deleteCategoryTarget);
+    } else {
+      await deleteAcoesByCategory(evento.id, deleteCategoryTarget);
+    }
+    setDeleteCategoryTarget(null);
+    loadData();
+    toast.success('Categoria excluída com sucesso');
+  };
+
+  const handleAddCategory = async (categoryKey: string) => {
+    if (!evento || !user) return;
+    setShowNewCategoryDropdown(false);
+    const existing = acoes.find(a => a.category_key === categoryKey && !a.hidden);
+    if (existing) {
+      toast.error('Esta categoria já existe neste evento');
+      return;
+    }
+    const daysToDelivery = 30;
+    await saveAcao({
+      event_id: evento.id,
+      user_id: user.id,
+      category_key: categoryKey,
+      what_to_do: '',
+      days_to_delivery: daysToDelivery,
+      delivery_date: maxDeliveryDate,
+      status: 'Pendente',
+      is_user_created: true,
+    });
+    // If admin, propagate
+    if (isAdmin) {
+      await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
+    }
+    loadData();
+    toast.success('Categoria adicionada');
+  };
+
+  const availableCategories = DEFAULT_PROGRAMACOES.filter(
+    cat => !Object.keys(grouped).includes(cat)
+  );
+
+  const acoesAtivas = evento?.has_actions !== false;
+
+  const statusClass = (s: string) => {
+    if (s === 'Concluído') return 'bg-success/15 text-success';
+    if (s === 'Iniciado') return 'bg-primary/15 text-primary';
+    return 'bg-warning/15 text-warning';
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!evento) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 text-center">
+        <p className="text-lg font-semibold text-muted-foreground">Evento não encontrado</p>
+        <Link to="/eventos" className="mt-4 inline-block text-sm font-medium text-primary underline">Voltar</Link>
+      </div>
+    );
+  }
+
+  const potencialClass = (p: string) => {
+    if (p === 'Alto') return 'potencial-alto';
+    if (p === 'Médio') return 'potencial-medio';
+    return 'potencial-baixo';
+  };
+
+  const renderActionRow = (acao: DbAction, isHidden: boolean) => (
+    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${isOverdue(acao) ? 'overdue-row' : ''}`}>
+      <td className="px-4 py-2">
+        {(acao.is_user_created || isAdmin) ? (
+          <input
+            type="text"
+            value={acao.what_to_do}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
+            placeholder="Insira sua ação…"
+            className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 placeholder:text-muted-foreground/40"
+            style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+          />
+        ) : (
+          <span className="text-sm font-medium text-foreground">{acao.what_to_do || '—'}</span>
+        )}
+      </td>
+      <td className="px-4 py-2">
+        <input
+          type="text"
+          value={(acao as any).responsible || ''}
+          onChange={(e) => handleAcaoUpdate(acao.id, 'responsible' as any, e.target.value)}
+          placeholder="—"
+          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 placeholder:text-muted-foreground/40"
+        />
+      </td>
+      <td className="px-4 py-2">
+        <input
+          type="number"
+          value={acao.days_to_delivery ?? ''}
+          onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
+          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5"
+        />
+      </td>
+      <td className="px-4 py-2">
+        <input
+          type="date"
+          value={acao.delivery_date || ''}
+          onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
+          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5"
+        />
+      </td>
+      <td className="px-4 py-2">
+        <select
+          value={acao.status}
+          onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
+          className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(acao.status)}`}
+        >
+          <option value="Iniciado">Iniciado</option>
+          <option value="Pendente">Pendente</option>
+          <option value="Concluído">Concluído</option>
+        </select>
+      </td>
+      <td className="px-4 py-2">
+        <div className="flex items-center gap-1">
+          <Switch
+            checked={!isHidden}
+            onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
+            className="data-[state=checked]:bg-success scale-75"
+          />
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                className={`p-1 transition-colors ${(acao as any).notes ? 'text-[#59AFC4]' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
+                title="Notas"
+              >
+                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? '#59AFC4' : 'none'} />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-72" align="end">
+              <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
+              <textarea
+                value={(acao as any).notes || ''}
+                onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+                rows={4}
+                placeholder="Adicionar notas..."
+              />
+            </PopoverContent>
+          </Popover>
+          {(acao.is_user_created || isAdmin) && (
+            <button
+              onClick={() => setDeleteTarget(acao.id)}
+              className="p-1 text-destructive/60 hover:text-destructive transition-colors"
+              title="Excluir ação"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+
+  const renderMobileAction = (acao: DbAction, isHidden: boolean) => (
+    <div key={acao.id} className={`p-4 space-y-2 ${isOverdue(acao) ? 'overdue-row' : ''}`}>
+      <div className="flex justify-between items-start">
+        <div className="flex-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
+          {(acao.is_user_created || isAdmin) ? (
+            <input
+              type="text"
+              value={acao.what_to_do}
+              onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
+              placeholder="Insira sua ação…"
+              className="w-full bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
+              style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+            />
+          ) : (
+            <p className="text-sm font-semibold text-foreground">{acao.what_to_do || '—'}</p>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          <Switch
+            checked={!isHidden}
+            onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
+            className="data-[state=checked]:bg-success scale-75"
+          />
+          <Popover>
+            <PopoverTrigger asChild>
+              <button
+                className={`p-1 transition-colors ${(acao as any).notes ? 'text-[#59AFC4]' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
+                title="Notas"
+              >
+                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? '#59AFC4' : 'none'} />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-72" align="end">
+              <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
+              <textarea
+                value={(acao as any).notes || ''}
+                onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+                rows={4}
+                placeholder="Adicionar notas..."
+              />
+            </PopoverContent>
+          </Popover>
+          {(acao.is_user_created || isAdmin) && (
+            <button
+              onClick={() => setDeleteTarget(acao.id)}
+              className="p-1 text-destructive/60 hover:text-destructive transition-colors"
+              title="Excluir ação"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex gap-3 items-center">
+        <div className="flex-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Responsável</span>
+          <input
+            type="text"
+            value={(acao as any).responsible || ''}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'responsible' as any, e.target.value)}
+            placeholder="—"
+            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
+          />
+        </div>
+      </div>
+      <div className="flex gap-3 items-center">
+        <div className="flex-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dias p/ entrega</span>
+          <input
+            type="number"
+            value={acao.days_to_delivery ?? ''}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
+            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
+          />
+        </div>
+        <div className="flex-1">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Data de entrega</span>
+          <input
+            type="date"
+            value={acao.delivery_date || ''}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
+            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
+          />
+        </div>
+        <div>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status</span>
+          <select
+            value={acao.status}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
+            className={`block rounded-full px-2 py-0.5 text-xs font-bold ${statusClass(acao.status)}`}
+          >
+            <option value="Iniciado">Iniciado</option>
+            <option value="Pendente">Pendente</option>
+            <option value="Concluído">Concluído</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 animate-fade-in">
+      <Link to="/eventos" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
+        <ArrowLeft className="h-4 w-4" /> Voltar aos eventos
+      </Link>
+
+      <div
+        className="glass-strong rounded-2xl p-5 md:p-6 mb-6"
+        style={{ borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined }}
+      >
+        <div className="flex flex-wrap items-start gap-4 justify-between mb-4">
+          <div>
+            <input
+              type="date"
+              value={evento.event_date}
+              onChange={(e) => handleDateChange(e.target.value)}
+              className="bg-transparent text-xs font-semibold uppercase tracking-wider text-muted-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 cursor-pointer"
+            />
+            {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
+              <input
+                type="text"
+                value={editingName}
+                onChange={(e) => handleNameChange(e.target.value)}
+                className="block text-2xl font-bold text-foreground bg-transparent focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 w-full"
+              />
+            ) : (
+              <h1 className="text-2xl font-bold text-foreground">{evento.name}</h1>
+            )}
+            {isAdmin ? (
+              <div className="mt-1 flex items-center gap-2">
+                <select
+                  value={(evento as any).event_category || ''}
+                  onChange={async (e) => {
+                    const newCat = e.target.value || null;
+                    await handleEventoFieldUpdate('event_category', newCat as any);
+                    if (!newCat) await handleEventoFieldUpdate('event_subcategory', null as any);
+                    await propagateCategory(evento.name, evento.event_date, newCat, !newCat ? null : (evento as any).event_subcategory || null);
+                  }}
+                  className="rounded-full px-2.5 py-1 text-xs font-bold border-0 cursor-pointer"
+                  style={{
+                    backgroundColor: getCategoryColor((evento as any).event_category)
+                      ? getCategoryColor((evento as any).event_category) + '30'
+                      : 'hsl(var(--muted))',
+                    color: '#333',
+                  }}
+                >
+                  <option value="">Sem categoria</option>
+                  {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
+                    <option key={key} value={key}>{cat.label}</option>
+                  ))}
+                </select>
+                {(evento as any).event_category && EVENT_CATEGORIES[(evento as any).event_category as EventCategoryKey] && (
+                  <select
+                    value={(evento as any).event_subcategory || ''}
+                    onChange={async (e) => {
+                      const newSub = e.target.value || null;
+                      await handleEventoFieldUpdate('event_subcategory', newSub as any);
+                      await propagateCategory(evento.name, evento.event_date, (evento as any).event_category, newSub);
+                    }}
+                    className="rounded-full px-2.5 py-1 text-xs font-bold border-0 cursor-pointer"
+                    style={{
+                      backgroundColor: getCategoryColor((evento as any).event_category) + '20',
+                      color: '#333',
+                    }}
+                  >
+                    <option value="">Subcategoria...</option>
+                    {EVENT_CATEGORIES[(evento as any).event_category as EventCategoryKey].subcategories.map(sub => (
+                      <option key={sub} value={sub}>{sub}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            ) : (evento as any).event_category ? (
+              <div className="mt-1 flex items-center gap-2">
+                <span
+                  className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+                  style={{ backgroundColor: getCategoryColor((evento as any).event_category) + '30', color: '#333' }}
+                >
+                  {getCategoryLabel((evento as any).event_category)}
+                  {(evento as any).event_subcategory && ` · ${(evento as any).event_subcategory}`}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-3">
+            {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
+              <select
+                value={evento.sales_potential}
+                onChange={(e) => handleEventoFieldUpdate('sales_potential', e.target.value)}
+                className={`rounded-full px-3 py-1 text-sm font-bold border-0 cursor-pointer ${potencialClass(evento.sales_potential)}`}
+              >
+                <option value="Alto">Potencial: Alto</option>
+                <option value="Médio">Potencial: Médio</option>
+                <option value="Baixo">Potencial: Baixo</option>
+              </select>
+            ) : (
+              <span className={`rounded-full px-3 py-1 text-sm font-bold ${potencialClass(evento.sales_potential)}`}>
+                Potencial: {evento.sales_potential}
+              </span>
+            )}
+            <button
+              onClick={() => handleEventoFieldUpdate('has_actions', !acoesAtivas)}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
+                acoesAtivas ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
+              }`}
+            >
+              {acoesAtivas ? <><ToggleRight className="h-3.5 w-3.5" /> Ações ativadas</> : <><ToggleLeft className="h-3.5 w-3.5" /> Ações desativadas</>}
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">ORIENTAÇÃO PARA A CAMPANHA DE VENDAS</label>
+          {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
+            <textarea
+              value={suggestionLocal}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSuggestionLocal(val);
+                if (suggestionTimer.current) clearTimeout(suggestionTimer.current);
+                suggestionTimer.current = setTimeout(async () => {
+                  await updateEvento(evento.id, { suggestion: val });
+                  setEvento(prev => prev ? { ...prev, suggestion: val } as DbEvent : prev);
+                  if (isAdmin) {
+                    await propagateSuggestion(evento.name, evento.event_date, val);
+                  }
+                }, 600);
+              }}
+              className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+              rows={2}
+              placeholder="Adicionar orientação..."
+            />
+          ) : (
+            <p className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground min-h-[3rem]">
+              {evento.suggestion || '—'}
+            </p>
+          )}
+        </div>
+      </div>
+
+      {!acoesAtivas ? (
+        <div className="glass rounded-2xl p-12 text-center">
+          <ToggleLeft className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
+          <p className="text-lg font-semibold text-muted-foreground">Ações desativadas</p>
+          <p className="mt-1 text-sm text-muted-foreground">Ative as ações para visualizar e editar o cronograma.</p>
+        </div>
+      ) : (
+        <>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <button
+              onClick={() => setSortByDate((p) => !p)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
+            >
+              <ArrowUpDown className="h-4 w-4" />
+              {sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}
+            </button>
+            {isAdmin && (
+              <div className="relative">
+                <button
+                  onClick={() => setShowNewCategoryDropdown(prev => !prev)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  <Plus className="h-4 w-4" />
+                  Nova Ação de Venda
+                </button>
+                {showNewCategoryDropdown && (
+                  <>
+                    <div className="fixed inset-0 z-40" onClick={() => { setShowNewCategoryDropdown(false); setShowCustomCategoryInput(false); setCustomCategoryName(''); }} />
+                    <div className="absolute left-0 top-full mt-1 z-50 min-w-[280px] rounded-lg border border-border bg-popover shadow-lg">
+                      <ul className="py-1 text-sm">
+                        {DEFAULT_PROGRAMACOES.map(cat => (
+                          <li key={cat}>
+                            <button
+                              onClick={() => handleAddCategory(cat)}
+                              className="w-full px-4 py-2.5 text-left text-foreground hover:bg-accent transition-colors"
+                            >
+                              {cat}
+                            </button>
+                          </li>
+                        ))}
+                        <li className="border-t border-border">
+                          {!showCustomCategoryInput ? (
+                            <button
+                              onClick={() => setShowCustomCategoryInput(true)}
+                              className="w-full px-4 py-2.5 text-left text-primary font-semibold hover:bg-accent transition-colors flex items-center gap-1.5"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Criar nova categoria
+                            </button>
+                          ) : (
+                            <div className="px-4 py-2.5 flex gap-2">
+                              <input
+                                autoFocus
+                                type="text"
+                                value={customCategoryName}
+                                onChange={(e) => setCustomCategoryName(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter' && customCategoryName.trim()) {
+                                    handleAddCategory(customCategoryName.trim());
+                                    setCustomCategoryName('');
+                                    setShowCustomCategoryInput(false);
+                                  }
+                                  if (e.key === 'Escape') {
+                                    setCustomCategoryName('');
+                                    setShowCustomCategoryInput(false);
+                                  }
+                                }}
+                                placeholder="Nome da categoria..."
+                                className="flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                              />
+                              <button
+                                onClick={() => {
+                                  if (customCategoryName.trim()) {
+                                    handleAddCategory(customCategoryName.trim());
+                                    setCustomCategoryName('');
+                                    setShowCustomCategoryInput(false);
+                                  }
+                                }}
+                                className="rounded-md bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:bg-primary/90"
+                              >
+                                OK
+                              </button>
+                            </div>
+                          )}
+                        </li>
+                      </ul>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            {Object.entries(grouped).map(([prog, rows]) => (
+              <div key={prog} className="glass rounded-2xl mb-4 overflow-hidden">
+                <div className="bg-primary/5 px-5 py-3 border-b border-border flex items-center justify-between">
+                  <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleAddAcao(prog)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => setDeleteCategoryTarget(prog)}
+                        className="p-1 text-destructive/60 hover:text-destructive transition-colors"
+                        title="Excluir categoria"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
+                      <th className="px-4 py-2.5 text-left w-32">Responsável</th>
+                      <th className="px-4 py-2.5 text-left w-28">Dias p/ entrega</th>
+                      <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
+                      <th className="px-4 py-2.5 text-left w-32">Status</th>
+                      <th className="px-4 py-2.5 w-24">Visível</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((acao) => renderActionRow(acao, false))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
+
+          {/* Mobile stacked */}
+          <div className="md:hidden space-y-4">
+            {Object.entries(grouped).map(([prog, rows]) => (
+              <div key={prog} className="glass rounded-2xl overflow-hidden">
+                <div className="bg-primary/5 px-4 py-3 border-b border-border flex items-center justify-between">
+                  <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleAddAcao(prog)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                    </button>
+                    {isAdmin && (
+                      <button
+                        onClick={() => setDeleteCategoryTarget(prog)}
+                        className="p-1 text-destructive/60 hover:text-destructive transition-colors"
+                        title="Excluir categoria"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="divide-y divide-border/50">
+                  {rows.map((acao) => renderMobileAction(acao, false))}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {Object.keys(grouped).length === 0 && hiddenAcoes.length === 0 && (
+            <div className="glass rounded-2xl p-12 text-center">
+              <p className="text-lg font-semibold text-muted-foreground">Nenhuma ação cadastrada</p>
+            </div>
+          )}
+
+          {/* Hidden actions section */}
+          {hiddenAcoes.length > 0 && (
+            <div className="mt-8">
+              <div className="mb-3 inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                <EyeOff className="h-4 w-4" />
+                Ações ocultas ({hiddenAcoes.length})
+              </div>
+
+              {/* Desktop */}
+              <div className="hidden md:block">
+                {Object.entries(hiddenGrouped).map(([prog, rows]) => (
+                  <div key={prog} className="glass rounded-2xl mb-4 overflow-hidden opacity-60 hover:opacity-100 transition-opacity">
+                    <div className="bg-muted/50 px-5 py-3 border-b border-border">
+                      <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                    </div>
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                          <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
+                          <th className="px-4 py-2.5 text-left w-32">Responsável</th>
+                          <th className="px-4 py-2.5 text-left w-28">Dias p/ entrega</th>
+                          <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
+                          <th className="px-4 py-2.5 text-left w-32">Status</th>
+                          <th className="px-4 py-2.5 w-24">Visível</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((acao) => renderActionRow(acao, true))}
+                      </tbody>
+                    </table>
+                  </div>
+                ))}
+              </div>
+
+              {/* Mobile */}
+              <div className="md:hidden space-y-4">
+                {Object.entries(hiddenGrouped).map(([prog, rows]) => (
+                  <div key={prog} className="glass rounded-2xl overflow-hidden opacity-60 hover:opacity-100 transition-opacity">
+                    <div className="bg-muted/50 px-4 py-3 border-b border-border">
+                      <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                    </div>
+                    <div className="divide-y divide-border/50">
+                      {rows.map((acao) => renderMobileAction(acao, true))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+
+      <ConfirmDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        title="Excluir ação?"
+        description="Essa exclusão não poderá ser desfeita."
+        onConfirm={handleConfirmDelete}
+        confirmLabel="Excluir"
+        cancelLabel="Cancelar"
+      />
+
+      <ConfirmDialog
+        open={!!deleteCategoryTarget}
+        onOpenChange={(open) => !open && setDeleteCategoryTarget(null)}
+        title="Excluir categoria?"
+        description={`Todas as ações da categoria "${deleteCategoryTarget}" serão excluídas permanentemente.`}
+        onConfirm={handleConfirmDeleteCategory}
+        confirmLabel="Excluir"
+        cancelLabel="Cancelar"
+      />
+    </div>
+  );
+}
