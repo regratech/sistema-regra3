@@ -21,3 +21,10 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     autoRefreshToken: true,
   },
 });
+
+// As tabelas do calendário vivem no schema `calendario` no nosso banco.
+// (Os tipos gerados as descrevem sob `public`, mas a estrutura é idêntica.)
+// Query builder já apontado para esse schema, reaproveitando a sessão atual.
+// Chamado como função para sempre pegar os headers de auth mais recentes.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const cal = () => supabase.schema("calendario" as any);

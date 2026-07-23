@@ -1,92 +1,72 @@
-import React, { createContext, useContext, useState } from 'react';
-import { LOCAL_USER_ID } from '@/lib/supabase-store';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import type { Session, User } from '@supabase/supabase-js';
+import { supabase } from '@/integrations/supabase/client';
 
-// ⚠️ VERSÃO LOCAL (login sem backend)
-// A tela de login foi restaurada, mas a autenticação é feita 100% no navegador
-// contra uma lista fixa de usuários de teste (sem Supabase). Ideal só para
-// visualização/preview. Para reativar o login real, restaure a versão original.
-
-export type LocalRole = 'admin' | 'user';
-
-export interface LocalUser {
-  id: string;
-  email: string;
-  created_at: string;
-  user_metadata: { full_name: string; role: LocalRole };
-}
-
-// Usuários de teste (login / senha fixos):
-export const LOCAL_ACCOUNTS: { email: string; password: string; user: LocalUser }[] = [
-  {
-    email: 'admin@regra3.local',
-    password: 'admin123',
-    user: {
-      id: LOCAL_USER_ID, // dono do seed existente
-      email: 'admin@regra3.local',
-      created_at: '2026-01-01T00:00:00.000Z',
-      user_metadata: { full_name: 'Admin Regra 3', role: 'admin' },
-    },
-  },
-  {
-    email: 'buffet@regra3.local',
-    password: 'buffet123',
-    user: {
-      id: 'user-normal',
-      email: 'buffet@regra3.local',
-      created_at: '2026-01-01T00:00:00.000Z',
-      user_metadata: { full_name: 'Dono do Buffet', role: 'user' },
-    },
-  },
-];
-
-const AUTH_KEY = 'cal-local-auth';
+// Autenticação real via Supabase (projeto Regra 3).
+// Cadastro é fechado: contas são criadas pelo administrador.
 
 interface AuthContextType {
-  user: LocalUser | null;
-  session: LocalUser | null;
+  user: User | null;
+  session: Session | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error: string | null }>;
   signOut: () => Promise<void>;
 }
 
-function loadStoredUser(): LocalUser | null {
-  try {
-    const email = localStorage.getItem(AUTH_KEY);
-    if (!email) return null;
-    return LOCAL_ACCOUNTS.find((a) => a.email === email)?.user ?? null;
-  } catch {
-    return null;
-  }
+function traduzErro(msg: string): string {
+  const mapa: Record<string, string> = {
+    'Invalid login credentials': 'E-mail ou senha incorretos.',
+    'Email not confirmed': 'E-mail ainda não confirmado.',
+    'Too many requests': 'Muitas tentativas. Aguarde um momento e tente de novo.',
+  };
+  for (const chave in mapa) if (msg?.includes(chave)) return mapa[chave];
+  return 'Não foi possível entrar. Tente novamente.';
 }
 
 const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
-  loading: false,
+  loading: true,
   signIn: async () => ({ error: null }),
   signOut: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<LocalUser | null>(() => loadStoredUser());
+  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // Assina mudanças de sessão primeiro, depois carrega a sessão atual.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      setSession(newSession);
+      setUser(newSession?.user ?? null);
+      setLoading(false);
+    });
+
+    supabase.auth.getSession().then(({ data }) => {
+      setSession(data.session);
+      setUser(data.session?.user ?? null);
+      setLoading(false);
+    });
+
+    return () => sub.subscription.unsubscribe();
+  }, []);
 
   const signIn: AuthContextType['signIn'] = async (email, password) => {
-    const match = LOCAL_ACCOUNTS.find(
-      (a) => a.email.toLowerCase() === email.trim().toLowerCase() && a.password === password
-    );
-    if (!match) return { error: 'E-mail ou senha incorretos.' };
-    localStorage.setItem(AUTH_KEY, match.email);
-    setUser(match.user);
-    return { error: null };
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    return { error: error ? traduzErro(error.message) : null };
   };
 
   const signOut = async () => {
-    localStorage.removeItem(AUTH_KEY);
-    setUser(null);
+    await supabase.auth.signOut();
   };
 
   return (
-    <AuthContext.Provider value={{ user, session: user, loading: false, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, session, loading, signIn, signOut }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, cal } from '@/integrations/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
@@ -35,7 +35,7 @@ export default function NossasSolucoesPage() {
   });
 
   const loadSolutions = useCallback(async () => {
-    const { data, error } = await supabase
+    const { data, error } = await cal()
       .from('solutions')
       .select('*')
       .order('sort_order', { ascending: true });
@@ -88,7 +88,7 @@ export default function NossasSolucoesPage() {
     if (!user) return;
 
     if (editing) {
-      const { error } = await supabase
+      const { error } = await cal()
         .from('solutions')
         .update({
           title: form.title,
@@ -101,7 +101,7 @@ export default function NossasSolucoesPage() {
       if (error) { toast.error('Erro ao atualizar'); return; }
       toast.success('Solução atualizada');
     } else {
-      const { error } = await supabase
+      const { error } = await cal()
         .from('solutions')
         .insert({
           title: form.title,
@@ -120,7 +120,7 @@ export default function NossasSolucoesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    const { error } = await supabase.from('solutions').delete().eq('id', id);
+    const { error } = await cal().from('solutions').delete().eq('id', id);
     if (error) { toast.error('Erro ao excluir'); return; }
     toast.success('Solução excluída');
     loadSolutions();

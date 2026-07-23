@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, cal } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -23,12 +23,12 @@ export default function MeusDadosPage() {
 
   useEffect(() => {
     if (!user) return;
-    supabase
+    cal()
       .from('profiles')
       .select('name')
       .eq('user_id', user.id)
       .maybeSingle()
-      .then(({ data }) => {
+      .then(({ data }: { data: { name?: string } | null }) => {
         if (data?.name) setName(data.name);
         else setName((user.user_metadata as any)?.full_name || '');
       });
@@ -38,7 +38,7 @@ export default function MeusDadosPage() {
     if (!user || !name.trim()) return;
     setSavingName(true);
     try {
-      const { error } = await supabase
+      const { error } = await cal()
         .from('profiles')
         .update({ name: name.trim() })
         .eq('user_id', user.id);

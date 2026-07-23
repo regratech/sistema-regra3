@@ -85,17 +85,17 @@ export default function LoginPage() {
           <p className="mb-2 font-semibold text-foreground">Usuários de teste (clique para preencher):</p>
           <button
             type="button"
-            onClick={() => fillLogin('admin@regra3.local', 'admin123')}
+            onClick={() => fillLogin('admin@regra3.local', 'Admin@2026')}
             className="block w-full text-left text-muted-foreground hover:text-foreground"
           >
-            👑 <b>Admin:</b> admin@regra3.local / admin123
+            👑 <b>Admin:</b> admin@regra3.local / Admin@2026
           </button>
           <button
             type="button"
-            onClick={() => fillLogin('buffet@regra3.local', 'buffet123')}
+            onClick={() => fillLogin('comum@regra3.local', 'Comum@2026')}
             className="mt-1 block w-full text-left text-muted-foreground hover:text-foreground"
           >
-            🧑‍🍳 <b>Comum:</b> buffet@regra3.local / buffet123
+            🧑‍🍳 <b>Comum:</b> comum@regra3.local / Comum@2026
           </button>
         </div>
 
