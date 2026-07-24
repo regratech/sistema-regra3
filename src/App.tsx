@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import AppHeader from "./components/AppHeader";
+import Sidebar from "./components/Sidebar";
 import EventosPage from "./pages/EventosPage";
 import EventoFormPage from "./pages/EventoFormPage";
 import EventoDetalhePage from "./pages/EventoDetalhePage";
@@ -47,8 +47,8 @@ function AppRoutes() {
 
   return (
     <>
-      {user && <AppHeader />}
-      <main className={user ? "min-h-[calc(100vh-80px)]" : ""}>
+      {user && <Sidebar />}
+      <main className={user ? "min-h-screen lg:pl-64" : ""}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/criar-conta" element={<Navigate to="/login" replace />} />

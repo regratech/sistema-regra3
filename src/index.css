@@ -1,64 +1,67 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ============================================================
+   REGRA 3 — Tema escuro com dourado (mesma identidade do login)
+   Fontes carregadas no index.html: Archivo (títulos) + Inter (texto)
+   ============================================================ */
+
 @layer base {
   :root {
-    --background: 0 0% 94.5%;
-    --foreground: 220 20% 15%;
+    --background: 0 0% 5%;          /* #0d0d0d */
+    --foreground: 40 40% 95%;       /* creme */
 
-    --card: 0 0% 100% / 0.55;
-    --card-foreground: 220 20% 15%;
+    --card: 0 0% 9%;                /* #171717 */
+    --card-foreground: 40 40% 95%;
 
-    --popover: 0 0% 100% / 0.85;
-    --popover-foreground: 220 20% 15%;
+    --popover: 0 0% 9%;
+    --popover-foreground: 40 40% 95%;
 
-    --primary: 210 78% 46%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 37 79% 57%;          /* dourado #e8a13a */
+    --primary-foreground: 40 60% 8%;
 
-    --secondary: 210 30% 92%;
-    --secondary-foreground: 220 20% 20%;
+    --secondary: 0 0% 14%;
+    --secondary-foreground: 40 20% 90%;
 
-    --muted: 210 20% 94%;
-    --muted-foreground: 220 10% 46%;
+    --muted: 0 0% 13%;
+    --muted-foreground: 40 8% 60%;
 
-    --accent: 170 60% 42%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 37 79% 57%;           /* dourado */
+    --accent-foreground: 40 60% 8%;
 
-    --destructive: 0 72% 52%;
+    --destructive: 0 72% 55%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 0 0% 100% / 0.3;
-    --input: 0 0% 100% / 0.5;
-    --ring: 210 78% 46%;
+    --border: 40 10% 18%;
+    --input: 0 0% 14%;
+    --ring: 37 79% 57%;
 
     --radius: 1rem;
 
-    --glass-bg: 0 0% 100% / 0.45;
-    --glass-border: 0 0% 100% / 0.4;
-    --glass-shadow: 210 78% 46% / 0.08;
-    --glass-glow: 210 78% 46% / 0.12;
+    --glass-bg: 0 0% 100% / 0.04;
+    --glass-border: 40 40% 90% / 0.09;
+    --glass-shadow: 0 0% 0% / 0.5;
+    --glass-glow: 37 79% 57% / 0.10;
 
-    --success: 145 63% 42%;
+    --success: 145 55% 52%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 0 0% 0%;
 
-    --alto: 145 63% 42%;
-    --medio: 38 92% 50%;
-    --baixo: 210 20% 60%;
+    --alto: 145 55% 55%;
+    --medio: 38 90% 60%;
+    --baixo: 210 12% 62%;
 
-    --sidebar-background: 0 0% 98%;
-    --sidebar-foreground: 240 5.3% 26.1%;
-    --sidebar-primary: 240 5.9% 10%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 240 4.8% 95.9%;
-    --sidebar-accent-foreground: 240 5.9% 10%;
-    --sidebar-border: 220 13% 91%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
+    --sidebar-background: 0 0% 7%;
+    --sidebar-foreground: 40 20% 85%;
+    --sidebar-primary: 37 79% 57%;
+    --sidebar-primary-foreground: 40 60% 8%;
+    --sidebar-accent: 0 0% 12%;
+    --sidebar-accent-foreground: 40 30% 92%;
+    --sidebar-border: 40 10% 16%;
+    --sidebar-ring: 37 79% 57%;
   }
 }
 
@@ -69,62 +72,76 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Montserrat', sans-serif;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Archivo', 'Inter', sans-serif;
+    letter-spacing: -0.01em;
   }
 }
 
 @layer utilities {
+  .font-display {
+    font-family: 'Archivo', 'Inter', sans-serif;
+  }
+
   .glass {
     background: hsl(var(--glass-bg));
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid hsl(var(--glass-border));
-    box-shadow: 
+    box-shadow:
       0 8px 32px hsl(var(--glass-shadow)),
       inset 0 1px 0 hsl(var(--glass-border));
   }
 
   .glass-strong {
-    background: hsl(0 0% 100% / 0.65);
+    background: hsl(0 0% 10% / 0.72);
     backdrop-filter: blur(24px);
     -webkit-backdrop-filter: blur(24px);
-    border: 1px solid hsl(0 0% 100% / 0.5);
-    box-shadow: 
+    border: 1px solid hsl(40 40% 90% / 0.10);
+    box-shadow:
       0 8px 32px hsl(var(--glass-shadow)),
       0 0 48px hsl(var(--glass-glow)),
-      inset 0 1px 0 hsl(0 0% 100% / 0.6);
+      inset 0 1px 0 hsl(40 40% 90% / 0.06);
   }
 
   .glass-subtle {
-    background: hsl(0 0% 100% / 0.3);
+    background: hsl(0 0% 100% / 0.03);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid hsl(0 0% 100% / 0.25);
+    border: 1px solid hsl(0 0% 100% / 0.06);
   }
 
   .glass-input {
-    background: hsl(0 0% 100% / 0.5);
+    background: hsl(0 0% 100% / 0.04);
     backdrop-filter: blur(8px);
-    border: 1px solid hsl(0 0% 100% / 0.4);
+    border: 1px solid hsl(40 40% 90% / 0.1);
   }
 
   .overdue-row {
-    background: hsl(0 72% 52% / 0.08) !important;
+    background: hsl(0 72% 52% / 0.12) !important;
     border-left: 3px solid hsl(var(--destructive));
   }
 
   .potencial-alto {
-    background: hsl(var(--alto) / 0.15);
+    background: hsl(var(--alto) / 0.16);
     color: hsl(var(--alto));
   }
 
   .potencial-medio {
-    background: hsl(var(--medio) / 0.15);
+    background: hsl(var(--medio) / 0.16);
     color: hsl(var(--medio));
   }
 
   .potencial-baixo {
-    background: hsl(var(--baixo) / 0.15);
+    background: hsl(var(--baixo) / 0.16);
     color: hsl(var(--baixo));
+  }
+
+  /* Logo claro sobre fundo escuro (o PNG tem fundo preto) */
+  .logo-dark {
+    mix-blend-mode: screen;
   }
 }
