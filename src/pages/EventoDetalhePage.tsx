@@ -1,4 +1,5 @@
-import { useState, useMemo, useCallback, useEffect, useRef } from 'react'; // rebuilt
+import { useState, useMemo, useEffect, useRef } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -15,9 +16,9 @@ import { useAuth } from '@/contexts/AuthContext';
 export default function EventoDetalhePage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [evento, setEvento] = useState<DbEvent | null>(null);
   const [acoes, setAcoes] = useState<DbAction[]>([]);
-  const [loading, setLoading] = useState(true);
   const [sortByDate, setSortByDate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<string | null>(null);
@@ -30,24 +31,26 @@ export default function EventoDetalhePage() {
   const [editingName, setEditingName] = useState('');
   const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!id) return;
-    try {
-      const [ev, ac] = await Promise.all([getEvento(id), getAcoesByEvento(id)]);
-      setEvento(ev);
-      if (ev) {
-        setSuggestionLocal(ev.suggestion || '');
-        setEditingName(ev.name);
-      }
-      setAcoes(ac);
-    } catch (err) {
-      console.error('Erro ao carregar evento:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const { data: fetched, isLoading: loading } = useQuery({
+    queryKey: ['evento', id],
+    enabled: !!id,
+    queryFn: async () => {
+      const [ev, ac] = await Promise.all([getEvento(id!), getAcoesByEvento(id!)]);
+      return { evento: ev, acoes: ac };
+    },
+  });
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: ['evento', id] });
 
-  useEffect(() => { loadData(); }, [loadData]);
+  // Sincroniza os dados (cacheados) para o estado local — mantém as edições otimistas
+  useEffect(() => {
+    if (!fetched) return;
+    setEvento(fetched.evento);
+    setAcoes(fetched.acoes);
+    if (fetched.evento) {
+      setSuggestionLocal(fetched.evento.suggestion || '');
+      setEditingName(fetched.evento.name);
+    }
+  }, [fetched]);
 
   const visibleAcoes = useMemo(() => acoes.filter((a) => !a.hidden), [acoes]);
   const hiddenAcoes = useMemo(() => acoes.filter((a) => a.hidden), [acoes]);
@@ -114,7 +117,7 @@ export default function EventoDetalhePage() {
       await updateAcao(acao.id, { delivery_date: newDeliveryDate });
     }
     if (updatedAcoes.length > 0) {
-      loadData();
+      recarregar();
     }
     toast.success('Data do evento atualizada');
   };
@@ -172,7 +175,7 @@ export default function EventoDetalhePage() {
 
   const handleToggleAcaoOculta = async (acaoId: string, currentHidden: boolean) => {
     await updateAcao(acaoId, { hidden: !currentHidden });
-    loadData();
+    recarregar();
   };
 
   const handleAddAcao = async (categoryKey: string) => {
@@ -192,14 +195,14 @@ export default function EventoDetalhePage() {
     if (isAdmin) {
       await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
     }
-    loadData();
+    recarregar();
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     await deleteAcao(deleteTarget);
     setDeleteTarget(null);
-    loadData();
+    recarregar();
     toast.success('Ação excluída com sucesso');
   };
 
@@ -212,7 +215,7 @@ export default function EventoDetalhePage() {
       await deleteAcoesByCategory(evento.id, deleteCategoryTarget);
     }
     setDeleteCategoryTarget(null);
-    loadData();
+    recarregar();
     toast.success('Categoria excluída com sucesso');
   };
 
@@ -239,7 +242,7 @@ export default function EventoDetalhePage() {
     if (isAdmin) {
       await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
     }
-    loadData();
+    recarregar();
     toast.success('Categoria adicionada');
   };
 

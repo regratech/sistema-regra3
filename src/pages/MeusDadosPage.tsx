@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, cal } from '@/integrations/supabase/client';
 import { Input } from '@/components/ui/input';
@@ -21,18 +22,21 @@ export default function MeusDadosPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
+  const { data: profileName } = useQuery({
+    queryKey: ['profile-name', user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      const { data } = await cal().from('profiles').select('name').eq('user_id', user!.id).maybeSingle();
+      return ((data as { name?: string } | null)?.name) || ((user!.user_metadata as any)?.nome ?? '');
+    },
+  });
+  const inited = useRef(false);
   useEffect(() => {
-    if (!user) return;
-    cal()
-      .from('profiles')
-      .select('name')
-      .eq('user_id', user.id)
-      .maybeSingle()
-      .then(({ data }: { data: { name?: string } | null }) => {
-        if (data?.name) setName(data.name);
-        else setName((user.user_metadata as any)?.full_name || '');
-      });
-  }, [user]);
+    if (profileName !== undefined && !inited.current) {
+      setName(profileName);
+      inited.current = true;
+    }
+  }, [profileName]);
 
   const handleSaveName = async () => {
     if (!user || !name.trim()) return;

@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, cal } from '@/integrations/supabase/client';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useAuth } from '@/contexts/AuthContext';
@@ -20,8 +21,7 @@ interface Solution {
 export default function NossasSolucoesPage() {
   const { user } = useAuth();
   const { isAdmin, loading: adminLoading } = useIsAdmin();
-  const [solutions, setSolutions] = useState<Solution[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Solution | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -34,16 +34,18 @@ export default function NossasSolucoesPage() {
     video_url: '',
   });
 
-  const loadSolutions = useCallback(async () => {
-    const { data, error } = await cal()
-      .from('solutions')
-      .select('*')
-      .order('sort_order', { ascending: true });
-    if (!error && data) setSolutions(data as Solution[]);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { loadSolutions(); }, [loadSolutions]);
+  const { data: solutions = [], isLoading: loading } = useQuery({
+    queryKey: ['solutions'],
+    queryFn: async () => {
+      const { data, error } = await cal()
+        .from('solutions')
+        .select('*')
+        .order('sort_order', { ascending: true });
+      if (error) throw error;
+      return (data ?? []) as Solution[];
+    },
+  });
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: ['solutions'] });
 
   const resetForm = () => {
     setForm({ title: '', content: '', link_url: '', image_url: '', video_url: '' });
@@ -116,14 +118,14 @@ export default function NossasSolucoesPage() {
       toast.success('Solução adicionada');
     }
     resetForm();
-    loadSolutions();
+    recarregar();
   };
 
   const handleDelete = async (id: string) => {
     const { error } = await cal().from('solutions').delete().eq('id', id);
     if (error) { toast.error('Erro ao excluir'); return; }
     toast.success('Solução excluída');
-    loadSolutions();
+    recarregar();
   };
 
   const getEmbedUrl = (url: string) => {
