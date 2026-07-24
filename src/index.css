@@ -3,65 +3,69 @@
 @tailwind utilities;
 
 /* ============================================================
-   REGRA 3 — Tema escuro com dourado (mesma identidade do login)
-   Fontes carregadas no index.html: Archivo (títulos) + Inter (texto)
+   REGRA 3 — Tema claro profissional (branco/gelo + cinza)
+   Acento âmbar discreto (identidade da marca). Fontes no index.html.
    ============================================================ */
 
 @layer base {
   :root {
-    --background: 0 0% 5%;          /* #0d0d0d */
-    --foreground: 40 40% 95%;       /* creme */
+    --background: 40 25% 98%;        /* gelo #faf9f6 */
+    --foreground: 220 14% 20%;       /* slate escuro */
 
-    --card: 0 0% 9%;                /* #171717 */
-    --card-foreground: 40 40% 95%;
+    --card: 0 0% 100%;
+    --card-foreground: 220 14% 20%;
 
-    --popover: 0 0% 9%;
-    --popover-foreground: 40 40% 95%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 220 14% 20%;
 
-    --primary: 37 79% 57%;          /* dourado #e8a13a */
-    --primary-foreground: 40 60% 8%;
+    --primary: 36 72% 49%;           /* âmbar #d38f24 (contraste em claro) */
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 0 0% 14%;
-    --secondary-foreground: 40 20% 90%;
+    --secondary: 220 14% 96%;
+    --secondary-foreground: 220 14% 25%;
 
-    --muted: 0 0% 13%;
-    --muted-foreground: 40 8% 60%;
+    --muted: 220 14% 95%;
+    --muted-foreground: 220 9% 46%;
 
-    --accent: 37 79% 57%;           /* dourado */
-    --accent-foreground: 40 60% 8%;
+    --accent: 36 72% 49%;
+    --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 55%;
+    --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 40 10% 18%;
-    --input: 0 0% 14%;
-    --ring: 37 79% 57%;
+    --border: 220 13% 90%;
+    --input: 220 13% 88%;
+    --ring: 36 72% 49%;
 
-    --radius: 1rem;
+    --radius: 0.7rem;
 
-    --glass-bg: 0 0% 100% / 0.04;
-    --glass-border: 40 40% 90% / 0.09;
-    --glass-shadow: 0 0% 0% / 0.5;
-    --glass-glow: 37 79% 57% / 0.10;
+    --glass-bg: 0 0% 100% / 0.72;
+    --glass-border: 220 13% 90% / 0.9;
+    --glass-shadow: 220 20% 40% / 0.06;
+    --glass-glow: 36 72% 49% / 0.06;
 
-    --success: 145 55% 52%;
+    --success: 145 60% 38%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 55%;
-    --warning-foreground: 0 0% 0%;
+    --warning: 38 92% 48%;
+    --warning-foreground: 0 0% 100%;
 
-    --alto: 145 55% 55%;
-    --medio: 38 90% 60%;
-    --baixo: 210 12% 62%;
+    --alto: 145 55% 40%;
+    --medio: 36 80% 45%;
+    --baixo: 220 10% 55%;
 
-    --sidebar-background: 0 0% 7%;
-    --sidebar-foreground: 40 20% 85%;
-    --sidebar-primary: 37 79% 57%;
-    --sidebar-primary-foreground: 40 60% 8%;
-    --sidebar-accent: 0 0% 12%;
-    --sidebar-accent-foreground: 40 30% 92%;
-    --sidebar-border: 40 10% 16%;
-    --sidebar-ring: 37 79% 57%;
+    --sidebar-background: 220 16% 96%;   /* cinza claro */
+    --sidebar-foreground: 220 10% 38%;
+    --sidebar-primary: 36 72% 49%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 14% 92%;
+    --sidebar-accent-foreground: 220 14% 22%;
+    --sidebar-border: 220 13% 88%;
+    --sidebar-ring: 36 72% 49%;
+  }
+
+  html {
+    font-size: 15px; /* densidade um pouco mais compacta / profissional */
   }
 }
 
@@ -88,60 +92,36 @@
 
   .glass {
     background: hsl(var(--glass-bg));
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     border: 1px solid hsl(var(--glass-border));
-    box-shadow:
-      0 8px 32px hsl(var(--glass-shadow)),
-      inset 0 1px 0 hsl(var(--glass-border));
+    box-shadow: 0 4px 20px hsl(var(--glass-shadow));
   }
 
   .glass-strong {
-    background: hsl(0 0% 10% / 0.72);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid hsl(40 40% 90% / 0.10);
-    box-shadow:
-      0 8px 32px hsl(var(--glass-shadow)),
-      0 0 48px hsl(var(--glass-glow)),
-      inset 0 1px 0 hsl(40 40% 90% / 0.06);
+    background: hsl(0 0% 100% / 0.9);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid hsl(220 13% 90%);
+    box-shadow: 0 6px 24px hsl(var(--glass-shadow));
   }
 
   .glass-subtle {
-    background: hsl(0 0% 100% / 0.03);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    border: 1px solid hsl(0 0% 100% / 0.06);
+    background: hsl(0 0% 100% / 0.6);
+    border: 1px solid hsl(220 13% 92%);
   }
 
   .glass-input {
-    background: hsl(0 0% 100% / 0.04);
-    backdrop-filter: blur(8px);
-    border: 1px solid hsl(40 40% 90% / 0.1);
+    background: hsl(0 0% 100%);
+    border: 1px solid hsl(var(--input));
   }
 
   .overdue-row {
-    background: hsl(0 72% 52% / 0.12) !important;
+    background: hsl(0 72% 51% / 0.06) !important;
     border-left: 3px solid hsl(var(--destructive));
   }
 
-  .potencial-alto {
-    background: hsl(var(--alto) / 0.16);
-    color: hsl(var(--alto));
-  }
-
-  .potencial-medio {
-    background: hsl(var(--medio) / 0.16);
-    color: hsl(var(--medio));
-  }
-
-  .potencial-baixo {
-    background: hsl(var(--baixo) / 0.16);
-    color: hsl(var(--baixo));
-  }
-
-  /* Logo claro sobre fundo escuro (o PNG tem fundo preto) */
-  .logo-dark {
-    mix-blend-mode: screen;
-  }
+  .potencial-alto { background: hsl(var(--alto) / 0.12); color: hsl(var(--alto)); }
+  .potencial-medio { background: hsl(var(--medio) / 0.14); color: hsl(var(--medio)); }
+  .potencial-baixo { background: hsl(var(--baixo) / 0.12); color: hsl(var(--baixo)); }
 }

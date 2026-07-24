@@ -3,13 +3,12 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { cn } from '@/lib/utils';
-import logoRegra3 from '@/assets/logo-regra3.png';
-import { CalendarDays, ListChecks, Lightbulb, User, LogOut, Shield, Menu, X } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, User, LogOut, Menu, X } from 'lucide-react';
 
 const NAV = [
   { label: 'Ver Campanhas', href: '/eventos', icon: CalendarDays },
   { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks },
-  { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb, adminTool: true },
+  { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb },
   { label: 'Meus Dados', href: '/meus-dados', icon: User },
 ];
 
@@ -22,6 +21,7 @@ export default function Sidebar() {
 
   const displayName =
     (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || 'Usuário';
+  const initial = displayName.charAt(0).toUpperCase();
 
   const handleLogout = async () => {
     await signOut();
@@ -31,125 +31,184 @@ export default function Sidebar() {
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(href + '/');
 
-  const panel = (
-    <aside
-      className={cn(
-        'flex h-full w-64 flex-col bg-[hsl(0_0%_7%)] text-sidebar-foreground',
-        // Admin tem uma borda dourada de destaque; usuário uma borda neutra.
-        isAdmin ? 'border-r-2 border-primary/50' : 'border-r border-border'
-      )}
-    >
-      {/* Faixa superior de destaque (só admin) */}
-      {isAdmin && <div className="h-1 w-full bg-gradient-to-r from-primary to-primary/40" />}
-
-      {/* Logo */}
-      <div className="flex items-center gap-2 px-5 pb-4 pt-6">
-        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-9 w-auto" />
-      </div>
-
-      {/* Identidade do painel — DIFERENTE por papel */}
-      <div className="mx-4 mb-4">
-        {isAdmin ? (
-          <div className="rounded-xl border border-primary/40 bg-primary/10 px-3 py-2.5">
-            <div className="flex items-center gap-1.5 text-primary">
-              <Shield className="h-3.5 w-3.5" />
-              <span className="text-[11px] font-bold uppercase tracking-widest">Administrador</span>
-            </div>
-            <p className="mt-1 truncate text-xs text-muted-foreground">{displayName}</p>
-          </div>
-        ) : (
-          <div className="px-1">
-            <p className="text-[11px] font-semibold uppercase tracking-widest text-primary/70">
-              Painel do Buffet
-            </p>
-            <p className="font-display truncate text-base text-foreground">{displayName}</p>
-          </div>
-        )}
-      </div>
-
-      {/* Navegação */}
-      <nav className="flex-1 space-y-1 px-3">
-        {NAV.map((item) => {
-          const Icon = item.icon;
-          const active = isActive(item.href);
-          return (
-            <Link
-              key={item.href}
-              to={item.href}
-              onClick={() => setOpen(false)}
+  const NavItems = ({ expanded }: { expanded: boolean }) => (
+    <nav className="flex flex-col gap-0.5 px-2">
+      {NAV.map((item) => {
+        const Icon = item.icon;
+        const active = isActive(item.href);
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            onClick={() => setOpen(false)}
+            title={item.label}
+            className={cn(
+              'flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors',
+              active
+                ? 'bg-primary/10 text-primary'
+                : 'text-sidebar-foreground hover:bg-[hsl(220_14%_92%)] hover:text-foreground'
+            )}
+          >
+            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+            <span
               className={cn(
-                'group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors',
-                active
-                  ? isAdmin
-                    ? 'bg-primary text-primary-foreground shadow-[0_8px_20px_-8px_hsl(37_79%_57%/0.6)]'
-                    : 'border-l-2 border-primary bg-primary/10 text-foreground'
-                  : 'text-muted-foreground hover:bg-white/5 hover:text-foreground'
+                'whitespace-nowrap transition-opacity duration-150',
+                expanded ? 'opacity-100' : 'opacity-0'
               )}
             >
-              <Icon className={cn('h-4 w-4 shrink-0', active && isAdmin && 'text-primary-foreground')} />
-              <span className="flex-1">{item.label}</span>
-              {isAdmin && item.adminTool && (
-                <span className={cn(
-                  'rounded px-1.5 py-0.5 text-[9px] font-bold uppercase',
-                  active ? 'bg-black/20 text-primary-foreground' : 'bg-primary/15 text-primary'
-                )}>
-                  Admin
-                </span>
-              )}
-            </Link>
-          );
-        })}
-      </nav>
+              {item.label}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
 
-      {/* Rodapé: e-mail + sair */}
-      <div className="border-t border-border p-3">
-        <p className="truncate px-2 pb-2 text-xs text-muted-foreground">{user?.email}</p>
+  const Brand = ({ expanded }: { expanded: boolean }) => (
+    <div className="flex h-14 items-center gap-2.5 px-3.5">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary font-display text-lg font-bold text-primary-foreground">
+        3
+      </div>
+      <span
+        className={cn(
+          'font-display whitespace-nowrap text-sm font-bold text-foreground transition-opacity duration-150',
+          expanded ? 'opacity-100' : 'opacity-0'
+        )}
+      >
+        Regra 3
+      </span>
+    </div>
+  );
+
+  const UserFooter = ({ expanded }: { expanded: boolean }) => (
+    <div className="border-t border-sidebar-border p-2">
+      <div className="flex h-11 items-center gap-2.5 rounded-lg px-2">
+        <div
+          className={cn(
+            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
+            isAdmin
+              ? 'bg-primary/15 text-primary ring-2 ring-primary/40'
+              : 'bg-[hsl(220_14%_90%)] text-sidebar-foreground'
+          )}
+        >
+          {initial}
+        </div>
+        <div
+          className={cn(
+            'min-w-0 flex-1 transition-opacity duration-150',
+            expanded ? 'opacity-100' : 'opacity-0'
+          )}
+        >
+          <p className="truncate text-[13px] font-semibold text-foreground">{displayName}</p>
+          <p className={cn('truncate text-[11px]', isAdmin ? 'text-primary' : 'text-muted-foreground')}>
+            {isAdmin ? 'Administrador' : 'Buffet'}
+          </p>
+        </div>
         <button
           type="button"
           onClick={handleLogout}
-          className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+          title="Sair"
+          className={cn(
+            'shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive',
+            expanded ? 'opacity-100' : 'opacity-0'
+          )}
         >
-          <LogOut className="h-4 w-4" /> Sair
+          <LogOut className="h-[18px] w-[18px]" />
         </button>
       </div>
-    </aside>
+    </div>
   );
 
   return (
     <>
       {/* Barra superior (mobile) */}
-      <div className="flex items-center justify-between border-b border-border bg-[hsl(0_0%_7%)] px-4 py-3 lg:hidden">
-        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-7 w-auto" />
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Abrir menu"
-          className="rounded-lg p-2 text-muted-foreground hover:text-foreground"
-        >
+      <div className="flex items-center justify-between border-b border-border bg-[hsl(220_16%_96%)] px-4 py-2.5 lg:hidden">
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary font-display text-base font-bold text-primary-foreground">3</div>
+          <span className="font-display text-sm font-bold">Regra 3</span>
+        </div>
+        <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-lg p-2 text-muted-foreground hover:text-foreground">
           <Menu className="h-5 w-5" />
         </button>
       </div>
 
-      {/* Sidebar fixa (desktop) */}
-      <div className="fixed inset-y-0 left-0 z-40 hidden lg:block">{panel}</div>
+      {/* Rail (desktop) — colapsado com ícones, expande no hover (estilo Supabase) */}
+      <aside className="group fixed inset-y-0 left-0 z-40 hidden w-14 flex-col border-r border-sidebar-border bg-[hsl(220_16%_96%)] transition-[width] duration-200 ease-out hover:w-56 hover:shadow-xl lg:flex overflow-hidden">
+        <Brand expanded={false} />
+        <div className="absolute inset-x-0 top-0 h-14 opacity-0 transition-opacity duration-150 group-hover:opacity-100 pointer-events-none">
+          <Brand expanded={true} />
+        </div>
+        <div className="flex-1 pt-1">
+          {/* rótulos aparecem no hover via group */}
+          <RailNav isActive={isActive} setOpen={setOpen} />
+        </div>
+        <RailFooter isAdmin={isAdmin} initial={initial} displayName={displayName} onLogout={handleLogout} />
+      </aside>
 
       {/* Drawer (mobile) */}
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setOpen(false)} />
-          <div className="absolute inset-y-0 left-0 animate-in slide-in-from-left duration-200">
-            {panel}
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Fechar menu"
-              className="absolute right-3 top-4 rounded-lg p-1 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-5 w-5" />
-            </button>
+          <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-60 flex-col border-r border-sidebar-border bg-[hsl(220_16%_96%)] animate-in slide-in-from-left duration-200">
+            <div className="flex items-center justify-between pr-2">
+              <Brand expanded={true} />
+              <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="rounded-md p-1.5 text-muted-foreground hover:text-foreground">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="flex-1 pt-1"><NavItems expanded={true} /></div>
+            <UserFooter expanded={true} />
           </div>
         </div>
       )}
     </>
+  );
+}
+
+/* Rail com rótulos controlados pelo hover do grupo (via classes group-hover) */
+function RailNav({ isActive, setOpen }: { isActive: (h: string) => boolean; setOpen: (v: boolean) => void }) {
+  return (
+    <nav className="flex flex-col gap-0.5 px-2">
+      {NAV.map((item) => {
+        const Icon = item.icon;
+        const active = isActive(item.href);
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            onClick={() => setOpen(false)}
+            title={item.label}
+            className={cn(
+              'flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors',
+              active ? 'bg-primary/10 text-primary' : 'text-sidebar-foreground hover:bg-[hsl(220_14%_92%)] hover:text-foreground'
+            )}
+          >
+            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+            <span className="whitespace-nowrap opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+              {item.label}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function RailFooter({ isAdmin, initial, displayName, onLogout }: { isAdmin: boolean; initial: string; displayName: string; onLogout: () => void }) {
+  return (
+    <div className="border-t border-sidebar-border p-2">
+      <div className="flex h-11 items-center gap-2.5 rounded-lg px-1.5">
+        <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold', isAdmin ? 'bg-primary/15 text-primary ring-2 ring-primary/40' : 'bg-[hsl(220_14%_90%)] text-sidebar-foreground')}>
+          {initial}
+        </div>
+        <div className="min-w-0 flex-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100">
+          <p className="truncate text-[13px] font-semibold text-foreground">{displayName}</p>
+          <p className={cn('truncate text-[11px]', isAdmin ? 'text-primary' : 'text-muted-foreground')}>{isAdmin ? 'Administrador' : 'Buffet'}</p>
+        </div>
+        <button type="button" onClick={onLogout} title="Sair" className="shrink-0 rounded-md p-1.5 text-muted-foreground opacity-0 transition-all duration-150 hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100">
+          <LogOut className="h-[18px] w-[18px]" />
+        </button>
+      </div>
+    </div>
   );
 }

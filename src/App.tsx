@@ -48,7 +48,7 @@ function AppRoutes() {
   return (
     <>
       {user && <Sidebar />}
-      <main className={user ? "min-h-screen lg:pl-64" : ""}>
+      <main className={user ? "min-h-screen lg:pl-14" : ""}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/criar-conta" element={<Navigate to="/login" replace />} />
