@@ -83,7 +83,7 @@ export default function MeusDadosPage() {
   };
 
   const memberSince = user?.created_at
-    ? format(parseISO(user.created_at), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })
+    ? format(parseISO(user.created_at), 'dd/MM/yyyy')
     : null;
 
   return (

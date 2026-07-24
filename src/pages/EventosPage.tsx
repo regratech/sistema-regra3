@@ -199,7 +199,7 @@ export default function EventosPage() {
             return (
               <div
                 key={evento.id}
-                className={`glass rounded-lg p-3.5 transition-shadow hover:shadow-md ${!on ? 'grayscale opacity-60' : ''}`}
+                className={`glass flex flex-col min-h-[178px] rounded-lg p-3.5 transition-shadow hover:shadow-md ${!on ? 'grayscale opacity-60' : ''}`}
                 style={{
                   borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined,
                 }}
@@ -209,7 +209,7 @@ export default function EventosPage() {
                     <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {format(parseISO(evento.event_date), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
                     </p>
-                    <h3 className="mt-0.5 text-[15px] font-bold text-foreground leading-tight">
+                    <h3 className="mt-0.5 line-clamp-2 text-[15px] font-bold text-foreground leading-tight" title={evento.name}>
                       {evento.name}
                     </h3>
                     {evento.suggestion && (
@@ -221,7 +221,7 @@ export default function EventosPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="mt-auto flex items-center justify-between">
                   <Link
                     to={`/eventos/${evento.id}`}
                     className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"

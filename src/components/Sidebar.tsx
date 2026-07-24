@@ -34,31 +34,36 @@ export default function Sidebar() {
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(href + '/');
 
-  /* Marca: colapsada = selo "3"; expandida = logo real (troca por opacidade) */
-  const Brand = ({ hoverExpand, alwaysExpanded }: { hoverExpand?: boolean; alwaysExpanded?: boolean }) => (
-    <div className="relative flex h-14 items-center px-3">
-      <div
-        className={cn(
-          'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary font-display text-lg font-bold text-primary-foreground transition-opacity duration-150',
-          alwaysExpanded && 'opacity-0',
-          hoverExpand && 'group-hover:opacity-0'
-        )}
-      >
-        3
-      </div>
-      <img
-        src={logoRegra3}
-        alt="Regra 3 — Escola de Buffet"
-        className={cn(
-          'logo-dark absolute left-3 h-7 w-auto max-w-[170px] transition-opacity duration-150',
-          alwaysExpanded ? 'opacity-100' : 'opacity-0',
-          hoverExpand && 'group-hover:opacity-100'
-        )}
-      />
-    </div>
+  // ── RAIL (desktop): colapsado centralizado, expande no hover ──
+  const railNav = (
+    <nav className="flex flex-col gap-0.5 px-1.5">
+      {NAV.map((item) => {
+        const Icon = item.icon;
+        const active = isActive(item.href);
+        return (
+          <Link
+            key={item.href}
+            to={item.href}
+            title={item.label}
+            className={cn(
+              'flex h-8 items-center justify-center rounded-[5px] px-0 transition-all group-hover:justify-start group-hover:px-2.5',
+              active
+                ? 'bg-primary/15 text-primary'
+                : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
+            )}
+          >
+            <Icon className="h-[17px] w-[17px] shrink-0" strokeWidth={2} />
+            <span className="ml-0 w-0 overflow-hidden whitespace-nowrap text-[12.5px] font-medium opacity-0 transition-all duration-150 group-hover:ml-2.5 group-hover:w-auto group-hover:opacity-100">
+              {item.label}
+            </span>
+          </Link>
+        );
+      })}
+    </nav>
   );
 
-  const NavList = ({ hoverLabels, alwaysLabels }: { hoverLabels?: boolean; alwaysLabels?: boolean }) => (
+  // ── DRAWER (mobile): tudo visível ──
+  const drawerNav = (
     <nav className="flex flex-col gap-0.5 px-2">
       {NAV.map((item) => {
         const Icon = item.icon;
@@ -68,68 +73,29 @@ export default function Sidebar() {
             key={item.href}
             to={item.href}
             onClick={() => setOpen(false)}
-            title={item.label}
             className={cn(
-              'flex h-9 items-center gap-3 rounded-lg px-2.5 text-[13px] font-medium transition-colors',
+              'flex h-9 items-center gap-2.5 rounded-[5px] px-2.5 text-[13px] font-medium',
               active
                 ? 'bg-primary/15 text-primary'
                 : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
             )}
           >
             <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
-            <span
-              className={cn(
-                'whitespace-nowrap transition-opacity duration-150',
-                alwaysLabels ? 'opacity-100' : 'opacity-0',
-                hoverLabels && 'group-hover:opacity-100'
-              )}
-            >
-              {item.label}
-            </span>
+            {item.label}
           </Link>
         );
       })}
     </nav>
   );
 
-  const UserFooter = ({ hoverLabels, alwaysLabels }: { hoverLabels?: boolean; alwaysLabels?: boolean }) => (
-    <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
-      <div className="flex h-11 items-center gap-2.5 rounded-lg px-1.5">
-        <div
-          className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold',
-            isAdmin
-              ? 'bg-primary/20 text-primary ring-2 ring-primary/50'
-              : 'bg-[hsl(var(--sidebar-accent))] text-[hsl(var(--sidebar-accent-foreground))]'
-          )}
-        >
-          {initial}
-        </div>
-        <div
-          className={cn(
-            'min-w-0 flex-1 transition-opacity duration-150',
-            alwaysLabels ? 'opacity-100' : 'opacity-0',
-            hoverLabels && 'group-hover:opacity-100'
-          )}
-        >
-          <p className="truncate text-[13px] font-semibold text-[hsl(var(--sidebar-accent-foreground))]">{displayName}</p>
-          <p className={cn('truncate text-[11px]', isAdmin ? 'text-primary' : 'text-[hsl(var(--sidebar-foreground))]')}>
-            {isAdmin ? 'Administrador' : 'Buffet'}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          title="Sair"
-          className={cn(
-            'shrink-0 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] transition-all duration-150 hover:bg-destructive/20 hover:text-destructive',
-            alwaysLabels ? 'opacity-100' : 'opacity-0',
-            hoverLabels && 'group-hover:opacity-100'
-          )}
-        >
-          <LogOut className="h-[18px] w-[18px]" />
-        </button>
-      </div>
+  const avatar = (
+    <div
+      className={cn(
+        'flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold',
+        isAdmin ? 'bg-primary/20 text-primary ring-2 ring-primary/50' : 'bg-[hsl(var(--sidebar-accent))] text-[hsl(var(--sidebar-accent-foreground))]'
+      )}
+    >
+      {initial}
     </div>
   );
 
@@ -137,32 +103,69 @@ export default function Sidebar() {
     <>
       {/* Barra superior (mobile) */}
       <div className={cn('flex items-center justify-between border-b px-4 py-2.5 lg:hidden', SIDEBAR)}>
-        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-6 w-auto" />
-        <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-lg p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
+        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
+        <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
           <Menu className="h-5 w-5" />
         </button>
       </div>
 
-      {/* Rail (desktop) — só ícones, expande no hover (estilo Supabase) */}
-      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-14 flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-56 hover:shadow-2xl lg:flex', SIDEBAR)}>
-        <Brand hoverExpand />
-        <div className="flex-1 pt-1"><NavList hoverLabels /></div>
-        <UserFooter hoverLabels />
+      {/* Rail (desktop) — 46px colapsado, expande no hover; logo/ícones centralizados */}
+      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[46px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[220px] hover:shadow-2xl lg:flex', SIDEBAR)}>
+        {/* Marca centralizada: selo "3" (colapsado) / logo (expandido) */}
+        <div className="relative flex h-16 items-center justify-center">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary font-display text-xl font-bold text-primary-foreground transition-opacity duration-150 group-hover:opacity-0">
+            3
+          </div>
+          <img
+            src={logoRegra3}
+            alt="Regra 3 — Escola de Buffet"
+            className="logo-dark absolute left-1/2 h-10 w-auto max-w-[190px] -translate-x-1/2 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+          />
+        </div>
+
+        <div className="flex-1 pt-1">{railNav}</div>
+
+        {/* Rodapé: avatar centralizado colapsado; dados no hover */}
+        <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
+          <div className="flex h-9 items-center justify-center px-0 group-hover:justify-start group-hover:px-1">
+            {avatar}
+            <div className="ml-0 flex w-0 items-center overflow-hidden opacity-0 transition-all duration-150 group-hover:ml-2.5 group-hover:w-auto group-hover:opacity-100">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-semibold text-[hsl(var(--sidebar-accent-foreground))]">{displayName}</p>
+                <p className={cn('truncate text-[10.5px]', isAdmin ? 'text-primary' : 'text-[hsl(var(--sidebar-foreground))]')}>{isAdmin ? 'Administrador' : 'Buffet'}</p>
+              </div>
+              <button type="button" onClick={handleLogout} title="Sair" className="ml-2 shrink-0 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:bg-destructive/20 hover:text-destructive">
+                <LogOut className="h-[17px] w-[17px]" />
+              </button>
+            </div>
+          </div>
+        </div>
       </aside>
 
       {/* Drawer (mobile) */}
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
-          <div className={cn('absolute inset-y-0 left-0 flex w-60 flex-col border-r animate-in slide-in-from-left duration-200', SIDEBAR)}>
-            <div className="flex items-center justify-between pr-2">
-              <Brand alwaysExpanded />
+          <div className={cn('absolute inset-y-0 left-0 flex w-56 flex-col border-r animate-in slide-in-from-left duration-200', SIDEBAR)}>
+            <div className="flex h-14 items-center justify-between px-3">
+              <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex-1 pt-1"><NavList alwaysLabels /></div>
-            <UserFooter alwaysLabels />
+            <div className="flex-1 pt-1">{drawerNav}</div>
+            <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
+              <div className="flex items-center gap-2.5 px-1.5 py-1">
+                {avatar}
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[13px] font-semibold text-[hsl(var(--sidebar-accent-foreground))]">{displayName}</p>
+                  <p className={cn('truncate text-[11px]', isAdmin ? 'text-primary' : 'text-[hsl(var(--sidebar-foreground))]')}>{isAdmin ? 'Administrador' : 'Buffet'}</p>
+                </div>
+                <button type="button" onClick={handleLogout} title="Sair" className="shrink-0 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:bg-destructive/20 hover:text-destructive">
+                  <LogOut className="h-[18px] w-[18px]" />
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
