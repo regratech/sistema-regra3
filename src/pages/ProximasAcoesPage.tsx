@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO, addDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -9,34 +10,28 @@ import { toast } from 'sonner';
 import EventCalendar from '@/components/EventCalendar';
 
 export default function ProximasAcoesPage() {
-  const [acoes, setAcoes] = useState<DbAction[]>([]);
-  const [eventosMap, setEventosMap] = useState<Record<string, DbEvent>>({});
-  const [loading, setLoading] = useState(true);
   const [rangeFilter, setRangeFilter] = useState<number>(30);
   const [showConcluidas, setShowConcluidas] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
+  const queryClient = useQueryClient();
 
-  const loadData = useCallback(async () => {
-    try {
+  const { data, isLoading: loading } = useQuery({
+    queryKey: ['proximas-acoes'],
+    queryFn: async () => {
       const allAcoes = await getAcoes();
-      setAcoes(allAcoes);
-
-      // Load unique events
-      const eventIds = [...new Set(allAcoes.map(a => a.event_id))];
+      const eventIds = [...new Set(allAcoes.map((a) => a.event_id))];
       const map: Record<string, DbEvent> = {};
-      await Promise.all(eventIds.map(async (eid) => {
-        const ev = await getEvento(eid);
-        if (ev) map[eid] = ev;
-      }));
-      setEventosMap(map);
-    } catch (err) {
-      console.error('Erro ao carregar ações:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { loadData(); }, [loadData]);
+      await Promise.all(
+        eventIds.map(async (eid) => {
+          const ev = await getEvento(eid);
+          if (ev) map[eid] = ev;
+        })
+      );
+      return { acoes: allAcoes, eventosMap: map };
+    },
+  });
+  const acoes = data?.acoes ?? [];
+  const eventosMap = data?.eventosMap ?? {};
 
   const today = new Date();
   const todayStr = format(today, 'yyyy-MM-dd');
@@ -57,11 +52,17 @@ export default function ProximasAcoesPage() {
   const concluidas = useMemo(() => relevantAcoes.filter(a => a.status === 'Concluído'), [relevantAcoes]);
 
   const changeStatus = async (id: string, newStatus: string) => {
-    setAcoes(prev => prev.map(a => a.id === id ? { ...a, status: newStatus } as DbAction : a));
+    // Atualização otimista no cache (UI instantânea)
+    queryClient.setQueryData<{ acoes: DbAction[]; eventosMap: Record<string, DbEvent> }>(
+      ['proximas-acoes'],
+      (old) =>
+        old
+          ? { ...old, acoes: old.acoes.map((a) => (a.id === id ? ({ ...a, status: newStatus } as DbAction) : a)) }
+          : old
+    );
     await updateAcao(id, { status: newStatus });
-    if (newStatus === 'Concluído') {
-      toast.success('Tarefa concluída! 🎉');
-    }
+    if (newStatus === 'Concluído') toast.success('Tarefa concluída! 🎉');
+    queryClient.invalidateQueries({ queryKey: ['proximas-acoes'] });
   };
 
   const statusClass = (s: string) => {

@@ -4,17 +4,38 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
-import EventosPage from "./pages/EventosPage";
-import EventoFormPage from "./pages/EventoFormPage";
-import EventoDetalhePage from "./pages/EventoDetalhePage";
-import ProximasAcoesPage from "./pages/ProximasAcoesPage";
-import NossasSolucoesPage from "./pages/NossasSolucoesPage";
-import MeusDadosPage from "./pages/MeusDadosPage";
-import LoginPage from "./pages/LoginPage";
-import NotFound from "./pages/NotFound";
 
-const queryClient = new QueryClient();
+// Cada tela vira um chunk separado (carregado sob demanda) -> load inicial menor.
+const EventosPage = lazy(() => import("./pages/EventosPage"));
+const EventoFormPage = lazy(() => import("./pages/EventoFormPage"));
+const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
+const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
+const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
+const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const NotFound = lazy(() => import("./pages/NotFound"));
+
+function PageSpinner() {
+  return (
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    </div>
+  );
+}
+
+// Cache global: dados não são rebuscados a cada navegação (navegação instantânea).
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 60_000,            // 1 min sem refetch
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -48,7 +69,8 @@ function AppRoutes() {
   return (
     <>
       {user && <Sidebar />}
-      <main className={user ? "min-h-screen lg:pl-14" : ""}>
+      <main className={user ? "min-h-screen lg:pl-[46px]" : ""}>
+        <Suspense fallback={<PageSpinner />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/criar-conta" element={<Navigate to="/login" replace />} />
@@ -63,6 +85,7 @@ function AppRoutes() {
           <Route path="/meus-dados" element={<ProtectedRoute><MeusDadosPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </main>
     </>
   );

@@ -1,4 +1,5 @@
-import { useState, useMemo, useEffect, useCallback } from 'react';
+import { useState, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -14,9 +15,17 @@ import { toast } from 'sonner';
 
 export default function EventosPage() {
   const { user } = useAuth();
-  const [eventos, setEventos] = useState<DbEvent[]>([]);
-  const [loading, setLoading] = useState(true);
   const { isAdmin } = useIsAdmin();
+  const queryClient = useQueryClient();
+  const { data: eventos = [], isLoading: loading } = useQuery({
+    queryKey: ['eventos', user?.id],
+    enabled: !!user,
+    queryFn: async () => {
+      await seedIfEmpty(user!.id);
+      return getEventos();
+    },
+  });
+  const recarregar = () => queryClient.invalidateQueries({ queryKey: ['eventos'] });
   const [search, setSearch] = useState('');
   const [mesAno, setMesAno] = useState('');
   const [potencialFilter, setPotencialFilter] = useState('');
@@ -24,21 +33,6 @@ export default function EventosPage() {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [duplicateTarget, setDuplicateTarget] = useState<DbEvent | null>(null);
   const [renameTarget, setRenameTarget] = useState<DbEvent | null>(null);
-
-  const loadEventos = useCallback(async () => {
-    if (!user) return;
-    try {
-      await seedIfEmpty(user.id);
-      const data = await getEventos();
-      setEventos(data);
-    } catch (err) {
-      console.error('Erro ao carregar eventos:', err);
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
-
-  useEffect(() => { loadEventos(); }, [loadEventos]);
 
   const filtered = useMemo(() => {
     return eventos
@@ -64,14 +58,14 @@ export default function EventosPage() {
 
   const handleToggleAcoes = async (id: string, currentOn: boolean) => {
     await updateEvento(id, { has_actions: !currentOn, hidden: currentOn });
-    loadEventos();
+    recarregar();
   };
 
   const handleDuplicateWithName = async (newName: string) => {
     if (!duplicateTarget) return;
     await duplicateEventoWithName(duplicateTarget.id, newName);
     setDuplicateTarget(null);
-    loadEventos();
+    recarregar();
     toast.success('Evento duplicado com sucesso');
   };
 
@@ -79,7 +73,7 @@ export default function EventosPage() {
     if (!deleteTarget) return;
     await deleteEvento(deleteTarget);
     setDeleteTarget(null);
-    loadEventos();
+    recarregar();
     toast.success('Evento excluído com sucesso');
   };
 
@@ -104,7 +98,7 @@ export default function EventosPage() {
     if (!renameTarget) return;
     await updateEvento(renameTarget.id, { name: newName });
     setRenameTarget(null);
-    loadEventos();
+    recarregar();
     toast.success('Nome do evento atualizado');
   };
 
@@ -117,7 +111,7 @@ export default function EventosPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-2xl md:text-3xl font-bold text-foreground">
           Calendário de vendas para buffet 2026
@@ -199,24 +193,23 @@ export default function EventosPage() {
           <p className="text-lg font-semibold text-muted-foreground">Nenhum evento encontrado</p>
         </div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filtered.map((evento, i) => {
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((evento) => {
             const on = isOn(evento);
             return (
               <div
                 key={evento.id}
-                className={`glass rounded-2xl p-5 transition-all hover:shadow-lg animate-fade-in ${!on ? 'grayscale opacity-60' : ''}`}
+                className={`glass rounded-lg p-3.5 transition-shadow hover:shadow-md ${!on ? 'grayscale opacity-60' : ''}`}
                 style={{
-                  animationDelay: `${i * 60}ms`,
                   borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined,
                 }}
               >
-                <div className="mb-3 flex items-start justify-between">
+                <div className="mb-2.5 flex items-start justify-between gap-2">
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {format(parseISO(evento.event_date), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
                     </p>
-                    <h3 className="mt-1 text-lg font-bold text-foreground leading-tight">
+                    <h3 className="mt-0.5 text-[15px] font-bold text-foreground leading-tight">
                       {evento.name}
                     </h3>
                     {evento.suggestion && (
