@@ -65,7 +65,7 @@
   }
 
   html {
-    font-size: 15px; /* densidade um pouco mais compacta / profissional */
+    font-size: 13.5px; /* fonte geral mais compacta (o menu usa px, não encolhe) */
   }
 }
 
