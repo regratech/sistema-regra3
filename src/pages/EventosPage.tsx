@@ -199,15 +199,15 @@ export default function EventosPage() {
             return (
               <div
                 key={evento.id}
-                className={`glass flex flex-col min-h-[178px] rounded-lg p-3.5 transition-shadow hover:shadow-md ${!on ? 'grayscale opacity-60' : ''}`}
+                className={`glass flex flex-col min-h-[124px] rounded-lg p-3 transition-shadow hover:shadow-md ${!on ? 'grayscale opacity-60' : ''}`}
                 style={{
                   borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined,
                 }}
               >
-                <div className="mb-2.5 flex items-start justify-between gap-2">
+                <div className="mb-2 flex items-start justify-between gap-2">
                   <div>
                     <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      {format(parseISO(evento.event_date), "dd 'de' MMMM 'de' yyyy", { locale: ptBR })}
+                      {format(parseISO(evento.event_date), 'dd/MM/yyyy')}
                     </p>
                     <h3 className="mt-0.5 line-clamp-2 text-[15px] font-bold text-foreground leading-tight" title={evento.name}>
                       {evento.name}
@@ -237,7 +237,7 @@ export default function EventosPage() {
                     />
                   </div>
                 </div>
-                <div className="mt-2 flex items-center gap-2 pt-2">
+                <div className="mt-1.5 flex items-center gap-2">
                     <button
                       onClick={() => setDuplicateTarget(evento)}
                       className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
