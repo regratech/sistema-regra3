@@ -131,4 +131,9 @@
 
   /* Logo (PNG com fundo preto) sobre o menu escuro: some o fundo */
   .logo-dark { mix-blend-mode: screen; }
+
+  /* Status das ações — Concluído (verde R3), Iniciado (branco/preto), Pendente (vermelho R3) */
+  .status-concluido { background: hsl(142 40% 40% / 0.15); color: hsl(142 45% 28%); }
+  .status-iniciado  { background: #ffffff; color: #000000; border: 1px solid hsl(var(--border)); }
+  .status-pendente  { background: hsl(6 64% 50% / 0.13); color: hsl(6 60% 43%); }
 }

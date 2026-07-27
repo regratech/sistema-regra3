@@ -66,9 +66,9 @@ export default function ProximasAcoesPage() {
   };
 
   const statusClass = (s: string) => {
-    if (s === 'Concluído') return 'bg-success/15 text-success';
-    if (s === 'Iniciado') return 'bg-primary/15 text-primary';
-    return 'bg-warning/15 text-warning';
+    if (s === 'Concluído') return 'status-concluido';
+    if (s === 'Iniciado') return 'status-iniciado';
+    return 'status-pendente';
   };
 
   const renderAcaoCard = (acao: DbAction, i: number) => {

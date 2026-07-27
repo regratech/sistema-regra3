@@ -61,9 +61,9 @@ const daysForLocale = (locale: Intl.LocalesArgument, startDay: number) => {
 };
 
 const statusColor = (status: string) => {
-  if (status === 'Concluído') return 'hsl(var(--success))';   // dourado
-  if (status === 'Iniciado') return 'hsl(var(--petrol))';     // petróleo
-  return 'hsl(var(--warning))';                               // terracota (Pendente)
+  if (status === 'Concluído') return 'hsl(142 40% 40%)';            // verde R3
+  if (status === 'Iniciado') return 'hsl(var(--muted-foreground))'; // neutro (branco não aparece)
+  return 'hsl(6 64% 50%)';                                          // vermelho R3 (Pendente)
 };
 
 // --- Combobox ---
@@ -268,9 +268,9 @@ export default function EventCalendar({ acoes, eventosMap }: EventCalendarProps)
 
         {/* Legend */}
         <div className="flex flex-wrap gap-4 text-xs text-muted-foreground pt-2">
-          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(var(--warning))' }} /> Pendente</span>
-          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(var(--petrol))' }} /> Iniciado</span>
-          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(var(--success))' }} /> Concluído</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(6 64% 50%)' }} /> Pendente</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(var(--muted-foreground))' }} /> Iniciado</span>
+          <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: 'hsl(142 40% 40%)' }} /> Concluído</span>
         </div>
       </div>
     </TooltipProvider>
