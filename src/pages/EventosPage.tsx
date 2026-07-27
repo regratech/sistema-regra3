@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil } from 'lucide-react';
-import { getEventos, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, DbEvent } from '@/lib/supabase-store';
+import { getEventos, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, DbEvent } from '@/lib/supabase-store';
 import { EVENT_CATEGORIES, getCategoryColor } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -26,6 +26,11 @@ export default function EventosPage() {
     },
   });
   const recarregar = () => queryClient.invalidateQueries({ queryKey: ['eventos'] });
+  const { data: progresso = {} } = useQuery({
+    queryKey: ['eventos-progresso', user?.id],
+    enabled: !!user,
+    queryFn: getEventsProgress,
+  });
   const [search, setSearch] = useState('');
   const [mesAno, setMesAno] = useState('');
   const [potencialFilter, setPotencialFilter] = useState('');
@@ -116,14 +121,12 @@ export default function EventosPage() {
         <h1 className="text-2xl md:text-3xl font-bold text-foreground">
           Calendário de vendas para buffet 2026
         </h1>
-        {isAdmin && (
-          <Link
-            to="/eventos/novo"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110"
-          >
-            <Plus className="h-4 w-4" /> Novo evento
-          </Link>
-        )}
+        <Link
+          to="/eventos/novo"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110"
+        >
+          <Plus className="h-4 w-4" /> Novo evento
+        </Link>
       </div>
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -196,6 +199,7 @@ export default function EventosPage() {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filtered.map((evento) => {
             const on = isOn(evento);
+            const prog = progresso[evento.id];
             return (
               <div
                 key={evento.id}
@@ -221,6 +225,17 @@ export default function EventosPage() {
                   </span>
                 </div>
 
+                {prog && prog.total > 0 && (
+                  <div className="mt-auto mb-2">
+                    <div className="mb-0.5 flex items-center justify-between text-[10px] font-medium text-muted-foreground">
+                      <span>Andamento</span>
+                      <span>{prog.pct}% · {prog.done}/{prog.total}</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${prog.pct}%` }} />
+                    </div>
+                  </div>
+                )}
                 <div className="mt-auto flex items-center justify-between">
                   <Link
                     to={`/eventos/${evento.id}`}

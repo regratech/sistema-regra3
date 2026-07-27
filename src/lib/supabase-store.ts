@@ -176,6 +176,59 @@ export async function propagateActionUpdate(eventName: string, eventDate: string
   await tryRpc('propagate_action_update', { _event_name: eventName, _event_date: eventDate, _category_key: categoryKey, _old_what_to_do: oldWhatToDo, _new_what_to_do: newWhatToDo, _days_to_delivery: daysToDelivery, _delivery_date: deliveryDate });
 }
 
+// ── PACOTES DE AÇÕES (templates) + PROGRESSO ──
+
+// Copia o pacote de ações-modelo (definido pelo admin) para um evento recém-criado.
+export async function instantiateTemplatesForEvent(
+  eventId: string,
+  userId: string,
+  eventDate: string,
+  category: string | null,
+  subcategory: string | null
+): Promise<number> {
+  if (!category || !subcategory) return 0;
+  const { data: templates, error } = await cal()
+    .from('action_templates')
+    .select('*')
+    .eq('event_category', category)
+    .eq('event_subcategory', subcategory)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  const list = (templates ?? []) as Array<{
+    category_key: string; what_to_do: string; days_to_delivery: number | null;
+  }>;
+  if (list.length === 0) return 0;
+  const acoes: ActionInsert[] = list.map((t) => ({
+    event_id: eventId,
+    user_id: userId,
+    category_key: t.category_key,
+    what_to_do: t.what_to_do,
+    days_to_delivery: t.days_to_delivery,
+    delivery_date: t.days_to_delivery != null ? computeActionDate(eventDate, t.days_to_delivery) : null,
+    status: 'Pendente',
+    hidden: false,
+    is_user_created: false,
+  }));
+  const { error: errIns } = await cal().from('actions').insert(acoes);
+  if (errIns) throw errIns;
+  return acoes.length;
+}
+
+export type EventProgress = { total: number; done: number; pct: number };
+
+// Andamento por evento (concluídas / total não-ocultas), via view event_progress.
+export async function getEventsProgress(): Promise<Record<string, EventProgress>> {
+  const { data, error } = await cal().from('event_progress').select('*');
+  if (error) throw error;
+  const map: Record<string, EventProgress> = {};
+  ((data ?? []) as Array<{ event_id: string; total: number; done: number }>).forEach((r) => {
+    const total = Number(r.total) || 0;
+    const done = Number(r.done) || 0;
+    map[r.event_id] = { total, done, pct: total > 0 ? Math.round((done / total) * 100) : 0 };
+  });
+  return map;
+}
+
 // ── SEED (dados-modelo do método, semeados por usuário no primeiro acesso) ──
 
 function computeActionDate(eventDate: string, daysToDelivery: number): string {

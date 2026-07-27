@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { saveEvento, getEvento, updateEvento, propagateNewEvent } from '@/lib/supabase-store';
+import { saveEvento, getEvento, updateEvento, propagateNewEvent, instantiateTemplatesForEvent } from '@/lib/supabase-store';
 import { useAuth } from '@/contexts/AuthContext';
 import { CalendarIcon, ToggleLeft, ToggleRight, Eye, EyeOff } from 'lucide-react';
 import { useEffect } from 'react';
 import type { DbEvent } from '@/lib/supabase-store';
-import { EVENT_CATEGORIES, getCategoryColor, getCategoryLabel, type EventCategoryKey } from '@/lib/types';
+import { EVENT_CATEGORIES, type EventCategoryKey } from '@/lib/types';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 
 export default function EventoFormPage() {
@@ -78,10 +78,13 @@ export default function EventoFormPage() {
         hidden: oculta,
         event_category: categoria || null,
         event_subcategory: subcategoria || null,
+        is_user_created: !isAdmin,
       } as any);
-      // If admin, propagate the new event to all users
-      if (isAdmin && newEvento) {
-        await propagateNewEvent(newEvento.id);
+      if (newEvento) {
+        // Traz o pacote de ações-modelo (definido pelo admin) para este evento
+        await instantiateTemplatesForEvent(newEvento.id, user.id, data, categoria || null, subcategoria || null);
+        // Admin: propaga o evento (oficial) para todos os usuários
+        if (isAdmin) await propagateNewEvent(newEvento.id);
       }
     }
     navigate('/eventos');
@@ -144,49 +147,39 @@ export default function EventoFormPage() {
             {errors.potencial && <p className="mt-1 text-xs font-medium text-destructive">{errors.potencial}</p>}
           </div>
 
-          {isAdmin ? (
-            <>
-              <div>
-                <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
-                <select
-                  value={categoria}
-                  onChange={e => { setCategoria(e.target.value); setSubcategoria(''); }}
-                  className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                >
-                  <option value="">Selecione...</option>
-                  {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
-                    <option key={key} value={key}>{cat.label}</option>
-                  ))}
-                </select>
-              </div>
-              {categoria && (
-                <div>
-                  <label className="mb-1.5 block text-sm font-semibold text-foreground">Subcategoria</label>
-                  <select
-                    value={subcategoria}
-                    onChange={e => setSubcategoria(e.target.value)}
-                    className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-                  >
-                    <option value="">Selecione...</option>
-                    {EVENT_CATEGORIES[categoria as EventCategoryKey]?.subcategories.map(sub => (
-                      <option key={sub} value={sub}>{sub}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-            </>
-          ) : categoria ? (
+          <div>
+            <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
+            <select
+              value={categoria}
+              onChange={e => { setCategoria(e.target.value); setSubcategoria(''); }}
+              className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            >
+              <option value="">Selecione...</option>
+              {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
+                <option key={key} value={key}>{cat.label}</option>
+              ))}
+            </select>
+            {!isEdit && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                O evento receberá o pacote de ações recomendado para esta categoria/subcategoria.
+              </p>
+            )}
+          </div>
+          {categoria && (
             <div>
-              <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
-              <span
-                className="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold"
-                style={{ backgroundColor: (getCategoryColor(categoria) || '#8b9096') + '30', color: 'hsl(var(--foreground))' }}
+              <label className="mb-1.5 block text-sm font-semibold text-foreground">Subcategoria</label>
+              <select
+                value={subcategoria}
+                onChange={e => setSubcategoria(e.target.value)}
+                className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
               >
-                {getCategoryLabel(categoria)}
-                {subcategoria && ` · ${subcategoria}`}
-              </span>
+                <option value="">Selecione...</option>
+                {EVENT_CATEGORIES[categoria as EventCategoryKey]?.subcategories.map(sub => (
+                  <option key={sub} value={sub}>{sub}</option>
+                ))}
+              </select>
             </div>
-          ) : null}
+          )}
 
           <div>
             <label className="mb-1.5 block text-sm font-semibold text-foreground">Orientação para a campanha de vendas</label>
