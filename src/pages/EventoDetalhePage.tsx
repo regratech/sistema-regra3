@@ -343,10 +343,10 @@ export default function EventoDetalhePage() {
           <Popover>
             <PopoverTrigger asChild>
               <button
-                className={`p-1 transition-colors ${(acao as any).notes ? 'text-[#59AFC4]' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
+                className={`p-1 transition-colors ${(acao as any).notes ? 'text-primary' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
                 title="Notas"
               >
-                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? '#59AFC4' : 'none'} />
+                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? 'hsl(var(--primary))' : 'none'} />
               </button>
             </PopoverTrigger>
             <PopoverContent className="w-72" align="end">
@@ -401,10 +401,10 @@ export default function EventoDetalhePage() {
           <Popover>
             <PopoverTrigger asChild>
               <button
-                className={`p-1 transition-colors ${(acao as any).notes ? 'text-[#59AFC4]' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
+                className={`p-1 transition-colors ${(acao as any).notes ? 'text-primary' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
                 title="Notas"
               >
-                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? '#59AFC4' : 'none'} />
+                <StickyNote className="h-5 w-5" fill={(acao as any).notes ? 'hsl(var(--primary))' : 'none'} />
               </button>
             </PopoverTrigger>
             <PopoverContent className="w-72" align="end">
@@ -519,7 +519,7 @@ export default function EventoDetalhePage() {
                     backgroundColor: getCategoryColor((evento as any).event_category)
                       ? getCategoryColor((evento as any).event_category) + '30'
                       : 'hsl(var(--muted))',
-                    color: '#333',
+                    color: 'hsl(var(--foreground))',
                   }}
                 >
                   <option value="">Sem categoria</option>
@@ -538,7 +538,7 @@ export default function EventoDetalhePage() {
                     className="rounded-full px-2.5 py-1 text-xs font-bold border-0 cursor-pointer"
                     style={{
                       backgroundColor: getCategoryColor((evento as any).event_category) + '20',
-                      color: '#333',
+                      color: 'hsl(var(--foreground))',
                     }}
                   >
                     <option value="">Subcategoria...</option>
@@ -552,7 +552,7 @@ export default function EventoDetalhePage() {
               <div className="mt-1 flex items-center gap-2">
                 <span
                   className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
-                  style={{ backgroundColor: getCategoryColor((evento as any).event_category) + '30', color: '#333' }}
+                  style={{ backgroundColor: getCategoryColor((evento as any).event_category) + '30', color: 'hsl(var(--foreground))' }}
                 >
                   {getCategoryLabel((evento as any).event_category)}
                   {(evento as any).event_subcategory && ` · ${(evento as any).event_subcategory}`}

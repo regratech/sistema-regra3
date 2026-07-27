@@ -180,7 +180,7 @@ export default function EventoFormPage() {
               <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
               <span
                 className="inline-flex items-center rounded-full px-3 py-1 text-sm font-semibold"
-                style={{ backgroundColor: (getCategoryColor(categoria) || '#888') + '30', color: '#333' }}
+                style={{ backgroundColor: (getCategoryColor(categoria) || '#8b9096') + '30', color: 'hsl(var(--foreground))' }}
               >
                 {getCategoryLabel(categoria)}
                 {subcategoria && ` · ${subcategoria}`}

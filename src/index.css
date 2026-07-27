@@ -30,7 +30,7 @@
     --accent: 36 72% 49%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 6 58% 48%;        /* vermelho-tijolo discreto (só ações destrutivas) */
     --destructive-foreground: 0 0% 100%;
 
     --border: 220 13% 90%;
@@ -44,15 +44,19 @@
     --glass-shadow: 220 20% 40% / 0.06;
     --glass-glow: 36 72% 49% / 0.06;
 
-    --success: 145 60% 38%;
-    --success-foreground: 0 0% 100%;
+    /* Acentos da paleta R3 */
+    --petrol: 189 37% 38%;           /* #3E7C86 */
+    --terracota: 20 43% 51%;         /* #B26E4A */
 
-    --warning: 38 92% 48%;
+    --success: 36 72% 47%;           /* dourado — concluído / ativo */
+    --success-foreground: 40 60% 12%;
+
+    --warning: 20 43% 51%;           /* terracota — atenção */
     --warning-foreground: 0 0% 100%;
 
-    --alto: 145 55% 40%;
-    --medio: 36 80% 45%;
-    --baixo: 220 10% 55%;
+    --alto: 36 66% 43%;              /* dourado */
+    --medio: 189 37% 38%;            /* petróleo */
+    --baixo: 220 10% 52%;            /* cinza */
 
     --sidebar-background: 220 9% 17%;    /* cinza escuro (menu) */
     --sidebar-foreground: 220 12% 70%;
