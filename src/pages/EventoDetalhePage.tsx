@@ -258,6 +258,13 @@ export default function EventoDetalhePage() {
     return 'status-pendente';
   };
 
+  // Cor da linha (retângulo) por status: Concluído cinza, Iniciado branco, Pendente vermelho
+  const rowClass = (s: string) => {
+    if (s === 'Concluído') return 'row-concluido';
+    if (s === 'Pendente') return 'row-pendente';
+    return '';
+  };
+
   if (loading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
@@ -282,7 +289,7 @@ export default function EventoDetalhePage() {
   };
 
   const renderActionRow = (acao: DbAction, isHidden: boolean) => (
-    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${isOverdue(acao) ? 'overdue-row' : ''}`}>
+    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao.status)}`}>
       <td className="px-4 py-2">
         {(acao.is_user_created || isAdmin) ? (
           <input
@@ -375,7 +382,7 @@ export default function EventoDetalhePage() {
   );
 
   const renderMobileAction = (acao: DbAction, isHidden: boolean) => (
-    <div key={acao.id} className={`p-4 space-y-2 ${isOverdue(acao) ? 'overdue-row' : ''}`}>
+    <div key={acao.id} className={`p-4 space-y-2 ${rowClass(acao.status)}`}>
       <div className="flex justify-between items-start">
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>

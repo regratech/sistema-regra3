@@ -136,4 +136,9 @@
   .status-concluido { background: hsl(142 40% 40% / 0.15); color: hsl(142 45% 28%); }
   .status-iniciado  { background: #ffffff; color: #000000; border: 1px solid hsl(var(--border)); }
   .status-pendente  { background: hsl(6 64% 50% / 0.13); color: hsl(6 60% 43%); }
+
+  /* Cor da LINHA (retângulo) por status — Concluído: cinza "congelado";
+     Iniciado: branco (normal); Pendente: vermelho R3 */
+  .row-concluido { background: hsl(210 20% 96%) !important; border-left: 3px solid hsl(210 14% 84%); }
+  .row-pendente  { background: hsl(6 64% 50% / 0.06) !important; border-left: 3px solid hsl(6 64% 50% / 0.7); }
 }
