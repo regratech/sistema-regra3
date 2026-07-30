@@ -108,17 +108,31 @@ export default function EventosPage() {
     return Array.from(set).sort();
   }, [eventos]);
 
+  // Liga/desliga a campanha: a tela responde na hora (otimista) e a gravação
+  // acontece por trás; se falhar, desfaz e avisa.
   const handleToggleAcoes = async (id: string, currentOn: boolean) => {
-    await updateEvento(id, { has_actions: !currentOn, hidden: currentOn });
+    const patchCache = (on: boolean) =>
+      queryClient.setQueryData<DbEvent[]>(eventosKey, (old) =>
+        old ? old.map((e) => (e.id === id ? { ...e, has_actions: on, hidden: !on } : e)) : old,
+      );
+    patchCache(!currentOn);
+    try {
+      await updateEvento(id, { has_actions: !currentOn, hidden: currentOn });
+    } catch {
+      patchCache(currentOn);
+      toast.error('Não foi possível salvar. Tente de novo.');
+      return;
+    }
     // Ao desligar: se o admin já descontinuou este evento e não houve andamento,
     // ele sai do calendário agora (não fica ocupando espaço como "sem campanha").
     if (currentOn) {
       const removidos = await limparSugestoesOcultas();
       if (removidos > 0) {
+        queryClient.setQueryData<DbEvent[]>(eventosKey, (old) => old ? old.filter((e) => e.id !== id) : old);
         toast.info('Este evento foi descontinuado pelo administrador e saiu do seu calendário.');
+        recarregar(); // ressincroniza caso outros eventos também tenham saído
       }
     }
-    recarregar();
   };
 
   const handleDuplicateWithName = async (newName: string) => {
