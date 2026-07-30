@@ -4,9 +4,9 @@ import {
 } from '@/lib/supabase-store';
 import { useAuth } from '@/contexts/AuthContext';
 import { CalendarIcon, ToggleLeft, ToggleRight, Eye, EyeOff } from 'lucide-react';
-import { EVENT_CATEGORIES, type EventCategoryKey } from '@/lib/types';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
+import { useEventCategories } from '@/hooks/use-event-categories';
 import { toast } from 'sonner';
 
 // Formulário de evento reutilizável — usado na página (/eventos/novo, edição)
@@ -20,6 +20,7 @@ export default function EventoForm({
   const { user } = useAuth();
   const { isAdmin } = useIsAdmin();
   const { isMember, ownerId } = useMembership();
+  const eventCategories = useEventCategories();
   // Alvo do evento: usuário indicado (admin) > dono do buffet (membro) > o próprio.
   const calendarUserId = forUserId ?? (isMember && ownerId ? ownerId : user?.id);
   const isEdit = !!id;
@@ -164,7 +165,7 @@ export default function EventoForm({
           className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
         >
           <option value="">Selecione...</option>
-          {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
+          {Object.entries(eventCategories).map(([key, cat]) => (
             <option key={key} value={key}>{cat.label}</option>
           ))}
         </select>
@@ -183,7 +184,7 @@ export default function EventoForm({
             className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           >
             <option value="">Selecione...</option>
-            {EVENT_CATEGORIES[categoria as EventCategoryKey]?.subcategories.map(sub => (
+            {(eventCategories[categoria]?.subcategories ?? []).map(sub => (
               <option key={sub} value={sub}>{sub}</option>
             ))}
           </select>

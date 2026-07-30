@@ -4,8 +4,9 @@ import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, DbEvent, DbAction } from '@/lib/supabase-store';
-import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, EVENT_CATEGORIES, getCategoryColor, getCategoryLabel, type EventCategoryKey } from '@/lib/types';
-import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote } from 'lucide-react';
+import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
+import { useEventCategories } from '@/hooks/use-event-categories';
+import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -18,6 +19,7 @@ export default function EventoDetalhePage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  const eventCategories = useEventCategories();
   const [evento, setEvento] = useState<DbEvent | null>(null);
   const [acoes, setAcoes] = useState<DbAction[]>([]);
   const [sortByDate, setSortByDate] = useState(false);
@@ -283,6 +285,10 @@ export default function EventoDetalhePage() {
   };
 
   // Cor da linha (retângulo) por status: Concluído cinza, Iniciado branco, Pendente vermelho
+  // Ação "travada" pelo admin (editable=false): o usuário só muda status/visível/notas.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const podeEditarConteudo = (a: DbAction) => isAdmin || a.is_user_created || (a as any).editable !== false;
+
   // Cor do retângulo: vermelho SÓ quando Pendente e vencido; iniciado = branco,
   // concluído = cinza, pendente (no prazo) = amarelo.
   const rowClass = (a: DbAction) => {
@@ -331,7 +337,7 @@ export default function EventoDetalhePage() {
   const renderActionRow = (acao: DbAction, isHidden: boolean) => (
     <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)}`}>
       <td className="px-4 py-2">
-        {(acao.is_user_created || isAdmin) ? (
+        {podeEditarConteudo(acao) ? (
           <input
             type="text"
             value={acao.what_to_do}
@@ -341,27 +347,39 @@ export default function EventoDetalhePage() {
             style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
           />
         ) : (
-          <span className="text-sm font-medium text-foreground">{acao.what_to_do || '—'}</span>
+          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground" title="Ação padrão do método — não editável">
+            <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
+          </span>
         )}
       </td>
       <td className="px-4 py-2">
         {responsibleSelect(acao)}
       </td>
       <td className="px-4 py-2 text-center">
-        <input
-          type="number"
-          value={acao.days_to_delivery ?? ''}
-          onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
-        />
+        {podeEditarConteudo(acao) ? (
+          <input
+            type="number"
+            value={acao.days_to_delivery ?? ''}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
+            className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+          />
+        ) : (
+          <span className="text-sm font-medium text-foreground">{acao.days_to_delivery ?? '—'}</span>
+        )}
       </td>
       <td className="px-4 py-2">
-        <input
-          type="date"
-          value={acao.delivery_date || ''}
-          onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-          className="rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
-        />
+        {podeEditarConteudo(acao) ? (
+          <input
+            type="date"
+            value={acao.delivery_date || ''}
+            onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
+            className="rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+          />
+        ) : (
+          <span className="text-sm font-medium text-foreground">
+            {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
+          </span>
+        )}
       </td>
       <td className="px-4 py-2">
         <select
@@ -420,7 +438,7 @@ export default function EventoDetalhePage() {
       <div className="flex justify-between items-start">
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
-          {(acao.is_user_created || isAdmin) ? (
+          {podeEditarConteudo(acao) ? (
             <input
               type="text"
               value={acao.what_to_do}
@@ -430,7 +448,9 @@ export default function EventoDetalhePage() {
               style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
             />
           ) : (
-            <p className="text-sm font-semibold text-foreground">{acao.what_to_do || '—'}</p>
+            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+              <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
+            </p>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -479,21 +499,29 @@ export default function EventoDetalhePage() {
       <div className="flex gap-3 items-center">
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dias p/ entrega</span>
-          <input
-            type="number"
-            value={acao.days_to_delivery ?? ''}
-            onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
-          />
+          {podeEditarConteudo(acao) ? (
+            <input
+              type="number"
+              value={acao.days_to_delivery ?? ''}
+              onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
+              className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
+            />
+          ) : (
+            <p className="px-1 text-sm text-foreground">{acao.days_to_delivery ?? '—'}</p>
+          )}
         </div>
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Data de entrega</span>
-          <input
-            type="date"
-            value={acao.delivery_date || ''}
-            onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
-          />
+          {podeEditarConteudo(acao) ? (
+            <input
+              type="date"
+              value={acao.delivery_date || ''}
+              onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
+              className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
+            />
+          ) : (
+            <p className="px-1 text-sm text-foreground">{acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}</p>
+          )}
         </div>
         <div>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status</span>
@@ -558,11 +586,11 @@ export default function EventoDetalhePage() {
                   }}
                 >
                   <option value="">Sem categoria</option>
-                  {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
+                  {Object.entries(eventCategories).map(([key, cat]) => (
                     <option key={key} value={key}>{cat.label}</option>
                   ))}
                 </select>
-                {(evento as any).event_category && EVENT_CATEGORIES[(evento as any).event_category as EventCategoryKey] && (
+                {(evento as any).event_category && eventCategories[(evento as any).event_category] && (
                   <select
                     value={(evento as any).event_subcategory || ''}
                     onChange={async (e) => {
@@ -577,7 +605,7 @@ export default function EventoDetalhePage() {
                     }}
                   >
                     <option value="">Subcategoria...</option>
-                    {EVENT_CATEGORIES[(evento as any).event_category as EventCategoryKey].subcategories.map(sub => (
+                    {(eventCategories[(evento as any).event_category]?.subcategories ?? []).map(sub => (
                       <option key={sub} value={sub}>{sub}</option>
                     ))}
                   </select>

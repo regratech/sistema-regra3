@@ -229,7 +229,7 @@ export async function instantiateTemplatesForEvent(
     .order('sort_order', { ascending: true });
   if (error) throw error;
   const list = (templates ?? []) as Array<{
-    category_key: string; what_to_do: string; days_to_delivery: number | null;
+    category_key: string; what_to_do: string; days_to_delivery: number | null; editable?: boolean;
   }>;
   if (list.length === 0) return 0;
   const acoes: ActionInsert[] = list.map((t) => ({
@@ -242,10 +242,163 @@ export async function instantiateTemplatesForEvent(
     status: 'Pendente',
     hidden: false,
     is_user_created: false,
-  }));
+    // Ação padrão travada pelo admin: o usuário só muda o status.
+    editable: t.editable ?? true,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any));
   const { error: errIns } = await cal().from('actions').insert(acoes);
   if (errIns) throw errIns;
   return acoes.length;
+}
+
+// ── GERENCIAR EVENTOS (admin): categorias, pacotes de ações e eventos sugeridos ──
+
+export type DbEventCategory = { key: string; label: string; short_label: string; color: string; sort_order: number };
+export type DbEventSubcategory = { id: string; category_key: string; name: string; sort_order: number };
+export type DbActionTemplate = {
+  id: string; event_category: string; event_subcategory: string; category_key: string;
+  what_to_do: string; days_to_delivery: number | null; sort_order: number; editable: boolean;
+};
+
+export async function getEventCategoriesDb(): Promise<{ cats: DbEventCategory[]; subs: DbEventSubcategory[] }> {
+  const [c, s] = await Promise.all([
+    cal().from('event_categories' as never).select('*').order('sort_order' as never),
+    cal().from('event_subcategories' as never).select('*').order('sort_order' as never),
+  ]);
+  if (c.error) throw c.error;
+  if (s.error) throw s.error;
+  return { cats: (c.data ?? []) as unknown as DbEventCategory[], subs: (s.data ?? []) as unknown as DbEventSubcategory[] };
+}
+
+export async function upsertEventCategory(cat: DbEventCategory): Promise<void> {
+  const { error } = await cal().from('event_categories' as never).upsert(cat as never, { onConflict: 'key' });
+  if (error) throw error;
+}
+export async function deleteEventCategory(key: string): Promise<void> {
+  const { error } = await cal().from('event_categories' as never).delete().eq('key' as never, key);
+  if (error) throw error;
+}
+export async function addEventSubcategory(categoryKey: string, name: string, sortOrder: number): Promise<void> {
+  const { error } = await cal().from('event_subcategories' as never)
+    .insert({ category_key: categoryKey, name, sort_order: sortOrder } as never);
+  if (error) throw error;
+}
+export async function deleteEventSubcategory(id: string): Promise<void> {
+  const { error } = await cal().from('event_subcategories' as never).delete().eq('id' as never, id);
+  if (error) throw error;
+}
+
+export async function getTemplates(category: string, subcategory: string): Promise<DbActionTemplate[]> {
+  const { data, error } = await cal().from('action_templates')
+    .select('*')
+    .eq('event_category', category)
+    .eq('event_subcategory', subcategory)
+    .order('sort_order', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbActionTemplate[];
+}
+export async function addTemplate(t: Omit<DbActionTemplate, 'id'>): Promise<void> {
+  const { error } = await cal().from('action_templates').insert(t as never);
+  if (error) throw error;
+}
+export async function updateTemplate(id: string, patch: Partial<DbActionTemplate>): Promise<void> {
+  const { error } = await cal().from('action_templates').update(patch as never).eq('id', id);
+  if (error) throw error;
+}
+export async function deleteTemplate(id: string): Promise<void> {
+  const { error } = await cal().from('action_templates').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// Todos os eventos sugeridos (admin enxerga inclusive os ocultos).
+export async function getSuggestedEventsAdmin(): Promise<DbSuggestedEvent[]> {
+  const { data, error } = await cal().from('suggested_events' as never)
+    .select('*').order('event_date' as never, { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbSuggestedEvent[];
+}
+export async function addSuggestedEvent(s: Omit<DbSuggestedEvent, 'id' | 'created_at'>): Promise<DbSuggestedEvent> {
+  const { data, error } = await cal().from('suggested_events' as never).insert(s as never).select().single();
+  if (error) throw error;
+  return data as unknown as DbSuggestedEvent;
+}
+export async function updateSuggestedEvent(id: string, patch: Partial<DbSuggestedEvent>): Promise<void> {
+  const { error } = await cal().from('suggested_events' as never).update(patch as never).eq('id' as never, id);
+  if (error) throw error;
+}
+export async function deleteSuggestedEvent(id: string): Promise<void> {
+  const { error } = await cal().from('suggested_events' as never).delete().eq('id' as never, id);
+  if (error) throw error;
+}
+
+// Publica um evento sugerido: cria (desligado) para todos os usuários que ainda
+// não o têm, já com o pacote de ações. Retorna quantos usuários receberam.
+export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number> {
+  const owners = await getAllOwners();
+  const { data: existentes, error } = await cal().from('events')
+    .select('user_id, is_user_created')
+    .eq('name', s.name)
+    .eq('event_date', s.event_date);
+  if (error) throw error;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const jaTem = new Set(((existentes ?? []) as any[]).filter(e => e.is_user_created !== true).map(e => e.user_id as string));
+  let n = 0;
+  for (const o of owners) {
+    if (jaTem.has(o.user_id)) continue;
+    const { data: ev, error: errIns } = await cal().from('events').insert({
+      user_id: o.user_id,
+      event_date: s.event_date,
+      name: s.name,
+      sales_potential: s.sales_potential,
+      event_category: s.event_category,
+      event_subcategory: s.event_subcategory,
+      suggestion: s.suggestion ?? null,
+      has_actions: false,
+      hidden: false,
+      is_user_created: false,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any).select().single();
+    if (errIns) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((errIns as any).code === '23505') continue; // já recebeu em paralelo
+      throw errIns;
+    }
+    await instantiateTemplatesForEvent((ev as DbEvent).id, o.user_id, s.event_date, s.event_category, s.event_subcategory);
+    n++;
+  }
+  return n;
+}
+
+// Oculta um evento sugerido: remove dos calendários APENAS onde o usuário não
+// mexeu (não ligou a campanha, nenhuma ação alterada/atribuída/criada/oculta).
+// Retorna de quantos usuários foi removido.
+export async function hideSuggestedEventEverywhere(s: DbSuggestedEvent): Promise<number> {
+  const { data: evs, error } = await cal().from('events')
+    .select('id, has_actions, is_user_created')
+    .eq('name', s.name)
+    .eq('event_date', s.event_date);
+  if (error) throw error;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const oficiais = ((evs ?? []) as any[]).filter(e => e.is_user_created !== true);
+  const candidatos = oficiais.filter(e => !e.has_actions).map(e => e.id as string);
+  if (candidatos.length === 0) return 0;
+  const { data: acts, error: errActs } = await cal().from('actions')
+    .select('event_id, status, responsible, is_user_created, hidden')
+    .in('event_id', candidatos);
+  if (errActs) throw errActs;
+  const mexidos = new Set<string>();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ((acts ?? []) as any[]).forEach((a) => {
+    if (a.status !== 'Pendente' || (a.responsible ?? '') !== '' || a.is_user_created === true || a.hidden === true) {
+      mexidos.add(a.event_id as string);
+    }
+  });
+  const removiveis = candidatos.filter((id) => !mexidos.has(id));
+  if (removiveis.length > 0) {
+    const { error: errDel } = await cal().from('events').delete().in('id', removiveis);
+    if (errDel) throw errDel;
+  }
+  return removiveis.length;
 }
 
 export type EventProgress = { total: number; done: number; pct: number };
@@ -269,58 +422,13 @@ function computeActionDate(eventDate: string, daysToDelivery: number): string {
   return format(subDays(parseISO(eventDate), daysToDelivery), 'yyyy-MM-dd');
 }
 
-function createActionsTemplate(eventId: string, eventDate: string, userId: string): ActionInsert[] {
-  const make = (categoryKey: string, daysToDelivery: number, whatToDo: string): ActionInsert => ({
-    event_id: eventId,
-    user_id: userId,
-    category_key: categoryKey,
-    what_to_do: whatToDo,
-    days_to_delivery: daysToDelivery,
-    delivery_date: computeActionDate(eventDate, daysToDelivery),
-    status: 'Pendente',
-    hidden: false,
-    is_user_created: false,
-  });
-
-  return [
-    make('Criação de cardápio exclusivo', 40, 'Definir o diferencial do cardápio'),
-    make('Criação de cardápio exclusivo', 40, 'Buscar referências'),
-    make('Criação de cardápio exclusivo', 39, 'Definir itens'),
-    make('Criação de cardápio exclusivo', 38, 'Precificar cardápio e definir valor de venda'),
-    make('Criação de cardápio exclusivo', 37, 'Cardápio Pronto'),
-    make('Criação da ativação de venda', 38, 'Definir os canais de comunicação'),
-    make('Criação da ativação de venda', 38, 'Criação de textos'),
-    make('Criação da ativação de venda', 37, 'Escolha de fotos'),
-    make('Criação da ativação de venda', 37, 'Criação de artes'),
-    make('Criação da ativação de venda', 30, 'Campanha pronta'),
-    make('Produção de fotos', 36, 'Escolher louças e pratos'),
-    make('Produção de fotos', 36, 'Escolher itens que serão fotografados'),
-    make('Produção de fotos', 37, 'Alinhamento com a cozinha'),
-    make('Produção de fotos', 40, 'Contratar fotógrafo (Se necessário)'),
-    make('Produção de fotos', 34, 'Sessão de Fotos'),
-    make('Produção de fotos', 32, 'Fotos prontas'),
-    make('Posts', 30, 'Chamada para a ativação'),
-    make('Posts', 28, 'Cardápio'),
-    make('Posts', 27, 'Detalhes do cardápio'),
-    make('Posts', 10, 'Último dia para realizar o pedido'),
-    make('Posts', 8, 'Encerrando pedidos!'),
-    make('Posts', 1, 'Homenagem ao dia!'),
-    make('Sugestão de stories', 38, 'Bastidores do preparo 1'),
-    make('Sugestão de stories', 34, 'Bastidores do preparo 2'),
-    make('Sugestão de stories', 20, 'Bastidores do preparo 3'),
-    make('Sugestão de stories', 12, 'Bastidores do preparo 4'),
-    make('Sugestão de stories', 8, 'Bastidores do preparo 5'),
-    make('Sugestão de stories', 1, 'Bastidores do preparo 6'),
-    make('E-mail MKT', 30, 'Chamada para a ativação'),
-    make('E-mail MKT', 28, 'Cardápio'),
-    make('E-mail MKT', 27, 'Detalhes do cardápio'),
-    make('E-mail MKT', 10, 'Último dia para realizar o pedido'),
-    make('E-mail MKT', 8, 'Pedidos Encerrados!'),
-    make('E-mail MKT', 1, 'Homenagem ao dia!'),
-    make('Sugestão de serviços', 0, 'Exposição em feira'),
-    make('Sugestão de serviços', 0, 'Abertura da Loja no final de semana da Páscoa'),
-  ];
-}
+// O calendário-modelo agora vem do catálogo do admin (suggested_events) e as
+// ações de cada evento vêm dos pacotes (action_templates) da categoria dele.
+export type DbSuggestedEvent = {
+  id: string; name: string; event_date: string; sales_potential: string;
+  event_category: string | null; event_subcategory: string | null;
+  suggestion: string | null; visible: boolean; created_at: string;
+};
 
 export async function seedIfEmpty(userId: string): Promise<boolean> {
   const { data: existentes, error: errCheck } = await cal()
@@ -331,29 +439,32 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
   if (errCheck) throw errCheck;
   if (existentes && existentes.length > 0) return false;
 
-  const seedEvents = [
-    { date: '2026-04-05', name: 'Páscoa', potential: 'Alto' },
-    { date: '2026-05-10', name: 'Dia das Mães', potential: 'Alto' },
-    { date: '2026-06-13', name: 'Festa Junina', potential: 'Alto' },
-    { date: '2026-08-09', name: 'Dia dos Pais', potential: 'Alto' },
-    { date: '2026-09-15', name: 'Dia do Cliente / Semana do Consumidor / Mês do Consumidor', potential: 'Alto' },
-    { date: '2026-11-27', name: 'Black Friday', potential: 'Alto' },
-    { date: '2026-12-24', name: 'Natal', potential: 'Alto' },
-  ];
+  // Catálogo de eventos sugeridos (RLS entrega só os visíveis a usuários comuns;
+  // o admin enxerga todos, então filtramos por visible aqui também).
+  const { data: sugeridos, error: errSugg } = await cal()
+    .from('suggested_events' as never)
+    .select('*')
+    .eq('visible', true)
+    .order('event_date', { ascending: true });
+  if (errSugg) throw errSugg;
+  const catalogo = (sugeridos ?? []) as unknown as DbSuggestedEvent[];
+  if (catalogo.length === 0) return false;
 
-  const eventosInsert: EventInsert[] = seedEvents.map((e) => ({
+  const eventosInsert: EventInsert[] = catalogo.map((s) => ({
     user_id: userId,
-    event_date: e.date,
-    name: e.name,
-    sales_potential: e.potential,
-    event_category: 'comemorativas',
-    event_subcategory: 'Principais',
+    event_date: s.event_date,
+    name: s.name,
+    sales_potential: s.sales_potential,
+    event_category: s.event_category,
+    event_subcategory: s.event_subcategory,
+    suggestion: s.suggestion ?? null,
     // Desabilitado por padrão, porém visível na lista: o usuário opta por
     // habilitar cada campanha (o botão "Farei campanha?" liga as ações).
     has_actions: false,
     hidden: false,
     is_user_created: false,
-  }));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any));
 
   const { data: inseridos, error: errIns } = await cal()
     .from('events')
@@ -366,13 +477,11 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     throw errIns;
   }
 
-  const acoes: ActionInsert[] = [];
-  (inseridos as DbEvent[]).forEach((ev) => {
-    acoes.push(...createActionsTemplate(ev.id, ev.event_date, userId));
-  });
-  if (acoes.length > 0) {
-    const { error: errAct } = await cal().from('actions').insert(acoes);
-    if (errAct) throw errAct;
+  // Monta as ações de cada evento a partir do pacote da categoria/subcategoria.
+  for (const ev of (inseridos as DbEvent[])) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const anyEv = ev as any;
+    await instantiateTemplatesForEvent(ev.id, userId, ev.event_date, anyEv.event_category ?? null, anyEv.event_subcategory ?? null);
   }
   return true;
 }

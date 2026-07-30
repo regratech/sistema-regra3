@@ -1,0 +1,513 @@
+import { useState } from 'react';
+import { Navigate } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format, parseISO } from 'date-fns';
+import { useIsAdmin } from '@/hooks/use-is-admin';
+import { useEventCategories } from '@/hooks/use-event-categories';
+import {
+  getEventCategoriesDb, upsertEventCategory, deleteEventCategory,
+  addEventSubcategory, deleteEventSubcategory,
+  getTemplates, addTemplate, updateTemplate, deleteTemplate,
+  getSuggestedEventsAdmin, addSuggestedEvent, updateSuggestedEvent, deleteSuggestedEvent,
+  publishSuggestedEvent, hideSuggestedEventEverywhere,
+  DbActionTemplate, DbSuggestedEvent,
+} from '@/lib/supabase-store';
+import { DEFAULT_PROGRAMACOES } from '@/lib/types';
+import { Switch } from '@/components/ui/switch';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { toast } from 'sonner';
+import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff } from 'lucide-react';
+
+type Aba = 'sugeridos' | 'pacotes' | 'categorias';
+
+export default function GerenciarEventosPage() {
+  const { isAdmin, loading } = useIsAdmin();
+  const qc = useQueryClient();
+  const categorias = useEventCategories();
+  const [aba, setAba] = useState<Aba>('sugeridos');
+
+  // ── Eventos sugeridos ──
+  const { data: sugeridos = [] } = useQuery({ queryKey: ['suggested-events'], enabled: isAdmin, queryFn: getSuggestedEventsAdmin });
+  const [novoNome, setNovoNome] = useState('');
+  const [novaData, setNovaData] = useState('');
+  const [novoPotencial, setNovoPotencial] = useState('Alto');
+  const [novaCat, setNovaCat] = useState('');
+  const [novaSub, setNovaSub] = useState('');
+  const [novaOrientacao, setNovaOrientacao] = useState('');
+  const [publicarJa, setPublicarJa] = useState(true);
+  const [salvandoSugestao, setSalvandoSugestao] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [deleteSuggTarget, setDeleteSuggTarget] = useState<DbSuggestedEvent | null>(null);
+
+  const recarregarSugeridos = () => qc.invalidateQueries({ queryKey: ['suggested-events'] });
+
+  const handleCriarSugestao = async () => {
+    if (!novoNome.trim() || !novaData) { toast.error('Preencha nome e data.'); return; }
+    setSalvandoSugestao(true);
+    try {
+      const criado = await addSuggestedEvent({
+        name: novoNome.trim(), event_date: novaData, sales_potential: novoPotencial,
+        event_category: novaCat || null, event_subcategory: novaSub || null,
+        suggestion: novaOrientacao.trim() || null, visible: publicarJa,
+      });
+      if (publicarJa) {
+        const n = await publishSuggestedEvent(criado);
+        toast.success(`Evento sugerido criado e publicado para ${n} usuário(s).`);
+      } else {
+        toast.success('Evento sugerido salvo como oculto (ninguém vê ainda).');
+      }
+      setNovoNome(''); setNovaData(''); setNovaOrientacao(''); setNovaCat(''); setNovaSub('');
+      recarregarSugeridos();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao criar o evento sugerido.');
+    } finally {
+      setSalvandoSugestao(false);
+    }
+  };
+
+  const handleToggleVisivel = async (s: DbSuggestedEvent) => {
+    setBusyId(s.id);
+    try {
+      if (!s.visible) {
+        await updateSuggestedEvent(s.id, { visible: true });
+        const n = await publishSuggestedEvent({ ...s, visible: true });
+        toast.success(n > 0 ? `Publicado para ${n} usuário(s).` : 'Visível — todos já tinham este evento.');
+      } else {
+        await updateSuggestedEvent(s.id, { visible: false });
+        const n = await hideSuggestedEventEverywhere(s);
+        toast.success(`Oculto. Removido de ${n} calendário(s) sem uso; quem já mexeu mantém o evento.`);
+      }
+      recarregarSugeridos();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao alterar a visibilidade.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleExcluirSugestao = async () => {
+    if (!deleteSuggTarget) return;
+    try {
+      const alvo = deleteSuggTarget;
+      setDeleteSuggTarget(null);
+      const n = await hideSuggestedEventEverywhere(alvo); // limpa cópias sem uso
+      await deleteSuggestedEvent(alvo.id);
+      toast.success(`Sugestão excluída do catálogo (removida de ${n} calendário(s) sem uso).`);
+      recarregarSugeridos();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir.');
+    }
+  };
+
+  // ── Pacotes (ações padrão) ──
+  const catKeys = Object.keys(categorias);
+  const [pacoteCat, setPacoteCat] = useState('');
+  const [pacoteSub, setPacoteSub] = useState('');
+  const catSel = pacoteCat || catKeys[0] || '';
+  const subsDaCat = categorias[catSel]?.subcategories ?? [];
+  const subSel = pacoteSub && subsDaCat.includes(pacoteSub) ? pacoteSub : (subsDaCat[0] ?? '');
+
+  const { data: templates = [] } = useQuery({
+    queryKey: ['templates', catSel, subSel],
+    enabled: isAdmin && !!catSel && !!subSel,
+    queryFn: () => getTemplates(catSel, subSel),
+  });
+  const recarregarTemplates = () => qc.invalidateQueries({ queryKey: ['templates', catSel, subSel] });
+
+  const [tplEtapa, setTplEtapa] = useState('');
+  const [tplTexto, setTplTexto] = useState('');
+  const [tplDias, setTplDias] = useState('');
+  const [deleteTplTarget, setDeleteTplTarget] = useState<DbActionTemplate | null>(null);
+
+  const handleAddTemplate = async () => {
+    if (!tplEtapa.trim() || !tplTexto.trim()) { toast.error('Preencha a etapa e a ação.'); return; }
+    try {
+      await addTemplate({
+        event_category: catSel, event_subcategory: subSel,
+        category_key: tplEtapa.trim(), what_to_do: tplTexto.trim(),
+        days_to_delivery: tplDias === '' ? null : Number(tplDias),
+        sort_order: templates.length + 1, editable: true,
+      });
+      setTplTexto(''); setTplDias('');
+      toast.success('Ação padrão adicionada (vale para os PRÓXIMOS eventos desta categoria).');
+      recarregarTemplates();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao adicionar.');
+    }
+  };
+
+  const patchTemplate = async (id: string, patch: Partial<DbActionTemplate>) => {
+    try {
+      await updateTemplate(id, patch);
+      recarregarTemplates();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar.');
+    }
+  };
+
+  // ── Categorias ──
+  const [novaCatLabel, setNovaCatLabel] = useState('');
+  const [novaCatShort, setNovaCatShort] = useState('');
+  const [novaCatCor, setNovaCatCor] = useState('#C8912E');
+  const [novaSubNome, setNovaSubNome] = useState<Record<string, string>>({});
+  const [deleteCatTarget, setDeleteCatTarget] = useState<string | null>(null);
+
+  const { data: catsDb } = useQuery({ queryKey: ['event-categories-admin'], enabled: isAdmin, queryFn: getEventCategoriesDb });
+  const recarregarCategorias = () => {
+    qc.invalidateQueries({ queryKey: ['event-categories-admin'] });
+    qc.invalidateQueries({ queryKey: ['event-categories'] });
+  };
+
+  const slugify = (s: string) =>
+    s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+
+  const handleAddCategoria = async () => {
+    if (!novaCatLabel.trim()) { toast.error('Informe o nome da categoria.'); return; }
+    const key = slugify(novaCatShort.trim() || novaCatLabel.trim());
+    if (!key) { toast.error('Nome inválido.'); return; }
+    try {
+      await upsertEventCategory({
+        key, label: novaCatLabel.trim(),
+        short_label: novaCatShort.trim() || novaCatLabel.trim(),
+        color: novaCatCor, sort_order: (catsDb?.cats.length ?? 0) + 1,
+      });
+      setNovaCatLabel(''); setNovaCatShort('');
+      toast.success('Categoria criada.');
+      recarregarCategorias();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao criar categoria.');
+    }
+  };
+
+  const handleAddSub = async (categoryKey: string) => {
+    const nome = (novaSubNome[categoryKey] ?? '').trim();
+    if (!nome) { toast.error('Informe o nome da subcategoria.'); return; }
+    try {
+      const qtd = catsDb?.subs.filter((s) => s.category_key === categoryKey).length ?? 0;
+      await addEventSubcategory(categoryKey, nome, qtd + 1);
+      setNovaSubNome((p) => ({ ...p, [categoryKey]: '' }));
+      toast.success('Subcategoria criada.');
+      recarregarCategorias();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao criar subcategoria (já existe?).');
+    }
+  };
+
+  const handleDeleteCategoria = async () => {
+    if (!deleteCatTarget) return;
+    try {
+      await deleteEventCategory(deleteCatTarget);
+      setDeleteCatTarget(null);
+      toast.success('Categoria excluída.');
+      recarregarCategorias();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir.');
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+      </div>
+    );
+  }
+  if (!isAdmin) return <Navigate to="/eventos" replace />;
+
+  const abaBtn = (key: Aba, Icon: typeof Layers, label: string) => (
+    <button
+      onClick={() => setAba(key)}
+      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
+        aba === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+      }`}
+    >
+      <Icon className="h-4 w-4" /> {label}
+    </button>
+  );
+
+  const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
+
+  return (
+    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+      <h1 className="mb-4 text-2xl font-bold text-foreground md:text-3xl lg:hidden">Gerenciar Eventos</h1>
+
+      <div className="mb-6 flex flex-wrap gap-2">
+        {abaBtn('sugeridos', CalendarPlus, 'Eventos sugeridos')}
+        {abaBtn('pacotes', Layers, 'Ações padrão')}
+        {abaBtn('categorias', FolderCog, 'Categorias')}
+      </div>
+
+      {/* ══ EVENTOS SUGERIDOS ══ */}
+      {aba === 'sugeridos' && (
+        <div className="space-y-6">
+          <section className="glass-strong rounded-2xl p-5">
+            <h2 className="mb-1 text-lg font-semibold text-foreground">Novo evento sugerido</h2>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Sugestões aparecem no calendário de todos os usuários (desligadas — cada um decide se fará a campanha).
+            </p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <input className={inputCls} placeholder="Nome (ex.: Natal)" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} maxLength={120} />
+              <input className={inputCls} type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} />
+              <select className={inputCls} value={novoPotencial} onChange={(e) => setNovoPotencial(e.target.value)}>
+                <option value="Alto">Potencial: Alto</option>
+                <option value="Médio">Potencial: Médio</option>
+                <option value="Baixo">Potencial: Baixo</option>
+              </select>
+              <select className={inputCls} value={novaCat} onChange={(e) => { setNovaCat(e.target.value); setNovaSub(''); }}>
+                <option value="">Categoria...</option>
+                {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
+              </select>
+              <select className={inputCls} value={novaSub} onChange={(e) => setNovaSub(e.target.value)} disabled={!novaCat}>
+                <option value="">Subcategoria...</option>
+                {(categorias[novaCat]?.subcategories ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <input className={inputCls} placeholder="Orientação para a campanha (opcional)" value={novaOrientacao} onChange={(e) => setNovaOrientacao(e.target.value)} maxLength={500} />
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-4">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+                <Switch checked={publicarJa} onCheckedChange={setPublicarJa} className="data-[state=checked]:bg-success" />
+                Publicar imediatamente para todos os usuários
+              </label>
+              <Button onClick={handleCriarSugestao} disabled={salvandoSugestao}>
+                <Plus className="h-4 w-4" /> {salvandoSugestao ? 'Criando...' : 'Criar evento sugerido'}
+              </Button>
+            </div>
+          </section>
+
+          <section className="overflow-x-auto rounded-2xl border border-border">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="px-4 py-2.5">Evento</th>
+                  <th className="px-4 py-2.5">Data</th>
+                  <th className="px-4 py-2.5">Categoria</th>
+                  <th className="px-4 py-2.5">Potencial</th>
+                  <th className="px-4 py-2.5">Visível p/ usuários</th>
+                  <th className="px-4 py-2.5 text-right">Ações</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sugeridos.length === 0 ? (
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Nenhum evento sugerido ainda.</td></tr>
+                ) : sugeridos.map((s) => (
+                  <tr key={s.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
+                    <td className="px-4 py-2.5 font-medium text-foreground">{s.name}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(parseISO(s.event_date), 'dd/MM/yyyy')}</td>
+                    <td className="px-4 py-2.5 text-muted-foreground">
+                      {s.event_category ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categorias[s.event_category]?.color }} />
+                          {categorias[s.event_category]?.shortLabel ?? s.event_category}{s.event_subcategory ? ` · ${s.event_subcategory}` : ''}
+                        </span>
+                      ) : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">{s.sales_potential}</td>
+                    <td className="px-4 py-2.5">
+                      <label className="inline-flex cursor-pointer items-center gap-2">
+                        <Switch checked={s.visible} disabled={busyId === s.id} onCheckedChange={() => handleToggleVisivel(s)} className="data-[state=checked]:bg-success" />
+                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${s.visible ? 'text-success' : 'text-muted-foreground'}`}>
+                          {s.visible ? <><Eye className="h-3.5 w-3.5" /> Visível</> : <><EyeOff className="h-3.5 w-3.5" /> Oculto</>}
+                        </span>
+                      </label>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button onClick={() => setDeleteSuggTarget(s)} title="Excluir do catálogo"
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
+      )}
+
+      {/* ══ AÇÕES PADRÃO (PACOTES) ══ */}
+      {aba === 'pacotes' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <select className={inputCls} value={catSel} onChange={(e) => { setPacoteCat(e.target.value); setPacoteSub(''); }}>
+              {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
+            </select>
+            <select className={inputCls} value={subSel} onChange={(e) => setPacoteSub(e.target.value)}>
+              {subsDaCat.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Este pacote é montado automaticamente quando alguém cria um evento desta categoria/subcategoria.
+            </p>
+          </div>
+
+          <section className="overflow-x-auto rounded-2xl border border-border">
+            <table className="w-full min-w-[860px] text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="px-4 py-2.5 w-56">Etapa</th>
+                  <th className="px-4 py-2.5">O que fazer</th>
+                  <th className="px-4 py-2.5 w-28 text-center">Dias p/ entrega</th>
+                  <th className="px-4 py-2.5 w-40">Usuário pode editar?</th>
+                  <th className="px-4 py-2.5 w-16 text-right"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {templates.length === 0 ? (
+                  <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
+                    Nenhuma ação padrão nesta categoria/subcategoria ainda — adicione abaixo.
+                  </td></tr>
+                ) : templates.map((t) => (
+                  <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
+                    <td className="px-4 py-2">
+                      <input defaultValue={t.category_key} list="etapas-catalogo" maxLength={80}
+                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.category_key) patchTemplate(t.id, { category_key: e.target.value.trim() }); }}
+                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input defaultValue={t.what_to_do} maxLength={200}
+                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.what_to_do) patchTemplate(t.id, { what_to_do: e.target.value.trim() }); }}
+                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2 text-center">
+                      <input type="number" defaultValue={t.days_to_delivery ?? ''}
+                        onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) patchTemplate(t.id, { days_to_delivery: v }); }}
+                        className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2">
+                        <Switch checked={t.editable} onCheckedChange={(v) => patchTemplate(t.id, { editable: v })} className="data-[state=checked]:bg-success" />
+                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${t.editable ? 'text-success' : 'text-muted-foreground'}`}>
+                          {t.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
+                        </span>
+                      </label>
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={() => setDeleteTplTarget(t)} title="Excluir ação padrão"
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <datalist id="etapas-catalogo">
+            {DEFAULT_PROGRAMACOES.map((p) => <option key={p} value={p} />)}
+          </datalist>
+
+          <section className="glass-strong rounded-2xl p-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Etapa</label>
+                <Input value={tplEtapa} onChange={(e) => setTplEtapa(e.target.value)} list="etapas-catalogo" placeholder="Ex.: Posts" maxLength={80} />
+              </div>
+              <div className="flex-[2]">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
+                <Input value={tplTexto} onChange={(e) => setTplTexto(e.target.value)} placeholder="Descreva a ação..." maxLength={200}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleAddTemplate(); }} />
+              </div>
+              <div className="w-32">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
+                <Input type="number" value={tplDias} onChange={(e) => setTplDias(e.target.value)} placeholder="30" />
+              </div>
+              <Button onClick={handleAddTemplate} className="shrink-0"><Plus className="h-4 w-4" /> Adicionar</Button>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Mudanças no pacote valem para os <strong>próximos</strong> eventos criados — eventos existentes não são alterados.
+            </p>
+          </section>
+        </div>
+      )}
+
+      {/* ══ CATEGORIAS ══ */}
+      {aba === 'categorias' && (
+        <div className="space-y-6">
+          <section className="glass-strong rounded-2xl p-5">
+            <h2 className="mb-4 text-lg font-semibold text-foreground">Nova categoria</h2>
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome completo</label>
+                <Input value={novaCatLabel} onChange={(e) => setNovaCatLabel(e.target.value)} placeholder="Ex.: Ações de Parcerias" maxLength={60} />
+              </div>
+              <div className="w-full sm:w-44">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome curto</label>
+                <Input value={novaCatShort} onChange={(e) => setNovaCatShort(e.target.value)} placeholder="Ex.: Parcerias" maxLength={20} />
+              </div>
+              <div className="w-full sm:w-28">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Cor</label>
+                <input type="color" value={novaCatCor} onChange={(e) => setNovaCatCor(e.target.value)}
+                  className="h-10 w-full cursor-pointer rounded-lg border border-border bg-background p-1" />
+              </div>
+              <Button onClick={handleAddCategoria} className="shrink-0"><Plus className="h-4 w-4" /> Criar</Button>
+            </div>
+          </section>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            {(catsDb?.cats ?? []).map((c) => {
+              const subs = (catsDb?.subs ?? []).filter((s) => s.category_key === c.key);
+              return (
+                <section key={c.key} className="glass rounded-2xl p-5">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <h3 className="flex min-w-0 items-center gap-2 text-base font-bold text-foreground">
+                      <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                      <span className="truncate">{c.label}</span>
+                      <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{c.short_label}</span>
+                    </h3>
+                    <button onClick={() => setDeleteCatTarget(c.key)} title="Excluir categoria"
+                      className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="mb-3 flex flex-wrap gap-1.5">
+                    {subs.length === 0 && <span className="text-xs text-muted-foreground">Sem subcategorias.</span>}
+                    {subs.map((s) => (
+                      <span key={s.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground">
+                        {s.name}
+                        <button onClick={async () => { await deleteEventSubcategory(s.id); recarregarCategorias(); }}
+                          title="Remover subcategoria" className="text-muted-foreground transition-colors hover:text-destructive">×</button>
+                      </span>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <Input value={novaSubNome[c.key] ?? ''} onChange={(e) => setNovaSubNome((p) => ({ ...p, [c.key]: e.target.value }))}
+                      placeholder="Nova subcategoria..." maxLength={60}
+                      onKeyDown={(e) => { if (e.key === 'Enter') handleAddSub(c.key); }} />
+                    <Button variant="outline" onClick={() => handleAddSub(c.key)} className="shrink-0"><Plus className="h-4 w-4" /></Button>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={!!deleteSuggTarget}
+        onOpenChange={(o) => !o && setDeleteSuggTarget(null)}
+        title="Excluir evento sugerido?"
+        description={`"${deleteSuggTarget?.name}" sai do catálogo e é removido dos calendários onde o usuário ainda não mexeu. Quem já iniciou algo mantém o evento.`}
+        onConfirm={handleExcluirSugestao}
+        confirmLabel="Excluir"
+      />
+      <ConfirmDialog
+        open={!!deleteTplTarget}
+        onOpenChange={(o) => !o && setDeleteTplTarget(null)}
+        title="Excluir ação padrão?"
+        description={`"${deleteTplTarget?.what_to_do}" deixa de entrar nos próximos eventos desta categoria. Eventos já criados não são afetados.`}
+        onConfirm={async () => { if (deleteTplTarget) { await deleteTemplate(deleteTplTarget.id); setDeleteTplTarget(null); recarregarTemplates(); toast.success('Ação padrão excluída.'); } }}
+        confirmLabel="Excluir"
+      />
+      <ConfirmDialog
+        open={!!deleteCatTarget}
+        onOpenChange={(o) => !o && setDeleteCatTarget(null)}
+        title="Excluir categoria?"
+        description="As subcategorias dela também somem. Eventos existentes mantêm a etiqueta antiga, mas ela some dos formulários. Os pacotes de ações desta categoria deixam de ser aplicados."
+        onConfirm={handleDeleteCategoria}
+        confirmLabel="Excluir"
+      />
+    </div>
+  );
+}

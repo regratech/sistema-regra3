@@ -5,7 +5,8 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil, Users } from 'lucide-react';
 import { getEventos, getEventosByUser, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, getAllOwners, getEventIdsByResponsible, DbEvent } from '@/lib/supabase-store';
-import { EVENT_CATEGORIES, getCategoryColor } from '@/lib/types';
+import { getCategoryColor } from '@/lib/types';
+import { useEventCategories } from '@/hooks/use-event-categories';
 import { Switch } from '@/components/ui/switch';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
@@ -22,6 +23,7 @@ import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
 export default function EventosPage() {
   const { user } = useAuth();
   const { isAdmin } = useIsAdmin();
+  const eventCategories = useEventCategories();
   const { isMember, isTeamAdmin, ownerId, loading: membershipLoading, name: myName } = useMembership();
   const queryClient = useQueryClient();
   // Persistido: o admin não perde o usuário ao trocar de aba.
@@ -244,7 +246,7 @@ export default function EventosPage() {
       {/* Category filter buttons — no mobile cabem em uma linha só (menores);
           no desktop voltam ao tamanho normal e podem quebrar se preciso. */}
       <div className="mb-6 flex flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
-        {(Object.entries(EVENT_CATEGORIES) as [string, { label: string; color: string }][]).map(([key, cat]) => {
+        {(Object.entries(eventCategories) as [string, { label: string; color: string }][]).map(([key, cat]) => {
           const active = categoryFilter === key;
           return (
             <button

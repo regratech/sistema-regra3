@@ -29,14 +29,24 @@ export const EVENT_CATEGORIES: Record<EventCategoryKey, EventCategoryDef> = {
   },
 };
 
+// Categorias vindas do banco (aba Gerenciar Eventos). O mapa fixo acima vira
+// fallback até o hook useEventCategories carregar (e para casos offline).
+let DYNAMIC_CATEGORIES: Record<string, EventCategoryDef> | null = null;
+export function setDynamicCategories(map: Record<string, EventCategoryDef>) {
+  DYNAMIC_CATEGORIES = map;
+}
+export function getAllCategories(): Record<string, EventCategoryDef> {
+  return DYNAMIC_CATEGORIES ?? (EVENT_CATEGORIES as Record<string, EventCategoryDef>);
+}
+
 export function getCategoryColor(categoryKey: string | null | undefined): string | undefined {
   if (!categoryKey) return undefined;
-  return (EVENT_CATEGORIES as Record<string, EventCategoryDef>)[categoryKey]?.color;
+  return getAllCategories()[categoryKey]?.color;
 }
 
 export function getCategoryLabel(categoryKey: string | null | undefined): string | undefined {
   if (!categoryKey) return undefined;
-  return (EVENT_CATEGORIES as Record<string, EventCategoryDef>)[categoryKey]?.label;
+  return getAllCategories()[categoryKey]?.label;
 }
 
 export interface Evento {

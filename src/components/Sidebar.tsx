@@ -7,7 +7,7 @@ import { useBuffetName } from '@/hooks/use-buffet-name';
 import { cn } from '@/lib/utils';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog } from 'lucide-react';
 
 const NAV = [
   { label: 'Ver Campanhas', href: '/eventos', icon: CalendarDays },
@@ -45,8 +45,10 @@ export default function Sidebar() {
     location.pathname === href || location.pathname.startsWith(href + '/');
 
   // Membros não têm aba de Configurações (a gestão de equipe é do dono/admin).
+  // Admin ganha também "Gerenciar Eventos" (categorias, pacotes e sugestões).
   const navItems = [
     ...NAV,
+    ...(isAdmin ? [{ label: 'Gerenciar Eventos', href: '/gerenciar-eventos', icon: FolderCog }] : []),
     ...(isMember
       ? []
       : [isAdmin

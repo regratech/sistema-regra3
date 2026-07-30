@@ -3,7 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO, addDays } from 'date-fns';
 import { getAcoes, getAcoesByUser, getEvento, updateAcao, getAllOwners, getMyMembers, seedIfEmpty, DbAction, DbEvent } from '@/lib/supabase-store';
-import { EVENT_CATEGORIES, getCategoryColor } from '@/lib/types';
+import { getAllCategories, getCategoryColor } from '@/lib/types';
+import { useEventCategories } from '@/hooks/use-event-categories';
 import { CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
@@ -19,7 +20,7 @@ const KANBAN_COLS = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'] as const;
 
 function catInfo(key?: string | null) {
   if (!key) return null;
-  const def = (EVENT_CATEGORIES as Record<string, { color: string; shortLabel: string }>)[key];
+  const def = getAllCategories()[key];
   return def ? { color: def.color, label: def.shortLabel } : null;
 }
 
@@ -51,6 +52,7 @@ export default function ProximasAcoesPage() {
   const [search, setSearch] = useState('');
   const { isAdmin } = useIsAdmin();
   const { user } = useAuth();
+  useEventCategories(); // popula o mapa dinâmico de cores/labels das categorias
   const { isMember, isEditor, isTeamAdmin, name: myName, ownerId, loading: membershipLoading } = useMembership();
   // "Editor pleno" = dono/admin ou membro admin da equipe: edita tudo do buffet.
   const isFullEditor = !isMember || isTeamAdmin;
