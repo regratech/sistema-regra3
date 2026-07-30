@@ -472,10 +472,12 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
   if (error) throw error;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const jaTem = new Set(((existentes ?? []) as any[]).filter(e => e.is_user_created !== true).map(e => e.user_id as string));
-  let n = 0;
-  for (const o of owners) {
-    if (jaTem.has(o.user_id)) continue;
-    const { data: ev, error: errIns } = await cal().from('events').insert({
+  const alvos = owners.filter((o) => !jaTem.has(o.user_id));
+  if (alvos.length === 0) return 0;
+
+  // Insere os eventos de uma vez (1 round-trip em vez de N).
+  const { data: criados, error: errIns } = await cal().from('events').insert(
+    alvos.map((o) => ({
       user_id: o.user_id,
       event_date: s.event_date,
       name: s.name,
@@ -486,21 +488,36 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
       has_actions: false,
       hidden: false,
       is_user_created: false,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).select().single();
-    if (errIns) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if ((errIns as any).code === '23505') continue; // já recebeu em paralelo
-      throw errIns;
-    }
-    await insertPackForEvent((ev as DbEvent).id, o.user_id, s.event_date, pack);
-    n++;
+    })) as never,
+  ).select();
+  if (errIns) throw errIns;
+  const novos = (criados ?? []) as DbEvent[];
+
+  // E as ações de todos os eventos também de uma vez.
+  if (pack.length > 0 && novos.length > 0) {
+    const acoes: ActionInsert[] = novos.flatMap((ev) =>
+      pack.map((t) => ({
+        event_id: ev.id,
+        user_id: ev.user_id,
+        category_key: t.category_key,
+        what_to_do: t.what_to_do,
+        days_to_delivery: t.days_to_delivery,
+        delivery_date: t.days_to_delivery != null ? computeActionDate(s.event_date, t.days_to_delivery) : null,
+        status: 'Pendente',
+        hidden: false,
+        is_user_created: false,
+        editable: t.editable ?? true,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any)),
+    );
+    const { error: errAct } = await cal().from('actions').insert(acoes);
+    if (errAct) throw errAct;
   }
-  return n;
+  return novos.length;
 }
 
-// Oculta um evento sugerido: remove dos calendários APENAS onde o usuário não
-// mexeu (não ligou a campanha, nenhuma ação alterada/atribuída/criada/oculta).
+// Oculta um evento sugerido: some APENAS para quem NÃO ligou a campanha e NÃO
+// iniciou nenhuma ação (regra do admin). Quem ligou ou iniciou mantém o evento.
 // Retorna de quantos usuários foi removido.
 export async function hideSuggestedEventEverywhere(s: DbSuggestedEvent): Promise<number> {
   const { data: evs, error } = await cal().from('events')
@@ -513,22 +530,38 @@ export async function hideSuggestedEventEverywhere(s: DbSuggestedEvent): Promise
   const candidatos = oficiais.filter(e => !e.has_actions).map(e => e.id as string);
   if (candidatos.length === 0) return 0;
   const { data: acts, error: errActs } = await cal().from('actions')
-    .select('event_id, status, responsible, is_user_created, hidden')
+    .select('event_id, status')
     .in('event_id', candidatos);
   if (errActs) throw errActs;
-  const mexidos = new Set<string>();
+  const iniciados = new Set<string>();
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ((acts ?? []) as any[]).forEach((a) => {
-    if (a.status !== 'Pendente' || (a.responsible ?? '') !== '' || a.is_user_created === true || a.hidden === true) {
-      mexidos.add(a.event_id as string);
-    }
+    if (a.status !== 'Pendente') iniciados.add(a.event_id as string);
   });
-  const removiveis = candidatos.filter((id) => !mexidos.has(id));
+  const removiveis = candidatos.filter((id) => !iniciados.has(id));
   if (removiveis.length > 0) {
     const { error: errDel } = await cal().from('events').delete().in('id', removiveis);
     if (errDel) throw errDel;
   }
   return removiveis.length;
+}
+
+// EXCLUI um evento sugerido de verdade: sai do catálogo e é REMOVIDO do
+// calendário de TODOS os usuários (inclusive de quem já mexeu).
+export async function deleteSuggestedEventEverywhere(s: DbSuggestedEvent): Promise<number> {
+  const { data: evs, error } = await cal().from('events')
+    .select('id, is_user_created')
+    .eq('name', s.name)
+    .eq('event_date', s.event_date);
+  if (error) throw error;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ids = ((evs ?? []) as any[]).filter(e => e.is_user_created !== true).map(e => e.id as string);
+  if (ids.length > 0) {
+    const { error: errDel } = await cal().from('events').delete().in('id', ids);
+    if (errDel) throw errDel;
+  }
+  await deleteSuggestedEvent(s.id);
+  return ids.length;
 }
 
 export type EventProgress = { total: number; done: number; pct: number };

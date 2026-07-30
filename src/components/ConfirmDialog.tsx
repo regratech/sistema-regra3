@@ -33,7 +33,8 @@ export default function ConfirmDialog({
       <AlertDialogContent className="glass-strong">
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
+          {/* whitespace-pre-line: permite quebrar parágrafos com \n na descrição */}
+          {description && <AlertDialogDescription className="whitespace-pre-line">{description}</AlertDialogDescription>}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>

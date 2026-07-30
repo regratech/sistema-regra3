@@ -9,7 +9,7 @@ import {
   addEventSubcategory, deleteEventSubcategory,
   getTemplates, addTemplate, updateTemplate, deleteTemplate,
   getSuggestedEventsAdmin, addSuggestedEvent, updateSuggestedEvent, deleteSuggestedEvent,
-  publishSuggestedEvent, hideSuggestedEventEverywhere,
+  publishSuggestedEvent, hideSuggestedEventEverywhere, deleteSuggestedEventEverywhere,
   getSuggestedEventActions, addSuggestedEventAction, updateSuggestedEventAction, deleteSuggestedEventAction,
   importCategoryPackToSuggestion, duplicateSuggestedEvent, renameSuggestedBlock, deleteSuggestedBlock,
   DbActionTemplate, DbSuggestedEvent, DbSuggestedEventAction,
@@ -72,23 +72,27 @@ export default function GerenciarEventosPage() {
     }
   };
 
+  // Toggle instantâneo: a lista atualiza na hora (cache) e a publicação/ocultação
+  // roda por trás; se falhar, desfaz e avisa.
   const handleToggleVisivel = async (s: DbSuggestedEvent) => {
-    setBusyId(s.id);
+    const novoVisivel = !s.visible;
+    qc.setQueryData<DbSuggestedEvent[]>(['suggested-events'], (old) =>
+      old ? old.map((x) => (x.id === s.id ? { ...x, visible: novoVisivel } : x)) : old,
+    );
     try {
-      if (!s.visible) {
-        await updateSuggestedEvent(s.id, { visible: true });
+      await updateSuggestedEvent(s.id, { visible: novoVisivel });
+      if (novoVisivel) {
         const n = await publishSuggestedEvent({ ...s, visible: true });
         toast.success(n > 0 ? `Publicado para ${n} usuário(s).` : 'Visível — todos já tinham este evento.');
       } else {
-        await updateSuggestedEvent(s.id, { visible: false });
         const n = await hideSuggestedEventEverywhere(s);
-        toast.success(`Oculto. Removido de ${n} calendário(s) sem uso; quem já mexeu mantém o evento.`);
+        toast.success(`Oculto. Sumiu de ${n} calendário(s); quem ligou a campanha ou já iniciou mantém o evento.`);
       }
-      recarregarSugeridos();
     } catch (e) {
+      qc.setQueryData<DbSuggestedEvent[]>(['suggested-events'], (old) =>
+        old ? old.map((x) => (x.id === s.id ? { ...x, visible: s.visible } : x)) : old,
+      );
       toast.error((e as Error).message || 'Erro ao alterar a visibilidade.');
-    } finally {
-      setBusyId(null);
     }
   };
 
@@ -108,14 +112,15 @@ export default function GerenciarEventosPage() {
 
   const handleExcluirSugestao = async () => {
     if (!deleteSuggTarget) return;
+    const alvo = deleteSuggTarget;
+    setDeleteSuggTarget(null);
+    // Some da lista na hora; se falhar, recarrega e avisa.
+    qc.setQueryData<DbSuggestedEvent[]>(['suggested-events'], (old) => old ? old.filter((x) => x.id !== alvo.id) : old);
     try {
-      const alvo = deleteSuggTarget;
-      setDeleteSuggTarget(null);
-      const n = await hideSuggestedEventEverywhere(alvo); // limpa cópias sem uso
-      await deleteSuggestedEvent(alvo.id);
-      toast.success(`Sugestão excluída do catálogo (removida de ${n} calendário(s) sem uso).`);
-      recarregarSugeridos();
+      const n = await deleteSuggestedEventEverywhere(alvo);
+      toast.success(`"${alvo.name}" excluído — removido do calendário de ${n} usuário(s).`);
     } catch (e) {
+      recarregarSugeridos();
       toast.error((e as Error).message || 'Erro ao excluir.');
     }
   };
@@ -526,10 +531,13 @@ export default function GerenciarEventosPage() {
       <ConfirmDialog
         open={!!deleteSuggTarget}
         onOpenChange={(o) => !o && setDeleteSuggTarget(null)}
-        title="Excluir evento sugerido?"
-        description={`"${deleteSuggTarget?.name}" sai do catálogo e é removido dos calendários onde o usuário ainda não mexeu. Quem já iniciou algo mantém o evento.`}
+        title={`Excluir "${deleteSuggTarget?.name}" para TODOS os usuários?`}
+        description={
+          'Atenção: o evento vai DESAPARECER do calendário de todos os usuários — inclusive de quem já ligou a campanha, atribuiu responsáveis ou concluiu ações. Todo esse trabalho será perdido e não há como desfazer.\n\n' +
+          'Se você só quer parar de oferecer o evento daqui pra frente, use o botão "Visível" para ocultar: assim ele some apenas para quem ainda não começou.'
+        }
         onConfirm={handleExcluirSugestao}
-        confirmLabel="Excluir"
+        confirmLabel="Sim, excluir para todos"
       />
       <ConfirmDialog
         open={!!deleteTplTarget}
