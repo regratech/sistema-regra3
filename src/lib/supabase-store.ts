@@ -331,10 +331,122 @@ export async function deleteSuggestedEvent(id: string): Promise<void> {
   if (error) throw error;
 }
 
+// ── Ações padrão POR evento sugerido (ex.: a sequência própria da Páscoa) ──
+export type DbSuggestedEventAction = {
+  id: string; suggested_event_id: string; category_key: string; what_to_do: string;
+  days_to_delivery: number | null; sort_order: number; editable: boolean;
+};
+
+export async function getSuggestedEventActions(suggId: string): Promise<DbSuggestedEventAction[]> {
+  const { data, error } = await cal().from('suggested_event_actions' as never)
+    .select('*')
+    .eq('suggested_event_id' as never, suggId)
+    .order('sort_order' as never, { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as DbSuggestedEventAction[];
+}
+export async function addSuggestedEventAction(a: Omit<DbSuggestedEventAction, 'id'>): Promise<void> {
+  const { error } = await cal().from('suggested_event_actions' as never).insert(a as never);
+  if (error) throw error;
+}
+export async function updateSuggestedEventAction(id: string, patch: Partial<DbSuggestedEventAction>): Promise<void> {
+  const { error } = await cal().from('suggested_event_actions' as never).update(patch as never).eq('id' as never, id);
+  if (error) throw error;
+}
+export async function deleteSuggestedEventAction(id: string): Promise<void> {
+  const { error } = await cal().from('suggested_event_actions' as never).delete().eq('id' as never, id);
+  if (error) throw error;
+}
+
+// Copia o pacote genérico da categoria para dentro do evento sugerido
+// (ponto de partida para o admin personalizar). Retorna quantas copiou.
+export async function importCategoryPackToSuggestion(s: DbSuggestedEvent): Promise<number> {
+  if (!s.event_category || !s.event_subcategory) return 0;
+  const pack = await getTemplates(s.event_category, s.event_subcategory);
+  if (pack.length === 0) return 0;
+  const rows = pack.map((t, i) => ({
+    suggested_event_id: s.id,
+    category_key: t.category_key,
+    what_to_do: t.what_to_do,
+    days_to_delivery: t.days_to_delivery,
+    sort_order: i + 1,
+    editable: t.editable,
+  }));
+  const { error } = await cal().from('suggested_event_actions' as never).insert(rows as never);
+  if (error) throw error;
+  return rows.length;
+}
+
+// Duplica um evento sugerido COM as ações próprias (nasce oculto, para ajustar
+// antes de publicar). Retorna a cópia.
+export async function duplicateSuggestedEvent(s: DbSuggestedEvent): Promise<DbSuggestedEvent> {
+  let copia: DbSuggestedEvent | null = null;
+  for (let tent = 0; tent < 5 && !copia; tent++) {
+    const nome = tent === 0 ? `${s.name} (Cópia)` : `${s.name} (Cópia ${tent + 1})`;
+    const { data, error } = await cal().from('suggested_events' as never).insert({
+      name: nome, event_date: s.event_date, sales_potential: s.sales_potential,
+      event_category: s.event_category, event_subcategory: s.event_subcategory,
+      suggestion: s.suggestion, visible: false,
+    } as never).select().single();
+    if (error) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      if ((error as any).code === '23505') continue; // nome+data já existe: tenta o próximo
+      throw error;
+    }
+    copia = data as unknown as DbSuggestedEvent;
+  }
+  if (!copia) throw new Error('Não foi possível duplicar (muitas cópias com o mesmo nome/data).');
+  const acoes = await getSuggestedEventActions(s.id);
+  if (acoes.length > 0) {
+    const rows = acoes.map((a) => ({
+      suggested_event_id: copia!.id,
+      category_key: a.category_key,
+      what_to_do: a.what_to_do,
+      days_to_delivery: a.days_to_delivery,
+      sort_order: a.sort_order,
+      editable: a.editable,
+    }));
+    const { error } = await cal().from('suggested_event_actions' as never).insert(rows as never);
+    if (error) throw error;
+  }
+  return copia;
+}
+
+// Pacote efetivo de um evento sugerido: as ações PRÓPRIAS dele; se não tiver,
+// o pacote genérico da categoria/subcategoria.
+type PackItem = { category_key: string; what_to_do: string; days_to_delivery: number | null; editable: boolean };
+async function getPackForSuggestion(s: DbSuggestedEvent): Promise<PackItem[]> {
+  const proprias = await getSuggestedEventActions(s.id);
+  if (proprias.length > 0) return proprias;
+  if (s.event_category && s.event_subcategory) return getTemplates(s.event_category, s.event_subcategory);
+  return [];
+}
+
+async function insertPackForEvent(eventId: string, userId: string, eventDate: string, pack: PackItem[]): Promise<number> {
+  if (pack.length === 0) return 0;
+  const acoes: ActionInsert[] = pack.map((t) => ({
+    event_id: eventId,
+    user_id: userId,
+    category_key: t.category_key,
+    what_to_do: t.what_to_do,
+    days_to_delivery: t.days_to_delivery,
+    delivery_date: t.days_to_delivery != null ? computeActionDate(eventDate, t.days_to_delivery) : null,
+    status: 'Pendente',
+    hidden: false,
+    is_user_created: false,
+    editable: t.editable ?? true,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  } as any));
+  const { error } = await cal().from('actions').insert(acoes);
+  if (error) throw error;
+  return acoes.length;
+}
+
 // Publica um evento sugerido: cria (desligado) para todos os usuários que ainda
 // não o têm, já com o pacote de ações. Retorna quantos usuários receberam.
 export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number> {
   const owners = await getAllOwners();
+  const pack = await getPackForSuggestion(s);
   const { data: existentes, error } = await cal().from('events')
     .select('user_id, is_user_created')
     .eq('name', s.name)
@@ -363,7 +475,7 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
       if ((errIns as any).code === '23505') continue; // já recebeu em paralelo
       throw errIns;
     }
-    await instantiateTemplatesForEvent((ev as DbEvent).id, o.user_id, s.event_date, s.event_category, s.event_subcategory);
+    await insertPackForEvent((ev as DbEvent).id, o.user_id, s.event_date, pack);
     n++;
   }
   return n;
@@ -477,11 +589,13 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     throw errIns;
   }
 
-  // Monta as ações de cada evento a partir do pacote da categoria/subcategoria.
+  // Monta as ações de cada evento a partir do pacote efetivo da sugestão
+  // (ações próprias do evento sugerido; senão, o pacote da categoria).
   for (const ev of (inseridos as DbEvent[])) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const anyEv = ev as any;
-    await instantiateTemplatesForEvent(ev.id, userId, ev.event_date, anyEv.event_category ?? null, anyEv.event_subcategory ?? null);
+    const sugestao = catalogo.find((s) => s.name === ev.name && s.event_date === ev.event_date);
+    if (!sugestao) continue;
+    const pack = await getPackForSuggestion(sugestao);
+    await insertPackForEvent(ev.id, userId, ev.event_date, pack);
   }
   return true;
 }

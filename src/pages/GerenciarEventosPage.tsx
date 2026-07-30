@@ -10,15 +10,17 @@ import {
   getTemplates, addTemplate, updateTemplate, deleteTemplate,
   getSuggestedEventsAdmin, addSuggestedEvent, updateSuggestedEvent, deleteSuggestedEvent,
   publishSuggestedEvent, hideSuggestedEventEverywhere,
+  getSuggestedEventActions, addSuggestedEventAction, updateSuggestedEventAction, deleteSuggestedEventAction,
+  importCategoryPackToSuggestion, duplicateSuggestedEvent,
   DbActionTemplate, DbSuggestedEvent,
 } from '@/lib/supabase-store';
-import { DEFAULT_PROGRAMACOES } from '@/lib/types';
+import { DEFAULT_PROGRAMACOES, type EventCategoryDef } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
-import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff } from 'lucide-react';
+import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes' | 'categorias';
 
@@ -40,6 +42,8 @@ export default function GerenciarEventosPage() {
   const [salvandoSugestao, setSalvandoSugestao] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteSuggTarget, setDeleteSuggTarget] = useState<DbSuggestedEvent | null>(null);
+  // Evento sugerido aberto no editor (dados + ações próprias).
+  const [editando, setEditando] = useState<DbSuggestedEvent | null>(null);
 
   const recarregarSugeridos = () => qc.invalidateQueries({ queryKey: ['suggested-events'] });
 
@@ -82,6 +86,20 @@ export default function GerenciarEventosPage() {
       recarregarSugeridos();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao alterar a visibilidade.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDuplicarSugestao = async (s: DbSuggestedEvent) => {
+    setBusyId(s.id);
+    try {
+      const copia = await duplicateSuggestedEvent(s);
+      toast.success(`"${copia.name}" criado (oculto) — ajuste e publique quando quiser.`);
+      recarregarSugeridos();
+      setEditando(copia);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao duplicar.');
     } finally {
       setBusyId(null);
     }
@@ -239,8 +257,18 @@ export default function GerenciarEventosPage() {
         {abaBtn('categorias', FolderCog, 'Categorias')}
       </div>
 
-      {/* ══ EVENTOS SUGERIDOS ══ */}
-      {aba === 'sugeridos' && (
+      {/* ══ EVENTOS SUGERIDOS — EDITOR ══ */}
+      {aba === 'sugeridos' && editando && (
+        <SuggestionEditor
+          key={editando.id}
+          s={editando}
+          categorias={categorias}
+          onBack={() => { setEditando(null); recarregarSugeridos(); }}
+        />
+      )}
+
+      {/* ══ EVENTOS SUGERIDOS — LISTA ══ */}
+      {aba === 'sugeridos' && !editando && (
         <div className="space-y-6">
           <section className="glass-strong rounded-2xl p-5">
             <h2 className="mb-1 text-lg font-semibold text-foreground">Novo evento sugerido</h2>
@@ -313,10 +341,20 @@ export default function GerenciarEventosPage() {
                       </label>
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <button onClick={() => setDeleteSuggTarget(s)} title="Excluir do catálogo"
-                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center justify-end gap-1">
+                        <button onClick={() => setEditando(s)} title="Editar evento e ações padrão"
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+                          <Pencil className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => handleDuplicarSugestao(s)} disabled={busyId === s.id} title="Duplicar com as ações"
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50">
+                          <Copy className="h-4 w-4" />
+                        </button>
+                        <button onClick={() => setDeleteSuggTarget(s)} title="Excluir do catálogo"
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -508,6 +546,220 @@ export default function GerenciarEventosPage() {
         onConfirm={handleDeleteCategoria}
         confirmLabel="Excluir"
       />
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════════════════
+// Editor de um evento sugerido: dados + ações padrão PRÓPRIAS do evento.
+// ═════════════════════════════════════════════════════════════════════════
+function SuggestionEditor({
+  s, categorias, onBack,
+}: {
+  s: DbSuggestedEvent;
+  categorias: Record<string, EventCategoryDef>;
+  onBack: () => void;
+}) {
+  const qc = useQueryClient();
+  const [nome, setNome] = useState(s.name);
+  const [data, setData] = useState(s.event_date);
+  const [potencial, setPotencial] = useState(s.sales_potential);
+  const [cat, setCat] = useState(s.event_category ?? '');
+  const [sub, setSub] = useState(s.event_subcategory ?? '');
+  const [orientacao, setOrientacao] = useState(s.suggestion ?? '');
+  const [salvando, setSalvando] = useState(false);
+  const [importando, setImportando] = useState(false);
+
+  const [acEtapa, setAcEtapa] = useState('');
+  const [acTexto, setAcTexto] = useState('');
+  const [acDias, setAcDias] = useState('');
+
+  const { data: acoes = [] } = useQuery({
+    queryKey: ['sugg-actions', s.id],
+    queryFn: () => getSuggestedEventActions(s.id),
+  });
+  const recarregar = () => qc.invalidateQueries({ queryKey: ['sugg-actions', s.id] });
+
+  const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
+
+  const salvarDados = async () => {
+    if (!nome.trim() || !data) { toast.error('Preencha nome e data.'); return; }
+    setSalvando(true);
+    try {
+      await updateSuggestedEvent(s.id, {
+        name: nome.trim(), event_date: data, sales_potential: potencial,
+        event_category: cat || null, event_subcategory: sub || null,
+        suggestion: orientacao.trim() || null,
+      });
+      toast.success('Dados salvos. Valem para novas publicações e novos usuários.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar.');
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const addAcao = async () => {
+    if (!acEtapa.trim() || !acTexto.trim()) { toast.error('Preencha a etapa e a ação.'); return; }
+    try {
+      await addSuggestedEventAction({
+        suggested_event_id: s.id, category_key: acEtapa.trim(), what_to_do: acTexto.trim(),
+        days_to_delivery: acDias === '' ? null : Number(acDias),
+        sort_order: acoes.length + 1, editable: true,
+      });
+      setAcTexto(''); setAcDias('');
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao adicionar.');
+    }
+  };
+
+  const patchAcao = async (id: string, patch: Partial<{ category_key: string; what_to_do: string; days_to_delivery: number | null; editable: boolean }>) => {
+    try { await updateSuggestedEventAction(id, patch); recarregar(); }
+    catch (e) { toast.error((e as Error).message || 'Erro ao salvar.'); }
+  };
+
+  const importarPacote = async () => {
+    setImportando(true);
+    try {
+      const n = await importCategoryPackToSuggestion({ ...s, event_category: cat || null, event_subcategory: sub || null });
+      if (n === 0) toast.error('Nada para importar — escolha categoria e subcategoria com pacote.');
+      else toast.success(`${n} ações copiadas do pacote da categoria — personalize à vontade.`);
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao importar.');
+    } finally {
+      setImportando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+        <ArrowLeft className="h-4 w-4" /> Voltar aos eventos sugeridos
+      </button>
+
+      {/* Dados do evento */}
+      <section className="glass-strong rounded-2xl p-5">
+        <h2 className="mb-4 text-lg font-semibold text-foreground">Dados do evento</h2>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <input className={inputCls} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome" maxLength={120} />
+          <input className={inputCls} type="date" value={data} onChange={(e) => setData(e.target.value)} />
+          <select className={inputCls} value={potencial} onChange={(e) => setPotencial(e.target.value)}>
+            <option value="Alto">Potencial: Alto</option>
+            <option value="Médio">Potencial: Médio</option>
+            <option value="Baixo">Potencial: Baixo</option>
+          </select>
+          <select className={inputCls} value={cat} onChange={(e) => { setCat(e.target.value); setSub(''); }}>
+            <option value="">Categoria...</option>
+            {Object.keys(categorias).map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
+          </select>
+          <select className={inputCls} value={sub} onChange={(e) => setSub(e.target.value)} disabled={!cat}>
+            <option value="">Subcategoria...</option>
+            {(categorias[cat]?.subcategories ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+          <input className={inputCls} value={orientacao} onChange={(e) => setOrientacao(e.target.value)} placeholder="Orientação para a campanha" maxLength={500} />
+        </div>
+        <div className="mt-4 flex items-center gap-3">
+          <Button onClick={salvarDados} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Button>
+          <p className="text-xs text-muted-foreground">Alterações valem para novas publicações e usuários novos — calendários que já receberam o evento não mudam.</p>
+        </div>
+      </section>
+
+      {/* Ações padrão DESTE evento */}
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold text-foreground">Ações padrão deste evento</h2>
+          {acoes.length === 0 && (
+            <Button variant="outline" onClick={importarPacote} disabled={importando}>
+              <Download className="h-4 w-4" /> {importando ? 'Importando...' : 'Importar pacote da categoria'}
+            </Button>
+          )}
+        </div>
+        {acoes.length === 0 && (
+          <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+            Sem ações próprias: ao publicar, este evento usa o <strong>pacote genérico da categoria</strong>.
+            Importe o pacote para personalizar a sequência só deste evento.
+          </p>
+        )}
+
+        {acoes.length > 0 && (
+          <div className="overflow-x-auto rounded-2xl border border-border">
+            <table className="w-full min-w-[860px] text-sm">
+              <thead>
+                <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <th className="px-4 py-2.5 w-56">Etapa</th>
+                  <th className="px-4 py-2.5">O que fazer</th>
+                  <th className="px-4 py-2.5 w-28 text-center">Dias p/ entrega</th>
+                  <th className="px-4 py-2.5 w-40">Usuário pode editar?</th>
+                  <th className="px-4 py-2.5 w-16 text-right"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {acoes.map((a) => (
+                  <tr key={a.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
+                    <td className="px-4 py-2">
+                      <input defaultValue={a.category_key} list="etapas-catalogo" maxLength={80}
+                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== a.category_key) patchAcao(a.id, { category_key: e.target.value.trim() }); }}
+                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <input defaultValue={a.what_to_do} maxLength={200}
+                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== a.what_to_do) patchAcao(a.id, { what_to_do: e.target.value.trim() }); }}
+                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2 text-center">
+                      <input type="number" defaultValue={a.days_to_delivery ?? ''}
+                        onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) patchAcao(a.id, { days_to_delivery: v }); }}
+                        className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                    </td>
+                    <td className="px-4 py-2">
+                      <label className="inline-flex cursor-pointer items-center gap-2">
+                        <Switch checked={a.editable} onCheckedChange={(v) => patchAcao(a.id, { editable: v })} className="data-[state=checked]:bg-success" />
+                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${a.editable ? 'text-success' : 'text-muted-foreground'}`}>
+                          {a.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
+                        </span>
+                      </label>
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <button onClick={async () => { await deleteSuggestedEventAction(a.id); recarregar(); }} title="Excluir"
+                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        <section className="glass-strong rounded-2xl p-4">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="flex-1">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Etapa</label>
+              <Input value={acEtapa} onChange={(e) => setAcEtapa(e.target.value)} list="etapas-catalogo" placeholder="Ex.: Posts" maxLength={80} />
+            </div>
+            <div className="flex-[2]">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
+              <Input value={acTexto} onChange={(e) => setAcTexto(e.target.value)} placeholder="Descreva a ação..." maxLength={200}
+                onKeyDown={(e) => { if (e.key === 'Enter') addAcao(); }} />
+            </div>
+            <div className="w-32">
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
+              <Input type="number" value={acDias} onChange={(e) => setAcDias(e.target.value)} placeholder="30" />
+            </div>
+            <Button onClick={addAcao} className="shrink-0"><Plus className="h-4 w-4" /> Adicionar</Button>
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">
+            A sequência vale para as <strong>próximas</strong> publicações deste evento e para usuários novos.
+          </p>
+        </section>
+      </section>
+
+      <datalist id="etapas-catalogo">
+        {DEFAULT_PROGRAMACOES.map((p) => <option key={p} value={p} />)}
+      </datalist>
     </div>
   );
 }
