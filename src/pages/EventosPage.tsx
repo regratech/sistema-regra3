@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil, Users } from 'lucide-react';
-import { getEventos, getEventosByUser, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, getAllOwners, getEventIdsByResponsible, DbEvent } from '@/lib/supabase-store';
+import { getEventos, getEventosByUser, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, getAllOwners, getEventIdsByResponsible, limparSugestoesOcultas, DbEvent } from '@/lib/supabase-store';
 import { getCategoryColor } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
 import { Switch } from '@/components/ui/switch';
@@ -56,6 +56,9 @@ export default function EventosPage() {
         await seedIfEmpty(adminUserId);
         return getEventosByUser(adminUserId);
       }
+      // Tira do calendário os eventos descontinuados pelo admin que não estão
+      // em uso (sem campanha ligada e sem andamento).
+      await limparSugestoesOcultas();
       // Membro trabalha no calendário do DONO: busca explicitamente pelo dono
       // (garante que nenhum dado antigo do próprio membro apareça misturado).
       if (isMember && ownerId) return getEventosByUser(ownerId);
@@ -107,6 +110,14 @@ export default function EventosPage() {
 
   const handleToggleAcoes = async (id: string, currentOn: boolean) => {
     await updateEvento(id, { has_actions: !currentOn, hidden: currentOn });
+    // Ao desligar: se o admin já descontinuou este evento e não houve andamento,
+    // ele sai do calendário agora (não fica ocupando espaço como "sem campanha").
+    if (currentOn) {
+      const removidos = await limparSugestoesOcultas();
+      if (removidos > 0) {
+        toast.info('Este evento foi descontinuado pelo administrador e saiu do seu calendário.');
+      }
+    }
     recarregar();
   };
 
