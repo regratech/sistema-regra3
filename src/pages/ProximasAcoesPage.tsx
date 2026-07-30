@@ -11,7 +11,7 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminUserPicker from '@/components/AdminUserPicker';
-import ResponsavelPicker, { ResponsavelFilter } from '@/components/ResponsavelPicker';
+import ResponsavelPicker, { ResponsavelFilter, SEM_RESPONSAVEL } from '@/components/ResponsavelPicker';
 import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
@@ -24,13 +24,29 @@ function catInfo(key?: string | null) {
 }
 
 export default function ProximasAcoesPage() {
-  // 0 = Todos (padrão). >0 = próximos N dias.
-  const [rangeFilter, setRangeFilter] = useState<number>(0);
+  // 0 = Todos (padrão). >0 = próximos N dias. Preferência lembrada entre sessões.
+  const [rangeFilter, setRangeFilterState] = useState<number>(() => {
+    try { return Number(localStorage.getItem('r3.rangeFilter')) || 0; } catch { return 0; }
+  });
+  const setRangeFilter = (n: number) => {
+    setRangeFilterState(n);
+    try { localStorage.setItem('r3.rangeFilter', String(n)); } catch { /* segue em memória */ }
+  };
   // Lista: cada etapa é uma seção recolhível. Concluído começa fechado.
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     Atrasado: true, Pendente: true, Iniciado: true, Concluído: false,
   });
-  const [viewMode, setViewMode] = useState<ViewMode>('kanban');
+  // Visão preferida (kanban/lista/calendário) lembrada entre sessões.
+  const [viewMode, setViewModeState] = useState<ViewMode>(() => {
+    try {
+      const v = localStorage.getItem('r3.viewMode') as ViewMode | null;
+      return v === 'kanban' || v === 'list' || v === 'calendar' ? v : 'kanban';
+    } catch { return 'kanban'; }
+  });
+  const setViewMode = (m: ViewMode) => {
+    setViewModeState(m);
+    try { localStorage.setItem('r3.viewMode', m); } catch { /* segue em memória */ }
+  };
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const { isAdmin } = useIsAdmin();
@@ -127,13 +143,15 @@ export default function ProximasAcoesPage() {
       if (!a.delivery_date || a.hidden) return false;
       const evento = eventosMap[a.event_id];
       if (evento && !evento.has_actions) return false;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const resp = ((a as any).responsible as string) || '';
       // Membro em "minhas": só ações onde ele é o responsável.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (isMember && soMinhas && (a as any).responsible !== myName) return false;
-      // Dono/admin: filtro por responsável.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (responsavelFilter && (a as any).responsible !== responsavelFilter) return false;
-      if (q && !`${a.what_to_do} ${a.category_key} ${evento?.name ?? ''}`.toLowerCase().includes(q)) return false;
+      if (isMember && soMinhas && resp !== myName) return false;
+      // Dono/admin: filtro por responsável ('__none__' = sem responsável).
+      if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
+      else if (responsavelFilter && resp !== responsavelFilter) return false;
+      // Busca: texto da ação, categoria, evento e também o responsável.
+      if (q && !`${a.what_to_do} ${a.category_key} ${evento?.name ?? ''} ${resp}`.toLowerCase().includes(q)) return false;
       if (rangeFilter === 0) return true; // Todos
       const inRange = a.delivery_date >= todayStr && a.delivery_date <= endStr;
       const overduePending = a.delivery_date < todayStr && a.status !== 'Concluído';
@@ -149,9 +167,10 @@ export default function ProximasAcoesPage() {
       const evento = eventosMap[a.event_id];
       if (evento && !evento.has_actions) return false;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (isMember && soMinhas && (a as any).responsible !== myName) return false;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      if (responsavelFilter && (a as any).responsible !== responsavelFilter) return false;
+      const resp = ((a as any).responsible as string) || '';
+      if (isMember && soMinhas && resp !== myName) return false;
+      if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
+      else if (responsavelFilter && resp !== responsavelFilter) return false;
       return true;
     }),
     [acoes, eventosMap, isMember, soMinhas, myName, responsavelFilter],
@@ -408,7 +427,7 @@ export default function ProximasAcoesPage() {
           <p className="text-lg font-semibold text-muted-foreground">Selecione um usuário para ver as ações</p>
         </div>
       ) : viewMode === 'calendar' ? (
-        <EventCalendar acoes={calendarAcoes} eventosMap={eventosMap} />
+        <EventCalendar acoes={calendarAcoes} eventosMap={eventosMap} onStatusChange={changeStatus} canEditAcao={canEditAcao} />
       ) : viewMode === 'kanban' ? (
         relevantAcoes.length === 0 ? (
           <div className="glass rounded-2xl p-12 text-center">

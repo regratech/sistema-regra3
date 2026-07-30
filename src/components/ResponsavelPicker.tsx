@@ -6,7 +6,10 @@ import {
 import { UserCircle2, ChevronsUpDown, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-// Filtro por responsável (dono/admin) COM BUSCA. '' = Todos.
+// Filtro por responsável (dono/admin) COM BUSCA.
+// '' = Todos · SEM_RESPONSAVEL = ações ainda não distribuídas.
+export const SEM_RESPONSAVEL = '__none__';
+
 export function ResponsavelFilter({
   value, options, onChange,
 }: {
@@ -15,6 +18,9 @@ export function ResponsavelFilter({
   onChange: (v: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const label = value === SEM_RESPONSAVEL
+    ? 'Responsável: Nenhum'
+    : value ? `Responsável: ${value}` : 'Responsável: Todos';
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -22,7 +28,7 @@ export function ResponsavelFilter({
           type="button"
           className="glass-input flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-foreground"
         >
-          <span className="max-w-[170px] truncate">{value ? `Responsável: ${value}` : 'Responsável: Todos'}</span>
+          <span className="max-w-[170px] truncate">{label}</span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
@@ -34,6 +40,10 @@ export function ResponsavelFilter({
             <CommandGroup>
               <CommandItem value="Todos" onSelect={() => { onChange(''); setOpen(false); }} className="cursor-pointer gap-2">
                 <Check className={cn('h-4 w-4', !value ? 'text-primary opacity-100' : 'opacity-0')} /> Todos
+              </CommandItem>
+              <CommandItem value="Sem responsável (não distribuídas)" onSelect={() => { onChange(SEM_RESPONSAVEL); setOpen(false); }} className="cursor-pointer gap-2">
+                <Check className={cn('h-4 w-4', value === SEM_RESPONSAVEL ? 'text-primary opacity-100' : 'opacity-0')} />
+                <X className="h-4 w-4 text-muted-foreground" /> Sem responsável
               </CommandItem>
               {options.map((o) => (
                 <CommandItem key={o} value={o} onSelect={() => { onChange(o); setOpen(false); }} className="cursor-pointer gap-2">

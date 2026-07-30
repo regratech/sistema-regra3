@@ -141,9 +141,15 @@ export function CalendarNav() {
 // ==========================================================================
 // Grade do calendário + resumo + painel do dia
 // ==========================================================================
-type EventCalendarProps = { acoes: DbAction[]; eventosMap: Record<string, DbEvent> };
+type EventCalendarProps = {
+  acoes: DbAction[];
+  eventosMap: Record<string, DbEvent>;
+  // Permite mudar o status direto no painel do dia (quem pode = canEditAcao).
+  onStatusChange?: (id: string, status: string) => void;
+  canEditAcao?: (a: DbAction) => boolean;
+};
 
-export default function EventCalendar({ acoes, eventosMap }: EventCalendarProps) {
+export default function EventCalendar({ acoes, eventosMap, onStatusChange, canEditAcao }: EventCalendarProps) {
   const { month, year, selected, setSelected } = useCalendarStore();
 
   const daysInMonth = getDaysInMonth(new Date(year, month, 1));
@@ -307,10 +313,24 @@ export default function EventCalendar({ acoes, eventosMap }: EventCalendarProps)
                       <UserCircle2 className="h-3.5 w-3.5" /> {responsavel}
                     </span>
                   )}
-                  <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
-                    style={{ backgroundColor: SIT[sit].color + '22', color: SIT[sit].color }}>
-                    {SIT[sit].label}
-                  </span>
+                  {onStatusChange && canEditAcao?.(acao) ? (
+                    <select
+                      value={acao.status}
+                      onChange={(e) => onStatusChange(acao.id, e.target.value)}
+                      title="Mudar o status"
+                      className="shrink-0 cursor-pointer rounded-full border-0 px-2 py-0.5 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      style={{ backgroundColor: SIT[sit].color + '22', color: SIT[sit].color }}
+                    >
+                      <option value="Pendente">Pendente</option>
+                      <option value="Iniciado">Iniciado</option>
+                      <option value="Concluído">Concluído</option>
+                    </select>
+                  ) : (
+                    <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
+                      style={{ backgroundColor: SIT[sit].color + '22', color: SIT[sit].color }}>
+                      {SIT[sit].label}
+                    </span>
+                  )}
                   {evento && (
                     <Link to={`/eventos/${evento.id}`} title="Ver evento"
                       className="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline sm:inline-flex">
