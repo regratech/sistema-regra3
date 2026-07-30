@@ -6,6 +6,8 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
+import TopBar from "./components/TopBar";
+import { HeaderActionsProvider } from "./contexts/HeaderActionsContext";
 
 // Cada tela vira um chunk separado (carregado sob demanda) -> load inicial menor.
 const EventosPage = lazy(() => import("./pages/EventosPage"));
@@ -14,6 +16,9 @@ const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
 const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
+const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
+const AdminPage = lazy(() => import("./pages/AdminPage"));
+const RedefinirSenhaPage = lazy(() => import("./pages/RedefinirSenhaPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -67,12 +72,14 @@ function AppRoutes() {
   const { user } = useAuth();
 
   return (
-    <>
+    <HeaderActionsProvider>
       {user && <Sidebar />}
-      <main className={user ? "min-h-screen lg:pl-[46px]" : ""}>
+      {user && <TopBar />}
+      <main className={user ? "min-h-screen lg:pl-[56px] lg:pt-14" : ""}>
         <Suspense fallback={<PageSpinner />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
+          <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
           <Route path="/criar-conta" element={<Navigate to="/login" replace />} />
           <Route path="/" element={<Navigate to="/eventos" replace />} />
           <Route path="/eventos" element={<ProtectedRoute><EventosPage /></ProtectedRoute>} />
@@ -83,11 +90,13 @@ function AppRoutes() {
           <Route path="/meu-progresso" element={<Navigate to="/eventos" replace />} />
           <Route path="/nossas-solucoes" element={<ProtectedRoute><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute><MeusDadosPage /></ProtectedRoute>} />
+          <Route path="/configuracoes" element={<ProtectedRoute><ConfiguracoesPage /></ProtectedRoute>} />
+          <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>
       </main>
-    </>
+    </HeaderActionsProvider>
   );
 }
 

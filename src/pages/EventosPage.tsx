@@ -3,32 +3,70 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil } from 'lucide-react';
-import { getEventos, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, DbEvent } from '@/lib/supabase-store';
+import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil, Users } from 'lucide-react';
+import { getEventos, getEventosByUser, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, getAllOwners, getEventIdsByResponsible, DbEvent } from '@/lib/supabase-store';
 import { EVENT_CATEGORIES, getCategoryColor } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { useIsAdmin } from '@/hooks/use-is-admin';
+import { useMembership } from '@/hooks/use-membership';
 import { useAuth } from '@/contexts/AuthContext';
+import AdminUserPicker from '@/components/AdminUserPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
+import EventoForm from '@/components/EventoForm';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from 'sonner';
+import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
+import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
 
 export default function EventosPage() {
   const { user } = useAuth();
   const { isAdmin } = useIsAdmin();
+  const { isMember, isTeamAdmin, ownerId, loading: membershipLoading, name: myName } = useMembership();
   const queryClient = useQueryClient();
+  // Persistido: o admin não perde o usuário ao trocar de aba.
+  const [adminUserId, setAdminUserId] = useAdminSelectedUser();
+  // Membro: por padrão vê só as campanhas em que ele é responsável ("ver tudo" desliga).
+  const [soMinhas, setSoMinhas] = useState(true);
+
+  // Editar campanhas (ligar/criar/excluir): dono/admin sempre; entre membros, só admin da equipe.
+  const canWrite = isMember ? isTeamAdmin : true;
+
+  // Membro: IDs dos eventos em que ele é responsável por alguma ação.
+  const { data: myEventIds = [] } = useQuery({
+    queryKey: ['my-event-ids', myName],
+    enabled: isMember && !!myName,
+    queryFn: () => getEventIdsByResponsible(myName!),
+  });
+
+  // Admin: lista de usuários (com foto) para escolher de quem ver as campanhas.
+  const { data: owners = [] } = useQuery({ queryKey: ['admin-owners'], enabled: isAdmin, queryFn: getAllOwners });
+
+  const eventosKey = ['eventos', isAdmin ? (adminUserId ?? 'none') : user?.id];
   const { data: eventos = [], isLoading: loading } = useQuery({
-    queryKey: ['eventos', user?.id],
-    enabled: !!user,
+    queryKey: eventosKey,
+    // Espera saber se é membro antes de rodar (evita semear calendário próprio).
+    enabled: isAdmin ? !!adminUserId : (!!user && !membershipLoading),
     queryFn: async () => {
+      // Admin vendo outro usuário: cria o calendário-modelo dele se ainda não
+      // existir (o RLS de admin permite gravar em nome do usuário), depois lê.
+      if (isAdmin && adminUserId) {
+        await seedIfEmpty(adminUserId);
+        return getEventosByUser(adminUserId);
+      }
+      // Membro trabalha no calendário do DONO: busca explicitamente pelo dono
+      // (garante que nenhum dado antigo do próprio membro apareça misturado).
+      if (isMember && ownerId) return getEventosByUser(ownerId);
       await seedIfEmpty(user!.id);
       return getEventos();
     },
   });
   const recarregar = () => queryClient.invalidateQueries({ queryKey: ['eventos'] });
   const { data: progresso = {} } = useQuery({
-    queryKey: ['eventos-progresso', user?.id],
-    enabled: !!user,
+    // A view event_progress é security_invoker: o admin (RLS events_admin_all)
+    // já enxerga o progresso de todos os eventos, então basta a mesma chamada.
+    queryKey: ['eventos-progresso', isAdmin ? (adminUserId ?? 'none') : user?.id],
+    enabled: isAdmin ? !!adminUserId : !!user,
     queryFn: getEventsProgress,
   });
   const [search, setSearch] = useState('');
@@ -38,6 +76,7 @@ export default function EventosPage() {
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [duplicateTarget, setDuplicateTarget] = useState<DbEvent | null>(null);
   const [renameTarget, setRenameTarget] = useState<DbEvent | null>(null);
+  const [novoOpen, setNovoOpen] = useState(false); // modal "Novo evento"
 
   const filtered = useMemo(() => {
     return eventos
@@ -45,8 +84,11 @@ export default function EventosPage() {
         const matchSearch = !search || e.name.toLowerCase().includes(search.toLowerCase());
         const matchMesAno = !mesAno || e.event_date.startsWith(mesAno);
         const matchPotencial = !potencialFilter || e.sales_potential === potencialFilter;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const matchCategory = !categoryFilter || (e as any).event_category === categoryFilter;
-        return matchSearch && matchMesAno && matchPotencial && matchCategory;
+        // Membro em "minhas": só campanhas onde ele é responsável por alguma ação.
+        const matchMine = !(isMember && soMinhas) || myEventIds.includes(e.id);
+        return matchSearch && matchMesAno && matchPotencial && matchCategory && matchMine;
       })
       .sort((a, b) => {
         const aOn = a.has_actions && !a.hidden;
@@ -54,7 +96,7 @@ export default function EventosPage() {
         if (aOn !== bOn) return aOn ? -1 : 1;
         return a.event_date.localeCompare(b.event_date);
       });
-  }, [eventos, search, mesAno, potencialFilter, categoryFilter]);
+  }, [eventos, search, mesAno, potencialFilter, categoryFilter, isMember, soMinhas, myEventIds]);
 
   const months = useMemo(() => {
     const set = new Set(eventos.map((e) => e.event_date.slice(0, 7)));
@@ -107,7 +149,19 @@ export default function EventosPage() {
     toast.success('Nome do evento atualizado');
   };
 
-  if (loading) {
+  const novoEventoBtn = (
+    <button
+      type="button"
+      onClick={() => setNovoOpen(true)}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:brightness-110"
+    >
+      <Plus className="h-4 w-4" /> Novo evento
+    </button>
+  );
+  // Só quem pode editar cria evento.
+  useSetHeaderActions(canWrite ? novoEventoBtn : null, [canWrite]);
+
+  if (loading || membershipLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
@@ -116,20 +170,32 @@ export default function EventosPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl md:text-3xl font-bold text-foreground">
-          Calendário de vendas para buffet 2026
-        </h1>
-        <Link
-          to="/eventos/novo"
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110"
-        >
-          <Plus className="h-4 w-4" /> Novo evento
-        </Link>
+    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
+      <div className="mb-6 flex items-center justify-between lg:hidden">
+        <h1 className="text-2xl md:text-3xl font-bold text-foreground">Calendário</h1>
+        {canWrite && novoEventoBtn}
       </div>
 
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+        {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
+        {isMember && (
+          <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border">
+            <button
+              type="button"
+              onClick={() => setSoMinhas(true)}
+              className={`px-3 py-2.5 text-sm font-medium transition-colors ${soMinhas ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+            >
+              Minhas campanhas
+            </button>
+            <button
+              type="button"
+              onClick={() => setSoMinhas(false)}
+              className={`px-3 py-2.5 text-sm font-medium transition-colors ${!soMinhas ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+            >
+              Ver tudo
+            </button>
+          </div>
+        )}
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
@@ -140,40 +206,51 @@ export default function EventosPage() {
             className="glass-input w-full rounded-lg py-2.5 pl-10 pr-4 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
-        <select
-          value={mesAno}
-          onChange={(e) => setMesAno(e.target.value)}
-          className="glass-input rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-        >
-          <option value="">Todos os meses</option>
-          {months.map((m) => (
-            <option key={m} value={m}>
-              {format(parseISO(m + '-01'), 'MMMM yyyy', { locale: ptBR })}
-            </option>
-          ))}
-        </select>
-        <select
-          value={potencialFilter}
-          onChange={(e) => setPotencialFilter(e.target.value)}
-          className="glass-input rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-          title="Filtrar por potencial de venda"
-        >
-          <option value="">Potencial: Todos</option>
-          <option value="Alto">Potencial: Alto</option>
-          <option value="Médio">Potencial: Médio</option>
-          <option value="Baixo">Potencial: Baixo</option>
-        </select>
+        {/* No mobile, "Todos os meses" e "Potencial" dividem a mesma linha. */}
+        <div className="flex gap-3">
+          <select
+            value={mesAno}
+            onChange={(e) => setMesAno(e.target.value)}
+            className="glass-input min-w-0 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
+          >
+            <option value="">Todos os meses</option>
+            {months.map((m) => (
+              <option key={m} value={m}>
+                {format(parseISO(m + '-01'), 'MMMM yyyy', { locale: ptBR })}
+              </option>
+            ))}
+          </select>
+          <select
+            value={potencialFilter}
+            onChange={(e) => setPotencialFilter(e.target.value)}
+            className="glass-input min-w-0 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
+            title="Filtrar por potencial de venda"
+          >
+            <option value="">Potencial: Todos</option>
+            <option value="Alto">Potencial: Alto</option>
+            <option value="Médio">Potencial: Médio</option>
+            <option value="Baixo">Potencial: Baixo</option>
+          </select>
+        </div>
       </div>
 
-      {/* Category filter buttons */}
-      <div className="mb-6 flex flex-wrap gap-2">
+      {isAdmin && !adminUserId ? (
+        <div className="glass rounded-2xl p-12 text-center">
+          <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
+          <p className="text-lg font-semibold text-muted-foreground">Selecione um usuário para ver as campanhas</p>
+        </div>
+      ) : (
+      <>
+      {/* Category filter buttons — no mobile cabem em uma linha só (menores);
+          no desktop voltam ao tamanho normal e podem quebrar se preciso. */}
+      <div className="mb-6 flex flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
         {(Object.entries(EVENT_CATEGORIES) as [string, { label: string; color: string }][]).map(([key, cat]) => {
           const active = categoryFilter === key;
           return (
             <button
               key={key}
               onClick={() => setCategoryFilter(active ? '' : key)}
-              className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all border"
+              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-all sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
               style={{
                 backgroundColor: active ? `${cat.color}33` : 'transparent',
                 borderColor: active ? cat.color : 'hsl(var(--border))',
@@ -181,7 +258,7 @@ export default function EventosPage() {
               }}
             >
               <span
-                className="h-3 w-3 rounded-full shrink-0"
+                className="h-2 w-2 rounded-full shrink-0 sm:h-3 sm:w-3"
                 style={{ backgroundColor: cat.color }}
               />
               {(cat as any).shortLabel || cat.label}
@@ -196,7 +273,7 @@ export default function EventosPage() {
           <p className="text-lg font-semibold text-muted-foreground">Nenhum evento encontrado</p>
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(230px,1fr))]">
           {filtered.map((evento) => {
             const on = isOn(evento);
             const prog = progresso[evento.id];
@@ -209,11 +286,11 @@ export default function EventosPage() {
                 }}
               >
                 <div className="mb-2 flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {format(parseISO(evento.event_date), 'dd/MM/yyyy')}
                     </p>
-                    <h3 className="mt-0.5 line-clamp-2 text-[15px] font-bold text-foreground leading-tight" title={evento.name}>
+                    <h3 className="mt-0.5 truncate text-[15px] font-bold text-foreground leading-tight" title={evento.name}>
                       {evento.name}
                     </h3>
                     {evento.suggestion && (
@@ -243,16 +320,23 @@ export default function EventosPage() {
                   >
                     <ExternalLink className="h-3 w-3" /> Ver ações
                   </Link>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">Farei campanha?</span>
-                    <Switch
-                      checked={on}
-                      onCheckedChange={() => handleToggleAcoes(evento.id, on)}
-                      className="data-[state=checked]:bg-success"
-                    />
-                  </div>
+                  {canWrite ? (
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">Farei campanha?</span>
+                      <Switch
+                        checked={on}
+                        onCheckedChange={() => handleToggleAcoes(evento.id, on)}
+                        className="data-[state=checked]:bg-success"
+                      />
+                    </div>
+                  ) : (
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'}`}>
+                      {on ? 'Campanha ativa' : 'Sem campanha'}
+                    </span>
+                  )}
                 </div>
-                <div className="mt-1.5 flex items-center gap-2">
+                {canWrite && (
+                  <div className="mt-1.5 flex items-center gap-2">
                     <button
                       onClick={() => setDuplicateTarget(evento)}
                       className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
@@ -264,9 +348,9 @@ export default function EventosPage() {
                       <button
                         onClick={() => setRenameTarget(evento)}
                         className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/20"
-                        title="Editar nome"
+                        title="Editar"
                       >
-                        <Pencil className="h-3 w-3" /> Editar nome
+                        <Pencil className="h-3 w-3" /> Editar
                       </button>
                     )}
                     {canUserDelete(evento) && (
@@ -279,21 +363,36 @@ export default function EventosPage() {
                       </button>
                     )}
                   </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
+      </>
+      )}
 
-      {/* Category legend */}
-      <div className="mt-6 flex flex-wrap gap-4 text-xs text-muted-foreground">
-        {Object.entries(EVENT_CATEGORIES).map(([key, cat]) => (
-          <span key={key} className="flex items-center gap-1.5">
-            <span className="h-3 w-3 rounded-full" style={{ backgroundColor: cat.color }} />
-            {cat.label}
-          </span>
-        ))}
-      </div>
+      {/* Modal "Novo evento" (o mesmo formulário da página) */}
+      <Dialog open={novoOpen} onOpenChange={setNovoOpen}>
+        <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Novo evento</DialogTitle>
+          </DialogHeader>
+          {isAdmin && adminUserId && (
+            <p className="-mt-2 text-xs text-muted-foreground">
+              O evento será criado no calendário de{' '}
+              <strong>{owners.find((o) => o.user_id === adminUserId)?.name || 'usuário selecionado'}</strong>.
+            </p>
+          )}
+          {novoOpen && (
+            <EventoForm
+              forUserId={isAdmin ? adminUserId : undefined}
+              onSaved={() => { setNovoOpen(false); recarregar(); }}
+              onCancel={() => setNovoOpen(false)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
 
       <ConfirmDialog
         open={!!deleteTarget}

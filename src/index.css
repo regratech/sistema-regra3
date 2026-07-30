@@ -69,7 +69,7 @@
   }
 
   html {
-    font-size: 13.5px; /* fonte geral mais compacta (o menu usa px, não encolhe) */
+    font-size: 15px; /* base padrão de SaaS (o menu usa px, então não estica) */
   }
 }
 
@@ -120,8 +120,20 @@
     border: 1px solid hsl(var(--input));
   }
 
+  /* Selects: seta customizada com espaço da borda (não colada na lateral) */
+  select.glass-input {
+    appearance: none;
+    -webkit-appearance: none;
+    background-color: hsl(0 0% 100%);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 15px;
+    padding-right: 2.5rem;
+  }
+
   .overdue-row {
-    background: hsl(0 72% 51% / 0.06) !important;
+    background: hsl(0 72% 51% / 0.10) !important;
     border-left: 3px solid hsl(var(--destructive));
   }
 
@@ -135,10 +147,10 @@
   /* Status das ações — Concluído (verde R3), Iniciado (branco/preto), Pendente (vermelho R3) */
   .status-concluido { background: hsl(142 40% 40% / 0.15); color: hsl(142 45% 28%); }
   .status-iniciado  { background: #ffffff; color: #000000; border: 1px solid hsl(var(--border)); }
-  .status-pendente  { background: hsl(6 64% 50% / 0.13); color: hsl(6 60% 43%); }
+  .status-pendente  { background: hsl(45 93% 47% / 0.18); color: hsl(38 92% 35%); }
 
   /* Cor da LINHA (retângulo) por status — Concluído: cinza "congelado";
      Iniciado: branco (normal); Pendente: vermelho R3 */
   .row-concluido { background: hsl(210 20% 96%) !important; border-left: 3px solid hsl(210 14% 84%); }
-  .row-pendente  { background: hsl(6 64% 50% / 0.06) !important; border-left: 3px solid hsl(6 64% 50% / 0.7); }
+  .row-pendente  { background: hsl(45 93% 47% / 0.09) !important; border-left: 3px solid hsl(45 93% 47% / 0.8); }
 }

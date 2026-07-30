@@ -3,12 +3,13 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, DbEvent, DbAction } from '@/lib/supabase-store';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, DbEvent, DbAction } from '@/lib/supabase-store';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, EVENT_CATEGORIES, getCategoryColor, getCategoryLabel, type EventCategoryKey } from '@/lib/types';
 import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import ResponsavelPicker from '@/components/ResponsavelPicker';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useAuth } from '@/contexts/AuthContext';
@@ -40,6 +41,19 @@ export default function EventoDetalhePage() {
     },
   });
   const recarregar = () => queryClient.invalidateQueries({ queryKey: ['evento', id] });
+
+  // Membros da equipe do dono → opções do dropdown de responsável.
+  const { data: membros = [] } = useQuery({
+    queryKey: ['members', user?.id],
+    enabled: !!user,
+    queryFn: () => getMyMembers(user!.id),
+  });
+  const responsibleOptions = useMemo(() => {
+    const ownerName =
+      (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || '';
+    const nomes = membros.map((m) => m.name);
+    return Array.from(new Set([ownerName, ...nomes].filter(Boolean)));
+  }, [membros, user]);
 
   // Sincroniza os dados (cacheados) para o estado local — mantém as edições otimistas
   useEffect(() => {
@@ -77,8 +91,8 @@ export default function EventoDetalhePage() {
     return groups;
   }, [hiddenAcoes]);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const isOverdue = (a: DbAction) => a.delivery_date && a.delivery_date < today && a.status !== 'Concluído';
+  // Data local (não UTC): igual à Próximas Ações, para "atrasado" bater entre as telas.
+  const today = format(new Date(), 'yyyy-MM-dd');
 
   const maxDeliveryDate = useMemo(() => {
     if (!evento?.event_date) return '';
@@ -157,7 +171,14 @@ export default function EventoDetalhePage() {
       prev.map((a) => (a.id === acaoId ? updatedAcao : a))
     );
 
-    await updateAcao(acaoId, updates);
+    try {
+      await updateAcao(acaoId, updates);
+    } catch {
+      // RLS negou (ex.: membro sem permissão) ou erro de rede: desfaz na tela.
+      setAcoes((prev) => prev.map((a) => (a.id === acaoId ? acao : a)));
+      toast.error('Não foi possível salvar a alteração (sem permissão ou sem conexão).');
+      return;
+    }
 
     // Admin propagation for action content fields
     if (isAdmin && (field === 'what_to_do' || field === 'days_to_delivery' || field === 'delivery_date')) {
@@ -183,7 +204,9 @@ export default function EventoDetalhePage() {
     const daysToDelivery = 30;
     await saveAcao({
       event_id: evento.id,
-      user_id: user.id,
+      // Ação pertence ao DONO do evento (admin/membro adicionando em evento
+      // de outro usuário não pode "roubar" a ação para o próprio calendário).
+      user_id: evento.user_id,
       category_key: categoryKey,
       what_to_do: '',
       days_to_delivery: daysToDelivery,
@@ -230,7 +253,8 @@ export default function EventoDetalhePage() {
     const daysToDelivery = 30;
     await saveAcao({
       event_id: evento.id,
-      user_id: user.id,
+      user_id: evento.user_id, // pertence ao dono do evento
+
       category_key: categoryKey,
       what_to_do: '',
       days_to_delivery: daysToDelivery,
@@ -259,10 +283,14 @@ export default function EventoDetalhePage() {
   };
 
   // Cor da linha (retângulo) por status: Concluído cinza, Iniciado branco, Pendente vermelho
-  const rowClass = (s: string) => {
-    if (s === 'Concluído') return 'row-concluido';
-    if (s === 'Pendente') return 'row-pendente';
-    return '';
+  // Cor do retângulo: vermelho SÓ quando Pendente e vencido; iniciado = branco,
+  // concluído = cinza, pendente (no prazo) = amarelo.
+  const rowClass = (a: DbAction) => {
+    if (a.status === 'Concluído') return 'row-concluido';
+    if (a.status === 'Iniciado') return '';
+    // status Pendente:
+    if (a.delivery_date && a.delivery_date < today) return 'overdue-row';
+    return 'row-pendente';
   };
 
   if (loading) {
@@ -288,8 +316,20 @@ export default function EventoDetalhePage() {
     return 'potencial-baixo';
   };
 
+  // Seletor de responsável (equipe do dono) COM BUSCA. Preserva valores antigos
+  // de texto livre que não estejam na lista de membros.
+  const responsibleSelect = (acao: DbAction) => (
+    <ResponsavelPicker
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      value={((acao as any).responsible as string) || ''}
+      options={responsibleOptions}
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      onChange={(name) => handleAcaoUpdate(acao.id, 'responsible' as any, name)}
+    />
+  );
+
   const renderActionRow = (acao: DbAction, isHidden: boolean) => (
-    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao.status)}`}>
+    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)}`}>
       <td className="px-4 py-2">
         {(acao.is_user_created || isAdmin) ? (
           <input
@@ -297,7 +337,7 @@ export default function EventoDetalhePage() {
             value={acao.what_to_do}
             onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
             placeholder="Insira sua ação…"
-            className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 placeholder:text-muted-foreground/40"
+            className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors placeholder:text-muted-foreground/40 hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
             style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
           />
         ) : (
@@ -305,20 +345,14 @@ export default function EventoDetalhePage() {
         )}
       </td>
       <td className="px-4 py-2">
-        <input
-          type="text"
-          value={(acao as any).responsible || ''}
-          onChange={(e) => handleAcaoUpdate(acao.id, 'responsible' as any, e.target.value)}
-          placeholder="—"
-          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 placeholder:text-muted-foreground/40"
-        />
+        {responsibleSelect(acao)}
       </td>
-      <td className="px-4 py-2">
+      <td className="px-4 py-2 text-center">
         <input
           type="number"
           value={acao.days_to_delivery ?? ''}
           onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5"
+          className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
         />
       </td>
       <td className="px-4 py-2">
@@ -326,14 +360,14 @@ export default function EventoDetalhePage() {
           type="date"
           value={acao.delivery_date || ''}
           onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-          className="w-full bg-transparent text-sm font-medium text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5"
+          className="rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
         />
       </td>
       <td className="px-4 py-2">
         <select
           value={acao.status}
           onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
-          className={`rounded-full px-2.5 py-1 text-xs font-bold ${statusClass(acao.status)}`}
+          className={`cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold ${statusClass(acao.status)}`}
         >
           <option value="Iniciado">Iniciado</option>
           <option value="Pendente">Pendente</option>
@@ -382,7 +416,7 @@ export default function EventoDetalhePage() {
   );
 
   const renderMobileAction = (acao: DbAction, isHidden: boolean) => (
-    <div key={acao.id} className={`p-4 space-y-2 ${rowClass(acao.status)}`}>
+    <div key={acao.id} className={`p-4 space-y-2 ${rowClass(acao)}`}>
       <div className="flex justify-between items-start">
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
@@ -439,13 +473,7 @@ export default function EventoDetalhePage() {
       <div className="flex gap-3 items-center">
         <div className="flex-1">
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Responsável</span>
-          <input
-            type="text"
-            value={(acao as any).responsible || ''}
-            onChange={(e) => handleAcaoUpdate(acao.id, 'responsible' as any, e.target.value)}
-            placeholder="—"
-            className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
-          />
+          <div className="mt-0.5">{responsibleSelect(acao)}</div>
         </div>
       </div>
       <div className="flex gap-3 items-center">
@@ -484,16 +512,16 @@ export default function EventoDetalhePage() {
   );
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 md:px-8 animate-fade-in">
+    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
       <Link to="/eventos" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft className="h-4 w-4" /> Voltar aos eventos
       </Link>
 
       <div
-        className="glass-strong rounded-2xl p-5 md:p-6 mb-6"
+        className="glass-strong rounded-2xl p-4 mb-4"
         style={{ borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined }}
       >
-        <div className="flex flex-wrap items-start gap-4 justify-between mb-4">
+        <div className="flex flex-wrap items-start gap-3 justify-between mb-3">
           <div>
             <input
               type="date"
@@ -506,10 +534,10 @@ export default function EventoDetalhePage() {
                 type="text"
                 value={editingName}
                 onChange={(e) => handleNameChange(e.target.value)}
-                className="block text-2xl font-bold text-foreground bg-transparent focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 w-full"
+                className="block text-xl font-bold text-foreground bg-transparent focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 w-full"
               />
             ) : (
-              <h1 className="text-2xl font-bold text-foreground">{evento.name}</h1>
+              <h1 className="text-xl font-bold text-foreground">{evento.name}</h1>
             )}
             {isAdmin ? (
               <div className="mt-1 flex items-center gap-2">
@@ -595,7 +623,7 @@ export default function EventoDetalhePage() {
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-semibold text-muted-foreground uppercase tracking-wider">ORIENTAÇÃO PARA A CAMPANHA DE VENDAS</label>
+          <label className="mb-1 block text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Orientação para a campanha de vendas</label>
           {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
             <textarea
               value={suggestionLocal}
@@ -616,7 +644,7 @@ export default function EventoDetalhePage() {
               placeholder="Adicionar orientação..."
             />
           ) : (
-            <p className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground min-h-[3rem]">
+            <p className="glass-input w-full rounded-lg px-3 py-1.5 text-sm font-medium text-foreground min-h-[2rem]">
               {evento.suggestion || '—'}
             </p>
           )}
@@ -719,7 +747,7 @@ export default function EventoDetalhePage() {
           <div className="hidden md:block">
             {Object.entries(grouped).map(([prog, rows]) => (
               <div key={prog} className="glass rounded-2xl mb-4 overflow-hidden">
-                <div className="bg-primary/5 px-5 py-3 border-b border-border flex items-center justify-between">
+                <div className="bg-muted/50 px-5 py-3 border-b border-border flex items-center justify-between">
                   <h3 className="font-bold text-foreground text-sm">{prog}</h3>
                   <div className="flex items-center gap-2">
                     <button
@@ -744,7 +772,7 @@ export default function EventoDetalhePage() {
                     <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
                       <th className="px-4 py-2.5 text-left w-32">Responsável</th>
-                      <th className="px-4 py-2.5 text-left w-28">Dias p/ entrega</th>
+                      <th className="px-4 py-2.5 text-center w-28">Dias p/ entrega</th>
                       <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
                       <th className="px-4 py-2.5 text-left w-32">Status</th>
                       <th className="px-4 py-2.5 w-24">Visível</th>
@@ -762,7 +790,7 @@ export default function EventoDetalhePage() {
           <div className="md:hidden space-y-4">
             {Object.entries(grouped).map(([prog, rows]) => (
               <div key={prog} className="glass rounded-2xl overflow-hidden">
-                <div className="bg-primary/5 px-4 py-3 border-b border-border flex items-center justify-between">
+                <div className="bg-muted/50 px-4 py-3 border-b border-border flex items-center justify-between">
                   <h3 className="font-bold text-foreground text-sm">{prog}</h3>
                   <div className="flex items-center gap-2">
                     <button
@@ -815,7 +843,7 @@ export default function EventoDetalhePage() {
                         <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                           <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
                           <th className="px-4 py-2.5 text-left w-32">Responsável</th>
-                          <th className="px-4 py-2.5 text-left w-28">Dias p/ entrega</th>
+                          <th className="px-4 py-2.5 text-center w-28">Dias p/ entrega</th>
                           <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
                           <th className="px-4 py-2.5 text-left w-32">Status</th>
                           <th className="px-4 py-2.5 w-24">Visível</th>

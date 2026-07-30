@@ -1,6 +1,6 @@
 // Store do Calendário — lê/escreve no schema `calendario` do Supabase (Regra 3).
 // Mantém a mesma API pública que as páginas já consomem.
-import { cal } from '@/integrations/supabase/client';
+import { cal, supabase } from '@/integrations/supabase/client';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
 
@@ -16,6 +16,17 @@ export async function getEventos(): Promise<DbEvent[]> {
   const { data, error } = await cal()
     .from('events')
     .select('*')
+    .order('event_date', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbEvent[];
+}
+
+// Eventos de um usuário específico (admin — RLS events_admin_all libera).
+export async function getEventosByUser(userId: string): Promise<DbEvent[]> {
+  const { data, error } = await cal()
+    .from('events')
+    .select('*')
+    .eq('user_id', userId)
     .order('event_date', { ascending: true });
   if (error) throw error;
   return (data ?? []) as DbEvent[];
@@ -93,6 +104,26 @@ export async function getAcoes(): Promise<DbAction[]> {
   return (data ?? []) as DbAction[];
 }
 
+// Ações de um usuário específico (admin — RLS actions_admin_all libera).
+// IDs dos eventos que têm ao menos uma ação com este responsável (nome).
+// Usado no filtro "minhas campanhas" do membro (o RLS já limita ao dono).
+export async function getEventIdsByResponsible(name: string): Promise<string[]> {
+  const { data, error } = await cal().from('actions').select('event_id').eq('responsible', name);
+  if (error) throw error;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return Array.from(new Set(((data ?? []) as any[]).map((r) => r.event_id as string)));
+}
+
+export async function getAcoesByUser(userId: string): Promise<DbAction[]> {
+  const { data, error } = await cal()
+    .from('actions')
+    .select('*')
+    .eq('user_id', userId)
+    .order('days_to_delivery', { ascending: false, nullsFirst: false });
+  if (error) throw error;
+  return (data ?? []) as DbAction[];
+}
+
 export async function getAcoesByEvento(eventoId: string): Promise<DbAction[]> {
   const { data, error } = await cal()
     .from('actions')
@@ -120,7 +151,10 @@ export async function updateAcao(
     .select()
     .maybeSingle();
   if (error) throw error;
-  return (data as DbAction) ?? null;
+  // RLS que bloqueia o update não gera erro — retorna 0 linhas. Tratamos como falha
+  // para a tela poder desfazer a edição otimista em vez de "fingir" que salvou.
+  if (!data) throw new Error('Sem permissão para alterar esta ação.');
+  return data as DbAction;
 }
 
 export async function deleteAcao(id: string): Promise<void> {
@@ -299,7 +333,6 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
 
   const seedEvents = [
     { date: '2026-04-05', name: 'Páscoa', potential: 'Alto' },
-    { date: '2026-05-10', name: 'Dia do Fico', potential: 'Alto' },
     { date: '2026-05-10', name: 'Dia das Mães', potential: 'Alto' },
     { date: '2026-06-13', name: 'Festa Junina', potential: 'Alto' },
     { date: '2026-08-09', name: 'Dia dos Pais', potential: 'Alto' },
@@ -315,7 +348,9 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     sales_potential: e.potential,
     event_category: 'comemorativas',
     event_subcategory: 'Principais',
-    has_actions: true,
+    // Desabilitado por padrão, porém visível na lista: o usuário opta por
+    // habilitar cada campanha (o botão "Farei campanha?" liga as ações).
+    has_actions: false,
     hidden: false,
     is_user_created: false,
   }));
@@ -324,7 +359,12 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     .from('events')
     .insert(eventosInsert)
     .select();
-  if (errIns) throw errIns;
+  if (errIns) {
+    // 23505 = outra aba/tela semeou ao mesmo tempo (índice único segurou).
+    // Não é erro de verdade: o calendário já existe.
+    if ((errIns as { code?: string }).code === '23505') return false;
+    throw errIns;
+  }
 
   const acoes: ActionInsert[] = [];
   (inseridos as DbEvent[]).forEach((ev) => {
@@ -335,4 +375,140 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     if (errAct) throw errAct;
   }
   return true;
+}
+
+// ── MEMBROS (equipe do dono) — Fase 1: nome/email, sem login ──
+
+export type DbMember = Tables<'members'>;
+export type OwnerProfile = { user_id: string; name: string | null; email: string | null; created_at: string; avatar_url: string | null };
+
+// Membros de um dono específico. Passamos owner_id explicitamente para que o
+// admin (que por RLS enxerga todos) veja apenas a própria equipe em "Minha equipe".
+export async function getMyMembers(ownerId: string): Promise<DbMember[]> {
+  const { data, error } = await cal()
+    .from('members')
+    .select('*')
+    .eq('owner_id', ownerId)
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbMember[];
+}
+
+export async function addMember(input: { owner_id: string; name: string; email?: string | null }): Promise<DbMember> {
+  const { data, error } = await cal()
+    .from('members')
+    .insert({ owner_id: input.owner_id, name: input.name, email: input.email ?? null })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as DbMember;
+}
+
+export async function updateMember(
+  id: string,
+  updates: Partial<TablesInsert<'members'>>
+): Promise<DbMember | null> {
+  const { data, error } = await cal()
+    .from('members')
+    .update(updates)
+    .eq('id', id)
+    .select()
+    .maybeSingle();
+  if (error) throw error;
+  return (data as DbMember) ?? null;
+}
+
+export async function deleteMember(id: string): Promise<void> {
+  const { error } = await cal().from('members').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── ADMIN: todos os membros (RLS members_admin) + lista de donos/buffets ──
+
+// Todos os membros de todos os buffets. Só retorna tudo para admin (RLS).
+export async function getAllMembers(): Promise<DbMember[]> {
+  const { data, error } = await cal()
+    .from('members')
+    .select('*')
+    .order('created_at', { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as DbMember[];
+}
+
+// Perfis (donos/buffets) para o admin escolher de quem gerenciar a equipe.
+// RLS profiles_admin_select libera a leitura completa apenas para admin.
+// Exclui contas que são, na verdade, membros de alguém (member_user_id) — a
+// lista de "buffets" mostra só os donos de topo.
+export async function getAllOwners(): Promise<OwnerProfile[]> {
+  const [profilesRes, membersRes] = await Promise.all([
+    cal().from('profiles').select('user_id, name, email, created_at, avatar_url').order('created_at', { ascending: false }),
+    cal().from('members').select('member_user_id'),
+  ]);
+  if (profilesRes.error) throw profilesRes.error;
+  const memberUserIds = new Set(
+    ((membersRes.data ?? []) as Array<{ member_user_id: string | null }>)
+      .map((m) => m.member_user_id)
+      .filter(Boolean) as string[]
+  );
+  return ((profilesRes.data ?? []) as OwnerProfile[]).filter((p) => !memberUserIds.has(p.user_id));
+}
+
+// ── LOGIN DOS MEMBROS (Edge Functions com service role) ──
+// Criar acesso, trocar senha e excluir exigem privilégios de admin do Supabase,
+// então rodam no servidor. Cada função valida que o chamador é o dono OU admin.
+
+async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promise<any> {
+  const { data, error } = await supabase.functions.invoke(fn, { body });
+  if (error) {
+    let msg = error.message || 'Falha na operação';
+    const ctx: any = (error as any).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try { const j = await ctx.json(); if (j?.error) msg = j.error; } catch { /* ignora */ }
+    }
+    throw new Error(msg);
+  }
+  if (data && (data as any).error) throw new Error((data as any).error);
+  return data;
+}
+
+export const createMemberLogin = (memberId: string, password: string) =>
+  invokeMemberFn('criar-membro', { member_id: memberId, password });
+
+export const resetMemberPassword = (memberId: string, password: string) =>
+  invokeMemberFn('resetar-senha-membro', { member_id: memberId, password });
+
+export const deleteMemberWithLogin = (memberId: string) =>
+  invokeMemberFn('excluir-membro', { member_id: memberId });
+
+// Remove só o login (mantém o membro na lista, volta a "sem acesso").
+export const revokeMemberAccess = (memberId: string) =>
+  invokeMemberFn('revogar-acesso-membro', { member_id: memberId });
+
+// Editar dados. Membro: dono OU admin (sincroniza e-mail/nome do login se houver).
+export const editMember = (memberId: string, data: { name: string; email: string | null }) =>
+  invokeMemberFn('editar-membro', { member_id: memberId, name: data.name, email: data.email });
+
+// Editar usuário (dono/buffet): SOMENTE admin.
+export const editUser = (userId: string, data: { name: string; email: string }) =>
+  invokeMemberFn('editar-usuario', { user_id: userId, name: data.name, email: data.email });
+
+// Define o papel do membro (Fase 2). Gravado em members.permissions.role.
+// Dono edita a própria equipe (RLS members_own); admin edita qualquer (members_admin).
+export type MemberRole = 'leitura' | 'editor' | 'admin_equipe';
+export async function setMemberRole(memberId: string, role: MemberRole): Promise<void> {
+  const { error } = await cal().from('members').update({ permissions: { role } }).eq('id', memberId);
+  if (error) throw error;
+}
+
+// Envia e-mail de recuperação de senha para o endereço informado.
+// A entrega depende do SMTP configurado no Supabase (ver docs/EMAIL-RECUPERACAO-SENHA.md).
+export async function sendRecoveryEmail(email: string): Promise<void> {
+  const redirectTo = `${window.location.origin}/redefinir-senha`;
+  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  if (error) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const rateLimited = (error as any).code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message);
+    if (rateLimited) throw new Error('Muitos e-mails enviados agora. Aguarde alguns minutos e tente de novo.');
+    throw error;
+  }
 }

@@ -49,10 +49,18 @@ export default function LoginPage() {
       return;
     }
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/login`,
+      redirectTo: `${window.location.origin}/redefinir-senha`,
     });
-    if (error) setMsg({ tipo: 'erro', texto: 'Não foi possível enviar o e-mail de recuperação.' });
-    else setMsg({ tipo: 'ok', texto: 'Se este e-mail tiver uma conta, você receberá um link para redefinir a senha.' });
+    if (error) {
+      const rl = (error as { code?: string }).code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message);
+      setMsg(
+        rl
+          ? { tipo: 'aviso', texto: 'Muitos e-mails enviados agora. Aguarde alguns minutos e tente de novo.' }
+          : { tipo: 'erro', texto: 'Não foi possível enviar o e-mail de recuperação.' }
+      );
+    } else {
+      setMsg({ tipo: 'ok', texto: 'Se este e-mail tiver uma conta, você receberá um link para redefinir a senha.' });
+    }
   };
 
   const preencher = (e: string, p: string) => {

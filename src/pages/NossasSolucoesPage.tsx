@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { toast } from 'sonner';
 import { Plus, Trash2, Pencil, ExternalLink, X, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 
 interface Solution {
   id: string;
@@ -33,6 +34,13 @@ export default function NossasSolucoesPage() {
     image_url: '',
     video_url: '',
   });
+
+  const novaSolucaoBtn = isAdmin && !showForm ? (
+    <Button onClick={() => setShowForm(true)} className="gap-1.5">
+      <Plus className="h-4 w-4" /> Nova Solução
+    </Button>
+  ) : null;
+  useSetHeaderActions(novaSolucaoBtn, [isAdmin, showForm]);
 
   const { data: solutions = [], isLoading: loading } = useQuery({
     queryKey: ['solutions'],
@@ -145,14 +153,10 @@ export default function NossasSolucoesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 animate-fade-in">
-      <div className="flex items-center justify-between mb-8">
+    <div className="max-w-7xl px-4 py-8 md:px-8 animate-fade-in">
+      <div className="flex items-center justify-between mb-8 lg:hidden">
         <h1 className="text-2xl font-bold text-foreground">Nossas Soluções</h1>
-        {isAdmin && !showForm && (
-          <Button onClick={() => setShowForm(true)} className="gap-1.5">
-            <Plus className="h-4 w-4" /> Nova Solução
-          </Button>
-        )}
+        {novaSolucaoBtn}
       </div>
 
       {/* Admin Form */}

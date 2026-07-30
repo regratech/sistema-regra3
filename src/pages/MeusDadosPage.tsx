@@ -2,51 +2,85 @@ import { useState, useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, cal } from '@/integrations/supabase/client';
+import { sendRecoveryEmail } from '@/lib/supabase-store';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { User, Mail, Lock, CalendarDays, Eye, EyeOff } from 'lucide-react';
+import { User, Mail, Lock, CalendarDays, Eye, EyeOff, Camera } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
 
 export default function MeusDadosPage() {
   const { user } = useAuth();
 
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>((user?.user_metadata?.avatar_url as string) ?? null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
+  const [sendingReset, setSendingReset] = useState(false);
 
-  const { data: profileName } = useQuery({
-    queryKey: ['profile-name', user?.id],
+  const { data: profile } = useQuery({
+    queryKey: ['profile-me', user?.id],
     enabled: !!user,
     queryFn: async () => {
-      const { data } = await cal().from('profiles').select('name').eq('user_id', user!.id).maybeSingle();
-      return ((data as { name?: string } | null)?.name) || ((user!.user_metadata as any)?.nome ?? '');
+      const { data } = await cal().from('profiles').select('name, avatar_url').eq('user_id', user!.id).maybeSingle();
+      return (data as { name?: string; avatar_url?: string } | null) ?? null;
     },
   });
   const inited = useRef(false);
   useEffect(() => {
-    if (profileName !== undefined && !inited.current) {
-      setName(profileName);
+    if (profile !== undefined && !inited.current) {
+      setName(profile?.name || ((user!.user_metadata as any)?.nome ?? ''));
+      if (profile?.avatar_url) setAvatarUrl(profile.avatar_url);
       inited.current = true;
     }
-  }, [profileName]);
+  }, [profile, user]);
+
+  const displayName = name || (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || 'Usuário';
+  const initial = displayName.charAt(0).toUpperCase();
+
+  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user) return;
+    if (!file.type.startsWith('image/')) { toast.error('Selecione um arquivo de imagem'); return; }
+    if (file.size > 3 * 1024 * 1024) { toast.error('Imagem muito grande (máximo 3 MB)'); return; }
+    setUploadingPhoto(true);
+    try {
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
+      const path = `${user.id}/avatar.${ext}`;
+      const { error: upErr } = await supabase.storage.from('avatars').upload(path, file, { upsert: true, contentType: file.type });
+      if (upErr) throw upErr;
+      const { data } = supabase.storage.from('avatars').getPublicUrl(path);
+      const url = `${data.publicUrl}?t=${Date.now()}`;
+      await cal().from('profiles').update({ avatar_url: url }).eq('user_id', user.id);
+      await supabase.auth.updateUser({ data: { avatar_url: url } });
+      setAvatarUrl(url);
+      toast.success('Foto atualizada');
+    } catch {
+      toast.error('Erro ao enviar a foto');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   const handleSaveName = async () => {
     if (!user || !name.trim()) return;
     setSavingName(true);
     try {
-      const { error } = await cal()
-        .from('profiles')
-        .update({ name: name.trim() })
-        .eq('user_id', user.id);
+      const { error } = await cal().from('profiles').update({ name: name.trim() }).eq('user_id', user.id);
       if (error) throw error;
+      // Atualiza também o metadata da sessão para o nome aparecer na hora no cabeçalho.
+      await supabase.auth.updateUser({ data: { nome: name.trim() } });
       toast.success('Nome atualizado com sucesso');
     } catch {
       toast.error('Erro ao atualizar nome');
@@ -56,53 +90,78 @@ export default function MeusDadosPage() {
   };
 
   const handleChangePassword = async () => {
-    if (!newPassword || !confirmPassword) {
-      toast.error('Preencha todos os campos de senha');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error('As senhas não coincidem');
-      return;
-    }
-    if (newPassword.length < 6) {
-      toast.error('A nova senha deve ter no mínimo 6 caracteres');
-      return;
-    }
+    if (!user?.email) return;
+    if (!currentPassword) { toast.error('Informe a senha atual'); return; }
+    if (!newPassword || !confirmPassword) { toast.error('Preencha a nova senha e a confirmação'); return; }
+    if (newPassword !== confirmPassword) { toast.error('As senhas não coincidem'); return; }
+    if (newPassword.length < 6) { toast.error('A nova senha deve ter no mínimo 6 caracteres'); return; }
     setSavingPassword(true);
     try {
+      // Confirma a senha atual reautenticando; se estiver errada, não troca.
+      const { error: reauthErr } = await supabase.auth.signInWithPassword({ email: user.email, password: currentPassword });
+      if (reauthErr) { toast.error('Senha atual incorreta'); return; }
       const { error } = await supabase.auth.updateUser({ password: newPassword });
       if (error) throw error;
       toast.success('Senha alterada com sucesso');
-      setNewPassword('');
-      setConfirmPassword('');
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword('');
     } catch {
-      toast.error('Erro ao alterar senha. Tente fazer logout e login novamente.');
+      toast.error('Erro ao alterar senha. Tente novamente.');
     } finally {
       setSavingPassword(false);
     }
   };
 
-  const memberSince = user?.created_at
-    ? format(parseISO(user.created_at), 'dd/MM/yyyy')
-    : null;
+  const handleSendReset = async () => {
+    if (!user?.email) return;
+    setSendingReset(true);
+    try {
+      await sendRecoveryEmail(user.email);
+      toast.success('Enviamos um link de redefinição para o seu e-mail.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao enviar o e-mail');
+    } finally {
+      setSendingReset(false);
+    }
+  };
+
+  const memberSince = user?.created_at ? format(parseISO(user.created_at), 'dd/MM/yyyy') : null;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 md:py-12 animate-fade-in">
-      <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-6">Meus Dados</h1>
+    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+      <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-4 lg:hidden">Meus Dados</h1>
 
-      <section className="glass-strong rounded-2xl p-6 md:p-8 mb-6 shadow-sm">
+      <div className="grid gap-6 lg:grid-cols-2">
+      <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">
           <User className="h-5 w-5" /> Informações da conta
         </h2>
+
+        {/* Foto de perfil */}
+        <div className="mb-6 flex items-center gap-4">
+          <div className="relative">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt="Foto de perfil" className="h-20 w-20 rounded-full object-cover ring-2 ring-border" />
+            ) : (
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-primary/10 text-2xl font-semibold text-primary ring-2 ring-border">
+                {initial}
+              </div>
+            )}
+          </div>
+          <div>
+            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoChange} />
+            <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} disabled={uploadingPhoto}>
+              <Camera className="h-4 w-4" /> {uploadingPhoto ? 'Enviando...' : 'Alterar foto'}
+            </Button>
+            <p className="mt-1.5 text-xs text-muted-foreground">JPG ou PNG, até 3 MB.</p>
+          </div>
+        </div>
 
         <div className="space-y-5">
           <div>
             <Label className="flex items-center gap-2 mb-2 text-muted-foreground">
               <Mail className="h-4 w-4" /> E-mail
             </Label>
-            <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground">
-              {user?.email}
-            </div>
+            <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground">{user?.email}</div>
           </div>
 
           <div>
@@ -110,13 +169,7 @@ export default function MeusDadosPage() {
               <User className="h-4 w-4" /> Nome
             </Label>
             <div className="flex flex-col sm:flex-row gap-2">
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Seu nome"
-                maxLength={100}
-                className="flex-1"
-              />
+              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={100} className="flex-1" />
               <Button onClick={handleSaveName} disabled={savingName || !name.trim()}>
                 {savingName ? 'Salvando...' : 'Salvar'}
               </Button>
@@ -128,9 +181,7 @@ export default function MeusDadosPage() {
               <Label className="flex items-center gap-2 mb-2 text-muted-foreground">
                 <CalendarDays className="h-4 w-4" /> Membro desde
               </Label>
-              <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground">
-                {memberSince}
-              </div>
+              <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground">{memberSince}</div>
             </div>
           )}
         </div>
@@ -143,21 +194,26 @@ export default function MeusDadosPage() {
 
         <div className="space-y-5">
           <div>
+            <Label className="mb-2 block text-muted-foreground">Senha atual</Label>
+            <div className="relative">
+              <Input type={showCurrent ? 'text' : 'password'} value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)} className="pr-10" placeholder="Sua senha atual" />
+              <button type="button" onClick={() => setShowCurrent(!showCurrent)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                aria-label={showCurrent ? 'Esconder senha' : 'Mostrar senha'}>
+                {showCurrent ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          </div>
+
+          <div>
             <Label className="mb-2 block text-muted-foreground">Nova senha</Label>
             <div className="relative">
-              <Input
-                type={showNew ? 'text' : 'password'}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="pr-10"
-                placeholder="Mínimo de 6 caracteres"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNew(!showNew)}
+              <Input type={showNew ? 'text' : 'password'} value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)} className="pr-10" placeholder="Mínimo de 6 caracteres" />
+              <button type="button" onClick={() => setShowNew(!showNew)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label={showNew ? 'Esconder senha' : 'Mostrar senha'}
-              >
+                aria-label={showNew ? 'Esconder senha' : 'Mostrar senha'}>
                 {showNew ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
@@ -166,19 +222,12 @@ export default function MeusDadosPage() {
           <div>
             <Label className="mb-2 block text-muted-foreground">Confirmar nova senha</Label>
             <div className="relative">
-              <Input
-                type={showConfirm ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="pr-10"
-                placeholder="Repita a nova senha"
-              />
-              <button
-                type="button"
-                onClick={() => setShowConfirm(!showConfirm)}
+              <Input type={showConfirm ? 'text' : 'password'} value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)} className="pr-10" placeholder="Repita a nova senha"
+                onKeyDown={(e) => { if (e.key === 'Enter') handleChangePassword(); }} />
+              <button type="button" onClick={() => setShowConfirm(!showConfirm)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
-                aria-label={showConfirm ? 'Esconder senha' : 'Mostrar senha'}
-              >
+                aria-label={showConfirm ? 'Esconder senha' : 'Mostrar senha'}>
                 {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
@@ -187,8 +236,16 @@ export default function MeusDadosPage() {
           <Button onClick={handleChangePassword} disabled={savingPassword}>
             {savingPassword ? 'Alterando...' : 'Alterar senha'}
           </Button>
+
+          <div className="border-t border-border pt-4">
+            <p className="mb-2 text-sm text-muted-foreground">Esqueceu a senha atual? Redefina por e-mail:</p>
+            <Button type="button" variant="outline" onClick={handleSendReset} disabled={sendingReset}>
+              <Mail className="h-4 w-4" /> {sendingReset ? 'Enviando...' : 'Enviar link de redefinição por e-mail'}
+            </Button>
+          </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

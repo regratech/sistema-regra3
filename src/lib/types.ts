@@ -11,19 +11,19 @@ export interface EventCategoryDef {
 export const EVENT_CATEGORIES: Record<EventCategoryKey, EventCategoryDef> = {
   comemorativas: {
     label: 'Ações Datas Comemorativas',
-    shortLabel: 'Datas Comemorativas',
+    shortLabel: 'Comemorativo',
     color: '#C8912E',
     subcategories: ['Principais', 'Facultativas'],
   },
   relacionamento: {
     label: 'Ações de Relacionamento',
-    shortLabel: 'Datas de Relacionamento',
+    shortLabel: 'Relacionamento',
     color: '#3E7C86',
     subcategories: ['Workshop', 'Degustação', 'Eventos do Setor', 'Prospecção'],
   },
   internas: {
     label: 'Ações Internas',
-    shortLabel: 'Datas Internas',
+    shortLabel: 'Interno',
     color: '#B26E4A',
     subcategories: ['Lançamento de Produto', 'Abertura de Loja'],
   },
