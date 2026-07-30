@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, DbEvent, DbAction } from '@/lib/supabase-store';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, DbEvent, DbAction } from '@/lib/supabase-store';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
 import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock } from 'lucide-react';
@@ -50,6 +50,13 @@ export default function EventoDetalhePage() {
     enabled: !!user,
     queryFn: () => getMyMembers(user!.id),
   });
+  // Carga de trabalho de cada responsável no calendário deste evento (semáforo).
+  const { data: workload } = useQuery({
+    queryKey: ['workload', evento?.user_id],
+    enabled: !!evento?.user_id,
+    queryFn: () => getResponsibleWorkload(evento!.user_id),
+  });
+
   const responsibleOptions = useMemo(() => {
     const ownerName =
       (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || '';
@@ -329,6 +336,7 @@ export default function EventoDetalhePage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       value={((acao as any).responsible as string) || ''}
       options={responsibleOptions}
+      workload={workload}
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onChange={(name) => handleAcaoUpdate(acao.id, 'responsible' as any, name)}
     />

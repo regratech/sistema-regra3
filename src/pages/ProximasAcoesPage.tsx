@@ -132,6 +132,22 @@ export default function ProximasAcoesPage() {
   const acoes = data?.acoes ?? [];
   const eventosMap = data?.eventosMap ?? {};
 
+  // Carga de trabalho por responsável (semáforo no seletor), calculada das ações
+  // já carregadas: verde = tem aberta, cinza = só concluídas, vermelho = nada.
+  const workload = useMemo(() => {
+    const m: Record<string, { abertas: number; concluidas: number }> = {};
+    acoes.forEach((a) => {
+      if (a.hidden) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const nome = ((a as any).responsible as string) || '';
+      if (!nome) return;
+      const alvo = (m[nome] ||= { abertas: 0, concluidas: 0 });
+      if (a.status === 'Concluído') alvo.concluidas++;
+      else alvo.abertas++;
+    });
+    return m;
+  }, [acoes]);
+
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const endStr = format(addDays(new Date(), rangeFilter || 0), 'yyyy-MM-dd');
 
@@ -269,6 +285,7 @@ export default function ProximasAcoesPage() {
         value={current}
         options={responsibleNames}
         canEdit={canAssign}
+        workload={workload}
         onChange={(name) => assignResponsible(acao.id, name)}
         className="shrink-0"
       />

@@ -105,6 +105,29 @@ export async function getAcoes(): Promise<DbAction[]> {
 }
 
 // Ações de um usuário específico (admin — RLS actions_admin_all libera).
+// Carga de trabalho por responsável no calendário de um dono: quantas ações
+// em aberto (Pendente/Iniciado) e quantas concluídas cada um tem.
+// Usado nos seletores de responsável para mostrar quem está livre/ocupado.
+export type Workload = Record<string, { abertas: number; concluidas: number }>;
+export async function getResponsibleWorkload(ownerId: string): Promise<Workload> {
+  const { data, error } = await cal()
+    .from('actions')
+    .select('responsible, status')
+    .eq('user_id', ownerId)
+    .eq('hidden', false);
+  if (error) throw error;
+  const map: Workload = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ((data ?? []) as any[]).forEach((a) => {
+    const nome = (a.responsible as string) || '';
+    if (!nome) return;
+    const alvo = (map[nome] ||= { abertas: 0, concluidas: 0 });
+    if (a.status === 'Concluído') alvo.concluidas++;
+    else alvo.abertas++;
+  });
+  return map;
+}
+
 // IDs dos eventos que têm ao menos uma ação com este responsável (nome).
 // Usado no filtro "minhas campanhas" do membro (o RLS já limita ao dono).
 export async function getEventIdsByResponsible(name: string): Promise<string[]> {

@@ -59,15 +59,31 @@ export function ResponsavelFilter({
   );
 }
 
+// Carga de trabalho: usada para o "semáforo" ao lado de cada nome.
+export type Workload = Record<string, { abertas: number; concluidas: number }>;
+
+// verde = tem ação pendente/iniciada · cinza = só concluídas · vermelho = nada atribuído
+function semaforo(nome: string, workload?: Workload) {
+  const w = workload?.[nome];
+  if (w && w.abertas > 0) {
+    return { cor: 'hsl(142 45% 42%)', titulo: `${w.abertas} ação(ões) em aberto` };
+  }
+  if (w && w.concluidas > 0) {
+    return { cor: 'hsl(var(--muted-foreground))', titulo: `Tudo concluído (${w.concluidas})` };
+  }
+  return { cor: 'hsl(0 72% 51%)', titulo: 'Sem nenhuma responsabilidade' };
+}
+
 // Seletor de responsável com BUSCA. Editável (combobox) ou somente leitura (selo).
 export default function ResponsavelPicker({
-  value, options, onChange, canEdit = true, className,
+  value, options, onChange, canEdit = true, className, workload,
 }: {
   value: string;
   options: string[];
   onChange: (name: string) => void;
   canEdit?: boolean;
   className?: string;
+  workload?: Workload;
 }) {
   const [open, setOpen] = useState(false);
   const opts = value && !options.includes(value) ? [value, ...options] : options;
@@ -114,15 +130,30 @@ export default function ResponsavelPicker({
               <CommandItem value="Sem responsável" onSelect={() => { onChange(''); setOpen(false); }} className="gap-2 text-muted-foreground">
                 <X className="h-4 w-4" /> Sem responsável
               </CommandItem>
-              {opts.map((o) => (
-                <CommandItem key={o} value={o} onSelect={() => { onChange(o); setOpen(false); }} className="cursor-pointer gap-2">
-                  {avatar(o)}
-                  <span className="min-w-0 flex-1 truncate">{o}</span>
-                  {value === o && <Check className="h-4 w-4 shrink-0 text-primary" />}
-                </CommandItem>
-              ))}
+              {opts.map((o) => {
+                const s = semaforo(o, workload);
+                const w = workload?.[o];
+                return (
+                  <CommandItem key={o} value={o} onSelect={() => { onChange(o); setOpen(false); }} className="cursor-pointer gap-2">
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.cor }} title={s.titulo} />
+                    {avatar(o)}
+                    <span className="min-w-0 flex-1 truncate">{o}</span>
+                    {w && w.abertas > 0 && (
+                      <span className="shrink-0 text-[10px] font-semibold text-muted-foreground">{w.abertas}</span>
+                    )}
+                    {value === o && <Check className="h-4 w-4 shrink-0 text-primary" />}
+                  </CommandItem>
+                );
+              })}
             </CommandGroup>
           </CommandList>
+          {workload && (
+            <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(142 45% 42%)' }} /> tem tarefa</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(var(--muted-foreground))' }} /> concluiu</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(0 72% 51%)' }} /> livre</span>
+            </div>
+          )}
         </Command>
       </PopoverContent>
     </Popover>
