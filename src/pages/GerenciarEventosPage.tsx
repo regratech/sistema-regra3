@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
-import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download } from 'lucide-react';
+import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download, ChevronRight } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes' | 'categorias';
 
@@ -188,6 +188,14 @@ export default function GerenciarEventosPage() {
   const [novaCatCor, setNovaCatCor] = useState('#C8912E');
   const [novaSubNome, setNovaSubNome] = useState<Record<string, string>>({});
   const [deleteCatTarget, setDeleteCatTarget] = useState<string | null>(null);
+  // Categorias abertas na lista (pode abrir mais de uma ao mesmo tempo).
+  const [catsAbertas, setCatsAbertas] = useState<Set<string>>(new Set());
+  const toggleCat = (key: string) =>
+    setCatsAbertas((p) => {
+      const n = new Set(p);
+      n.has(key) ? n.delete(key) : n.add(key);
+      return n;
+    });
 
   const { data: catsDb } = useQuery({ queryKey: ['event-categories-admin'], enabled: isAdmin, queryFn: getEventCategoriesDb });
   const recarregarCategorias = () => {
@@ -500,42 +508,61 @@ export default function GerenciarEventosPage() {
             </div>
           </section>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <section className="overflow-hidden rounded-2xl border border-border">
+            {(catsDb?.cats ?? []).length === 0 && (
+              <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nenhuma categoria cadastrada ainda.</p>
+            )}
             {(catsDb?.cats ?? []).map((c) => {
               const subs = (catsDb?.subs ?? []).filter((s) => s.category_key === c.key);
+              const aberta = catsAbertas.has(c.key);
               return (
-                <section key={c.key} className="glass rounded-2xl p-5">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <h3 className="flex min-w-0 items-center gap-2 text-base font-bold text-foreground">
-                      <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
-                      <span className="truncate">{c.label}</span>
+                <div key={c.key} className="border-b border-border last:border-0">
+                  {/* Linha da lista — clique abre/fecha as subcategorias */}
+                  <div className={`flex items-center gap-2 px-4 py-3 transition-colors ${aberta ? 'bg-primary/[0.04]' : 'hover:bg-primary/[0.03]'}`}>
+                    <button
+                      onClick={() => toggleCat(c.key)}
+                      aria-expanded={aberta}
+                      className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    >
+                      <ChevronRight className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${aberta ? 'rotate-90' : ''}`} />
+                      <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: c.color }} />
+                      <span className="truncate text-sm font-semibold text-foreground">{c.label}</span>
                       <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">{c.short_label}</span>
-                    </h3>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {subs.length} {subs.length === 1 ? 'subcategoria' : 'subcategorias'}
+                      </span>
+                    </button>
                     <button onClick={() => setDeleteCatTarget(c.key)} title="Excluir categoria"
                       className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                       <Trash2 className="h-4 w-4" />
                     </button>
                   </div>
-                  <div className="mb-3 flex flex-wrap gap-1.5">
-                    {subs.length === 0 && <span className="text-xs text-muted-foreground">Sem subcategorias.</span>}
-                    {subs.map((s) => (
-                      <span key={s.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground">
-                        {s.name}
-                        <button onClick={async () => { await deleteEventSubcategory(s.id); recarregarCategorias(); }}
-                          title="Remover subcategoria" className="text-muted-foreground transition-colors hover:text-destructive">×</button>
-                      </span>
-                    ))}
-                  </div>
-                  <div className="flex gap-2">
-                    <Input value={novaSubNome[c.key] ?? ''} onChange={(e) => setNovaSubNome((p) => ({ ...p, [c.key]: e.target.value }))}
-                      placeholder="Nova subcategoria..." maxLength={60}
-                      onKeyDown={(e) => { if (e.key === 'Enter') handleAddSub(c.key); }} />
-                    <Button variant="outline" onClick={() => handleAddSub(c.key)} className="shrink-0"><Plus className="h-4 w-4" /></Button>
-                  </div>
-                </section>
+
+                  {/* Conteúdo expandido: subcategorias + adicionar */}
+                  {aberta && (
+                    <div className="border-t border-border/60 bg-muted/20 px-4 py-3 pl-11">
+                      <div className="mb-3 flex flex-wrap gap-1.5">
+                        {subs.length === 0 && <span className="text-xs text-muted-foreground">Sem subcategorias.</span>}
+                        {subs.map((s) => (
+                          <span key={s.id} className="inline-flex items-center gap-1 rounded-full border border-border bg-background/60 px-2.5 py-1 text-xs font-medium text-foreground">
+                            {s.name}
+                            <button onClick={async () => { await deleteEventSubcategory(s.id); recarregarCategorias(); }}
+                              title="Remover subcategoria" className="text-muted-foreground transition-colors hover:text-destructive">×</button>
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex max-w-lg gap-2">
+                        <Input value={novaSubNome[c.key] ?? ''} onChange={(e) => setNovaSubNome((p) => ({ ...p, [c.key]: e.target.value }))}
+                          placeholder="Nova subcategoria..." maxLength={60}
+                          onKeyDown={(e) => { if (e.key === 'Enter') handleAddSub(c.key); }} />
+                        <Button variant="outline" onClick={() => handleAddSub(c.key)} className="shrink-0"><Plus className="h-4 w-4" /></Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               );
             })}
-          </div>
+          </section>
         </div>
       )}
 
