@@ -54,6 +54,8 @@ export default function EventosPage() {
       // existir (o RLS de admin permite gravar em nome do usuário), depois lê.
       if (isAdmin && adminUserId) {
         await seedIfEmpty(adminUserId);
+        // Limpa também o calendário do usuário visualizado.
+        await limparSugestoesOcultas(adminUserId);
         return getEventosByUser(adminUserId);
       }
       // Tira do calendário os eventos descontinuados pelo admin que não estão

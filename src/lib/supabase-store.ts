@@ -546,12 +546,13 @@ export async function hideSuggestedEventEverywhere(s: DbSuggestedEvent): Promise
   return removiveis.length;
 }
 
-// Tira do calendário do usuário os eventos que o admin descontinuou e que ele
-// não está usando (sem campanha ligada e sem nenhuma ação iniciada/concluída).
+// Tira do calendário os eventos que o admin descontinuou e que não estão sendo
+// usados (sem campanha ligada e sem nenhuma ação iniciada/concluída).
+// `userId` (só admin) limpa o calendário do usuário visualizado; sem ele, o próprio.
 // Retorna quantos saíram. Roda ao abrir o calendário e ao desligar uma campanha.
-export async function limparSugestoesOcultas(): Promise<number> {
+export async function limparSugestoesOcultas(userId?: string | null): Promise<number> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await cal().rpc('limpar_sugestoes_ocultas' as any);
+  const { data, error } = await cal().rpc('limpar_sugestoes_ocultas' as any, { p_user_id: userId ?? null } as any);
   if (error) return 0; // limpeza é best-effort: nunca quebra a tela
   return (data as number) ?? 0;
 }

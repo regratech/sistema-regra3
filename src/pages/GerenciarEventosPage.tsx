@@ -47,6 +47,13 @@ export default function GerenciarEventosPage() {
   const [editando, setEditando] = useState<DbSuggestedEvent | null>(null);
 
   const recarregarSugeridos = () => qc.invalidateQueries({ queryKey: ['suggested-events'] });
+  // Publicar/ocultar/excluir muda o calendário dos usuários: derruba o cache das
+  // telas de calendário para não exibir uma lista desatualizada.
+  const invalidarCalendarios = () => {
+    qc.invalidateQueries({ queryKey: ['eventos'] });
+    qc.invalidateQueries({ queryKey: ['eventos-progresso'] });
+    qc.invalidateQueries({ queryKey: ['proximas-acoes'] });
+  };
 
   const handleCriarSugestao = async () => {
     if (!novoNome.trim() || !novaData) { toast.error('Preencha nome e data.'); return; }
@@ -59,6 +66,7 @@ export default function GerenciarEventosPage() {
       });
       if (publicarJa) {
         const n = await publishSuggestedEvent(criado);
+        invalidarCalendarios();
         toast.success(`Evento sugerido criado e publicado para ${n} usuário(s).`);
       } else {
         toast.success('Evento sugerido salvo como oculto (ninguém vê ainda).');
@@ -83,9 +91,11 @@ export default function GerenciarEventosPage() {
       await updateSuggestedEvent(s.id, { visible: novoVisivel });
       if (novoVisivel) {
         const n = await publishSuggestedEvent({ ...s, visible: true });
+        invalidarCalendarios();
         toast.success(n > 0 ? `Publicado para ${n} usuário(s).` : 'Visível — todos já tinham este evento.');
       } else {
         const n = await hideSuggestedEventEverywhere(s);
+        invalidarCalendarios();
         toast.success(`Oculto. Sumiu de ${n} calendário(s); quem ligou a campanha ou já iniciou mantém o evento.`);
       }
     } catch (e) {
@@ -118,6 +128,7 @@ export default function GerenciarEventosPage() {
     qc.setQueryData<DbSuggestedEvent[]>(['suggested-events'], (old) => old ? old.filter((x) => x.id !== alvo.id) : old);
     try {
       const n = await deleteSuggestedEventEverywhere(alvo);
+      invalidarCalendarios();
       toast.success(`"${alvo.name}" excluído — removido do calendário de ${n} usuário(s).`);
     } catch (e) {
       recarregarSugeridos();
