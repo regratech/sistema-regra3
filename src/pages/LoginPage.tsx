@@ -158,11 +158,14 @@ export default function LoginPage() {
               </button>
             </form>
 
-            <div className="teste-rapido">
-              <span>Testes:</span>
-              <button type="button" onClick={() => preencher('admin@regra3.local', 'Admin@2026')}>👑 Admin</button>
-              <button type="button" onClick={() => preencher('comum@regra3.local', 'Comum@2026')}>🧑‍🍳 Comum</button>
-            </div>
+            {/* Atalhos de teste: SÓ em desenvolvimento — nunca vão para produção. */}
+            {import.meta.env.DEV && (
+              <div className="teste-rapido">
+                <span>Testes:</span>
+                <button type="button" onClick={() => preencher('admin@regra3.local', 'Admin@2026')}>👑 Admin</button>
+                <button type="button" onClick={() => preencher('comum@regra3.local', 'Comum@2026')}>🧑‍🍳 Comum</button>
+              </div>
+            )}
           </div>
 
           <p className="rodape-form">Sistema Regra 3 · Gestão para buffets</p>
