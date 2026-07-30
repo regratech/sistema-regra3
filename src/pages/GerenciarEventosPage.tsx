@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -574,11 +574,25 @@ function SuggestionEditor({
   const [novaEtapaOpen, setNovaEtapaOpen] = useState(false);
   const [deleteBlockTarget, setDeleteBlockTarget] = useState<string | null>(null);
 
-  const { data: acoes = [] } = useQuery({
+  const { data: acoes = [], isFetched } = useQuery({
     queryKey: ['sugg-actions', s.id],
     queryFn: () => getSuggestedEventActions(s.id),
   });
   const recarregar = () => qc.invalidateQueries({ queryKey: ['sugg-actions', s.id] });
+
+  // Evento que ainda não tem ações próprias abre JÁ PREENCHIDO: importa o
+  // pacote da categoria automaticamente (uma vez) para o admin editar em cima.
+  const autoImportou = useRef(false);
+  useEffect(() => {
+    if (!isFetched || autoImportou.current) return;
+    if (acoes.length > 0) { autoImportou.current = true; return; }
+    if (!cat || !sub) return;
+    autoImportou.current = true;
+    importCategoryPackToSuggestion({ ...s, event_category: cat, event_subcategory: sub })
+      .then((n) => { if (n > 0) recarregar(); })
+      .catch(() => { /* sem pacote na categoria: segue vazio */ });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isFetched, acoes.length, cat, sub]);
 
   // Agrupa por etapa (bloco), preservando a ordem.
   const blocos: Record<string, DbSuggestedEventAction[]> = {};
@@ -747,10 +761,17 @@ function SuggestionEditor({
         </div>
 
         {acoes.length === 0 && (
-          <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-            Sem ações próprias: ao publicar, este evento usa o <strong>pacote genérico da categoria</strong>.
-            Importe o pacote (ou crie etapas) para personalizar a sequência só deste evento.
-          </p>
+          cat && sub ? (
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+              Montando a sequência a partir do pacote da categoria... Se nada aparecer, a categoria
+              ainda não tem pacote — crie as etapas aqui ou monte o pacote na aba "Ações padrão".
+            </p>
+          ) : (
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+              Escolha a <strong>categoria e a subcategoria</strong> acima para trazer o pacote pronto,
+              ou crie as etapas manualmente com o botão "Nova etapa".
+            </p>
+          )
         )}
 
         {Object.entries(blocos).map(([bloco, itens]) => (
