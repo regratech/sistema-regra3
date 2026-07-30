@@ -333,6 +333,38 @@ export async function deleteTemplate(id: string): Promise<void> {
   if (error) throw error;
 }
 
+// Tudo que já foi escrito como etapa/ação, nos pacotes e nos eventos sugeridos.
+// Alimenta os dropdowns com busca de "Etapa" e "O que fazer" para o admin
+// reaproveitar o que existe em vez de redigitar (e escrever diferente).
+export async function getActionCatalog(): Promise<{ etapas: string[]; acoesPorEtapa: Record<string, string[]> }> {
+  const [tpl, sug] = await Promise.all([
+    cal().from('action_templates').select('category_key, what_to_do'),
+    cal().from('suggested_event_actions' as never).select('category_key, what_to_do'),
+  ]);
+  if (tpl.error) throw tpl.error;
+  if (sug.error) throw sug.error;
+
+  type Linha = { category_key: string | null; what_to_do: string | null };
+  const linhas = [
+    ...((tpl.data ?? []) as unknown as Linha[]),
+    ...((sug.data ?? []) as unknown as Linha[]),
+  ];
+
+  const porEtapa = new Map<string, Set<string>>();
+  for (const l of linhas) {
+    const etapa = (l.category_key ?? '').trim();
+    if (!etapa) continue;
+    if (!porEtapa.has(etapa)) porEtapa.set(etapa, new Set());
+    const acao = (l.what_to_do ?? '').trim();
+    if (acao) porEtapa.get(etapa)!.add(acao);
+  }
+
+  const emOrdem = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
+  const acoesPorEtapa: Record<string, string[]> = {};
+  porEtapa.forEach((acoes, etapa) => { acoesPorEtapa[etapa] = [...acoes].sort(emOrdem); });
+  return { etapas: [...porEtapa.keys()].sort(emOrdem), acoesPorEtapa };
+}
+
 // Todos os eventos sugeridos (admin enxerga inclusive os ocultos).
 export async function getSuggestedEventsAdmin(): Promise<DbSuggestedEvent[]> {
   const { data, error } = await cal().from('suggested_events' as never)

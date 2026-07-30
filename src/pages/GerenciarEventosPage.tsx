@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -12,18 +12,109 @@ import {
   publishSuggestedEvent, hideSuggestedEventEverywhere, deleteSuggestedEventEverywhere,
   getSuggestedEventActions, addSuggestedEventAction, updateSuggestedEventAction, deleteSuggestedEventAction,
   importCategoryPackToSuggestion, duplicateSuggestedEvent, renameSuggestedBlock, deleteSuggestedBlock,
+  getActionCatalog,
   DbActionTemplate, DbSuggestedEvent, DbSuggestedEventAction,
 } from '@/lib/supabase-store';
-import InputDialog from '@/components/InputDialog';
+import ComboboxBusca from '@/components/ComboboxBusca';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DEFAULT_PROGRAMACOES, type EventCategoryDef } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
-import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download, ChevronRight } from 'lucide-react';
+import { CalendarPlus, Layers, FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown, Search, X } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes' | 'categorias';
+
+// ── Ordenação da lista de eventos sugeridos ──
+type CampoOrdem = 'name' | 'event_date' | 'event_category' | 'sales_potential' | 'visible';
+// Alto primeiro na ordem crescente — é o que o admin quer ver no topo.
+const POTENCIAL_RANK: Record<string, number> = { Alto: 0, 'Médio': 1, Baixo: 2 };
+// Etapas oferecidas nos dropdowns: primeiro as do método (na ordem canônica),
+// depois as que o admin criou por conta própria, em ordem alfabética.
+function montarEtapas(doBanco: string[] | undefined): string[] {
+  const extras = (doBanco ?? [])
+    .filter((e) => !DEFAULT_PROGRAMACOES.includes(e))
+    .sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  return [...DEFAULT_PROGRAMACOES, ...extras];
+}
+
+// O que o PRÓXIMO clique faz, para o tooltip da coluna.
+const DICA_ORDEM: Record<CampoOrdem, [string, string]> = {
+  name: ['A → Z', 'Z → A'],
+  event_date: ['Mais antiga primeiro', 'Mais recente primeiro'],
+  event_category: ['A → Z', 'Z → A'],
+  sales_potential: ['Alto primeiro', 'Baixo primeiro'],
+  visible: ['Visíveis primeiro', 'Ocultos primeiro'],
+};
+
+// ── Ordenação da tabela de ações padrão ──
+// 'sort_order' é a ordem própria do pacote (a sequência que o usuário recebe).
+type CampoOrdemTpl = 'sort_order' | 'category_key' | 'what_to_do' | 'days_to_delivery' | 'editable';
+const DICA_ORDEM_TPL: Record<CampoOrdemTpl, [string, string]> = {
+  sort_order: ['Ordem do pacote', 'Ordem inversa'],
+  category_key: ['A → Z', 'Z → A'],
+  what_to_do: ['A → Z', 'Z → A'],
+  days_to_delivery: ['Menos dias primeiro', 'Mais dias primeiro'],
+  editable: ['Editáveis primeiro', 'Travadas primeiro'],
+};
+
+// Busca tolerante: ignora acento e caixa.
+const normalizar = (s: string) =>
+  s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+/** Cabeçalho de coluna que ordena a tabela. */
+function ThOrd<C extends string>({ campo, label, cls = '', ordem, onOrdenar, dicas }: {
+  campo: C;
+  label: string;
+  cls?: string;
+  ordem: { campo: C; asc: boolean };
+  onOrdenar: (campo: C) => void;
+  dicas: Record<C, [string, string]>;
+}) {
+  const ativo = ordem.campo === campo;
+  const Icon = !ativo ? ArrowUpDown : ordem.asc ? ArrowUp : ArrowDown;
+  return (
+    <th className={`px-4 py-2.5 ${cls}`}>
+      <button
+        onClick={() => onOrdenar(campo)}
+        title={`Ordenar: ${dicas[campo][ativo && ordem.asc ? 1 : 0]}`}
+        // uppercase/tracking explícitos: <button> não herda text-transform do <tr>
+        className={`inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider transition-colors hover:text-foreground ${ativo ? 'text-foreground' : ''}`}
+      >
+        {label}
+        <Icon className={`h-3 w-3 shrink-0 ${ativo ? 'text-primary' : 'opacity-40'}`} />
+      </button>
+    </th>
+  );
+}
+
+/** Campo de busca com ícone e botão de limpar. */
+function CampoBusca({ value, onChange, placeholder, className = '' }: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  className?: string;
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        className="glass-input w-full rounded-lg py-2 pl-9 pr-8 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+      />
+      {value && (
+        <button
+          onClick={() => onChange('')} title="Limpar busca"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function GerenciarEventosPage() {
   const { isAdmin, loading } = useIsAdmin();
@@ -43,6 +134,41 @@ export default function GerenciarEventosPage() {
   const [salvandoSugestao, setSalvandoSugestao] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteSuggTarget, setDeleteSuggTarget] = useState<DbSuggestedEvent | null>(null);
+  const [ordem, setOrdem] = useState<{ campo: CampoOrdem; asc: boolean }>({ campo: 'event_date', asc: true });
+  const [buscaSugeridos, setBuscaSugeridos] = useState('');
+
+  // Clicar na mesma coluna inverte; em outra, começa pela ordem crescente.
+  const ordenarPor = (campo: CampoOrdem) =>
+    setOrdem((o) => (o.campo === campo ? { campo, asc: !o.asc } : { campo, asc: true }));
+
+  const sugeridosVisiveis = useMemo(() => {
+    const chave = (s: DbSuggestedEvent): string | number => {
+      switch (ordem.campo) {
+        case 'name': return s.name.toLocaleLowerCase('pt-BR');
+        case 'event_date': return s.event_date;
+        // Sem categoria vai para o fim, independente da direção não fazer sentido lá.
+        case 'event_category': return s.event_category
+          ? `${categorias[s.event_category]?.shortLabel ?? s.event_category} ${s.event_subcategory ?? ''}`.toLocaleLowerCase('pt-BR')
+          : '￿';
+        case 'sales_potential': return POTENCIAL_RANK[s.sales_potential] ?? 9;
+        case 'visible': return s.visible ? 0 : 1;
+      }
+    };
+    const cmp = (a: DbSuggestedEvent, b: DbSuggestedEvent) => {
+      const ka = chave(a), kb = chave(b);
+      const r = typeof ka === 'number' && typeof kb === 'number'
+        ? ka - kb
+        : String(ka).localeCompare(String(kb), 'pt-BR');
+      // Empate: data e depois nome, para a lista não "dançar" a cada render.
+      return r !== 0 ? r : a.event_date.localeCompare(b.event_date) || a.name.localeCompare(b.name, 'pt-BR');
+    };
+    // A busca cobre o que está visível na linha: nome, categoria e subcategoria.
+    const termo = normalizar(buscaSugeridos.trim());
+    const filtrados = termo === '' ? sugeridos : sugeridos.filter((s) => normalizar(
+      [s.name, s.event_category ? categorias[s.event_category]?.shortLabel ?? s.event_category : '', s.event_subcategory ?? ''].join(' '),
+    ).includes(termo));
+    return [...filtrados].sort((a, b) => (ordem.asc ? cmp(a, b) : -cmp(a, b)));
+  }, [sugeridos, ordem, categorias, buscaSugeridos]);
   // Evento sugerido aberto no editor (dados + ações próprias).
   const [editando, setEditando] = useState<DbSuggestedEvent | null>(null);
 
@@ -72,6 +198,7 @@ export default function GerenciarEventosPage() {
         toast.success('Evento sugerido salvo como oculto (ninguém vê ainda).');
       }
       setNovoNome(''); setNovaData(''); setNovaOrientacao(''); setNovaCat(''); setNovaSub('');
+      setBuscaSugeridos(''); // o novo evento não pode nascer escondido pela busca
       recarregarSugeridos();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao criar o evento sugerido.');
@@ -151,10 +278,48 @@ export default function GerenciarEventosPage() {
   });
   const recarregarTemplates = () => qc.invalidateQueries({ queryKey: ['templates', catSel, subSel] });
 
+  // Catálogo que alimenta os dropdowns de etapa/ação.
+  const { data: catalogo } = useQuery({ queryKey: ['action-catalog'], enabled: isAdmin, queryFn: getActionCatalog });
+  const etapasOpcoes = useMemo(() => montarEtapas(catalogo?.etapas), [catalogo]);
+
   const [tplEtapa, setTplEtapa] = useState('');
   const [tplTexto, setTplTexto] = useState('');
   const [tplDias, setTplDias] = useState('');
   const [deleteTplTarget, setDeleteTplTarget] = useState<DbActionTemplate | null>(null);
+
+  const [buscaTpl, setBuscaTpl] = useState('');
+  const [ordemTpl, setOrdemTpl] = useState<{ campo: CampoOrdemTpl; asc: boolean }>({ campo: 'sort_order', asc: true });
+  const ordenarTplPor = (campo: CampoOrdemTpl) =>
+    setOrdemTpl((o) => (o.campo === campo ? { campo, asc: !o.asc } : { campo, asc: true }));
+
+  const templatesVisiveis = useMemo(() => {
+    const chave = (t: DbActionTemplate): string | number => {
+      switch (ordemTpl.campo) {
+        case 'sort_order': return t.sort_order;
+        case 'category_key': return t.category_key.toLocaleLowerCase('pt-BR');
+        case 'what_to_do': return t.what_to_do.toLocaleLowerCase('pt-BR');
+        // sem prazo definido vai para o fim
+        case 'days_to_delivery': return t.days_to_delivery ?? Number.MAX_SAFE_INTEGER;
+        case 'editable': return t.editable ? 0 : 1;
+      }
+    };
+    const cmp = (a: DbActionTemplate, b: DbActionTemplate) => {
+      const ka = chave(a), kb = chave(b);
+      const r = typeof ka === 'number' && typeof kb === 'number' ? ka - kb : String(ka).localeCompare(String(kb), 'pt-BR');
+      return r !== 0 ? r : a.sort_order - b.sort_order;
+    };
+    const termo = normalizar(buscaTpl.trim());
+    const filtrados = termo === '' ? templates
+      : templates.filter((t) => normalizar(`${t.category_key} ${t.what_to_do}`).includes(termo));
+    return [...filtrados].sort((a, b) => (ordemTpl.asc ? cmp(a, b) : -cmp(a, b)));
+  }, [templates, ordemTpl, buscaTpl]);
+
+  // Ações já escritas na etapa escolhida; sem etapa (ou etapa nova), oferece todas.
+  const acoesOpcoes = useMemo(() => {
+    const daEtapa = catalogo?.acoesPorEtapa[tplEtapa.trim()] ?? [];
+    if (daEtapa.length > 0) return daEtapa;
+    return [...new Set(Object.values(catalogo?.acoesPorEtapa ?? {}).flat())].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [catalogo, tplEtapa]);
 
   const handleAddTemplate = async () => {
     if (!tplEtapa.trim() || !tplTexto.trim()) { toast.error('Preencha a etapa e a ação.'); return; }
@@ -166,8 +331,13 @@ export default function GerenciarEventosPage() {
         sort_order: templates.length + 1, editable: true,
       });
       setTplTexto(''); setTplDias('');
+      // Limpa a busca: senão a ação recém-criada nasce filtrada para fora da
+      // tabela e dá a impressão de que o botão não fez nada.
+      setBuscaTpl('');
       toast.success('Ação padrão adicionada (vale para os PRÓXIMOS eventos desta categoria).');
       recarregarTemplates();
+      // a etapa/ação nova passa a aparecer nos dropdowns
+      qc.invalidateQueries({ queryKey: ['action-catalog'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao adicionar.');
     }
@@ -193,11 +363,28 @@ export default function GerenciarEventosPage() {
   const toggleCat = (key: string) =>
     setCatsAbertas((p) => {
       const n = new Set(p);
-      n.has(key) ? n.delete(key) : n.add(key);
+      if (n.has(key)) n.delete(key); else n.add(key);
       return n;
     });
 
+  const [buscaCat, setBuscaCat] = useState('');
+
   const { data: catsDb } = useQuery({ queryKey: ['event-categories-admin'], enabled: isAdmin, queryFn: getEventCategoriesDb });
+
+  // Busca casa no nome da categoria OU no de alguma subcategoria dela; quando
+  // casa só na subcategoria, a linha abre sozinha para mostrar onde bateu.
+  const catsVisiveis = useMemo(() => {
+    const termo = normalizar(buscaCat.trim());
+    const cats = catsDb?.cats ?? [];
+    const subs = catsDb?.subs ?? [];
+    return cats
+      .map((c) => ({ c, subs: subs.filter((s) => s.category_key === c.key) }))
+      .filter(({ c, subs: sc }) => {
+        if (termo === '') return true;
+        return normalizar(`${c.label} ${c.short_label}`).includes(termo)
+          || sc.some((s) => normalizar(s.name).includes(termo));
+      });
+  }, [catsDb, buscaCat]);
   const recarregarCategorias = () => {
     qc.invalidateQueries({ queryKey: ['event-categories-admin'] });
     qc.invalidateQueries({ queryKey: ['event-categories'] });
@@ -217,6 +404,7 @@ export default function GerenciarEventosPage() {
         color: novaCatCor, sort_order: (catsDb?.cats.length ?? 0) + 1,
       });
       setNovaCatLabel(''); setNovaCatShort('');
+      setBuscaCat(''); // idem: a categoria nova precisa aparecer na lista
       toast.success('Categoria criada.');
       recarregarCategorias();
     } catch (e) {
@@ -295,56 +483,78 @@ export default function GerenciarEventosPage() {
       {/* ══ EVENTOS SUGERIDOS — LISTA ══ */}
       {aba === 'sugeridos' && !editando && (
         <div className="space-y-6">
-          <section className="glass-strong rounded-2xl p-5">
-            <h2 className="mb-1 text-lg font-semibold text-foreground">Novo evento sugerido</h2>
-            <p className="mb-4 text-sm text-muted-foreground">
-              Sugestões aparecem no calendário de todos os usuários (desligadas — cada um decide se fará a campanha).
-            </p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              <input className={inputCls} placeholder="Nome (ex.: Natal)" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} maxLength={120} />
-              <input className={inputCls} type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} />
-              <select className={inputCls} value={novoPotencial} onChange={(e) => setNovoPotencial(e.target.value)}>
+          <section className="glass-strong rounded-2xl p-4">
+            <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h2 className="text-base font-semibold text-foreground">Novo evento sugerido</h2>
+              <p className="text-xs text-muted-foreground">
+                Aparece no calendário de todos os usuários, desligado — cada um decide se fará a campanha.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {/* min-w-0 deixa os dois campos de texto encolherem para tudo caber numa linha */}
+              <input className={`${inputCls} w-[150px] min-w-0 flex-1`} placeholder="Nome (ex.: Natal)" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} maxLength={120} />
+              <input className={`${inputCls} w-[132px] shrink-0`} type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} />
+              <select className={`${inputCls} w-[132px] shrink-0`} value={novoPotencial} onChange={(e) => setNovoPotencial(e.target.value)} title="Potencial de vendas">
                 <option value="Alto">Potencial: Alto</option>
                 <option value="Médio">Potencial: Médio</option>
                 <option value="Baixo">Potencial: Baixo</option>
               </select>
-              <select className={inputCls} value={novaCat} onChange={(e) => { setNovaCat(e.target.value); setNovaSub(''); }}>
+              <select className={`${inputCls} w-[140px] shrink-0`} value={novaCat} onChange={(e) => { setNovaCat(e.target.value); setNovaSub(''); }}>
                 <option value="">Categoria...</option>
                 {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
               </select>
-              <select className={inputCls} value={novaSub} onChange={(e) => setNovaSub(e.target.value)} disabled={!novaCat}>
+              <select className={`${inputCls} w-[140px] shrink-0`} value={novaSub} onChange={(e) => setNovaSub(e.target.value)} disabled={!novaCat}>
                 <option value="">Subcategoria...</option>
                 {(categorias[novaCat]?.subcategories ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
               </select>
-              <input className={inputCls} placeholder="Orientação para a campanha (opcional)" value={novaOrientacao} onChange={(e) => setNovaOrientacao(e.target.value)} maxLength={500} />
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-4">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-foreground">
+              <input className={`${inputCls} w-[150px] min-w-0 flex-1`} placeholder="Orientação (opcional)" title="Orientação para a campanha de vendas" value={novaOrientacao} onChange={(e) => setNovaOrientacao(e.target.value)} maxLength={500} />
+              <label
+                className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-sm font-medium text-foreground"
+                title="Publicar imediatamente para todos os usuários"
+              >
                 <Switch checked={publicarJa} onCheckedChange={setPublicarJa} className="data-[state=checked]:bg-success" />
-                Publicar imediatamente para todos os usuários
+                Publicar
               </label>
-              <Button onClick={handleCriarSugestao} disabled={salvandoSugestao}>
-                <Plus className="h-4 w-4" /> {salvandoSugestao ? 'Criando...' : 'Criar evento sugerido'}
+              <Button onClick={handleCriarSugestao} disabled={salvandoSugestao} className="shrink-0">
+                <Plus className="h-4 w-4" /> {salvandoSugestao ? 'Criando...' : 'Criar'}
               </Button>
             </div>
           </section>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <CampoBusca
+              value={buscaSugeridos} onChange={setBuscaSugeridos}
+              placeholder="Buscar por evento, categoria ou subcategoria..."
+              className="w-full sm:max-w-sm"
+            />
+            {buscaSugeridos.trim() !== '' && (
+              <span className="text-xs text-muted-foreground">
+                {sugeridosVisiveis.length} de {sugeridos.length} {sugeridos.length === 1 ? 'evento' : 'eventos'}
+              </span>
+            )}
+          </div>
 
           <section className="overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[720px] text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-2.5">Evento</th>
-                  <th className="px-4 py-2.5">Data</th>
-                  <th className="px-4 py-2.5">Categoria</th>
-                  <th className="px-4 py-2.5">Potencial</th>
-                  <th className="px-4 py-2.5">Visível p/ usuários</th>
-                  <th className="px-4 py-2.5 text-right">Ações</th>
+                  {(['name', 'event_date', 'event_category', 'sales_potential', 'visible'] as const).map((campo, i) => (
+                    <ThOrd
+                      key={campo} campo={campo}
+                      label={['Evento', 'Data', 'Categoria', 'Potencial', 'Visível p/ usuários'][i]}
+                      ordem={ordem} onOrdenar={ordenarPor} dicas={DICA_ORDEM}
+                    />
+                  ))}
+                  {/* font-semibold explícito: o <th> puro herda o bold do navegador */}
+                  <th className="w-32 px-4 py-2.5 text-right font-semibold">Ações</th>
                 </tr>
               </thead>
               <tbody>
-                {sugeridos.length === 0 ? (
-                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">Nenhum evento sugerido ainda.</td></tr>
-                ) : sugeridos.map((s) => (
+                {sugeridosVisiveis.length === 0 ? (
+                  <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">
+                    {buscaSugeridos.trim() ? 'Nenhum evento encontrado para essa busca.' : 'Nenhum evento sugerido ainda.'}
+                  </td></tr>
+                ) : sugeridosVisiveis.map((s) => (
                   <tr key={s.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
                     <td className="px-4 py-2.5 font-medium text-foreground">{s.name}</td>
                     <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(parseISO(s.event_date), 'dd/MM/yyyy')}</td>
@@ -404,23 +614,47 @@ export default function GerenciarEventosPage() {
             </p>
           </div>
 
+          <div className="flex flex-wrap items-center gap-3">
+            <CampoBusca
+              value={buscaTpl} onChange={setBuscaTpl}
+              placeholder="Buscar por etapa ou ação..."
+              className="w-full sm:max-w-sm"
+            />
+            {buscaTpl.trim() !== '' && (
+              <span className="text-xs text-muted-foreground">
+                {templatesVisiveis.length} de {templates.length} {templates.length === 1 ? 'ação' : 'ações'}
+              </span>
+            )}
+            {ordemTpl.campo !== 'sort_order' && (
+              <button
+                onClick={() => setOrdemTpl({ campo: 'sort_order', asc: true })}
+                className="text-xs font-medium text-primary transition-colors hover:underline"
+              >
+                Voltar à ordem do pacote
+              </button>
+            )}
+          </div>
+
           <section className="overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[860px] text-sm">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-2.5 w-56">Etapa</th>
-                  <th className="px-4 py-2.5">O que fazer</th>
-                  <th className="px-4 py-2.5 w-28 text-center">Dias p/ entrega</th>
-                  <th className="px-4 py-2.5 w-40">Usuário pode editar?</th>
-                  <th className="px-4 py-2.5 w-16 text-right"></th>
+                  <ThOrd campo="category_key" label="Etapa" cls="w-56" ordem={ordemTpl} onOrdenar={ordenarTplPor} dicas={DICA_ORDEM_TPL} />
+                  <ThOrd campo="what_to_do" label="O que fazer" ordem={ordemTpl} onOrdenar={ordenarTplPor} dicas={DICA_ORDEM_TPL} />
+                  <ThOrd campo="days_to_delivery" label="Dias p/ entrega" cls="w-28 text-center" ordem={ordemTpl} onOrdenar={ordenarTplPor} dicas={DICA_ORDEM_TPL} />
+                  <ThOrd campo="editable" label="Usuário pode editar?" cls="w-40" ordem={ordemTpl} onOrdenar={ordenarTplPor} dicas={DICA_ORDEM_TPL} />
+                  {/* font-semibold explícito: o <th> puro herda o bold do navegador */}
+                  <th className="w-32 px-4 py-2.5 text-right font-semibold">Ações</th>
                 </tr>
               </thead>
               <tbody>
-                {templates.length === 0 ? (
+                {templatesVisiveis.length === 0 ? (
                   <tr><td colSpan={5} className="px-4 py-8 text-center text-muted-foreground">
-                    Nenhuma ação padrão nesta categoria/subcategoria ainda — adicione abaixo.
+                    {buscaTpl.trim()
+                      ? 'Nenhuma ação encontrada para essa busca.'
+                      : 'Nenhuma ação padrão nesta categoria/subcategoria ainda — adicione abaixo.'}
                   </td></tr>
-                ) : templates.map((t) => (
+                ) : templatesVisiveis.map((t) => (
                   <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
                     <td className="px-4 py-2">
                       <input defaultValue={t.category_key} list="etapas-catalogo" maxLength={80}
@@ -457,20 +691,28 @@ export default function GerenciarEventosPage() {
             </table>
           </section>
 
+          {/* sugestões ao renomear a etapa direto na linha da tabela */}
           <datalist id="etapas-catalogo">
-            {DEFAULT_PROGRAMACOES.map((p) => <option key={p} value={p} />)}
+            {etapasOpcoes.map((p) => <option key={p} value={p} />)}
           </datalist>
 
           <section className="glass-strong rounded-2xl p-4">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
               <div className="flex-1">
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">Etapa</label>
-                <Input value={tplEtapa} onChange={(e) => setTplEtapa(e.target.value)} list="etapas-catalogo" placeholder="Ex.: Posts" maxLength={80} />
+                <ComboboxBusca
+                  value={tplEtapa} onChange={setTplEtapa} options={etapasOpcoes} maxLength={80}
+                  placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
+                  emptyLabel="Digite o nome da etapa para criar."
+                />
               </div>
               <div className="flex-[2]">
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
-                <Input value={tplTexto} onChange={(e) => setTplTexto(e.target.value)} placeholder="Descreva a ação..." maxLength={200}
-                  onKeyDown={(e) => { if (e.key === 'Enter') handleAddTemplate(); }} />
+                <ComboboxBusca
+                  value={tplTexto} onChange={setTplTexto} options={acoesOpcoes} maxLength={200}
+                  placeholder="Escolher ou descrever a ação..." searchPlaceholder="Buscar ou digitar a ação..."
+                  emptyLabel="Digite a ação para criar."
+                />
               </div>
               <div className="w-32">
                 <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
@@ -508,13 +750,28 @@ export default function GerenciarEventosPage() {
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-2xl border border-border">
-            {(catsDb?.cats ?? []).length === 0 && (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nenhuma categoria cadastrada ainda.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <CampoBusca
+              value={buscaCat} onChange={setBuscaCat}
+              placeholder="Buscar por categoria ou subcategoria..."
+              className="w-full sm:max-w-sm"
+            />
+            {buscaCat.trim() !== '' && (
+              <span className="text-xs text-muted-foreground">
+                {catsVisiveis.length} de {(catsDb?.cats ?? []).length} {(catsDb?.cats ?? []).length === 1 ? 'categoria' : 'categorias'}
+              </span>
             )}
-            {(catsDb?.cats ?? []).map((c) => {
-              const subs = (catsDb?.subs ?? []).filter((s) => s.category_key === c.key);
-              const aberta = catsAbertas.has(c.key);
+          </div>
+
+          <section className="overflow-hidden rounded-2xl border border-border">
+            {catsVisiveis.length === 0 && (
+              <p className="px-4 py-8 text-center text-sm text-muted-foreground">
+                {buscaCat.trim() ? 'Nenhuma categoria encontrada para essa busca.' : 'Nenhuma categoria cadastrada ainda.'}
+              </p>
+            )}
+            {catsVisiveis.map(({ c, subs }) => {
+              // durante a busca a linha abre sozinha para mostrar onde bateu
+              const aberta = buscaCat.trim() !== '' || catsAbertas.has(c.key);
               return (
                 <div key={c.key} className="border-b border-border last:border-0">
                   {/* Linha da lista — clique abre/fecha as subcategorias */}
@@ -618,7 +875,10 @@ function SuggestionEditor({
   const [importando, setImportando] = useState(false);
 
   const [novaEtapaOpen, setNovaEtapaOpen] = useState(false);
+  const [novaEtapa, setNovaEtapa] = useState('');
   const [deleteBlockTarget, setDeleteBlockTarget] = useState<string | null>(null);
+
+  const { data: catalogo } = useQuery({ queryKey: ['action-catalog'], queryFn: getActionCatalog });
 
   const { data: acoes = [], isFetched } = useQuery({
     queryKey: ['sugg-actions', s.id],
@@ -643,6 +903,12 @@ function SuggestionEditor({
   // Agrupa por etapa (bloco), preservando a ordem.
   const blocos: Record<string, DbSuggestedEventAction[]> = {};
   acoes.forEach((a) => { (blocos[a.category_key] ||= []).push(a); });
+
+  // Dropdown de nova etapa: esconde as que este evento já tem.
+  const etapasOpcoes = useMemo(() => {
+    const jaTem = new Set(acoes.map((a) => a.category_key));
+    return montarEtapas(catalogo?.etapas).filter((e) => !jaTem.has(e));
+  }, [catalogo, acoes]);
 
   const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
@@ -671,6 +937,7 @@ function SuggestionEditor({
         days_to_delivery: 30, sort_order: acoes.length + 1, editable: true,
       });
       recarregar();
+      qc.invalidateQueries({ queryKey: ['action-catalog'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao adicionar.');
     }
@@ -900,18 +1167,35 @@ function SuggestionEditor({
         )}
       </section>
 
+      {/* sugestões ao renomear a etapa no cabeçalho do bloco */}
       <datalist id="etapas-catalogo">
-        {DEFAULT_PROGRAMACOES.map((p) => <option key={p} value={p} />)}
+        {montarEtapas(catalogo?.etapas).map((p) => <option key={p} value={p} />)}
       </datalist>
 
-      <InputDialog
-        open={novaEtapaOpen}
-        onOpenChange={setNovaEtapaOpen}
-        title="Nome da nova etapa"
-        defaultValue=""
-        placeholder="Ex.: Produção de fotos"
-        onConfirm={(nome) => { setNovaEtapaOpen(false); criarEtapa(nome); }}
-      />
+      <Dialog open={novaEtapaOpen} onOpenChange={(o) => { setNovaEtapaOpen(o); if (!o) setNovaEtapa(''); }}>
+        <DialogContent className="glass-strong sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Nova etapa</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Escolha uma etapa já usada em outros pacotes ou digite o nome de uma nova.
+          </p>
+          <ComboboxBusca
+            value={novaEtapa} onChange={setNovaEtapa} options={etapasOpcoes} maxLength={80}
+            placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
+            emptyLabel="Digite o nome da etapa para criar."
+          />
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setNovaEtapaOpen(false)}>Cancelar</Button>
+            <Button
+              disabled={!novaEtapa.trim()}
+              onClick={() => { const n = novaEtapa.trim(); setNovaEtapaOpen(false); setNovaEtapa(''); criarEtapa(n); }}
+            >
+              <Plus className="h-4 w-4" /> Adicionar etapa
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <ConfirmDialog
         open={!!deleteBlockTarget}
         onOpenChange={(o) => !o && setDeleteBlockTarget(null)}
