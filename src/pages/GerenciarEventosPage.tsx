@@ -11,9 +11,10 @@ import {
   getSuggestedEventsAdmin, addSuggestedEvent, updateSuggestedEvent, deleteSuggestedEvent,
   publishSuggestedEvent, hideSuggestedEventEverywhere,
   getSuggestedEventActions, addSuggestedEventAction, updateSuggestedEventAction, deleteSuggestedEventAction,
-  importCategoryPackToSuggestion, duplicateSuggestedEvent,
-  DbActionTemplate, DbSuggestedEvent,
+  importCategoryPackToSuggestion, duplicateSuggestedEvent, renameSuggestedBlock, deleteSuggestedBlock,
+  DbActionTemplate, DbSuggestedEvent, DbSuggestedEventAction,
 } from '@/lib/supabase-store';
+import InputDialog from '@/components/InputDialog';
 import { DEFAULT_PROGRAMACOES, type EventCategoryDef } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
@@ -570,15 +571,18 @@ function SuggestionEditor({
   const [salvando, setSalvando] = useState(false);
   const [importando, setImportando] = useState(false);
 
-  const [acEtapa, setAcEtapa] = useState('');
-  const [acTexto, setAcTexto] = useState('');
-  const [acDias, setAcDias] = useState('');
+  const [novaEtapaOpen, setNovaEtapaOpen] = useState(false);
+  const [deleteBlockTarget, setDeleteBlockTarget] = useState<string | null>(null);
 
   const { data: acoes = [] } = useQuery({
     queryKey: ['sugg-actions', s.id],
     queryFn: () => getSuggestedEventActions(s.id),
   });
   const recarregar = () => qc.invalidateQueries({ queryKey: ['sugg-actions', s.id] });
+
+  // Agrupa por etapa (bloco), preservando a ordem.
+  const blocos: Record<string, DbSuggestedEventAction[]> = {};
+  acoes.forEach((a) => { (blocos[a.category_key] ||= []).push(a); });
 
   const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
@@ -599,18 +603,46 @@ function SuggestionEditor({
     }
   };
 
-  const addAcao = async () => {
-    if (!acEtapa.trim() || !acTexto.trim()) { toast.error('Preencha a etapa e a ação.'); return; }
+  // Adiciona uma ação em branco no bloco (o admin preenche na própria linha).
+  const addAcaoNoBloco = async (bloco: string) => {
     try {
       await addSuggestedEventAction({
-        suggested_event_id: s.id, category_key: acEtapa.trim(), what_to_do: acTexto.trim(),
-        days_to_delivery: acDias === '' ? null : Number(acDias),
-        sort_order: acoes.length + 1, editable: true,
+        suggested_event_id: s.id, category_key: bloco, what_to_do: '',
+        days_to_delivery: 30, sort_order: acoes.length + 1, editable: true,
       });
-      setAcTexto(''); setAcDias('');
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao adicionar.');
+    }
+  };
+
+  const criarEtapa = async (nome: string) => {
+    const n = nome.trim();
+    if (!n) return;
+    if (blocos[n]) { toast.error('Essa etapa já existe neste evento.'); return; }
+    await addAcaoNoBloco(n);
+  };
+
+  const renomearBloco = async (antigo: string, novo: string) => {
+    const n = novo.trim();
+    if (!n || n === antigo) return;
+    try {
+      await renameSuggestedBlock(s.id, antigo, n);
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao renomear a etapa.');
+    }
+  };
+
+  const excluirBloco = async () => {
+    if (!deleteBlockTarget) return;
+    try {
+      await deleteSuggestedBlock(s.id, deleteBlockTarget);
+      setDeleteBlockTarget(null);
+      recarregar();
+      toast.success('Etapa excluída.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir a etapa.');
     }
   };
 
@@ -639,127 +671,188 @@ function SuggestionEditor({
         <ArrowLeft className="h-4 w-4" /> Voltar aos eventos sugeridos
       </button>
 
-      {/* Dados do evento */}
-      <section className="glass-strong rounded-2xl p-5">
-        <h2 className="mb-4 text-lg font-semibold text-foreground">Dados do evento</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <input className={inputCls} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome" maxLength={120} />
-          <input className={inputCls} type="date" value={data} onChange={(e) => setData(e.target.value)} />
-          <select className={inputCls} value={potencial} onChange={(e) => setPotencial(e.target.value)}>
+      {/* Dados do evento — no estilo do cabeçalho da página de evento */}
+      <section
+        className="glass-strong rounded-2xl p-4"
+        style={{ borderLeft: categorias[cat]?.color ? `4px solid ${categorias[cat].color}` : undefined }}
+      >
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <input
+              type="date" value={data} onChange={(e) => setData(e.target.value)}
+              className="cursor-pointer rounded bg-transparent px-1 py-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus:bg-primary/5 focus:outline-none"
+            />
+            <input
+              value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do evento" maxLength={120}
+              className="block w-full rounded bg-transparent px-1 py-0.5 text-xl font-bold text-foreground focus:bg-primary/5 focus:outline-none"
+            />
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <select
+                value={cat} onChange={(e) => { setCat(e.target.value); setSub(''); }}
+                className="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold"
+                style={{ backgroundColor: categorias[cat]?.color ? categorias[cat].color + '30' : 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}
+              >
+                <option value="">Sem categoria</option>
+                {Object.keys(categorias).map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
+              </select>
+              {cat && (
+                <select
+                  value={sub} onChange={(e) => setSub(e.target.value)}
+                  className="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold"
+                  style={{ backgroundColor: (categorias[cat]?.color ?? '#888') + '20', color: 'hsl(var(--foreground))' }}
+                >
+                  <option value="">Subcategoria...</option>
+                  {(categorias[cat]?.subcategories ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              )}
+            </div>
+          </div>
+          <select
+            value={potencial} onChange={(e) => setPotencial(e.target.value)}
+            className={`cursor-pointer rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
+          >
             <option value="Alto">Potencial: Alto</option>
             <option value="Médio">Potencial: Médio</option>
             <option value="Baixo">Potencial: Baixo</option>
           </select>
-          <select className={inputCls} value={cat} onChange={(e) => { setCat(e.target.value); setSub(''); }}>
-            <option value="">Categoria...</option>
-            {Object.keys(categorias).map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
-          </select>
-          <select className={inputCls} value={sub} onChange={(e) => setSub(e.target.value)} disabled={!cat}>
-            <option value="">Subcategoria...</option>
-            {(categorias[cat]?.subcategories ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-          </select>
-          <input className={inputCls} value={orientacao} onChange={(e) => setOrientacao(e.target.value)} placeholder="Orientação para a campanha" maxLength={500} />
         </div>
-        <div className="mt-4 flex items-center gap-3">
+        <div>
+          <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Orientação para a campanha de vendas</label>
+          <textarea
+            value={orientacao} onChange={(e) => setOrientacao(e.target.value)} rows={2} maxLength={500}
+            placeholder="Adicionar orientação..."
+            className="glass-input w-full resize-none rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           <Button onClick={salvarDados} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Button>
           <p className="text-xs text-muted-foreground">Alterações valem para novas publicações e usuários novos — calendários que já receberam o evento não mudam.</p>
         </div>
       </section>
 
-      {/* Ações padrão DESTE evento */}
-      <section className="space-y-3">
+      {/* Ações padrão DESTE evento — blocos por etapa, como na página do evento */}
+      <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-foreground">Ações padrão deste evento</h2>
-          {acoes.length === 0 && (
-            <Button variant="outline" onClick={importarPacote} disabled={importando}>
-              <Download className="h-4 w-4" /> {importando ? 'Importando...' : 'Importar pacote da categoria'}
+          <div className="flex items-center gap-2">
+            {acoes.length === 0 && (
+              <Button variant="outline" onClick={importarPacote} disabled={importando}>
+                <Download className="h-4 w-4" /> {importando ? 'Importando...' : 'Importar pacote da categoria'}
+              </Button>
+            )}
+            <Button onClick={() => setNovaEtapaOpen(true)}>
+              <Plus className="h-4 w-4" /> Nova etapa
             </Button>
-          )}
+          </div>
         </div>
+
         {acoes.length === 0 && (
           <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
             Sem ações próprias: ao publicar, este evento usa o <strong>pacote genérico da categoria</strong>.
-            Importe o pacote para personalizar a sequência só deste evento.
+            Importe o pacote (ou crie etapas) para personalizar a sequência só deste evento.
           </p>
         )}
+
+        {Object.entries(blocos).map(([bloco, itens]) => (
+          <div key={bloco} className="glass overflow-hidden rounded-2xl">
+            {/* Cabeçalho do bloco (etapa) */}
+            <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
+              <input
+                defaultValue={bloco} maxLength={80} list="etapas-catalogo"
+                onBlur={(e) => renomearBloco(bloco, e.target.value)}
+                title="Renomear etapa"
+                className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+              />
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  onClick={() => addAcaoNoBloco(bloco)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                </button>
+                <button
+                  onClick={() => setDeleteBlockTarget(bloco)}
+                  title="Excluir etapa inteira"
+                  className="p-1 text-destructive/60 transition-colors hover:text-destructive"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Ações do bloco */}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[680px] text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <th className="px-4 py-2">O que fazer</th>
+                    <th className="w-28 px-4 py-2 text-center">Dias p/ entrega</th>
+                    <th className="w-44 px-4 py-2">Usuário pode editar?</th>
+                    <th className="w-14 px-4 py-2 text-right"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {itens.map((a) => (
+                    <tr key={a.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
+                      <td className="px-4 py-1.5">
+                        <input defaultValue={a.what_to_do} maxLength={200} placeholder="Insira a ação…"
+                          onBlur={(e) => { if (e.target.value !== a.what_to_do) patchAcao(a.id, { what_to_do: e.target.value.trim() }); }}
+                          className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors placeholder:text-muted-foreground/40 hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                      </td>
+                      <td className="px-4 py-1.5 text-center">
+                        <input type="number" defaultValue={a.days_to_delivery ?? ''}
+                          onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) patchAcao(a.id, { days_to_delivery: v }); }}
+                          className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                      </td>
+                      <td className="px-4 py-1.5">
+                        <label className="inline-flex cursor-pointer items-center gap-2">
+                          <Switch checked={a.editable} onCheckedChange={(v) => patchAcao(a.id, { editable: v })} className="data-[state=checked]:bg-success scale-90" />
+                          <span className={`inline-flex items-center gap-1 text-xs font-medium ${a.editable ? 'text-success' : 'text-muted-foreground'}`}>
+                            {a.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
+                          </span>
+                        </label>
+                      </td>
+                      <td className="px-4 py-1.5 text-right">
+                        <button onClick={async () => { await deleteSuggestedEventAction(a.id); recarregar(); }} title="Excluir ação"
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ))}
 
         {acoes.length > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full min-w-[860px] text-sm">
-              <thead>
-                <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <th className="px-4 py-2.5 w-56">Etapa</th>
-                  <th className="px-4 py-2.5">O que fazer</th>
-                  <th className="px-4 py-2.5 w-28 text-center">Dias p/ entrega</th>
-                  <th className="px-4 py-2.5 w-40">Usuário pode editar?</th>
-                  <th className="px-4 py-2.5 w-16 text-right"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {acoes.map((a) => (
-                  <tr key={a.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                    <td className="px-4 py-2">
-                      <input defaultValue={a.category_key} list="etapas-catalogo" maxLength={80}
-                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== a.category_key) patchAcao(a.id, { category_key: e.target.value.trim() }); }}
-                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
-                    </td>
-                    <td className="px-4 py-2">
-                      <input defaultValue={a.what_to_do} maxLength={200}
-                        onBlur={(e) => { if (e.target.value.trim() && e.target.value !== a.what_to_do) patchAcao(a.id, { what_to_do: e.target.value.trim() }); }}
-                        className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
-                    </td>
-                    <td className="px-4 py-2 text-center">
-                      <input type="number" defaultValue={a.days_to_delivery ?? ''}
-                        onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) patchAcao(a.id, { days_to_delivery: v }); }}
-                        className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
-                    </td>
-                    <td className="px-4 py-2">
-                      <label className="inline-flex cursor-pointer items-center gap-2">
-                        <Switch checked={a.editable} onCheckedChange={(v) => patchAcao(a.id, { editable: v })} className="data-[state=checked]:bg-success" />
-                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${a.editable ? 'text-success' : 'text-muted-foreground'}`}>
-                          {a.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
-                        </span>
-                      </label>
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <button onClick={async () => { await deleteSuggestedEventAction(a.id); recarregar(); }} title="Excluir"
-                        className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <section className="glass-strong rounded-2xl p-4">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-            <div className="flex-1">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Etapa</label>
-              <Input value={acEtapa} onChange={(e) => setAcEtapa(e.target.value)} list="etapas-catalogo" placeholder="Ex.: Posts" maxLength={80} />
-            </div>
-            <div className="flex-[2]">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
-              <Input value={acTexto} onChange={(e) => setAcTexto(e.target.value)} placeholder="Descreva a ação..." maxLength={200}
-                onKeyDown={(e) => { if (e.key === 'Enter') addAcao(); }} />
-            </div>
-            <div className="w-32">
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
-              <Input type="number" value={acDias} onChange={(e) => setAcDias(e.target.value)} placeholder="30" />
-            </div>
-            <Button onClick={addAcao} className="shrink-0"><Plus className="h-4 w-4" /> Adicionar</Button>
-          </div>
-          <p className="mt-2 text-xs text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             A sequência vale para as <strong>próximas</strong> publicações deste evento e para usuários novos.
           </p>
-        </section>
+        )}
       </section>
 
       <datalist id="etapas-catalogo">
         {DEFAULT_PROGRAMACOES.map((p) => <option key={p} value={p} />)}
       </datalist>
+
+      <InputDialog
+        open={novaEtapaOpen}
+        onOpenChange={setNovaEtapaOpen}
+        title="Nome da nova etapa"
+        defaultValue=""
+        placeholder="Ex.: Produção de fotos"
+        onConfirm={(nome) => { setNovaEtapaOpen(false); criarEtapa(nome); }}
+      />
+      <ConfirmDialog
+        open={!!deleteBlockTarget}
+        onOpenChange={(o) => !o && setDeleteBlockTarget(null)}
+        title="Excluir etapa inteira?"
+        description={`Todas as ações da etapa "${deleteBlockTarget}" saem do padrão deste evento.`}
+        onConfirm={excluirBloco}
+        confirmLabel="Excluir"
+      />
     </div>
   );
 }

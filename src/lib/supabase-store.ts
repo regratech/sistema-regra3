@@ -358,6 +358,24 @@ export async function deleteSuggestedEventAction(id: string): Promise<void> {
   if (error) throw error;
 }
 
+// Renomeia um BLOCO (etapa) inteiro dentro do evento sugerido.
+export async function renameSuggestedBlock(suggId: string, oldKey: string, newKey: string): Promise<void> {
+  const { error } = await cal().from('suggested_event_actions' as never)
+    .update({ category_key: newKey } as never)
+    .eq('suggested_event_id' as never, suggId)
+    .eq('category_key' as never, oldKey);
+  if (error) throw error;
+}
+
+// Exclui um BLOCO (etapa) inteiro do evento sugerido.
+export async function deleteSuggestedBlock(suggId: string, key: string): Promise<void> {
+  const { error } = await cal().from('suggested_event_actions' as never)
+    .delete()
+    .eq('suggested_event_id' as never, suggId)
+    .eq('category_key' as never, key);
+  if (error) throw error;
+}
+
 // Copia o pacote genérico da categoria para dentro do evento sugerido
 // (ponto de partida para o admin personalizar). Retorna quantas copiou.
 export async function importCategoryPackToSuggestion(s: DbSuggestedEvent): Promise<number> {
