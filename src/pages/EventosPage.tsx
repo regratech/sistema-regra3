@@ -127,8 +127,9 @@ export default function EventosPage() {
     }
     // Ao desligar: se o admin já descontinuou este evento e não houve andamento,
     // ele sai do calendário agora (não fica ocupando espaço como "sem campanha").
+    // Admin vendo outro usuário: a limpeza roda no calendário DAQUELE usuário.
     if (currentOn) {
-      const removidos = await limparSugestoesOcultas();
+      const removidos = await limparSugestoesOcultas(isAdmin ? adminUserId : undefined);
       if (removidos > 0) {
         queryClient.setQueryData<DbEvent[]>(eventosKey, (old) => old ? old.filter((e) => e.id !== id) : old);
         toast.info('Este evento foi descontinuado pelo administrador e saiu do seu calendário.');
