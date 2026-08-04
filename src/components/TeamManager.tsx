@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
@@ -15,6 +16,23 @@ import { toast } from 'sonner';
 import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 
+type CampoOrdem = 'name' | 'email' | 'acesso' | 'papel' | 'created_at';
+
+// O que o PRÓXIMO clique faz, para o tooltip da coluna.
+const DICAS: Record<CampoOrdem, [string, string]> = {
+  name:       ['A → Z', 'Z → A'],
+  email:      ['A → Z', 'Z → A'],
+  acesso:     ['Com acesso primeiro', 'Sem acesso primeiro'],
+  papel:      ['Leitura primeiro', 'Admin primeiro'],
+  created_at: ['Mais antigo primeiro', 'Mais recente primeiro'],
+};
+
+// Ordem de poder crescente, para "Papel" ordenar por hierarquia e não pelo alfabeto.
+const PAPEIS_ORDEM: MemberRole[] = ['leitura', 'editor', 'admin_equipe'];
+const papelDe = (m: DbMember): MemberRole =>
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ((m.permissions as any)?.role as MemberRole) || 'leitura';
+
 // Gestão de membros de um dono (owner). Reutilizado em Configurações
 // (owner = usuário logado) e no painel Admin (owner = buffet expandido).
 // `filter` (opcional) filtra os membros por nome/email — usado pela busca do admin.
@@ -25,6 +43,7 @@ export default function TeamManager({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [saving, setSaving] = useState(false);
+  const [ordem, setOrdem] = useState<Ordem<CampoOrdem>>({ campo: 'created_at', asc: false });
   const [deleteTarget, setDeleteTarget] = useState<DbMember | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<DbMember | null>(null);
 
@@ -45,13 +64,29 @@ export default function TeamManager({
     queryFn: () => getMyMembers(ownerId),
   });
 
-  // Mais recentes primeiro; aplica o filtro de busca por nome/email.
+  // Filtra por nome/email e ordena pela coluna escolhida no cabeçalho.
   const visibleMembers = useMemo(() => {
     const q = filter.trim().toLowerCase();
-    return [...members]
-      .filter((m) => !q || m.name.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q))
-      .sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''));
-  }, [members, filter]);
+    const base = members.filter(
+      (m) => !q || m.name.toLowerCase().includes(q) || (m.email ?? '').toLowerCase().includes(q)
+    );
+
+    const valor: Record<CampoOrdem, (m: DbMember) => string | number | null> = {
+      name:       (m) => m.name,
+      email:      (m) => m.email,
+      // Com acesso primeiro na ordem crescente: é o estado "resolvido".
+      acesso:     (m) => (m.member_user_id ? 0 : 1),
+      papel:      (m) => PAPEIS_ORDEM.indexOf(papelDe(m)),
+      created_at: (m) => m.created_at,
+    };
+    return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
+  }, [members, filter, ordem]);
+
+  const ordProps = {
+    ordem,
+    dicas: DICAS,
+    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
+  };
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['members', ownerId] });
@@ -213,11 +248,11 @@ export default function TeamManager({
         <table className="w-full min-w-[720px] text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <th className="px-3 py-2">Nome</th>
-              <th className="px-3 py-2">E-mail</th>
-              <th className="px-3 py-2">Acesso</th>
-              <th className="px-3 py-2">Papel</th>
-              <th className="px-3 py-2 whitespace-nowrap">Criado em</th>
+              <ThOrd campo="name"       label="Nome"      cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="email"      label="E-mail"    cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="acesso"     label="Acesso"    cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="papel"      label="Papel"     cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="created_at" label="Criado em" cls="!px-3 !py-2" {...ordProps} />
               <th className="px-3 py-2 text-right">Ações</th>
             </tr>
           </thead>
@@ -237,18 +272,21 @@ export default function TeamManager({
                     <td className="px-3 py-2 text-muted-foreground">
                       <span className="block max-w-[200px] truncate lg:max-w-[260px]" title={m.email || undefined}>{m.email || '—'}</span>
                     </td>
-                    <td className="px-3 py-2">
+                    {/* whitespace-nowrap na célula e na pílula: sem isso a
+                        coluna espremia "com acesso" em duas linhas e o selo
+                        virava uma bolha alta e desalinhada. */}
+                    <td className="whitespace-nowrap px-3 py-2">
                       <button
                         type="button"
                         onClick={() => (hasLogin ? setRevokeTarget(m) : openPw(m))}
                         title={hasLogin ? 'Clique para remover o acesso' : 'Clique para criar o acesso'}
-                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 transition-colors ${
                           hasLogin
                             ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-500/15 dark:text-green-400 dark:hover:bg-green-500/25'
                             : 'bg-muted text-muted-foreground hover:bg-muted/70'
                         }`}
                       >
-                        {hasLogin && <ShieldCheck className="h-3 w-3" />}
+                        {hasLogin && <ShieldCheck className="h-3 w-3 shrink-0" />}
                         {hasLogin ? 'com acesso' : 'sem acesso'}
                       </button>
                     </td>

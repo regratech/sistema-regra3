@@ -1,0 +1,340 @@
+// Acesso ao banco do módulo CRM (schema `public`, modelo fato/dimensão).
+// O RLS já isola por empresa, então nenhuma consulta precisa filtrar empresa_id
+// — só a escrita precisa informá-lo.
+import { db, supabase } from '@/integrations/supabase/client';
+import { v4 } from './uuid';
+import type {
+  Cliente, ClienteContato, Fornecedor, FornecedorDocumento,
+  Interacao, Lead, TipoEvento, TipoFornecedor, EtapaFunil, UsuarioCrm, Buffet,
+  DocumentoCrm, DonoDocumento, EtapaDoLead,
+} from './crm';
+
+/** Cria (na primeira vez) e devolve a empresa do usuário logado. */
+export async function getMinhaEmpresa(): Promise<string | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('minha_empresa');
+  if (error) throw error;
+  return (data as string | null) ?? null;
+}
+
+// ── Clientes ──────────────────────────────────────────────────────────────
+
+/**
+ * Buffets visíveis: o admin recebe todos (para o seletor do CRM), o usuário
+ * comum recebe só o próprio.
+ */
+export async function listarBuffets(): Promise<Buffet[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('crm_buffets');
+  if (error) throw error;
+  return (data ?? []) as Buffet[];
+}
+
+// `empresaFiltro` null = sem filtro. Para o usuário comum dá no mesmo (o RLS já
+// isola); para o admin é o que troca de buffet ou mostra todos de uma vez.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const porEmpresa = (q: any, empresaFiltro?: string | null) =>
+  empresaFiltro ? q.eq('empresa_id', empresaFiltro) : q;
+
+export async function listarClientes(empresaFiltro?: string | null): Promise<Cliente[]> {
+  const { data, error } = await porEmpresa(
+    db().from('dim_cliente').select('*'), empresaFiltro
+  ).order('nome');
+  if (error) throw error;
+  return (data ?? []) as Cliente[];
+}
+
+export async function getCliente(id: string): Promise<Cliente | null> {
+  const { data, error } = await db().from('dim_cliente').select('*').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return (data as Cliente) ?? null;
+}
+
+export async function salvarCliente(
+  payload: Partial<Cliente> & { empresa_id: string }
+): Promise<Cliente> {
+  const q = db().from('dim_cliente');
+  const { data, error } = payload.id
+    ? await q.update(payload).eq('id', payload.id).select().single()
+    : await q.insert(payload).select().single();
+  if (error) throw error;
+  return data as Cliente;
+}
+
+export async function excluirCliente(id: string): Promise<void> {
+  const { error } = await db().from('dim_cliente').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Grava de uma vez as linhas conferidas de uma importação. */
+export async function importarClientes(
+  empresaId: string,
+  linhas: Record<string, unknown>[]
+): Promise<void> {
+  if (linhas.length === 0) return;
+  const { error } = await db()
+    .from('dim_cliente')
+    .insert(linhas.map((l) => ({ ...l, empresa_id: empresaId })));
+  if (error) throw error;
+}
+
+export async function importarFornecedores(
+  empresaId: string,
+  linhas: Record<string, unknown>[]
+): Promise<void> {
+  if (linhas.length === 0) return;
+  const { error } = await db()
+    .from('dim_fornecedor')
+    .insert(linhas.map((l) => ({ ...l, empresa_id: empresaId })));
+  if (error) throw error;
+}
+
+/** Avisa (sem bloquear) quando já existe alguém com o mesmo telefone ou documento. */
+export async function buscarDuplicado(
+  empresaId: string,
+  telefone: string | null,
+  documento: string | null,
+  ignorarId?: string
+): Promise<Cliente | null> {
+  const alvos: string[] = [];
+  if (telefone) alvos.push(`telefone.eq.${telefone}`);
+  if (documento) alvos.push(`documento.eq.${documento}`);
+  if (!alvos.length) return null;
+
+  let q = db().from('dim_cliente').select('*').or(alvos.join(',')).limit(1);
+  if (ignorarId) q = q.neq('id', ignorarId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return ((data ?? [])[0] as Cliente) ?? null;
+}
+
+// ── Contatos do cliente ───────────────────────────────────────────────────
+
+export async function listarContatos(clienteId: string): Promise<ClienteContato[]> {
+  const { data, error } = await db()
+    .from('cliente_contato')
+    .select('*')
+    .eq('cliente_id', clienteId)
+    .order('principal', { ascending: false })
+    .order('nome');
+  if (error) throw error;
+  return (data ?? []) as ClienteContato[];
+}
+
+export async function salvarContato(
+  payload: Partial<ClienteContato> & { empresa_id: string; cliente_id: string; nome: string }
+): Promise<void> {
+  const q = db().from('cliente_contato');
+  const { error } = payload.id
+    ? await q.update(payload).eq('id', payload.id)
+    : await q.insert(payload);
+  if (error) throw error;
+}
+
+export async function excluirContato(id: string): Promise<void> {
+  const { error } = await db().from('cliente_contato').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── Linha do tempo ────────────────────────────────────────────────────────
+
+export async function listarInteracoes(alvo: {
+  clienteId?: string; fornecedorId?: string; leadId?: string;
+}): Promise<Interacao[]> {
+  let q = db().from('crm_interacao').select('*').order('ocorrida_em', { ascending: false });
+  if (alvo.clienteId) q = q.eq('cliente_id', alvo.clienteId);
+  if (alvo.fornecedorId) q = q.eq('fornecedor_id', alvo.fornecedorId);
+  if (alvo.leadId) q = q.eq('lead_id', alvo.leadId);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Interacao[];
+}
+
+export async function criarInteracao(
+  payload: Partial<Interacao> & { empresa_id: string; descricao: string }
+): Promise<void> {
+  const { error } = await db().from('crm_interacao').insert(payload);
+  if (error) throw error;
+}
+
+export async function excluirInteracao(id: string): Promise<void> {
+  const { error } = await db().from('crm_interacao').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── Fornecedores e parceiros ──────────────────────────────────────────────
+
+export async function listarFornecedores(
+  tipos?: TipoFornecedor[],
+  empresaFiltro?: string | null
+): Promise<Fornecedor[]> {
+  let q = porEmpresa(db().from('dim_fornecedor').select('*'), empresaFiltro).order('nome');
+  if (tipos?.length) q = q.in('tipo', tipos);
+  const { data, error } = await q;
+  if (error) throw error;
+  return (data ?? []) as Fornecedor[];
+}
+
+export async function salvarFornecedor(
+  payload: Partial<Fornecedor> & { empresa_id: string }
+): Promise<Fornecedor> {
+  const q = db().from('dim_fornecedor');
+  const { data, error } = payload.id
+    ? await q.update(payload).eq('id', payload.id).select().single()
+    : await q.insert(payload).select().single();
+  if (error) throw error;
+  return data as Fornecedor;
+}
+
+export async function excluirFornecedor(id: string): Promise<void> {
+  const { error } = await db().from('dim_fornecedor').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Converte o dono em filtro/coluna: cliente e fornecedor usam a mesma tabela. */
+const colunaDoDono = (dono: DonoDocumento) =>
+  'clienteId' in dono
+    ? { coluna: 'cliente_id', id: dono.clienteId }
+    : { coluna: 'fornecedor_id', id: dono.fornecedorId };
+
+export async function listarDocumentos(dono: DonoDocumento): Promise<DocumentoCrm[]> {
+  const { coluna, id } = colunaDoDono(dono);
+  const { data, error } = await db()
+    .from('crm_documento')
+    .select('*')
+    .eq(coluna, id)
+    .order('validade', { ascending: true, nullsFirst: false });
+  if (error) throw error;
+  return (data ?? []) as DocumentoCrm[];
+}
+
+export async function salvarDocumento(
+  payload: Partial<DocumentoCrm> & { empresa_id: string }
+): Promise<void> {
+  const q = db().from('crm_documento');
+  const { error } = payload.id
+    ? await q.update(payload).eq('id', payload.id)
+    : await q.insert(payload);
+  if (error) throw error;
+}
+
+/** Apaga o registro e, se houver, o arquivo no storage. */
+export async function excluirDocumento(doc: Pick<DocumentoCrm, 'id' | 'arquivo_url'>): Promise<void> {
+  const { error } = await db().from('crm_documento').delete().eq('id', doc.id);
+  if (error) throw error;
+  if (doc.arquivo_url) {
+    // Falha aqui não desfaz a exclusão do registro: o arquivo órfão é um
+    // problema bem menor do que deixar o documento na lista.
+    await supabase.storage.from(BUCKET_DOCS).remove([doc.arquivo_url]);
+  }
+}
+
+// ── Arquivo do documento (bucket privado) ─────────────────────────────────
+
+const BUCKET_DOCS = 'crm-documentos';
+
+/** Sobe o arquivo e devolve o que gravar na linha do documento. */
+export async function enviarArquivoDocumento(
+  empresaId: string,
+  dono: DonoDocumento,
+  file: File
+): Promise<{ arquivo_url: string; arquivo_nome: string; arquivo_tamanho: number }> {
+  const ext = file.name.includes('.') ? file.name.split('.').pop()!.toLowerCase() : 'bin';
+  // A primeira pasta é a empresa: é dela que o RLS do storage se serve.
+  const caminho = `${empresaId}/${colunaDoDono(dono).id}/${v4()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(BUCKET_DOCS)
+    .upload(caminho, file, { contentType: file.type, upsert: false });
+  if (error) throw error;
+
+  return { arquivo_url: caminho, arquivo_nome: file.name, arquivo_tamanho: file.size };
+}
+
+/** URL temporária para abrir o arquivo — o bucket é fechado. */
+export async function urlDoDocumento(caminho: string): Promise<string> {
+  const { data, error } = await supabase.storage
+    .from(BUCKET_DOCS)
+    .createSignedUrl(caminho, 60 * 5);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+// ── Funil ─────────────────────────────────────────────────────────────────
+
+export async function listarLeads(empresaFiltro?: string | null): Promise<Lead[]> {
+  const { data, error } = await porEmpresa(
+    db()
+      .from('fato_lead')
+      .select('*, cliente:dim_cliente(id,nome,telefone,origem), tipo_evento:dim_tipo_evento(id,nome)'),
+    empresaFiltro
+  )
+    .order('ordem')
+    .order('criado_em', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Lead[];
+}
+
+export async function salvarLead(
+  payload: Partial<Lead> & { empresa_id: string; cliente_id: string }
+): Promise<void> {
+  const { cliente: _c, tipo_evento: _t, ...limpo } = payload;
+  const q = db().from('fato_lead');
+  const { error } = limpo.id
+    ? await q.update(limpo).eq('id', limpo.id)
+    : await q.insert(limpo);
+  if (error) throw error;
+}
+
+/** Move o cartão de coluna. O gatilho do banco cuida do "dias parado na etapa". */
+export async function moverLead(
+  id: string,
+  etapa: EtapaFunil,
+  motivoPerda?: string | null
+): Promise<void> {
+  const patch: Record<string, unknown> = { etapa_funil: etapa };
+  patch.motivo_perda = etapa === 'perdido' ? (motivoPerda ?? null) : null;
+  const { error } = await db().from('fato_lead').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+/** Negócios de um cliente, do mais recente para o mais antigo. */
+export async function listarLeadsDoCliente(clienteId: string): Promise<Lead[]> {
+  const { data, error } = await db()
+    .from('fato_lead')
+    .select('*, tipo_evento:dim_tipo_evento(id,nome)')
+    .eq('cliente_id', clienteId)
+    .order('criado_em', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Lead[];
+}
+
+/** Trilha de etapas de um negócio, na ordem em que aconteceram. */
+export async function listarEtapasDoLead(leadId: string): Promise<EtapaDoLead[]> {
+  const { data, error } = await db()
+    .from('fato_lead_etapa')
+    .select('*, usuario:usuario(nome)')
+    .eq('lead_id', leadId)
+    .order('ocorrida_em');
+  if (error) throw error;
+  return (data ?? []) as EtapaDoLead[];
+}
+
+export async function excluirLead(id: string): Promise<void> {
+  const { error } = await db().from('fato_lead').delete().eq('id', id);
+  if (error) throw error;
+}
+
+// ── Apoio ─────────────────────────────────────────────────────────────────
+
+export async function listarTiposEvento(): Promise<TipoEvento[]> {
+  const { data, error } = await db().from('dim_tipo_evento').select('id, nome').order('nome');
+  if (error) throw error;
+  return (data ?? []) as TipoEvento[];
+}
+
+export async function listarUsuarios(): Promise<UsuarioCrm[]> {
+  const { data, error } = await db().from('usuario').select('id, nome, perfil').order('nome');
+  if (error) throw error;
+  return (data ?? []) as UsuarioCrm[];
+}

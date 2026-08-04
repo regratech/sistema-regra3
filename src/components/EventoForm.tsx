@@ -62,7 +62,6 @@ export default function EventoForm({
     const e: Record<string, string> = {};
     if (!data) e.data = 'Data é obrigatória';
     if (!nome.trim()) e.nome = 'Nome é obrigatório';
-    if (!potencial) e.potencial = 'Selecione o potencial';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -74,7 +73,7 @@ export default function EventoForm({
     try {
       if (isEdit) {
         await updateEvento(id!, {
-          event_date: data, name: nome, sales_potential: potencial, suggestion: sug1,
+          event_date: data, name: nome, sales_potential: potencial || 'Médio', suggestion: sug1,
           has_actions: acoesAtivas, hidden: oculta,
           event_category: categoria || null, event_subcategory: subcategoria || null,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -83,7 +82,7 @@ export default function EventoForm({
       } else {
         const newEvento = await saveEvento({
           user_id: calendarUserId!,
-          event_date: data, name: nome, sales_potential: potencial, suggestion: sug1,
+          event_date: data, name: nome, sales_potential: potencial || 'Médio', suggestion: sug1,
           has_actions: acoesAtivas, hidden: oculta,
           event_category: categoria || null, event_subcategory: subcategoria || null,
           // Evento criado PARA um usuário específico conta como evento do usuário.
@@ -142,20 +141,23 @@ export default function EventoForm({
         {errors.nome && <p className="mt-1 text-xs font-medium text-destructive">{errors.nome}</p>}
       </div>
 
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Potencial de venda *</label>
-        <select
-          value={potencial}
-          onChange={e => setPotencial(e.target.value)}
-          className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-        >
-          <option value="">Selecione...</option>
-          <option value="Alto">Alto</option>
-          <option value="Médio">Médio</option>
-          <option value="Baixo">Baixo</option>
-        </select>
-        {errors.potencial && <p className="mt-1 text-xs font-medium text-destructive">{errors.potencial}</p>}
-      </div>
+      {/* Potencial é classificação do método, definida pelo Regra 3: só o
+          admin vê. Sem escolha, entra "Médio" — o mesmo padrão da coluna. */}
+      {isAdmin && (
+        <div>
+          <label className="mb-1.5 block text-sm font-semibold text-foreground">Potencial de venda</label>
+          <select
+            value={potencial}
+            onChange={e => setPotencial(e.target.value)}
+            className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          >
+            <option value="">Médio (padrão)</option>
+            <option value="Alto">Alto</option>
+            <option value="Médio">Médio</option>
+            <option value="Baixo">Baixo</option>
+          </select>
+        </div>
+      )}
 
       <div>
         <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
@@ -191,15 +193,19 @@ export default function EventoForm({
         </div>
       )}
 
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Orientação para a campanha de vendas</label>
-        <textarea
-          value={sug1}
-          onChange={e => setSug1(e.target.value)}
-          rows={3}
-          className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
-        />
-      </div>
+      {/* Mesma regra da tela do evento: a orientação é conteúdo do método,
+          escrito pelo Regra 3 — só o admin edita. */}
+      {isAdmin && (
+        <div>
+          <label className="mb-1.5 block text-sm font-semibold text-foreground">Orientação para a campanha de vendas</label>
+          <textarea
+            value={sug1}
+            onChange={e => setSug1(e.target.value)}
+            rows={3}
+            className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
+          />
+        </div>
+      )}
 
       <div>
         <label className="mb-1.5 block text-sm font-semibold text-foreground">Ações ativadas</label>

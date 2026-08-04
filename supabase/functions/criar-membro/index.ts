@@ -17,6 +17,30 @@ function json(body: unknown, status = 200) {
   });
 }
 
+/**
+ * Joga o novo usuário no ActiveCampaign com a tag de boas-vindas — é a tag que
+ * dispara a automação com o e-mail. Nunca derruba a criação da conta: se o AC
+ * estiver fora do ar ou nem configurado, o acesso já está criado e válido, e o
+ * contato pode ser sincronizado depois.
+ */
+async function avisarActiveCampaign(
+  url: string, serviceKey: string, dados: { email: string; nome?: string },
+): Promise<string | null> {
+  try {
+    const resp = await fetch(`${url}/functions/v1/activecampaign-contato`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ ...dados, tags: ["novo-usuario"] }),
+      signal: AbortSignal.timeout(12_000),
+    });
+    const corpo = await resp.json().catch(() => ({}));
+    if (!resp.ok) return String(corpo?.error ?? `HTTP ${resp.status}`);
+    return null;
+  } catch (e) {
+    return String((e as Error)?.message ?? e);
+  }
+}
+
 function traduzAuth(msg: string): string {
   const m = (msg || "").toLowerCase();
   if (m.includes("already") && m.includes("regist")) return "Já existe uma conta com esse e-mail.";
@@ -75,7 +99,14 @@ Deno.serve(async (req) => {
       return json({ error: linkErr.message }, 500);
     }
 
-    return json({ ok: true, member_user_id: created.user.id });
+    // Boas-vindas: o e-mail sai da automação do ActiveCampaign, disparada pela
+    // tag. Falha aqui é avisada na resposta, mas não invalida o acesso criado.
+    const avisoAC = await avisarActiveCampaign(url, serviceKey, {
+      email: member.email, nome: member.name,
+    });
+    if (avisoAC) console.error("activecampaign-contato falhou:", avisoAC);
+
+    return json({ ok: true, member_user_id: created.user.id, aviso_boas_vindas: avisoAC });
   } catch (e) {
     return json({ error: String((e as Error)?.message ?? e) }, 500);
   }

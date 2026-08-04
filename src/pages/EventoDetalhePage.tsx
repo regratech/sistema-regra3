@@ -3,10 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
-import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, DbEvent, DbAction } from '@/lib/supabase-store';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, DbEvent, DbAction } from '@/lib/supabase-store';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
-import { ArrowUpDown, ArrowLeft, ToggleLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock } from 'lucide-react';
+import { ArrowUpDown, ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -31,6 +31,8 @@ export default function EventoDetalhePage() {
   const [suggestionLocal, setSuggestionLocal] = useState('');
   const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAdmin } = useIsAdmin();
+  const [blocoArrastado, setBlocoArrastado] = useState<string | null>(null);
+  const [blocoSobre, setBlocoSobre] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -88,7 +90,15 @@ export default function EventoDetalhePage() {
       if (!groups[a.category_key]) groups[a.category_key] = [];
       groups[a.category_key].push(a);
     });
-    return groups;
+
+    // A ORDEM DAS CHAVES é a ordem dos blocos na tela. Reordenar aqui (e não
+    // só na consulta) é o que faz o arrastar surtir efeito imediato.
+    const porOrdem: Record<string, DbAction[]> = {};
+    Object.keys(groups)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .sort((x, y) => (((groups[x][0] as any).category_order ?? 0) - ((groups[y][0] as any).category_order ?? 0)))
+      .forEach((k) => { porOrdem[k] = groups[k]; });
+    return porOrdem;
   }, [visibleAcoes, sortByDate]);
 
   const hiddenGrouped = useMemo(() => {
@@ -162,6 +172,9 @@ export default function EventoDetalhePage() {
   const handleAcaoUpdate = async (acaoId: string, field: keyof DbAction, value: string | number | null) => {
     const acao = acoes.find((a) => a.id === acaoId);
     if (!acao || !evento) return;
+    // Trava de segurança: campanha inativa não grava nada, mesmo que algum
+    // controle escape do bloqueio visual.
+    if (evento.has_actions === false) return;
     const oldWhatToDo = acao.what_to_do;
     const updates: Record<string, string | number | null> = { [field]: value };
 
@@ -283,7 +296,10 @@ export default function EventoDetalhePage() {
     cat => !Object.keys(grouped).includes(cat)
   );
 
-  const acoesAtivas = evento?.has_actions !== false;
+  // Campanha inativa não esconde mais as ações: elas continuam à vista, só que
+  // congeladas. O usuário consulta o cronograma sem poder alterar nada.
+  const campanhaAtiva = evento?.has_actions !== false;
+  const congelado = !campanhaAtiva;
 
   const statusClass = (s: string) => {
     if (s === 'Concluído') return 'status-concluido';
@@ -293,18 +309,86 @@ export default function EventoDetalhePage() {
 
   // Cor da linha (retângulo) por status: Concluído cinza, Iniciado branco, Pendente vermelho
   // Ação "travada" pelo admin (editable=false): o usuário só muda status/visível/notas.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const podeEditarConteudo = (a: DbAction) => isAdmin || a.is_user_created || (a as any).editable !== false;
+  const podeEditarConteudo = (a: DbAction) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    !congelado && (isAdmin || a.is_user_created || (a as any).editable !== false);
 
   // Cor do retângulo: vermelho SÓ quando Pendente e vencido; iniciado = branco,
   // concluído = cinza, pendente (no prazo) = amarelo.
+  // Uma cor por status, e só. O atraso é informação de PRAZO, não de status —
+  // antes ele repintava a linha inteira e duas ações "Pendente" apareciam com
+  // cores diferentes. Agora o atraso é sinalizado na própria data.
   const rowClass = (a: DbAction) => {
     if (a.status === 'Concluído') return 'row-concluido';
     if (a.status === 'Iniciado') return '';
-    // status Pendente:
-    if (a.delivery_date && a.delivery_date < today) return 'overdue-row';
     return 'row-pendente';
   };
+
+  /**
+   * Arrastar e soltar os BLOCOS de etapa para montar a sequência do buffet.
+   * Vale para admin e usuário — a ordem de trabalho é de quem executa.
+   *
+   * A tela reordena na hora (otimista) e a gravação vai por trás; se falhar,
+   * recarrega do banco para não deixar a ordem mentindo.
+   */
+  const soltarBloco = async (destino: string) => {
+    const origem = blocoArrastado;
+    setBlocoArrastado(null);
+    setBlocoSobre(null);
+    if (!origem || origem === destino || congelado || !evento) return;
+
+    const chaves = Object.keys(grouped);
+    const de = chaves.indexOf(origem);
+    const para = chaves.indexOf(destino);
+    if (de < 0 || para < 0) return;
+
+    const nova = [...chaves];
+    nova.splice(de, 1);
+    nova.splice(para, 0, origem);
+
+    const ordens = nova.map((k, i) => ({ category_key: k, ordem: i + 1 }));
+    const mapa = new Map(ordens.map((o) => [o.category_key, o.ordem]));
+    setAcoes((prev) =>
+      prev.map((a) =>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        mapa.has(a.category_key) ? ({ ...a, category_order: mapa.get(a.category_key) } as any) : a
+      )
+    );
+
+    try {
+      await salvarOrdemDosBlocos(evento.id, ordens);
+    } catch {
+      toast.error('Não foi possível salvar a ordem das etapas.');
+      recarregar();
+    }
+  };
+
+  /** Props de arrastar aplicadas ao bloco inteiro. */
+  const propsDoBloco = (prog: string) =>
+    congelado
+      ? {}
+      : {
+          draggable: true,
+          onDragStart: () => setBlocoArrastado(prog),
+          onDragEnd: () => { setBlocoArrastado(null); setBlocoSobre(null); },
+          onDragOver: (e: React.DragEvent) => {
+            if (blocoArrastado) { e.preventDefault(); setBlocoSobre(prog); }
+          },
+          onDragLeave: () => setBlocoSobre((s) => (s === prog ? null : s)),
+          onDrop: () => soltarBloco(prog),
+        };
+
+  const classeDoBloco = (prog: string) =>
+    [
+      blocoSobre === prog && blocoArrastado !== prog ? 'ring-2 ring-primary' : '',
+      blocoArrastado === prog ? 'opacity-50' : '',
+    ].join(' ');
+
+  const atrasada = (a: DbAction) =>
+    a.status !== 'Concluído' && !!a.delivery_date && a.delivery_date < today;
+
+  const classeDaData = (a: DbAction) =>
+    atrasada(a) ? 'text-destructive font-semibold' : 'text-foreground';
 
   if (loading) {
     return (
@@ -336,6 +420,7 @@ export default function EventoDetalhePage() {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       value={((acao as any).responsible as string) || ''}
       options={responsibleOptions}
+      canEdit={!congelado}
       workload={workload}
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       onChange={(name) => handleAcaoUpdate(acao.id, 'responsible' as any, name)}
@@ -380,11 +465,12 @@ export default function EventoDetalhePage() {
           <input
             type="date"
             value={acao.delivery_date || ''}
+            title={atrasada(acao) ? 'Entrega atrasada' : undefined}
             onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-            className="rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+            className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none ${classeDaData(acao)}`}
           />
         ) : (
-          <span className="text-sm font-medium text-foreground">
+          <span className={`text-sm font-medium ${classeDaData(acao)}`} title={atrasada(acao) ? 'Entrega atrasada' : undefined}>
             {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
           </span>
         )}
@@ -392,8 +478,9 @@ export default function EventoDetalhePage() {
       <td className="px-4 py-2">
         <select
           value={acao.status}
+          disabled={congelado}
           onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
-          className={`cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold ${statusClass(acao.status)}`}
+          className={`rounded-full border-0 px-2.5 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-70 ${congelado ? '' : 'cursor-pointer'} ${statusClass(acao.status)}`}
         >
           <option value="Iniciado">Iniciado</option>
           <option value="Pendente">Pendente</option>
@@ -404,6 +491,7 @@ export default function EventoDetalhePage() {
         <div className="flex items-center gap-1">
           <Switch
             checked={!isHidden}
+            disabled={congelado}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
             className="data-[state=checked]:bg-success scale-75"
           />
@@ -421,13 +509,14 @@ export default function EventoDetalhePage() {
               <textarea
                 value={(acao as any).notes || ''}
                 onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                readOnly={congelado}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
                 rows={4}
                 placeholder="Adicionar notas..."
               />
             </PopoverContent>
           </Popover>
-          {(acao.is_user_created || isAdmin) && (
+          {(acao.is_user_created || isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
               className="p-1 text-destructive/60 hover:text-destructive transition-colors"
@@ -464,6 +553,7 @@ export default function EventoDetalhePage() {
         <div className="flex items-center gap-1">
           <Switch
             checked={!isHidden}
+            disabled={congelado}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
             className="data-[state=checked]:bg-success scale-75"
           />
@@ -481,13 +571,14 @@ export default function EventoDetalhePage() {
               <textarea
                 value={(acao as any).notes || ''}
                 onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                readOnly={congelado}
                 className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
                 rows={4}
                 placeholder="Adicionar notas..."
               />
             </PopoverContent>
           </Popover>
-          {(acao.is_user_created || isAdmin) && (
+          {(acao.is_user_created || isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
               className="p-1 text-destructive/60 hover:text-destructive transition-colors"
@@ -524,19 +615,23 @@ export default function EventoDetalhePage() {
             <input
               type="date"
               value={acao.delivery_date || ''}
+              title={atrasada(acao) ? 'Entrega atrasada' : undefined}
               onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-              className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
+              className={`w-full bg-transparent text-sm focus:outline-none focus:bg-primary/5 rounded px-1 ${classeDaData(acao)}`}
             />
           ) : (
-            <p className="px-1 text-sm text-foreground">{acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}</p>
+            <p className={`px-1 text-sm ${classeDaData(acao)}`} title={atrasada(acao) ? 'Entrega atrasada' : undefined}>
+              {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
+            </p>
           )}
         </div>
         <div>
           <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status</span>
           <select
             value={acao.status}
+            disabled={congelado}
             onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
-            className={`block rounded-full px-2 py-0.5 text-xs font-bold ${statusClass(acao.status)}`}
+            className={`block rounded-full px-2 py-0.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-70 ${statusClass(acao.status)}`}
           >
             <option value="Iniciado">Iniciado</option>
             <option value="Pendente">Pendente</option>
@@ -647,20 +742,31 @@ export default function EventoDetalhePage() {
                 Potencial: {evento.sales_potential}
               </span>
             )}
-            <button
-              onClick={() => handleEventoFieldUpdate('has_actions', !acoesAtivas)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors ${
-                acoesAtivas ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
+            {/* Selo, não botão: ligar/desligar a campanha é decisão do
+                "Farei campanha?" na lista de eventos. Aqui só informa o
+                estado — e, quando inativa, avisa que está só para leitura. */}
+            <span
+              title={campanhaAtiva
+                ? 'Campanha ativa — você pode editar as ações'
+                : 'Campanha inativa — as ações ficam visíveis, mas bloqueadas. Ative em "Farei campanha?" na lista de eventos.'}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                campanhaAtiva ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
               }`}
             >
-              {acoesAtivas ? <><ToggleRight className="h-3.5 w-3.5" /> Ações ativadas</> : <><ToggleLeft className="h-3.5 w-3.5" /> Ações desativadas</>}
-            </button>
+              {campanhaAtiva
+                ? <><ToggleRight className="h-3.5 w-3.5" /> Campanha ativa</>
+                : <><Lock className="h-3.5 w-3.5" /> Campanha inativa · somente leitura</>}
+            </span>
           </div>
         </div>
 
+        {/* Orientação é conteúdo do método, escrito pelo Regra 3: só o admin
+            edita. O usuário lê — e, se não houver orientação nenhuma, o campo
+            nem aparece para ele, em vez de mostrar um quadro vazio. */}
+        {(isAdmin || evento.suggestion) && (
         <div>
           <label className="mb-1 block text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">Orientação para a campanha de vendas</label>
-          {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
+          {isAdmin ? (
             <textarea
               value={suggestionLocal}
               onChange={(e) => {
@@ -680,20 +786,26 @@ export default function EventoDetalhePage() {
               placeholder="Adicionar orientação..."
             />
           ) : (
-            <p className="glass-input w-full rounded-lg px-3 py-1.5 text-sm font-medium text-foreground min-h-[2rem]">
+            <p className="glass-input w-full whitespace-pre-wrap rounded-lg px-3 py-1.5 text-sm font-medium text-foreground min-h-[2rem]">
               {evento.suggestion || '—'}
             </p>
           )}
         </div>
+        )}
       </div>
 
-      {!acoesAtivas ? (
-        <div className="glass rounded-2xl p-12 text-center">
-          <ToggleLeft className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
-          <p className="text-lg font-semibold text-muted-foreground">Ações desativadas</p>
-          <p className="mt-1 text-sm text-muted-foreground">Ative as ações para visualizar e editar o cronograma.</p>
+      {congelado && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            Esta campanha está <strong className="text-foreground">inativa</strong>. O cronograma
+            continua à vista para consulta, mas nada pode ser alterado. Para voltar a editar,
+            ligue “Farei campanha?” na lista de eventos.
+          </span>
         </div>
-      ) : (
+      )}
+
+      {(
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <button
@@ -703,7 +815,7 @@ export default function EventoDetalhePage() {
               <ArrowUpDown className="h-4 w-4" />
               {sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}
             </button>
-            {isAdmin && (
+            {isAdmin && !congelado && (
               <div className="relative">
                 <button
                   onClick={() => setShowNewCategoryDropdown(prev => !prev)}
@@ -782,17 +894,28 @@ export default function EventoDetalhePage() {
           {/* Desktop table */}
           <div className="hidden md:block">
             {Object.entries(grouped).map(([prog, rows]) => (
-              <div key={prog} className="glass rounded-2xl mb-4 overflow-hidden">
+              <div
+                key={prog}
+                {...propsDoBloco(prog)}
+                className={`glass rounded-2xl mb-4 overflow-hidden transition-shadow ${classeDoBloco(prog)}`}
+              >
                 <div className="bg-muted/50 px-5 py-3 border-b border-border flex items-center justify-between">
-                  <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                  <h3 className="flex items-center gap-2 font-bold text-foreground text-sm">
+                    {!congelado && (
+                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/50" />
+                    )}
+                    {prog}
+                  </h3>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleAddAcao(prog)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Adicionar ação
-                    </button>
-                    {isAdmin && (
+                    {!congelado && (
+                      <button
+                        onClick={() => handleAddAcao(prog)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                      </button>
+                    )}
+                    {isAdmin && !congelado && (
                       <button
                         onClick={() => setDeleteCategoryTarget(prog)}
                         className="p-1 text-destructive/60 hover:text-destructive transition-colors"
@@ -825,17 +948,28 @@ export default function EventoDetalhePage() {
           {/* Mobile stacked */}
           <div className="md:hidden space-y-4">
             {Object.entries(grouped).map(([prog, rows]) => (
-              <div key={prog} className="glass rounded-2xl overflow-hidden">
+              <div
+                key={prog}
+                {...propsDoBloco(prog)}
+                className={`glass rounded-2xl overflow-hidden transition-shadow ${classeDoBloco(prog)}`}
+              >
                 <div className="bg-muted/50 px-4 py-3 border-b border-border flex items-center justify-between">
-                  <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                  <h3 className="flex items-center gap-2 font-bold text-foreground text-sm">
+                    {!congelado && (
+                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/50" />
+                    )}
+                    {prog}
+                  </h3>
                   <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleAddAcao(prog)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Adicionar ação
-                    </button>
-                    {isAdmin && (
+                    {!congelado && (
+                      <button
+                        onClick={() => handleAddAcao(prog)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                      </button>
+                    )}
+                    {isAdmin && !congelado && (
                       <button
                         onClick={() => setDeleteCategoryTarget(prog)}
                         className="p-1 text-destructive/60 hover:text-destructive transition-colors"

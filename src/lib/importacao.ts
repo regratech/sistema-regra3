@@ -1,0 +1,305 @@
+// Importação de listas (CSV/XLSX) para o CRM.
+//
+// A mesma biblioteca lê os dois formatos, então o fluxo é um só: ler → conferir
+// as colunas → validar linha a linha → mostrar o que vai entrar → gravar.
+// Nada é gravado antes de o usuário ver o resultado da conferência.
+import {
+  ORIGENS, STATUS_CLIENTE, TIPOS_FORNECEDOR, UFS, soDigitos,
+} from './crm';
+
+// A biblioteca de planilha pesa ~440 kB. Só quem for importar uma lista paga
+// esse download, então ela entra por import dinâmico na hora do uso.
+const carregarXLSX = () => import('xlsx');
+
+/** Compara cabeçalhos ignorando acento, caixa e espaço extra. */
+export const normalizarCabecalho = (s: string) =>
+  String(s ?? '')
+    .trim()
+    .toLocaleLowerCase('pt-BR')
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .replace(/\s+/g, ' ');
+
+/** Converte o texto da célula no valor gravado. Devolve erro em string. */
+export interface Conversor {
+  (bruto: string): { valor: unknown } | { erro: string };
+  /** Presente quando o campo é uma lista fechada: serve para mostrar o rótulo
+   *  de volta na prévia, em vez do código gravado. */
+  opcoes?: { value: string; label: string }[];
+}
+
+export interface Coluna {
+  /** Cabeçalho que aparece no modelo e é procurado no arquivo. */
+  titulo: string;
+  /** Campo correspondente na tabela. */
+  campo: string;
+  obrigatoria?: boolean;
+  exemplo: string;
+  converter?: Conversor;
+}
+
+/** Como o valor já convertido aparece na prévia da conferência. */
+export function textoDoValor(coluna: Coluna, valor: unknown): string {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  if (typeof valor === 'boolean') return valor ? 'sim' : 'não';
+  const opcao = coluna.converter?.opcoes?.find((o) => o.value === valor);
+  if (opcao) return opcao.label;
+  const iso = String(valor).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`;
+  return String(valor);
+}
+
+// ── Conversores reaproveitados ────────────────────────────────────────────
+
+const soTexto = (v: string) => ({ valor: v.trim() || null });
+
+const digitos = (v: string) => ({ valor: soDigitos(v) || null });
+
+/** Aceita o rótulo ("Instagram") ou o próprio código ("instagram"). */
+const daLista = (lista: { value: string; label: string }[], nomeDoCampo: string): Conversor => {
+  const conv: Conversor = (bruto: string) => {
+    const v = bruto.trim();
+    if (!v) return { valor: null };
+    const alvo = normalizarCabecalho(v);
+    const achado = lista.find(
+      (o) => normalizarCabecalho(o.label) === alvo || normalizarCabecalho(o.value) === alvo
+    );
+    if (!achado) {
+      return { erro: `${nomeDoCampo} inválido: "${v}". Use um destes: ${lista.map((o) => o.label).join(', ')}` };
+    }
+    return { valor: achado.value };
+  };
+  conv.opcoes = lista;
+  return conv;
+};
+
+const dataISO = (bruto: string) => {
+  const v = bruto.trim();
+  if (!v) return { valor: null };
+  // dd/mm/aaaa (como o Excel brasileiro exporta) ou aaaa-mm-dd
+  const br = v.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (br) return { valor: `${br[3]}-${br[2]}-${br[1]}` };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return { valor: v };
+
+  // Número de série do Excel (dias desde 30/12/1899). Aparece quando a célula
+  // está formatada como data e a planilha não traz o texto.
+  if (/^\d+(\.\d+)?$/.test(v)) {
+    const dias = Math.floor(Number(v));
+    if (dias > 0 && dias < 100000) {
+      const d = new Date(Date.UTC(1899, 11, 30) + dias * 86_400_000);
+      return { valor: d.toISOString().slice(0, 10) };
+    }
+  }
+  return { erro: `Data inválida: "${v}". Use dd/mm/aaaa.` };
+};
+
+const numero = (bruto: string) => {
+  const v = bruto.trim();
+  if (!v) return { valor: null };
+  const n = Number(v.replace(/\./g, '').replace(',', '.'));
+  if (Number.isNaN(n)) return { erro: `Número inválido: "${v}"` };
+  return { valor: n };
+};
+
+const uf = (bruto: string) => {
+  const v = bruto.trim().toUpperCase();
+  if (!v) return { valor: null };
+  if (!UFS.includes(v)) return { erro: `UF inválida: "${bruto}"` };
+  return { valor: v };
+};
+
+const simNao = (bruto: string) => {
+  const v = normalizarCabecalho(bruto);
+  if (!v) return { valor: false };
+  if (['sim', 's', 'true', '1', 'x'].includes(v)) return { valor: true };
+  if (['nao', 'n', 'false', '0'].includes(v)) return { valor: false };
+  return { erro: `Use "sim" ou "não" (recebido: "${bruto}")` };
+};
+
+// ── Modelos ───────────────────────────────────────────────────────────────
+
+export const COLUNAS_CLIENTE: Coluna[] = [
+  { titulo: 'Nome',        campo: 'nome',       obrigatoria: true, exemplo: 'Ana Paula Ribeiro', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'Nome é obrigatório' }) },
+  { titulo: 'Tipo',        campo: 'tipo_pessoa', exemplo: 'Pessoa física',
+    converter: daLista([{ value: 'pf', label: 'Pessoa física' }, { value: 'pj', label: 'Pessoa jurídica' }], 'Tipo') },
+  { titulo: 'WhatsApp',    campo: 'telefone',   exemplo: '(11) 98765-4321', converter: digitos },
+  { titulo: 'E-mail',      campo: 'email',      exemplo: 'ana@email.com',   converter: soTexto },
+  { titulo: 'CPF/CNPJ',    campo: 'documento',  exemplo: '312.456.789-01',  converter: digitos },
+  { titulo: 'Nascimento',  campo: 'data_nascimento', exemplo: '12/03/1994', converter: dataISO },
+  { titulo: 'Origem',      campo: 'origem',     exemplo: 'Instagram',       converter: daLista(ORIGENS, 'Origem') },
+  { titulo: 'Status',      campo: 'status',     exemplo: 'Lead',            converter: daLista(STATUS_CLIENTE, 'Status') },
+  { titulo: 'Cidade',      campo: 'cidade',     exemplo: 'São Paulo',       converter: soTexto },
+  { titulo: 'UF',          campo: 'uf',         exemplo: 'SP',              converter: uf },
+  { titulo: 'Observações', campo: 'observacoes', exemplo: 'Indicada pela Marina', converter: soTexto },
+];
+
+export const COLUNAS_FORNECEDOR: Coluna[] = [
+  { titulo: 'Nome',       campo: 'nome',    obrigatoria: true, exemplo: 'Hortifrúti Bom Preço', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'Nome é obrigatório' }) },
+  { titulo: 'Tipo',       campo: 'tipo',    exemplo: 'Insumo', converter: daLista(TIPOS_FORNECEDOR, 'Tipo') },
+  { titulo: 'Categoria',  campo: 'categoria', exemplo: 'Hortifrúti', converter: soTexto },
+  { titulo: 'CNPJ',       campo: 'cnpj',    exemplo: '11.222.333/0001-44', converter: digitos },
+  { titulo: 'Telefone',   campo: 'telefone', exemplo: '(11) 4004-0001', converter: digitos },
+  { titulo: 'E-mail',     campo: 'email',   exemplo: 'vendas@bompreco.com.br', converter: soTexto },
+  { titulo: 'Vendedor',   campo: 'contato_nome', exemplo: 'Seu Jorge', converter: soTexto },
+  { titulo: 'WhatsApp do vendedor', campo: 'contato_telefone', exemplo: '(11) 99111-0001', converter: digitos },
+  { titulo: 'Prazo de pagamento (dias)', campo: 'prazo_pagamento_dias', exemplo: '14', converter: numero },
+  { titulo: 'Prazo de entrega (dias)',   campo: 'prazo_entrega_dias',   exemplo: '1',  converter: numero },
+  { titulo: 'Cidade',     campo: 'cidade', exemplo: 'São Paulo', converter: soTexto },
+  { titulo: 'UF',         campo: 'uf',     exemplo: 'SP', converter: uf },
+  { titulo: 'Também é parceiro', campo: 'indica_clientes', exemplo: 'não', converter: simNao },
+  { titulo: 'Observações', campo: 'observacoes', exemplo: 'Melhor preço de folhas', converter: soTexto },
+];
+
+// ── Modelo para download ──────────────────────────────────────────────────
+
+/** Planilha com os cabeçalhos exatos e uma linha de exemplo para apagar. */
+export async function baixarModelo(colunas: Coluna[], nomeArquivo: string) {
+  const XLSX = await carregarXLSX();
+  const linhas = [
+    colunas.map((c) => c.titulo),
+    colunas.map((c) => c.exemplo),
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(linhas);
+  ws['!cols'] = colunas.map((c) => ({ wch: Math.max(c.titulo.length, c.exemplo.length) + 4 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Modelo');
+  XLSX.writeFile(wb, nomeArquivo);
+}
+
+// ── Leitura e conferência ─────────────────────────────────────────────────
+
+export interface LinhaImportada {
+  /** Número da linha na planilha, contando o cabeçalho (para o usuário achar). */
+  linha: number;
+  dados: Record<string, unknown>;
+  erros: string[];
+  /** Já existe um cadastro com este telefone/documento. */
+  duplicada?: boolean;
+}
+
+export interface Conferencia {
+  colunasEncontradas: string[];
+  colunasFaltando: string[];
+  colunasIgnoradas: string[];
+  linhas: LinhaImportada[];
+  erroGeral?: string;
+}
+
+const ehCsv = (f: File) =>
+  /\.csv$/i.test(f.name) || f.type === 'text/csv';
+
+/** Texto da célula. Data vira aaaa-mm-dd pelos componentes locais, que são os
+ *  que o usuário vê na planilha. */
+const textoDaCelula = (v: unknown): string => {
+  if (v === null || v === undefined) return '';
+  if (v instanceof Date) {
+    const p = (n: number) => String(n).padStart(2, '0');
+    return `${v.getFullYear()}-${p(v.getMonth() + 1)}-${p(v.getDate())}`;
+  }
+  return String(v);
+};
+
+/**
+ * Decodifica o CSV. O Excel do Windows salva em ANSI (windows-1252) por
+ * padrão, mas "Salvar como CSV UTF-8" e qualquer sistema web mandam UTF-8 —
+ * então tenta UTF-8 primeiro e só cai para o outro se der byte inválido.
+ */
+function lerTexto(buf: ArrayBuffer): string {
+  let texto: string;
+  try {
+    texto = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    texto = new TextDecoder('windows-1252').decode(buf);
+  }
+  return texto.replace(/^﻿/, ''); // BOM que o Excel gruda na frente
+}
+
+/**
+ * Lê o arquivo e confere contra o modelo. Não grava nada — devolve o retrato
+ * do que aconteceria, para o usuário decidir.
+ */
+export async function conferirArquivo(file: File, colunas: Coluna[]): Promise<Conferencia> {
+  const vazia = (erro: string): Conferencia =>
+    ({ colunasEncontradas: [], colunasFaltando: [], colunasIgnoradas: [], linhas: [], erroGeral: erro });
+
+  let XLSX: Awaited<ReturnType<typeof carregarXLSX>>;
+  try {
+    XLSX = await carregarXLSX();
+  } catch {
+    return vazia('Não foi possível carregar o leitor de planilhas. Verifique a conexão e tente de novo.');
+  }
+
+  let matriz: unknown[][];
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = ehCsv(file)
+      // CSV entra como texto já decodificado (senão acento vira "Ã­") e com
+      // raw: true, para "10/05/1990" continuar sendo 10 de maio e não virar
+      // número de série na leitura americana.
+      ? XLSX.read(lerTexto(buf), { type: 'string', raw: true })
+      : XLSX.read(buf, { type: 'array', cellDates: true });
+    const primeira = wb.SheetNames[0];
+    if (!primeira) return vazia('A planilha está vazia.');
+    // raw: true entrega a data como Date em vez de texto no formato da célula
+    // (que varia de planilha para planilha, inclusive "3/11/88").
+    matriz = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[primeira], {
+      header: 1, blankrows: false, defval: '', raw: true,
+    });
+  } catch {
+    return vazia('Não foi possível ler o arquivo. Use .csv ou .xlsx.');
+  }
+
+  if (matriz.length === 0) return vazia('A planilha está vazia.');
+
+  const cabecalho = (matriz[0] ?? []).map((c) => textoDaCelula(c).trim());
+  const cabecalhoNorm = cabecalho.map(normalizarCabecalho);
+
+  // Cada coluna do modelo procura sua posição no arquivo.
+  const posicao = new Map<string, number>();
+  colunas.forEach((c) => {
+    const i = cabecalhoNorm.indexOf(normalizarCabecalho(c.titulo));
+    if (i >= 0) posicao.set(c.campo, i);
+  });
+
+  const colunasEncontradas = colunas.filter((c) => posicao.has(c.campo)).map((c) => c.titulo);
+  const colunasFaltando = colunas
+    .filter((c) => c.obrigatoria && !posicao.has(c.campo))
+    .map((c) => c.titulo);
+  const titulosConhecidos = colunas.map((c) => normalizarCabecalho(c.titulo));
+  const colunasIgnoradas = cabecalho.filter(
+    (h, i) => h !== '' && !titulosConhecidos.includes(cabecalhoNorm[i])
+  );
+
+  if (colunasFaltando.length > 0) {
+    return {
+      colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas: [],
+      erroGeral: `Faltam colunas obrigatórias: ${colunasFaltando.join(', ')}.`,
+    };
+  }
+
+  const linhas: LinhaImportada[] = [];
+  for (let i = 1; i < matriz.length; i++) {
+    const bruta = matriz[i] ?? [];
+    // Linha totalmente vazia é ignorada em silêncio (rodapé de planilha).
+    if (bruta.every((c) => textoDaCelula(c).trim() === '')) continue;
+
+    const dados: Record<string, unknown> = {};
+    const erros: string[] = [];
+
+    colunas.forEach((c) => {
+      const idx = posicao.get(c.campo);
+      const bruto = idx === undefined ? '' : textoDaCelula(bruta[idx]);
+      const r = c.converter ? c.converter(bruto) : { valor: bruto.trim() || null };
+      if ('erro' in r) erros.push(`${c.titulo}: ${r.erro}`);
+      else if (r.valor !== null && r.valor !== undefined) dados[c.campo] = r.valor;
+    });
+
+    linhas.push({ linha: i + 1, dados, erros });
+  }
+
+  if (linhas.length === 0) {
+    return { colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas: [], erroGeral: 'O arquivo não tem nenhuma linha de dados.' };
+  }
+
+  return { colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas };
+}

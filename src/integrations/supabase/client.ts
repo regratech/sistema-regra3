@@ -28,3 +28,10 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
 // Chamado como função para sempre pegar os headers de auth mais recentes.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const cal = () => supabase.schema("calendario" as any);
+
+// As tabelas do CRM/ERP vivem no schema `public` real do banco (modelo
+// fato/dimensão do Módulo 2 em diante). Como os tipos gerados descrevem o
+// calendário sob `public`, este handle é destipado de propósito — os tipos do
+// CRM ficam em `@/lib/crm`.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const db = () => supabase.schema("public" as any) as any;

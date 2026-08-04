@@ -15,6 +15,7 @@ export default function TopBar() {
     path.startsWith('/eventos/') ? 'Evento' :
     path === '/eventos' ? 'Calendário' :
     path.startsWith('/proximas-acoes') ? 'Próximas Ações' :
+    path.startsWith('/crm') ? 'CRM' :
     path.startsWith('/nossas-solucoes') ? 'Nossas Soluções' :
     path.startsWith('/meus-dados') ? 'Meus Dados' :
     path.startsWith('/gerenciar-eventos') ? 'Gerenciar Eventos' :

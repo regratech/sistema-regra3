@@ -151,10 +151,32 @@ export async function getAcoesByEvento(eventoId: string): Promise<DbAction[]> {
   const { data, error } = await cal()
     .from('actions')
     .select('*')
+    // `category_order` define a ordem dos BLOCOS de etapa; dentro do bloco, o
+    // prazo continua mandando.
     .eq('event_id', eventoId)
+    .order('category_order', { ascending: true, nullsFirst: false })
     .order('days_to_delivery', { ascending: false, nullsFirst: false });
   if (error) throw error;
   return (data ?? []) as DbAction[];
+}
+
+/**
+ * Grava a nova ordem dos blocos de etapa de um evento. Todas as ações de uma
+ * etapa carregam o mesmo número, então é um update por etapa.
+ */
+export async function salvarOrdemDosBlocos(
+  eventoId: string,
+  ordens: Array<{ category_key: string; ordem: number }>
+): Promise<void> {
+  await Promise.all(
+    ordens.map(({ category_key, ordem }) =>
+      cal()
+        .from('actions')
+        .update({ category_order: ordem })
+        .eq('event_id', eventoId)
+        .eq('category_key', category_key)
+    )
+  );
 }
 
 export async function saveAcao(acao: ActionInsert): Promise<DbAction> {
@@ -311,6 +333,19 @@ export async function deleteEventSubcategory(id: string): Promise<void> {
   if (error) throw error;
 }
 
+// Quantas ações-modelo existem por categoria/subcategoria ("cat|sub" -> n).
+// Mostra na aba Categorias quais subcategorias ainda estão sem pacote.
+export async function getTemplateCounts(): Promise<Record<string, number>> {
+  const { data, error } = await cal().from('action_templates').select('event_category, event_subcategory');
+  if (error) throw error;
+  const counts: Record<string, number> = {};
+  for (const t of (data ?? []) as Array<{ event_category: string; event_subcategory: string }>) {
+    const k = `${t.event_category}|${t.event_subcategory}`;
+    counts[k] = (counts[k] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export async function getTemplates(category: string, subcategory: string): Promise<DbActionTemplate[]> {
   const { data, error } = await cal().from('action_templates')
     .select('*')
@@ -331,6 +366,33 @@ export async function updateTemplate(id: string, patch: Partial<DbActionTemplate
 export async function deleteTemplate(id: string): Promise<void> {
   const { error } = await cal().from('action_templates').delete().eq('id', id);
   if (error) throw error;
+}
+// Renomeia uma etapa inteira do pacote (todas as ações daquele bloco).
+export async function renameTemplateBlock(category: string, subcategory: string, oldKey: string, newKey: string): Promise<void> {
+  const { error } = await cal().from('action_templates')
+    .update({ category_key: newKey } as never)
+    .eq('event_category', category).eq('event_subcategory', subcategory).eq('category_key', oldKey);
+  if (error) throw error;
+}
+// Exclui uma etapa inteira do pacote.
+export async function deleteTemplateBlock(category: string, subcategory: string, key: string): Promise<void> {
+  const { error } = await cal().from('action_templates').delete()
+    .eq('event_category', category).eq('event_subcategory', subcategory).eq('category_key', key);
+  if (error) throw error;
+}
+// Regrava o sort_order de várias ações do pacote — usado ao mover blocos.
+export async function updateTemplateOrder(updates: Array<{ id: string; sort_order: number }>): Promise<void> {
+  const results = await Promise.all(updates.map((u) =>
+    cal().from('action_templates').update({ sort_order: u.sort_order } as never).eq('id', u.id)));
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
+}
+// Idem para as ações de um evento sugerido.
+export async function updateSuggestedActionOrder(updates: Array<{ id: string; sort_order: number }>): Promise<void> {
+  const results = await Promise.all(updates.map((u) =>
+    cal().from('suggested_event_actions' as never).update({ sort_order: u.sort_order } as never).eq('id' as never, u.id)));
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
 }
 
 // Tudo que já foi escrito como etapa/ação, nos pacotes e nos eventos sugeridos.
@@ -841,7 +903,7 @@ export async function setMemberRole(memberId: string, role: MemberRole): Promise
 }
 
 // Envia e-mail de recuperação de senha para o endereço informado.
-// A entrega depende do SMTP configurado no Supabase (ver docs/EMAIL-RECUPERACAO-SENHA.md).
+// A entrega depende do SMTP configurado no Supabase (ver docs/EMAIL-ACTIVECAMPAIGN.md).
 export async function sendRecoveryEmail(email: string): Promise<void> {
   const redirectTo = `${window.location.origin}/redefinir-senha`;
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });

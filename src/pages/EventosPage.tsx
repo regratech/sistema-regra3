@@ -12,6 +12,7 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminUserPicker from '@/components/AdminUserPicker';
+import BarraFixa from '@/components/BarraFixa';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import EventoForm from '@/components/EventoForm';
@@ -200,13 +201,14 @@ export default function EventosPage() {
   }
 
   return (
-    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
-      <div className="mb-6 flex items-center justify-between lg:hidden">
+    <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
+      <BarraFixa>
+      <div className="mb-3 flex items-center justify-between lg:hidden">
         <h1 className="text-2xl md:text-3xl font-bold text-foreground">Calendário</h1>
         {canWrite && novoEventoBtn}
       </div>
 
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
         {isMember && (
           <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border">
@@ -263,6 +265,7 @@ export default function EventosPage() {
           </select>
         </div>
       </div>
+      </BarraFixa>
 
       {isAdmin && !adminUserId ? (
         <div className="glass rounded-2xl p-12 text-center">

@@ -7,11 +7,12 @@ import { useBuffetName } from '@/hooks/use-buffet-name';
 import { cn } from '@/lib/utils';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact } from 'lucide-react';
 
 const NAV = [
   { label: 'Ver Campanhas', href: '/eventos', icon: CalendarDays },
   { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks },
+  { label: 'CRM', href: '/crm', icon: Contact },
   { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb },
 ];
 
@@ -125,8 +126,10 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Barra superior (mobile) */}
-      <div className={cn('flex items-center justify-between border-b px-4 pt-4 pb-2.5 lg:hidden', SIDEBAR)}>
+      {/* Barra superior (mobile) — fixa, para a marca e o menu continuarem à
+          mão ao rolar qualquer tela. Mesma altura do TopBar do desktop (h-14),
+          e é por isso que o <main> reserva `pt-14` em todos os tamanhos. */}
+      <div className={cn('fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b px-4 lg:hidden', SIDEBAR)}>
         <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
           <Menu className="h-5 w-5" />

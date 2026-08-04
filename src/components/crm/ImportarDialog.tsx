@@ -1,0 +1,238 @@
+// Importação de lista (CSV/XLSX) com conferência antes de gravar.
+//
+// O fluxo tem três estados: escolher arquivo → ver a conferência → importar.
+// Nada vai para o banco antes de o usuário ver quantas linhas entram, quantas
+// têm erro e o porquê de cada uma.
+import { useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import {
+  baixarModelo, conferirArquivo, textoDoValor, type Coluna, type Conferencia,
+} from '@/lib/importacao';
+
+export default function ImportarDialog({
+  aberto, onFechar, titulo, colunas, nomeModelo, chaveExistente, chaveDaLinha, onImportar,
+}: {
+  aberto: boolean;
+  onFechar: () => void;
+  titulo: string;
+  colunas: Coluna[];
+  nomeModelo: string;
+  /** Chaves já cadastradas, para apontar repetição antes de gravar. */
+  chaveExistente: Set<string>;
+  chaveDaLinha: (dados: Record<string, unknown>) => string | null;
+  onImportar: (linhas: Record<string, unknown>[]) => Promise<void>;
+}) {
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  const [conf, setConf] = useState<Conferencia | null>(null);
+  const [conferindo, setConferindo] = useState(false);
+  const [importando, setImportando] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const limpar = () => {
+    setArquivo(null);
+    setConf(null);
+    if (inputRef.current) inputRef.current.value = '';
+  };
+
+  const fechar = () => { limpar(); onFechar(); };
+
+  const escolher = async (f: File | null) => {
+    setArquivo(f);
+    setConf(null);
+    if (!f) return;
+    setConferindo(true);
+    try {
+      const r = await conferirArquivo(f, colunas);
+      // Marca repetições contra o que já está cadastrado.
+      r.linhas.forEach((l) => {
+        const k = chaveDaLinha(l.dados);
+        if (k && chaveExistente.has(k)) l.duplicada = true;
+      });
+      setConf(r);
+    } finally {
+      setConferindo(false);
+    }
+  };
+
+  const validas = (conf?.linhas ?? []).filter((l) => l.erros.length === 0 && !l.duplicada);
+  const comErro = (conf?.linhas ?? []).filter((l) => l.erros.length > 0);
+  const repetidas = (conf?.linhas ?? []).filter((l) => l.duplicada && l.erros.length === 0);
+
+  const importar = async () => {
+    if (validas.length === 0) return;
+    setImportando(true);
+    try {
+      await onImportar(validas.map((l) => l.dados));
+      toast.success(`${validas.length} registro(s) importado(s).`);
+      fechar();
+    } catch (e) {
+      toast.error('Não foi possível importar', { description: (e as Error).message });
+    } finally {
+      setImportando(false);
+    }
+  };
+
+  return (
+    <Dialog open={aberto} onOpenChange={(v) => !v && fechar()}>
+      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+        <DialogHeader><DialogTitle>{titulo}</DialogTitle></DialogHeader>
+
+        <div className="space-y-4">
+          {/* Modelo: começar pelo arquivo certo evita quase todo erro depois. */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
+            <p className="text-[13px] text-muted-foreground">
+              Não sabe o formato? Baixe o modelo, preencha e suba de volta.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                baixarModelo(colunas, nomeModelo).catch(() =>
+                  toast.error('Não foi possível gerar o modelo.'));
+              }}
+            >
+              <Download className="mr-1.5 h-4 w-4" /> Baixar modelo
+            </Button>
+          </div>
+
+          <div>
+            <input
+              ref={inputRef}
+              type="file"
+              accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={(e) => escolher(e.target.files?.[0] ?? null)}
+              className="w-full text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-[13px] file:font-medium file:text-primary hover:file:bg-primary/20"
+            />
+            <p className="mt-1 text-[11.5px] text-muted-foreground">
+              Aceita .csv e .xlsx. A primeira linha precisa ser o cabeçalho.
+            </p>
+          </div>
+
+          {conferindo && <p className="text-[13px] text-muted-foreground">Conferindo o arquivo…</p>}
+
+          {conf?.erroGeral && (
+            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-[13px] text-destructive">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <div>
+                <p className="font-medium">{conf.erroGeral}</p>
+                {conf.colunasFaltando.length > 0 && (
+                  <p className="mt-1 text-muted-foreground">
+                    Confira se a primeira linha tem exatamente estes títulos — o modelo já vem com eles.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {conf && !conf.erroGeral && (
+            <>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <Resumo icone={CheckCircle2} cor="text-emerald-600" n={validas.length} rotulo="prontas para importar" />
+                <Resumo icone={AlertTriangle} cor="text-destructive" n={comErro.length} rotulo="com erro" />
+                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="já cadastradas" />
+              </div>
+
+              {conf.colunasIgnoradas.length > 0 && (
+                <p className="rounded-lg border border-border px-3 py-2 text-[12.5px] text-muted-foreground">
+                  Colunas do arquivo que o sistema não usa e vai ignorar:{' '}
+                  <strong className="text-foreground">{conf.colunasIgnoradas.join(', ')}</strong>
+                </p>
+              )}
+
+              {comErro.length > 0 && (
+                <div className="rounded-lg border border-destructive/30">
+                  <p className="border-b border-destructive/20 bg-destructive/5 px-3 py-2 text-[12.5px] font-semibold text-destructive">
+                    Estas linhas não serão importadas
+                  </p>
+                  <ul className="max-h-44 divide-y divide-border overflow-y-auto">
+                    {comErro.slice(0, 30).map((l) => (
+                      <li key={l.linha} className="px-3 py-1.5 text-[12.5px]">
+                        <span className="font-medium text-foreground">Linha {l.linha}</span>
+                        <span className="text-muted-foreground"> — {l.erros.join(' · ')}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {comErro.length > 30 && (
+                    <p className="px-3 py-1.5 text-[12px] text-muted-foreground">
+                      …e mais {comErro.length - 30}.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {repetidas.length > 0 && (
+                <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
+                  {repetidas.length} linha(s) batem com um cadastro que já existe (mesmo telefone ou documento)
+                  e serão puladas, para não duplicar.
+                </p>
+              )}
+
+              {validas.length > 0 && (
+                <div className="overflow-x-auto rounded-lg border border-border">
+                  <table className="w-full text-[12.5px]">
+                    <thead className="bg-muted/40 text-left text-muted-foreground">
+                      <tr>
+                        {conf.colunasEncontradas.slice(0, 5).map((t) => (
+                          <th key={t} className="whitespace-nowrap px-3 py-1.5 font-semibold">{t}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {validas.slice(0, 5).map((l) => (
+                        <tr key={l.linha}>
+                          {colunas
+                            .filter((c) => conf.colunasEncontradas.includes(c.titulo))
+                            .slice(0, 5)
+                            .map((c) => (
+                              <td key={c.campo} className="whitespace-nowrap px-3 py-1.5">
+                                {textoDoValor(c, l.dados[c.campo])}
+                              </td>
+                            ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {validas.length > 5 && (
+                    <p className="px-3 py-1.5 text-[12px] text-muted-foreground">
+                      Mostrando 5 de {validas.length}.
+                    </p>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={fechar}>Cancelar</Button>
+          <Button onClick={importar} disabled={importando || validas.length === 0}>
+            <Upload className="mr-1.5 h-4 w-4" />
+            {importando ? 'Importando…' : `Importar ${validas.length || ''}`.trim()}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Resumo({
+  icone: Icone, cor, n, rotulo,
+}: {
+  icone: React.ComponentType<{ className?: string }>;
+  cor: string;
+  n: number;
+  rotulo: string;
+}) {
+  return (
+    <div className="flex items-center gap-2 rounded-lg border border-border px-3 py-2">
+      <Icone className={`h-4 w-4 shrink-0 ${cor}`} />
+      <div className="min-w-0">
+        <p className="text-[15px] font-semibold text-foreground">{n}</p>
+        <p className="truncate text-[11.5px] text-muted-foreground">{rotulo}</p>
+      </div>
+    </div>
+  );
+}

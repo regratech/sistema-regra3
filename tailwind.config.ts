@@ -83,9 +83,13 @@ export default {
           from: { height: "var(--radix-accordion-content-height)" },
           to: { height: "0" },
         },
+        // Sem `transform`: um ancestral transformado vira o bloco de contenção
+        // do `position: sticky` e quebra todo cabeçalho fixo dentro da página.
+        // Como esta animação envolve o conteúdo das telas, ela precisa ser só
+        // de opacidade.
         "fade-in": {
-          from: { opacity: "0", transform: "translateY(8px)" },
-          to: { opacity: "1", transform: "translateY(0)" },
+          from: { opacity: "0" },
+          to: { opacity: "1" },
         },
         "slide-in": {
           from: { opacity: "0", transform: "translateX(-12px)" },

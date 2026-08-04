@@ -1,0 +1,301 @@
+// Lista de fornecedores e de parceiros — mesma base, recortes diferentes.
+// O parceiro (cerimonialista, decorador, espaço) aparece aqui porque você
+// contrata ele E ele te manda cliente; separar em dois cadastros perderia o
+// rastro de quem trouxe quanto faturamento.
+import { useMemo, useState } from 'react';
+import { Plus, Search, Truck, Handshake, MessageCircle, Pencil, Trash2, AlertTriangle, Upload } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { Selecao, Texto, Vazio } from '@/components/crm/Campos';
+import FornecedorForm from '@/components/crm/FornecedorForm';
+import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ImportarDialog from '@/components/crm/ImportarDialog';
+import { COLUNAS_FORNECEDOR } from '@/lib/importacao';
+import { useFornecedores } from '@/hooks/use-crm';
+import { useEscopo } from '@/contexts/CrmEscopoContext';
+import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
+import { excluirFornecedor, importarFornecedores } from '@/lib/crm-store';
+import {
+  CATEGORIAS_FORNECEDOR, TIPOS_FORNECEDOR, labelDe, linkWhatsapp, mascaraTelefone,
+  type Fornecedor,
+} from '@/lib/crm';
+
+const normalizar = (s: string) =>
+  s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+type CampoOrdem = 'buffet' | 'nome' | 'categoria' | 'contato';
+
+// O que o PRÓXIMO clique faz, para o tooltip da coluna.
+const DICAS: Record<CampoOrdem, [string, string]> = {
+  buffet:    ['A → Z', 'Z → A'],
+  nome:      ['A → Z', 'Z → A'],
+  categoria: ['A → Z', 'Z → A'],
+  contato:   ['A → Z', 'Z → A'],
+};
+
+export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parceiro' }) {
+  const qc = useQueryClient();
+  const { podeEditar, podeCriar, verTodos, nomeDoBuffet, empresaAlvo } = useEscopo();
+  const { data: todos, isLoading } = useFornecedores();
+  const [busca, setBusca] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [ordem, setOrdem] = useState<Ordem<CampoOrdem>>({ campo: 'nome', asc: true });
+  const [importar, setImportar] = useState(false);
+  const [form, setForm] = useState<{ aberto: boolean; item: Fornecedor | null }>({
+    aberto: false, item: null,
+  });
+  const [excluir, setExcluir] = useState<Fornecedor | null>(null);
+
+  const parceiro = modo === 'parceiro';
+
+  const lista = useMemo(() => {
+    const b = normalizar(busca.trim());
+    const base = (todos ?? [])
+      // Cada lista aceita quem é "daquele tipo" OU quem foi marcado como
+      // também sendo. Um cadastro só pode viver nas duas.
+      .filter((f) => (parceiro
+        ? f.tipo === 'parceiro' || f.indica_clientes
+        : f.tipo !== 'parceiro' || f.tambem_fornecedor))
+      .filter((f) => !categoria || f.categoria === categoria)
+      .filter((f) => !b || [f.nome, f.razao_social, f.contato_nome, f.cnpj, f.telefone]
+        .some((v) => v && normalizar(String(v)).includes(b)));
+
+    const valor: Record<CampoOrdem, (f: Fornecedor) => string | null> = {
+      buffet:    (f) => nomeDoBuffet(f.empresa_id),
+      nome:      (f) => f.nome,
+      categoria: (f) => f.categoria,
+      contato:   (f) => f.contato_nome || f.telefone,
+    };
+    return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
+  }, [todos, busca, categoria, parceiro, ordem, nomeDoBuffet]);
+
+  const categorias = useMemo(() => {
+    const base = parceiro
+      ? CATEGORIAS_FORNECEDOR.parceiro
+      : [...CATEGORIAS_FORNECEDOR.insumo, ...CATEGORIAS_FORNECEDOR.servico, ...CATEGORIAS_FORNECEDOR.terceiro_evento];
+    return base.map((c) => ({ value: c, label: c }));
+  }, [parceiro]);
+
+  // Busca, filtro e ação moram no cabeçalho fixo do módulo.
+  useSetCrmFiltros(
+    <div className="flex items-center gap-2">
+      <div className="relative min-w-0 flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Texto
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          placeholder="Buscar por nome, CNPJ ou vendedor"
+          className="pl-9"
+        />
+      </div>
+      <Selecao
+        value={categoria}
+        onChange={setCategoria}
+        vazio="Todas as categorias"
+        options={categorias}
+        className="w-auto max-w-[38%] shrink-0 sm:max-w-none"
+      />
+      {podeCriar && (
+        <>
+          <Button
+            variant="outline"
+            className="shrink-0 px-2.5 sm:px-4"
+            title="Importar lista (CSV ou Excel)"
+            onClick={() => setImportar(true)}
+          >
+            <Upload className="h-4 w-4 sm:mr-1.5" />
+            <span className="hidden sm:inline">Importar</span>
+          </Button>
+          <Button
+            className="shrink-0 px-2.5 sm:px-4"
+            title={`Novo ${parceiro ? 'parceiro' : 'fornecedor'}`}
+            onClick={() => setForm({ aberto: true, item: null })}
+          >
+            <Plus className="h-4 w-4 sm:mr-1.5" />
+            <span className="hidden sm:inline">Novo {parceiro ? 'parceiro' : 'fornecedor'}</span>
+          </Button>
+        </>
+      )}
+    </div>,
+    [busca, categoria, categorias, podeCriar, parceiro]
+  );
+
+  const ordProps = {
+    ordem,
+    dicas: DICAS,
+    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
+  };
+
+  return (
+    <div className="space-y-4">
+      {isLoading ? (
+        <div className="flex min-h-[30vh] items-center justify-center">
+          <div className="h-6 w-6 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      ) : lista.length === 0 ? (
+        <Vazio
+          icone={parceiro ? Handshake : Truck}
+          titulo={`Nenhum ${parceiro ? 'parceiro' : 'fornecedor'} por aqui`}
+          descricao={
+            parceiro
+              ? 'Cerimonialista, decorador, fotógrafo, dono de espaço: é daqui que vem boa parte dos leads de buffet.'
+              : 'Cadastre quem te vende insumo e serviço, com as condições comerciais — é o que alimenta a cotação e o contas a pagar depois.'
+          }
+          acao={
+            podeCriar ? (
+              <Button onClick={() => setForm({ aberto: true, item: null })}>
+                <Plus className="mr-1.5 h-4 w-4" /> Cadastrar
+              </Button>
+            ) : null
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[760px] text-[13.5px]">
+            <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
+              <tr>
+                {verTodos && <ThOrd campo="buffet" label="Buffet" {...ordProps} />}
+                <ThOrd campo="nome"      label="Nome"      {...ordProps} />
+                <ThOrd campo="categoria" label="Categoria" {...ordProps} />
+                <ThOrd campo="contato"   label="Vendedor / contato" {...ordProps} />
+                {/* Condições é texto montado de vários campos: ordenar por ele
+                    não diria nada útil. */}
+                <th className="px-4 py-2.5 font-semibold">Condições</th>
+                {podeEditar && <th className="px-4 py-2.5" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {lista.map((f) => {
+                const wa = linkWhatsapp(f.contato_telefone || f.telefone);
+                const condicoes = [
+                  f.prazo_pagamento_dias != null &&
+                    (f.prazo_pagamento_dias === 0 ? 'à vista' : `${f.prazo_pagamento_dias}d p/ pagar`),
+                  f.prazo_entrega_dias != null &&
+                    (f.prazo_entrega_dias === 0 ? 'entrega no dia' : `entrega ${f.prazo_entrega_dias}d`),
+                  f.dias_entrega?.length && f.dias_entrega.join('/'),
+                ].filter(Boolean).join(' · ');
+                return (
+                  <tr key={f.id} className={f.ativo === false ? 'opacity-50' : undefined}>
+                    {verTodos && (
+                      <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground">
+                        {nomeDoBuffet(f.empresa_id)}
+                      </td>
+                    )}
+                    <td className="px-4 py-2.5">
+                      <span className="font-medium text-foreground">{f.nome}</span>
+                      {/* `flex-wrap` + `whitespace-nowrap` nos selos: sem isso a
+                          coluna estreita quebrava "indica clientes" no meio e o
+                          selo desalinhava do texto ao lado. */}
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground">
+                        {labelDe(TIPOS_FORNECEDOR, f.tipo)}
+                        {f.indica_clientes && f.tipo !== 'parceiro' && (
+                          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 leading-none text-primary">
+                            também parceiro
+                          </span>
+                        )}
+                        {f.tambem_fornecedor && f.tipo === 'parceiro' && (
+                          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 leading-none text-primary">
+                            também fornecedor
+                          </span>
+                        )}
+                        {f.ativo === false && (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-600">
+                            <AlertTriangle className="h-3 w-3" /> inativo
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">{f.categoria || '—'}</td>
+                    <td className="px-4 py-2.5">
+                      {f.contato_nome || f.telefone ? (
+                        <span className="flex items-center gap-1.5">
+                          <span>
+                            {f.contato_nome}
+                            {(f.contato_telefone || f.telefone) &&
+                              ` ${mascaraTelefone(f.contato_telefone || f.telefone || '')}`}
+                          </span>
+                          {wa && (
+                            <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
+                               className="text-emerald-600 hover:text-emerald-700">
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </span>
+                      ) : <span className="text-muted-foreground">—</span>}
+                    </td>
+                    <td className="px-4 py-2.5 text-muted-foreground">{condicoes || '—'}</td>
+                    {podeEditar && (
+                      <td className="px-4 py-2.5">
+                        <div className="flex justify-end gap-1">
+                          <Button variant="ghost" size="icon" onClick={() => setForm({ aberto: true, item: f })}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" onClick={() => setExcluir(f)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <FornecedorForm
+        aberto={form.aberto}
+        fornecedor={form.item}
+        modo={modo}
+        onFechar={() => setForm({ aberto: false, item: null })}
+      />
+
+      <ImportarDialog
+        aberto={importar}
+        onFechar={() => setImportar(false)}
+        titulo={`Importar ${parceiro ? 'parceiros' : 'fornecedores'}`}
+        colunas={COLUNAS_FORNECEDOR}
+        nomeModelo={`modelo-${parceiro ? 'parceiros' : 'fornecedores'}.xlsx`}
+        // Aqui a identidade é o CNPJ ou o nome — fornecedor raramente repete nome.
+        chaveExistente={new Set(
+          (todos ?? []).flatMap((f) => [f.cnpj, f.nome.toLowerCase()].filter(Boolean) as string[])
+        )}
+        chaveDaLinha={(d) => (d.cnpj as string) || String(d.nome ?? '').toLowerCase() || null}
+        onImportar={async (linhas) => {
+          if (!empresaAlvo) throw new Error('Escolha um buffet antes de importar.');
+          // Importando pela aba Parceiros, o cadastro nasce como parceiro.
+          await importarFornecedores(
+            empresaAlvo,
+            linhas.map((l) => (parceiro ? { ...l, tipo: l.tipo ?? 'parceiro', indica_clientes: true } : l))
+          );
+          qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+        }}
+      />
+
+      <ConfirmDialog
+        open={!!excluir}
+        title="Excluir cadastro"
+        description={`Excluir "${excluir?.nome}"? Se ele já tiver compras lançadas, prefira marcar como inativo.`}
+        confirmLabel="Excluir"
+        onOpenChange={(v) => !v && setExcluir(null)}
+        onConfirm={async () => {
+          if (!excluir) return;
+          try {
+            await excluirFornecedor(excluir.id);
+            qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+            toast.success('Cadastro excluído.');
+          } catch {
+            toast.error('Não foi possível excluir', {
+              description: 'Ele provavelmente já está ligado a outros registros. Marque como inativo.',
+            });
+          } finally {
+            setExcluir(null);
+          }
+        }}
+      />
+    </div>
+  );
+}

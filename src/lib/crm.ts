@@ -1,0 +1,385 @@
+// Tipos, listas e formatadores do módulo CRM.
+// As listas fechadas existem para alimentar BI depois (origem que mais converte,
+// motivo de perda por tipo de evento etc.) — texto livre não vira indicador.
+
+export type TipoPessoa = 'pf' | 'pj';
+export type StatusCliente = 'lead' | 'negociacao' | 'ativo' | 'ex_cliente' | 'perdido';
+export type EtapaFunil =
+  | 'novo' | 'qualificado' | 'visita' | 'proposta' | 'negociacao' | 'fechado' | 'perdido';
+export type TipoFornecedor = 'insumo' | 'servico' | 'terceiro_evento' | 'parceiro';
+export type TipoInteracao =
+  | 'ligacao' | 'whatsapp' | 'email' | 'visita' | 'degustacao' | 'proposta' | 'reuniao' | 'nota';
+export type TipoDocumento =
+  | 'alvara_sanitario' | 'licenca' | 'certidao'          // fornecedor
+  | 'documento_pessoal' | 'comprovante_endereco'         // cliente
+  | 'contrato' | 'proposta' | 'outro';                   // ambos
+
+/** Um documento pertence a um cliente OU a um fornecedor, nunca aos dois. */
+export type DonoDocumento = { clienteId: string } | { fornecedorId: string };
+
+export interface Cliente {
+  id: string;
+  empresa_id: string;
+  nome: string;
+  tipo_pessoa: TipoPessoa;
+  razao_social: string | null;
+  documento: string | null;
+  inscricao_estadual: string | null;
+  data_nascimento: string | null;
+  telefone: string | null;
+  telefone_alt: string | null;
+  email: string | null;
+  instagram: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  origem: string | null;
+  indicado_por_cliente_id: string | null;
+  indicado_por_parceiro_id: string | null;
+  responsavel_usuario_id: string | null;
+  status: StatusCliente;
+  tags: string[];
+  /** Itens da restrição (glúten, frutos do mar…). */
+  restricoes: string[];
+  /** Detalhe em texto sobre as restrições. */
+  restricoes_obs: string | null;
+  preferencias: string | null;
+  observacoes: string | null;
+  consentimento_contato: boolean;
+  consentimento_imagem: boolean;
+  ativo: boolean;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+export interface ClienteContato {
+  id: string;
+  empresa_id: string;
+  cliente_id: string;
+  nome: string;
+  papel: string | null;
+  telefone: string | null;
+  email: string | null;
+  principal: boolean;
+  observacoes: string | null;
+  criado_em: string;
+}
+
+export interface Fornecedor {
+  id: string;
+  empresa_id: string;
+  nome: string;
+  tipo: TipoFornecedor;
+  categoria: string | null;
+  /** Fornecedor que também é parceiro (indica clientes). */
+  indica_clientes: boolean;
+  /** Parceiro do qual o buffet também compra. */
+  tambem_fornecedor: boolean;
+  razao_social: string | null;
+  cnpj: string | null;
+  cpf: string | null;
+  inscricao_estadual: string | null;
+  telefone: string | null;
+  email: string | null;
+  contato_nome: string | null;
+  contato_telefone: string | null;
+  contato_email: string | null;
+  financeiro_nome: string | null;
+  financeiro_telefone: string | null;
+  financeiro_email: string | null;
+  prazo_pagamento_dias: number | null;
+  forma_pagamento: string | null;
+  pix_chave: string | null;
+  banco: string | null;
+  agencia: string | null;
+  conta: string | null;
+  pedido_minimo: number | null;
+  valor_frete: number | null;
+  prazo_entrega_dias: number | null;
+  dias_entrega: string[];
+  horario_entrega: string | null;
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  avaliacao: number | null;
+  avaliacao_pontualidade: number | null;
+  avaliacao_qualidade: number | null;
+  avaliacao_preco: number | null;
+  observacoes: string | null;
+  ativo: boolean;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+export interface DocumentoCrm {
+  id: string;
+  empresa_id: string;
+  cliente_id: string | null;
+  fornecedor_id: string | null;
+  tipo: TipoDocumento;
+  numero: string | null;
+  validade: string | null;
+  observacoes: string | null;
+  /** Caminho dentro do bucket privado `crm-documentos` (não é URL pública). */
+  arquivo_url: string | null;
+  arquivo_nome: string | null;
+  arquivo_tamanho: number | null;
+  criado_em: string;
+}
+
+export interface Lead {
+  id: string;
+  empresa_id: string;
+  cliente_id: string;
+  tipo_evento_id: string | null;
+  etapa_funil: EtapaFunil;
+  titulo: string | null;
+  data_desejada: string | null;
+  pax_estimado: number | null;
+  valor_estimado: number | null;
+  responsavel_usuario_id: string | null;
+  local_evento: string | null;
+  observacoes: string | null;
+  motivo_perda: string | null;
+  ordem: number;
+  etapa_alterada_em: string;
+  criado_em: string;
+  atualizado_em: string;
+  cliente?: Pick<Cliente, 'id' | 'nome' | 'telefone' | 'origem'> | null;
+  tipo_evento?: { id: string; nome: string } | null;
+}
+
+/** Uma passagem de etapa do negócio. `etapa_de` nulo = entrada no funil. */
+export interface EtapaDoLead {
+  id: string;
+  lead_id: string;
+  etapa_de: EtapaFunil | null;
+  etapa_para: EtapaFunil;
+  motivo_perda: string | null;
+  ocorrida_em: string;
+  usuario?: { nome: string } | null;
+}
+
+export interface Interacao {
+  id: string;
+  empresa_id: string;
+  cliente_id: string | null;
+  fornecedor_id: string | null;
+  lead_id: string | null;
+  tipo: TipoInteracao;
+  descricao: string;
+  ocorrida_em: string;
+  proxima_acao: string | null;
+  proxima_acao_em: string | null;
+  criado_em: string;
+}
+
+export interface TipoEvento {
+  id: string;
+  nome: string;
+}
+
+/** Usuário da empresa — usado como "responsável pela conta". */
+export interface UsuarioCrm {
+  id: string;
+  nome: string;
+  perfil: string;
+}
+
+/** Buffet (empresa + dono) — alimenta o seletor do admin. */
+export interface Buffet {
+  empresa_id: string;
+  dono_user_id: string | null;
+  nome: string;
+  email: string | null;
+  avatar_url: string | null;
+}
+
+// ── Listas ────────────────────────────────────────────────────────────────
+
+export const ETAPAS_FUNIL: { value: EtapaFunil; label: string; cor: string }[] = [
+  { value: 'novo',        label: 'Novo lead',  cor: 'bg-slate-400' },
+  { value: 'qualificado', label: 'Qualificado', cor: 'bg-sky-500' },
+  { value: 'visita',      label: 'Visita / Degustação', cor: 'bg-indigo-500' },
+  { value: 'proposta',    label: 'Proposta enviada', cor: 'bg-amber-500' },
+  { value: 'negociacao',  label: 'Negociação', cor: 'bg-orange-500' },
+  { value: 'fechado',     label: 'Fechado', cor: 'bg-emerald-500' },
+  { value: 'perdido',     label: 'Perdido', cor: 'bg-rose-500' },
+];
+
+export const STATUS_CLIENTE: { value: StatusCliente; label: string }[] = [
+  { value: 'lead',       label: 'Lead' },
+  { value: 'negociacao', label: 'Em negociação' },
+  { value: 'ativo',      label: 'Cliente ativo' },
+  { value: 'ex_cliente', label: 'Ex-cliente' },
+  { value: 'perdido',    label: 'Perdido' },
+];
+
+export const ORIGENS: { value: string; label: string }[] = [
+  { value: 'instagram',          label: 'Instagram' },
+  { value: 'google',             label: 'Google' },
+  { value: 'site',               label: 'Site' },
+  { value: 'whatsapp',           label: 'WhatsApp' },
+  { value: 'indicacao_cliente',  label: 'Indicação de cliente' },
+  { value: 'indicacao_parceiro', label: 'Indicação de parceiro' },
+  { value: 'feira',              label: 'Feira / evento' },
+  { value: 'ex_cliente',         label: 'Ex-cliente (recompra)' },
+  { value: 'passou_na_porta',    label: 'Passou na porta' },
+  { value: 'outro',              label: 'Outro' },
+];
+
+/** Sugestões de restrição — o gestor pode digitar qualquer outra. */
+export const RESTRICOES_COMUNS = [
+  'Glúten', 'Lactose', 'Frutos do mar', 'Peixe', 'Amendoim', 'Castanhas',
+  'Ovo', 'Soja', 'Corante artificial', 'Pimenta',
+  'Vegetariano', 'Vegano', 'Diabetes / sem açúcar', 'Kosher', 'Halal',
+];
+
+export const PAPEIS_CONTATO = [
+  'Noiva', 'Noivo', 'Mãe', 'Pai', 'Aniversariante', 'Cerimonialista',
+  'RH / Compras', 'Financeiro', 'Outro',
+];
+
+export const TIPOS_INTERACAO: { value: TipoInteracao; label: string }[] = [
+  { value: 'ligacao',    label: 'Ligação' },
+  { value: 'whatsapp',   label: 'WhatsApp' },
+  { value: 'email',      label: 'E-mail' },
+  { value: 'visita',     label: 'Visita' },
+  { value: 'degustacao', label: 'Degustação' },
+  { value: 'proposta',   label: 'Proposta' },
+  { value: 'reuniao',    label: 'Reunião' },
+  { value: 'nota',       label: 'Anotação' },
+];
+
+export const MOTIVOS_PERDA = [
+  'Preço', 'Data indisponível', 'Fechou com concorrente', 'Adiou o evento',
+  'Sem retorno', 'Mudou o formato do evento', 'Outro',
+];
+
+export const TIPOS_FORNECEDOR: { value: TipoFornecedor; label: string }[] = [
+  { value: 'insumo',          label: 'Insumo' },
+  { value: 'servico',         label: 'Serviço' },
+  { value: 'terceiro_evento', label: 'Terceiro de evento' },
+  { value: 'parceiro',        label: 'Parceiro' },
+];
+
+export const CATEGORIAS_FORNECEDOR: Record<TipoFornecedor, string[]> = {
+  insumo: ['Hortifrúti', 'Carnes e proteínas', 'Bebidas', 'Mercearia / secos',
+           'Laticínios', 'Congelados', 'Descartáveis', 'Embalagens', 'Limpeza'],
+  servico: ['Locação de equipamento', 'Locação de mobiliário', 'Lavanderia',
+            'Transporte', 'Gráfica', 'Manutenção', 'Contabilidade'],
+  terceiro_evento: ['Decoração', 'DJ / Som', 'Fotografia', 'Filmagem',
+                    'Iluminação', 'Bar / Drinks', 'Recreação', 'Segurança'],
+  parceiro: ['Cerimonialista', 'Assessoria de eventos', 'Espaço / Salão',
+             'Decorador', 'Fotógrafo', 'Wedding planner', 'Outro'],
+};
+
+export const FORMAS_PAGAMENTO = [
+  'À vista', 'Pix', 'Boleto', 'Cartão', 'Transferência', 'Cheque', 'Faturado',
+];
+
+const DOC_COMUNS: { value: TipoDocumento; label: string }[] = [
+  { value: 'contrato', label: 'Contrato' },
+  { value: 'proposta', label: 'Proposta' },
+  { value: 'outro',    label: 'Outro' },
+];
+
+export const TIPOS_DOCUMENTO_FORNECEDOR: { value: TipoDocumento; label: string }[] = [
+  { value: 'alvara_sanitario', label: 'Alvará sanitário' },
+  { value: 'licenca',          label: 'Licença' },
+  { value: 'certidao',         label: 'Certidão' },
+  ...DOC_COMUNS,
+];
+
+export const TIPOS_DOCUMENTO_CLIENTE: { value: TipoDocumento; label: string }[] = [
+  { value: 'documento_pessoal',    label: 'Documento pessoal (RG/CPF/CNPJ)' },
+  { value: 'comprovante_endereco', label: 'Comprovante de endereço' },
+  ...DOC_COMUNS,
+];
+
+/** Lista completa — usada só para traduzir o valor guardado em rótulo. */
+export const TIPOS_DOCUMENTO: { value: TipoDocumento; label: string }[] = [
+  ...TIPOS_DOCUMENTO_FORNECEDOR,
+  { value: 'documento_pessoal',    label: 'Documento pessoal (RG/CPF/CNPJ)' },
+  { value: 'comprovante_endereco', label: 'Comprovante de endereço' },
+];
+
+export const DIAS_SEMANA = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+
+export const UFS = [
+  'AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB',
+  'PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO',
+];
+
+// ── Formatadores ──────────────────────────────────────────────────────────
+
+export const labelDe = (lista: { value: string; label: string }[], v: string | null) =>
+  lista.find((i) => i.value === v)?.label ?? '';
+
+export const soDigitos = (v: string) => v.replace(/\D/g, '');
+
+export function mascaraTelefone(v: string) {
+  const d = soDigitos(v).slice(0, 11);
+  if (d.length <= 2) return d;
+  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+}
+
+export function mascaraDocumento(v: string, tipo: TipoPessoa) {
+  const d = soDigitos(v);
+  if (tipo === 'pf') {
+    const c = d.slice(0, 11);
+    return c
+      .replace(/^(\d{3})(\d)/, '$1.$2')
+      .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d{1,2})$/, '.$1-$2');
+  }
+  const c = d.slice(0, 14);
+  return c
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d{1,2})$/, '$1-$2');
+}
+
+export function mascaraCep(v: string) {
+  const d = soDigitos(v).slice(0, 8);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+
+export const formatBRL = (v: number | null | undefined) =>
+  v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatData(v: string | null | undefined) {
+  if (!v) return '—';
+  const [ano, mes, dia] = v.slice(0, 10).split('-');
+  return `${dia}/${mes}/${ano}`;
+}
+
+export function diasDesde(iso: string | null | undefined) {
+  if (!iso) return 0;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Math.max(0, Math.floor(ms / 86_400_000));
+}
+
+export function formatTamanho(bytes: number | null | undefined) {
+  if (!bytes) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Link direto pro WhatsApp a partir de um telefone brasileiro. */
+export function linkWhatsapp(telefone: string | null | undefined) {
+  const d = soDigitos(telefone ?? '');
+  if (d.length < 10) return null;
+  return `https://wa.me/55${d}`;
+}

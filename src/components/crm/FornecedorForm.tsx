@@ -1,0 +1,423 @@
+// Cadastro/edição de fornecedor e de parceiro (mesma base, `tipo` diferente).
+import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { Abas, AreaTexto, Campo, CampoCep, Grade, Secao, Selecao, Texto } from './Campos';
+import Documentos from './Documentos';
+import { useCrm } from '@/hooks/use-crm';
+import { useEscopo } from '@/contexts/CrmEscopoContext';
+import { salvarFornecedor } from '@/lib/crm-store';
+import {
+  CATEGORIAS_FORNECEDOR, DIAS_SEMANA, FORMAS_PAGAMENTO, TIPOS_FORNECEDOR,
+  UFS, mascaraDocumento, mascaraTelefone,
+  soDigitos, type Fornecedor, type TipoFornecedor,
+} from '@/lib/crm';
+
+type AbaForm = 'dados' | 'comercial' | 'pagamento' | 'avaliacao' | 'documentos';
+
+type FormState = Partial<Fornecedor> & { nome: string; tipo: TipoFornecedor };
+
+const vazio = (tipo: TipoFornecedor): FormState => ({
+  nome: '', tipo, ativo: true, indica_clientes: tipo === 'parceiro',
+  tambem_fornecedor: false, dias_entrega: [],
+});
+
+export default function FornecedorForm({
+  aberto, onFechar, fornecedor, modo,
+}: {
+  aberto: boolean;
+  onFechar: () => void;
+  fornecedor?: Fornecedor | null;
+  modo: 'fornecedor' | 'parceiro';
+}) {
+  const qc = useQueryClient();
+  const { empresaId } = useCrm();
+  const { empresaAlvo } = useEscopo();
+  const [aba, setAba] = useState<AbaForm>('dados');
+  const [f, setF] = useState<FormState>(vazio(modo === 'parceiro' ? 'parceiro' : 'insumo'));
+  const [salvando, setSalvando] = useState(false);
+  const refNumero = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!aberto) return;
+    setAba('dados');
+    setF(fornecedor ? { ...fornecedor } : vazio(modo === 'parceiro' ? 'parceiro' : 'insumo'));
+  }, [aberto, fornecedor, modo]);
+
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
+    setF((atual) => ({ ...atual, [k]: v }));
+
+  const abas: { value: AbaForm; label: string }[] = [
+    { value: 'dados',     label: 'Dados' },
+    { value: 'comercial', label: 'Comercial' },
+    { value: 'pagamento', label: 'Pagamento' },
+    { value: 'avaliacao', label: 'Avaliação' },
+    { value: 'documentos', label: 'Documentos' },
+  ];
+
+  // Ao editar, grava na empresa DO REGISTRO — nunca na de quem está mexendo.
+  const empresaDoRegistro = fornecedor?.empresa_id ?? empresaAlvo ?? empresaId;
+
+  async function salvar() {
+    if (!empresaDoRegistro) return;
+    if (!f.nome.trim()) { setAba('dados'); toast.error('Informe o nome.'); return; }
+
+    setSalvando(true);
+    try {
+      await salvarFornecedor({
+        ...f,
+        empresa_id: empresaDoRegistro,
+        nome: f.nome.trim(),
+        cnpj: f.cnpj ? soDigitos(f.cnpj) : null,
+        cpf: f.cpf ? soDigitos(f.cpf) : null,
+        telefone: f.telefone ? soDigitos(f.telefone) : null,
+        contato_telefone: f.contato_telefone ? soDigitos(f.contato_telefone) : null,
+        financeiro_telefone: f.financeiro_telefone ? soDigitos(f.financeiro_telefone) : null,
+        // Parceiro sempre indica clientes (é o que ele é); quem não é parceiro
+        // não carrega a marca do outro lado sem ter sido marcado.
+        indica_clientes: f.tipo === 'parceiro' ? true : !!f.indica_clientes,
+        tambem_fornecedor: f.tipo === 'parceiro' ? !!f.tambem_fornecedor : false,
+      });
+      qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+      toast.success(fornecedor ? 'Cadastro atualizado.' : 'Cadastro criado.');
+      onFechar();
+    } catch (e) {
+      toast.error('Não foi possível salvar', { description: (e as Error).message });
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const categorias = CATEGORIAS_FORNECEDOR[f.tipo] ?? [];
+
+  return (
+    <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
+      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>
+            {fornecedor ? 'Editar' : 'Novo'} {modo === 'parceiro' ? 'parceiro' : 'fornecedor'}
+          </DialogTitle>
+        </DialogHeader>
+
+        <Abas abas={abas} ativa={aba} onChange={setAba} />
+
+        <div className="py-2">
+          {aba === 'dados' && (
+            <Secao>
+              <Grade>
+                <Campo label="Nome / Nome fantasia *" className="sm:col-span-2">
+                  <Texto value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus />
+                </Campo>
+                <Campo label="Tipo">
+                  <Selecao
+                    value={f.tipo}
+                    onChange={(v) => { set('tipo', v as TipoFornecedor); set('categoria', null); }}
+                    options={TIPOS_FORNECEDOR}
+                  />
+                </Campo>
+                <Campo label="Categoria">
+                  <Selecao
+                    value={f.categoria ?? ''}
+                    onChange={(v) => set('categoria', v || null)}
+                    vazio="—"
+                    options={categorias.map((c) => ({ value: c, label: c }))}
+                  />
+                </Campo>
+                <Campo label="Razão social" className="sm:col-span-2">
+                  <Texto value={f.razao_social ?? ''} onChange={(e) => set('razao_social', e.target.value)} />
+                </Campo>
+                <Campo label="CNPJ">
+                  <Texto
+                    value={mascaraDocumento(f.cnpj ?? '', 'pj')}
+                    onChange={(e) => set('cnpj', e.target.value)}
+                    inputMode="numeric"
+                  />
+                </Campo>
+                <Campo label="CPF (MEI / autônomo)">
+                  <Texto
+                    value={mascaraDocumento(f.cpf ?? '', 'pf')}
+                    onChange={(e) => set('cpf', e.target.value)}
+                    inputMode="numeric"
+                  />
+                </Campo>
+                <Campo label="Telefone da empresa">
+                  <Texto
+                    value={mascaraTelefone(f.telefone ?? '')}
+                    onChange={(e) => set('telefone', e.target.value)}
+                    inputMode="tel"
+                  />
+                </Campo>
+                <Campo label="E-mail">
+                  <Texto type="email" value={f.email ?? ''} onChange={(e) => set('email', e.target.value)} />
+                </Campo>
+
+                <Campo label="Cidade">
+                  <Texto value={f.cidade ?? ''} onChange={(e) => set('cidade', e.target.value)} />
+                </Campo>
+                <Campo label="UF">
+                  <Selecao
+                    value={f.uf ?? ''}
+                    onChange={(v) => set('uf', v)}
+                    vazio="—"
+                    options={UFS.map((u) => ({ value: u, label: u }))}
+                  />
+                </Campo>
+                <Campo label="CEP" dica="Preenche o endereço sozinho">
+                  <CampoCep
+                    value={f.cep ?? ''}
+                    onChange={(v) => set('cep', v)}
+                    aoPreencher={() => refNumero.current?.focus()}
+                    onEndereco={(e) =>
+                      setF((a) => ({
+                        ...a,
+                        logradouro: e.logradouro || a.logradouro,
+                        bairro: e.bairro || a.bairro,
+                        cidade: e.cidade || a.cidade,
+                        uf: e.uf || a.uf,
+                      }))
+                    }
+                  />
+                </Campo>
+                <Campo label="Bairro">
+                  <Texto value={f.bairro ?? ''} onChange={(e) => set('bairro', e.target.value)} />
+                </Campo>
+                <Campo label="Logradouro">
+                  <Texto value={f.logradouro ?? ''} onChange={(e) => set('logradouro', e.target.value)} />
+                </Campo>
+                <Campo label="Número">
+                  <Texto
+                    ref={refNumero}
+                    value={f.numero ?? ''}
+                    onChange={(e) => set('numero', e.target.value)}
+                    inputMode="numeric"
+                  />
+                </Campo>
+              </Grade>
+
+              {/* Mão dupla: o mesmo cadastro serve às duas listas, então não é
+                  preciso registrar a mesma empresa como fornecedor e de novo
+                  como parceiro. O interruptor que aparece é o do outro lado. */}
+              {f.tipo !== 'parceiro' ? (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+                  <span className="min-w-0 text-[13.5px] text-foreground">
+                    Também é parceiro
+                    <span className="block text-[12px] text-muted-foreground">
+                      Indica clientes para o buffet — passa a aparecer em Parceiros
+                    </span>
+                  </span>
+                  <Switch
+                    checked={!!f.indica_clientes}
+                    onCheckedChange={(v) => set('indica_clientes', v)}
+                  />
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+                  <span className="min-w-0 text-[13.5px] text-foreground">
+                    Também é fornecedor
+                    <span className="block text-[12px] text-muted-foreground">
+                      O buffet compra dele — passa a aparecer em Fornecedores
+                    </span>
+                  </span>
+                  <Switch
+                    checked={!!f.tambem_fornecedor}
+                    onCheckedChange={(v) => set('tambem_fornecedor', v)}
+                  />
+                </div>
+              )}
+
+              <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+                <span className="text-[13.5px] text-foreground">Ativo</span>
+                <Switch checked={f.ativo !== false} onCheckedChange={(v) => set('ativo', v)} />
+              </div>
+            </Secao>
+          )}
+
+          {aba === 'comercial' && (
+            <Secao>
+              <Grade>
+                <Campo label="Vendedor que te atende" dica="É por aqui que o buffet compra de verdade">
+                  <Texto value={f.contato_nome ?? ''} onChange={(e) => set('contato_nome', e.target.value)} />
+                </Campo>
+                <Campo label="WhatsApp do vendedor">
+                  <Texto
+                    value={mascaraTelefone(f.contato_telefone ?? '')}
+                    onChange={(e) => set('contato_telefone', e.target.value)}
+                    inputMode="tel"
+                  />
+                </Campo>
+                <Campo label="E-mail do vendedor" className="sm:col-span-2">
+                  <Texto
+                    type="email"
+                    value={f.contato_email ?? ''}
+                    onChange={(e) => set('contato_email', e.target.value)}
+                  />
+                </Campo>
+
+                <Campo label="Pedido mínimo (R$)">
+                  <Texto
+                    type="number"
+                    step="0.01"
+                    value={f.pedido_minimo ?? ''}
+                    onChange={(e) => set('pedido_minimo', e.target.value ? Number(e.target.value) : null)}
+                  />
+                </Campo>
+                <Campo label="Frete (R$)">
+                  <Texto
+                    type="number"
+                    step="0.01"
+                    value={f.valor_frete ?? ''}
+                    onChange={(e) => set('valor_frete', e.target.value ? Number(e.target.value) : null)}
+                  />
+                </Campo>
+                <Campo label="Prazo de entrega (dias)">
+                  <Texto
+                    type="number"
+                    value={f.prazo_entrega_dias ?? ''}
+                    onChange={(e) => set('prazo_entrega_dias', e.target.value ? Number(e.target.value) : null)}
+                  />
+                </Campo>
+                <Campo label="Horário de entrega">
+                  <Texto
+                    value={f.horario_entrega ?? ''}
+                    onChange={(e) => set('horario_entrega', e.target.value)}
+                    placeholder="Ex.: 7h às 11h"
+                  />
+                </Campo>
+              </Grade>
+
+              <Campo label="Dias de entrega" dica="Define se dá pra comprar hortifrúti na véspera do evento">
+                <div className="flex flex-wrap gap-1.5">
+                  {DIAS_SEMANA.map((d) => {
+                    const ativo = (f.dias_entrega ?? []).includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() =>
+                          set('dias_entrega', ativo
+                            ? (f.dias_entrega ?? []).filter((x) => x !== d)
+                            : [...(f.dias_entrega ?? []), d])
+                        }
+                        className={
+                          'rounded-lg border px-2.5 py-1 text-[12.5px] font-medium transition-colors ' +
+                          (ativo
+                            ? 'border-primary bg-primary/10 text-primary'
+                            : 'border-border text-muted-foreground hover:text-foreground')
+                        }
+                      >
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Campo>
+
+              <Campo label="Observações">
+                <AreaTexto value={f.observacoes ?? ''} onChange={(e) => set('observacoes', e.target.value)} />
+              </Campo>
+            </Secao>
+          )}
+
+          {aba === 'pagamento' && (
+            <Secao>
+              <Grade>
+                <Campo label="Forma de pagamento">
+                  <Selecao
+                    value={f.forma_pagamento ?? ''}
+                    onChange={(v) => set('forma_pagamento', v || null)}
+                    vazio="—"
+                    options={FORMAS_PAGAMENTO.map((p) => ({ value: p, label: p }))}
+                  />
+                </Campo>
+                <Campo label="Prazo de pagamento (dias)">
+                  <Texto
+                    type="number"
+                    value={f.prazo_pagamento_dias ?? ''}
+                    onChange={(e) => set('prazo_pagamento_dias', e.target.value ? Number(e.target.value) : null)}
+                  />
+                </Campo>
+                <Campo label="Chave Pix" className="sm:col-span-2" dica="Alimenta o contas a pagar depois">
+                  <Texto value={f.pix_chave ?? ''} onChange={(e) => set('pix_chave', e.target.value)} />
+                </Campo>
+                <Campo label="Banco">
+                  <Texto value={f.banco ?? ''} onChange={(e) => set('banco', e.target.value)} />
+                </Campo>
+                <Campo label="Agência">
+                  <Texto value={f.agencia ?? ''} onChange={(e) => set('agencia', e.target.value)} />
+                </Campo>
+                <Campo label="Conta">
+                  <Texto value={f.conta ?? ''} onChange={(e) => set('conta', e.target.value)} />
+                </Campo>
+              </Grade>
+
+              <Grade>
+                <Campo label="Contato do financeiro">
+                  <Texto value={f.financeiro_nome ?? ''} onChange={(e) => set('financeiro_nome', e.target.value)} />
+                </Campo>
+                <Campo label="Telefone do financeiro">
+                  <Texto
+                    value={mascaraTelefone(f.financeiro_telefone ?? '')}
+                    onChange={(e) => set('financeiro_telefone', e.target.value)}
+                    inputMode="tel"
+                  />
+                </Campo>
+                <Campo label="E-mail do financeiro" className="sm:col-span-2">
+                  <Texto
+                    type="email"
+                    value={f.financeiro_email ?? ''}
+                    onChange={(e) => set('financeiro_email', e.target.value)}
+                  />
+                </Campo>
+              </Grade>
+            </Secao>
+          )}
+
+          {aba === 'avaliacao' && (
+            <Secao>
+              <p className="text-[12.5px] text-muted-foreground">
+                Notas de 1 a 5. Quando o módulo de Compras entrar, elas passam a ser
+                calculadas pelo histórico real de recebimento.
+              </p>
+              <Grade cols={3}>
+                {([
+                  ['avaliacao_pontualidade', 'Pontualidade'],
+                  ['avaliacao_qualidade', 'Qualidade'],
+                  ['avaliacao_preco', 'Preço'],
+                ] as const).map(([campo, rotulo]) => (
+                  <Campo key={campo} label={rotulo}>
+                    <Texto
+                      type="number"
+                      min={1}
+                      max={5}
+                      step="0.5"
+                      value={f[campo] ?? ''}
+                      onChange={(e) => set(campo, e.target.value ? Number(e.target.value) : null)}
+                    />
+                  </Campo>
+                ))}
+              </Grade>
+            </Secao>
+          )}
+
+          {aba === 'documentos' && (
+            fornecedor?.id
+              ? <Documentos dono={{ fornecedorId: fornecedor.id }} empresaId={fornecedor.empresa_id} />
+              : (
+                <p className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-[13px] text-muted-foreground">
+                  Salve o cadastro primeiro para anexar alvará, licença e contratos.
+                </p>
+              )
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button variant="ghost" onClick={onFechar}>Cancelar</Button>
+          <Button onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

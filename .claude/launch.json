@@ -2,16 +2,24 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "regra3-web-anexar",
+      "url": "http://localhost:8080",
+      "port": 8080,
+      "autoPort": false
+    },
+    {
       "name": "regra3-web",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
-      "port": 8080
+      "port": 8080,
+      "autoPort": false
     },
     {
       "name": "regra3-app-legado",
       "runtimeExecutable": "npx",
       "runtimeArgs": ["-y", "http-server", "app", "-p", "5500", "-c-1", "--cors"],
-      "port": 5500
+      "port": 5500,
+      "autoPort": false
     }
   ]
 }

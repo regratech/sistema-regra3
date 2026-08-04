@@ -94,6 +94,17 @@
     font-family: 'Archivo', 'Inter', sans-serif;
   }
 
+  /* Faixa que rola de lado (abas) sem mostrar a barra: em telas pequenas a
+     barra ocupa espaço e polui, e o corte do último item já indica que há
+     mais conteúdo. Não usar em áreas grandes, onde a barra é útil. */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .glass {
     background: hsl(var(--glass-bg));
     backdrop-filter: blur(12px);

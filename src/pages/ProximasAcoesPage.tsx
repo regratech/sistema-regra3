@@ -12,6 +12,7 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminUserPicker from '@/components/AdminUserPicker';
+import BarraFixa from '@/components/BarraFixa';
 import ResponsavelPicker, { ResponsavelFilter, SEM_RESPONSAVEL } from '@/components/ResponsavelPicker';
 import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
 
@@ -231,15 +232,17 @@ export default function ProximasAcoesPage() {
     if (s === 'Iniciado') return 'status-iniciado';
     return 'status-pendente';
   };
-  // Cor do retângulo por status (igual à tela de ações): concluído cinza, iniciado branco, pendente vermelho.
-  // Cor do retângulo por situação: atrasado = vermelho, pendente = amarelo,
-  // concluído = cinza, iniciado = branco (sem classe).
+  // Uma cor por status: concluído cinza, pendente amarelo, iniciado branco.
+  // O atraso é prazo, não status — antes ele repintava o cartão e duas ações
+  // "Pendente" ficavam de cores diferentes. Agora sai marcado na data.
   const rowClass = (acao: DbAction) => {
-    if (isAtrasado(acao)) return 'overdue-row';
     if (acao.status === 'Concluído') return 'row-concluido';
     if (acao.status === 'Pendente') return 'row-pendente';
     return '';
   };
+
+  const classeDaData = (acao: DbAction) =>
+    isAtrasado(acao) ? 'text-destructive font-semibold' : '';
 
   const eventoBadge = (evento?: DbEvent) => (
     <span className="rounded-md bg-primary/12 px-2 py-0.5 text-xs font-bold text-primary">
@@ -311,7 +314,10 @@ export default function ProximasAcoesPage() {
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-foreground">{acao.what_to_do || '(sem descrição)'}</p>
             <p className="text-xs text-muted-foreground">
-              {acao.category_key} · {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
+              {acao.category_key} ·{' '}
+              <span className={classeDaData(acao)} title={isAtrasado(acao) ? 'Entrega atrasada' : undefined}>
+                {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
+              </span>
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -333,12 +339,15 @@ export default function ProximasAcoesPage() {
     const evento = eventosMap[acao.event_id];
     const atrasado = isAtrasado(acao);
     const color = getCategoryColor((evento as any)?.event_category);
+    // Sem fundo vermelho de atraso: o cartão já avisa pelo ícone e pela data em
+    // destaque — repintar tudo faria duas ações do mesmo status parecerem
+    // coisas diferentes.
     return (
       <div
         key={acao.id}
         draggable={canEditAcao(acao)}
         onDragStart={canEditAcao(acao) ? (e) => e.dataTransfer.setData('text/plain', acao.id) : undefined}
-        className={`glass rounded-lg p-3 shadow-sm transition-shadow hover:shadow-md ${canEditAcao(acao) ? 'cursor-grab active:cursor-grabbing' : ''} ${atrasado ? 'overdue-row' : ''}`}
+        className={`glass rounded-lg p-3 shadow-sm transition-shadow hover:shadow-md ${canEditAcao(acao) ? 'cursor-grab active:cursor-grabbing' : ''} ${rowClass(acao)}`}
         style={{ borderLeft: color ? `3px solid ${color}` : undefined }}
       >
         <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
@@ -382,10 +391,11 @@ export default function ProximasAcoesPage() {
   );
 
   return (
-    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
-      <h1 className="mb-6 text-2xl font-bold text-foreground lg:hidden">Próximas Ações</h1>
+    <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
+      <BarraFixa>
+      <h1 className="mb-3 text-2xl font-bold text-foreground lg:hidden">Próximas Ações</h1>
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
         {isMember && (
           <div className="inline-flex overflow-hidden rounded-lg border border-border">
@@ -439,6 +449,7 @@ export default function ProximasAcoesPage() {
           {viewBtn('calendar', CalendarDays, 'Calendário')}
         </div>
       </div>
+      </BarraFixa>
 
       {isAdmin && !adminUserId ? (
         <div className="glass rounded-2xl p-12 text-center">
