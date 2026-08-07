@@ -102,6 +102,9 @@ export default function ProximasAcoesOperacoesPage() {
 
   /** Filtros de escopo (quem vê o quê) — valem também no calendário. */
   const noEscopo = (a: OperacaoAcao) => {
+    // Ação órfã (operação excluída ou fora do buffet em foco) não aparece:
+    // sem a operação, o cartão não diz de que evento é.
+    if (!opPorId[a.operacao_id]) return false;
     // Ação oculta pelo buffet não entra na fila de trabalho.
     if (!a.delivery_date || a.hidden) return false;
     const resp = a.responsible ?? '';
@@ -194,9 +197,11 @@ export default function ProximasAcoesOperacoesPage() {
     a.status === 'Concluído' ? 'row-concluido' : a.status === 'Pendente' ? 'row-pendente' : '';
   const classeDaData = (a: OperacaoAcao) => (isAtrasado(a) ? 'text-destructive font-semibold' : '');
 
-  const operacaoBadge = (op?: Operacao) => (
+  // A ação só chega aqui com a operação carregada (o filtro de escopo descarta
+  // as órfãs), então não há caso de "operação removida" para tratar.
+  const operacaoBadge = (op: Operacao) => (
     <span className="rounded-md bg-primary/12 px-2 py-0.5 text-xs font-bold text-primary">
-      {op?.name || 'Operação removida'}
+      {op.name}
     </span>
   );
 
