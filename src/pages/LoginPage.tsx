@@ -28,7 +28,9 @@ export default function LoginPage() {
     if (error) {
       setMsg({ tipo: 'erro', texto: error });
     } else {
-      navigate('/eventos', { replace: true });
+      // A raiz decide a tela inicial conforme o grupo de acesso do buffet
+      // (quem não vê campanhas não pode cair em /eventos).
+      navigate('/', { replace: true });
     }
   };
 

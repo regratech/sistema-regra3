@@ -894,6 +894,17 @@ export const editMember = (memberId: string, data: { name: string; email: string
 export const editUser = (userId: string, data: { name: string; email: string }) =>
   invokeMemberFn('editar-usuario', { user_id: userId, name: data.name, email: data.email });
 
+// Criar usuário (dono/buffet): SOMENTE admin. Ninguém digita senha — a pessoa
+// recebe o e-mail de convite e escolhe a própria senha em /redefinir-senha.
+// O grupo de acesso é obrigatório (é o que define o que ela vai enxergar).
+export const criarUsuario = (data: { name: string; email: string; groupId: string }) =>
+  invokeMemberFn('criar-usuario', {
+    name: data.name,
+    email: data.email,
+    group_id: data.groupId,
+    redirect_to: `${window.location.origin}/redefinir-senha`,
+  }) as Promise<{ ok: true; user_id: string; grupo: string }>;
+
 // Define o papel do membro (Fase 2). Gravado em members.permissions.role.
 // Dono edita a própria equipe (RLS members_own); admin edita qualquer (members_admin).
 export type MemberRole = 'leitura' | 'editor' | 'admin_equipe';

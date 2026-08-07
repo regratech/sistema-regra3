@@ -2,8 +2,10 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { useAcesso } from "@/hooks/use-acesso";
+import type { FuncionalidadeKey } from "@/lib/permissoes";
 import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
@@ -25,8 +27,12 @@ const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
 const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
 const RedefinirSenhaPage = lazy(() => import("./pages/RedefinirSenhaPage"));
+const SemAcessoPage = lazy(() => import("./pages/SemAcessoPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
+// Assistente de suporte: fica em todas as telas, mas só baixa quando o usuário
+// está logado — visitante na tela de login não paga esse chunk.
+const AssistenteWidget = lazy(() => import("./components/assistente/AssistenteWidget"));
 
 function PageSpinner() {
   return (
@@ -48,54 +54,93 @@ const queryClient = new QueryClient({
   },
 });
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
+function FullSpinner() {
+  return (
+    <div className="flex min-h-screen items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+    </div>
+  );
+}
+
+// `feature` = funcionalidade exigida pelo grupo de acesso do buffet. Sem ela, o
+// usuário é mandado para a primeira tela que pode abrir (ou para /sem-acesso).
+function ProtectedRoute({
+  children,
+  feature,
+}: {
+  children: React.ReactNode;
+  feature?: FuncionalidadeKey;
+}) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
-  }
+  const acesso = useAcesso();
+  if (loading || (!!user && !!feature && acesso.loading)) return <FullSpinner />;
   if (!user) return <Navigate to="/login" replace />;
+  // Conta convidada que ainda não escolheu a senha: a sessão do link é válida,
+  // mas o sistema fica fechado até a senha existir.
+  if (precisaDefinirSenha(user)) return <Navigate to="/redefinir-senha" replace />;
+  if (feature && !acesso.pode(feature)) return <Navigate to={acesso.rotaInicial} replace />;
   return <>{children}</>;
 }
 
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-      </div>
-    );
-  }
-  if (user) return <Navigate to="/eventos" replace />;
+  const acesso = useAcesso();
+  if (loading || (!!user && acesso.loading)) return <FullSpinner />;
+  if (user) return <Navigate to={acesso.rotaInicial} replace />;
   return <>{children}</>;
+}
+
+// Raiz do site: cada grupo tem uma tela inicial diferente — quem não vê
+// campanhas não pode cair em /eventos.
+function Inicio() {
+  const { user, loading } = useAuth();
+  const acesso = useAcesso();
+  if (loading || (!!user && acesso.loading)) return <FullSpinner />;
+  if (!user) return <Navigate to="/login" replace />;
+  if (precisaDefinirSenha(user)) return <Navigate to="/redefinir-senha" replace />;
+  return <Navigate to={acesso.rotaInicial} replace />;
+}
+
+// Telas de autenticação: mesmo com sessão ativa, o app não aparece em volta.
+// O link do convite e o da recuperação criam uma sessão de verdade (é o que
+// permite trocar a senha), e sem isto a pessoa veria o menu do sistema atrás do
+// formulário — parecendo que já entrou antes de definir a senha.
+const ROTAS_DE_AUTH = ['/login', '/redefinir-senha'];
+
+// Marca gravada no convite (Edge Function `criar-usuario`) e apagada quando a
+// pessoa salva a senha. Enquanto estiver lá, a conta não abre nenhuma tela do
+// sistema — mesmo com a sessão que o link do e-mail cria.
+function precisaDefinirSenha(user: { user_metadata?: Record<string, unknown> } | null): boolean {
+  return user?.user_metadata?.precisa_definir_senha === true;
 }
 
 function AppRoutes() {
   const { user } = useAuth();
+  const acesso = useAcesso();
+  const location = useLocation();
+  const telaDeAuth = ROTAS_DE_AUTH.some((p) => location.pathname.startsWith(p));
+  const comApp = !!user && !telaDeAuth;
 
   return (
     <HeaderActionsProvider>
-      {user && <Sidebar />}
-      {user && <TopBar />}
+      {comApp && <Sidebar />}
+      {comApp && <TopBar />}
       {/* `pt-14` em todos os tamanhos: no desktop reserva o TopBar, no celular
           a barra da marca/menu — as duas são fixas e têm a mesma altura. */}
-      <main className={user ? "min-h-screen pt-14 lg:pl-[56px]" : ""}>
+      <main className={comApp ? "min-h-screen pt-14 lg:pl-[56px]" : ""}>
         <Suspense fallback={<PageSpinner />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
           <Route path="/criar-conta" element={<Navigate to="/login" replace />} />
-          <Route path="/" element={<Navigate to="/eventos" replace />} />
-          <Route path="/eventos" element={<ProtectedRoute><EventosPage /></ProtectedRoute>} />
-          <Route path="/eventos/novo" element={<ProtectedRoute><EventoFormPage /></ProtectedRoute>} />
-          <Route path="/eventos/:id" element={<ProtectedRoute><EventoDetalhePage /></ProtectedRoute>} />
-          <Route path="/eventos/:id/editar" element={<ProtectedRoute><EventoFormPage /></ProtectedRoute>} />
-          <Route path="/proximas-acoes" element={<ProtectedRoute><ProximasAcoesPage /></ProtectedRoute>} />
-          <Route path="/crm" element={<ProtectedRoute><CrmLayout /></ProtectedRoute>}>
+          <Route path="/" element={<Inicio />} />
+          <Route path="/sem-acesso" element={<ProtectedRoute><SemAcessoPage /></ProtectedRoute>} />
+          <Route path="/eventos" element={<ProtectedRoute feature="eventos"><EventosPage /></ProtectedRoute>} />
+          <Route path="/eventos/novo" element={<ProtectedRoute feature="eventos"><EventoFormPage /></ProtectedRoute>} />
+          <Route path="/eventos/:id" element={<ProtectedRoute feature="eventos"><EventoDetalhePage /></ProtectedRoute>} />
+          <Route path="/eventos/:id/editar" element={<ProtectedRoute feature="eventos"><EventoFormPage /></ProtectedRoute>} />
+          <Route path="/proximas-acoes" element={<ProtectedRoute feature="proximas_acoes"><ProximasAcoesPage /></ProtectedRoute>} />
+          <Route path="/crm" element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/crm/funil" replace />} />
             <Route path="funil" element={<FunilPage />} />
             <Route path="clientes" element={<ClientesPage />} />
@@ -103,16 +148,23 @@ function AppRoutes() {
             <Route path="fornecedores" element={<FornecedoresPage modo="fornecedor" />} />
             <Route path="parceiros" element={<FornecedoresPage modo="parceiro" />} />
           </Route>
-          <Route path="/meu-progresso" element={<Navigate to="/eventos" replace />} />
-          <Route path="/nossas-solucoes" element={<ProtectedRoute><NossasSolucoesPage /></ProtectedRoute>} />
-          <Route path="/meus-dados" element={<ProtectedRoute><MeusDadosPage /></ProtectedRoute>} />
-          <Route path="/configuracoes" element={<ProtectedRoute><ConfiguracoesPage /></ProtectedRoute>} />
+          <Route path="/meu-progresso" element={<Inicio />} />
+          <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
+          <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />
+          <Route path="/configuracoes" element={<ProtectedRoute feature="equipe"><ConfiguracoesPage /></ProtectedRoute>} />
           <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="/gerenciar-eventos" element={<ProtectedRoute><GerenciarEventosPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         </Suspense>
       </main>
+      {/* Fora do <main>: o botão é fixo na viewport e não deve entrar no fluxo
+          da página nem no Suspense das rotas. */}
+      {user && acesso.pode('assistente') && (
+        <Suspense fallback={null}>
+          <AssistenteWidget />
+        </Suspense>
+      )}
     </HeaderActionsProvider>
   );
 }

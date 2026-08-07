@@ -1,0 +1,107 @@
+<!--
+  ============================================================
+  REGRA 3 — E-mail de boas-vindas (convite de novo usuário)
+
+  ONDE COLAR: Supabase Dashboard → Authentication →
+              Email Templates → "Invite user"
+
+  Assunto:  Bem-vindo(a) ao Sistema Regra 3 — crie sua senha
+
+  É este template que sai quando o admin cadastra um cliente em
+  Configurações → Usuários → "Novo usuário". A conta já existe;
+  o link leva a pessoa a escolher a própria senha.
+
+  {{ .ConfirmationURL }} é preenchida pelo Supabase com o link
+  seguro. NÃO troque por outra coisa e não mande esse link para
+  ferramenta de marketing — é credencial de uso único.
+
+  A logo é carregada de https://gfdabsaqhsupikvpcbge.supabase.co/storage/v1/object/public/marca/logo-regra3.png
+  (arquivo public/logo-regra3.png do projeto). Ela é branca, por
+  isso fica sobre a faixa escura do topo.
+
+  IMPORTANTE: em Authentication → URL Configuration, "Redirect URLs"
+  precisa conter https://rmais.regra3.com.br/** — é o que faz o
+  link cair na tela de criar senha em vez da home.
+  ============================================================
+-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f1ea;padding:32px 16px;margin:0;">
+  <tr>
+    <td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+
+        <!-- Faixa da marca -->
+        <tr>
+          <td align="center" style="background:#23262b;padding:28px 24px;">
+            <img src="https://gfdabsaqhsupikvpcbge.supabase.co/storage/v1/object/public/marca/logo-regra3.png"
+                 alt="Regra 3 — Soluções para Buffet"
+                 width="190"
+                 style="display:block;width:190px;max-width:70%;height:auto;border:0;">
+          </td>
+        </tr>
+
+        <!-- Conteúdo -->
+        <tr>
+          <td style="padding:32px 32px 8px;">
+            <h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#1f2937;font-weight:700;">
+              Sua conta está pronta
+            </h1>
+            <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#374151;">
+              Você foi cadastrado no <strong>Sistema Regra 3</strong>, a plataforma de gestão
+              do método para o seu buffet. Falta só um passo: criar a sua senha de acesso.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Botão -->
+        <tr>
+          <td align="center" style="padding:6px 32px 28px;">
+            <table cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" style="background:#d38f24;border-radius:10px;">
+                  <a href="{{ .ConfirmationURL }}"
+                     style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">
+                    Criar minha senha
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- O que vem depois -->
+        <tr>
+          <td style="padding:0 32px 24px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#faf7f2;border-radius:12px;">
+              <tr>
+                <td style="padding:18px 20px;font-size:14px;line-height:1.65;color:#4b5563;">
+                  <strong style="color:#1f2937;">Depois de entrar, você encontra:</strong><br>
+                  • o calendário de campanhas do seu buffet;<br>
+                  • as próximas ações, com prazos e responsáveis;<br>
+                  • o cadastro da sua equipe.
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Rodapé -->
+        <tr>
+          <td style="padding:0 32px 28px;">
+            <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6b7280;">
+              O link vale por tempo limitado e só pode ser usado uma vez. Se ele expirar,
+              peça um novo para a equipe da Regra 3.
+            </p>
+            <p style="margin:0;font-size:12px;line-height:1.6;color:#9ca3af;">
+              Se o botão não funcionar, copie e cole este endereço no navegador:<br>
+              <span style="word-break:break-all;">{{ .ConfirmationURL }}</span>
+            </p>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin:20px 0 0;font-size:12px;color:#9ca3af;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+        Regra 3 — Escola de Buffet · mensagem automática, não responda
+      </p>
+    </td>
+  </tr>
+</table>

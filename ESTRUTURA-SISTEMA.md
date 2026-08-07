@@ -39,6 +39,7 @@ Base sobre a qual tudo funciona.
 - **Configurações do negócio**: tipos de evento atendidos, capacidade, horários, taxas padrão, modelos de documento com a marca do buffet.
 - **Auditoria**: registro de quem alterou o quê (preços, contratos, estoque) — essencial para reduzir erros internos.
 - **App / acesso mobile**: operação de campo (checklists, romaneio, escala) funciona no celular.
+- **Suporte ao usuário**: assistente virtual dentro do sistema, com IA, que tira dúvidas de uso e do método a partir de uma base de conhecimento curada pela Regra 3 — e abre chamado para atendimento humano quando não souber. A equipe responde pelo painel de administração. 📄 [docs/ASSISTENTE-IA.md](docs/ASSISTENTE-IA.md)
 
 ### Módulo 2 — CRM e Comercial
 > 📄 Detalhamento: [modulos/02-crm-comercial.md](modulos/02-crm-comercial.md)

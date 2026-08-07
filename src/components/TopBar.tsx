@@ -18,7 +18,7 @@ export default function TopBar() {
     path.startsWith('/crm') ? 'CRM' :
     path.startsWith('/nossas-solucoes') ? 'Nossas Soluções' :
     path.startsWith('/meus-dados') ? 'Meus Dados' :
-    path.startsWith('/gerenciar-eventos') ? 'Gerenciar Eventos' :
+    path.startsWith('/gerenciar-eventos') ? 'Editar ações de vendas' :
     path.startsWith('/configuracoes') ? 'Configurações' :
     path.startsWith('/admin') ? 'Configurações' :
     '';

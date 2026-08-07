@@ -4,8 +4,15 @@ Dois tipos de e-mail, dois caminhos diferentes — e isso é de propósito:
 
 | Tipo | Exemplo | Por onde sai | Por quê |
 |---|---|---|---|
-| **Transacional** | recuperação de senha | SMTP ligado ao **Supabase Auth** | O link é credencial de uso único. Tem que sair na hora, direto, sem passar por ferramenta de marketing. |
-| **Relacionamento** | boas-vindas | **Automação do ActiveCampaign** | Layout e texto ficam com o marketing, sem depender de deploy. O contato já entra na base. |
+| **Transacional** | recuperação de senha, **convite de cliente novo** | SMTP ligado ao **Supabase Auth** | O link é credencial de uso único. Tem que sair na hora, direto, sem passar por ferramenta de marketing. |
+| **Relacionamento** | boas-vindas de membro de equipe | **Automação do ActiveCampaign** | Layout e texto ficam com o marketing, sem depender de deploy. O contato já entra na base. |
+
+> O **convite de cliente novo** (Configurações → Usuários → "Novo usuário") é
+> transacional porque o e-mail carrega o link de criar senha. Ele usa o template
+> **"Invite user"** — o HTML está em `supabase/emails/convite-boas-vindas.html`.
+> Esse fluxo grava a tag `novo-buffet` no AC (e **não** a `novo-usuario`), para o
+> cliente não receber dois e-mails de boas-vindas. Detalhes em
+> [GRUPOS-DE-ACESSO.md](./GRUPOS-DE-ACESSO.md).
 
 > ⚠️ **Nunca** mande o link de redefinição de senha para dentro do ActiveCampaign
 > (nem em campo personalizado do contato). Ele ficaria gravado na ficha, visível
@@ -55,21 +62,38 @@ Não muda nada na parte de boas-vindas: a Parte 3 vale para os dois casos.
    > Use exatamente as credenciais que aparecerem na tela do AC/Postmark — se
    > elas divergirem do quadro acima, vale o que está lá.
 
-### Caminho B — plano só de marketing
+### Caminho B — plano só de marketing ← **é o nosso caso**
 
-Pegue um provedor transacional só para os e-mails de login. O **Resend** é o mais
-rápido (uns 10 minutos):
+Em 06/08/2026 a conta do ActiveCampaign (`regra325245`) **não** tinha a seção
+*Transactional Email* em Configurações, ou seja: o plano é de marketing e não
+entrega e-mail de autenticação. Por isso o transacional foi para o **Resend**.
 
-1. Crie a conta em `resend.com` e verifique o domínio (ele mostra o SPF/DKIM).
-2. Gere uma **API Key**.
-3. No Supabase, mesmo lugar do Caminho A, com:
+**Domínio remetente: `mail.regra3.com.br`** (região `sa-east-1`, São Paulo).
 
-   | Campo | Valor |
-   |---|---|
-   | Host | `smtp.resend.com` |
-   | Port | `465` |
-   | Username | `resend` |
-   | Password | a API Key |
+Subdomínio, e não o `regra3.com.br` puro, de propósito: assim o SPF do domínio
+principal não é tocado — o e-mail da escola (Google Workspace ou o que estiver
+lá) não corre risco — e uma eventual queda de reputação de envio automático não
+contamina o domínio da marca.
+
+Registros no DNS de `regra3.com.br`:
+
+| Tipo | Nome | Valor | Prioridade |
+|---|---|---|---|
+| TXT | `resend._domainkey.mail` | a chave DKIM que o Resend mostra | — |
+| MX | `send.mail` | `feedback-smtp.sa-east-1.amazonses.com` | 10 |
+| TXT | `send.mail` | `v=spf1 include:amazonses.com ~all` | — |
+
+No Cloudflare, nuvem **cinza** (DNS only). Depois: **API Keys → Create API Key**
+com permissão *Sending access*, e no Supabase (mesmo lugar do Caminho A):
+
+| Campo | Valor |
+|---|---|
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | a API Key (`re_…`) |
+| Sender email | `nao-responda@mail.regra3.com.br` |
+| Sender name | `Regra 3` |
 
 O ActiveCampaign continua cuidando do boas-vindas e do relacionamento (Parte 3).
 
@@ -158,7 +182,7 @@ Supabase → **Project Settings → Edge Functions → Secrets** → **Add new s
 
 | Nome | Valor | Obrigatório |
 |---|---|---|
-| `AC_API_URL` | `https://suaconta.api-us1.com` | sim |
+| `AC_API_URL` | `https://regra325245.api-us1.com` — atenção: **api-us1.com**, não `activehosted.com` | sim |
 | `AC_API_KEY` | a API Key | sim |
 | `AC_LIST_ID` | id da lista (número que aparece na URL da lista) | não |
 | `AC_TAG_BOAS_VINDAS` | outra tag, se não quiser `novo-usuario` | não |

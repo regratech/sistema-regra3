@@ -21,6 +21,13 @@
 
   <body>
     <div id="root"></div>
+    <!--
+      Guarda o hash da URL antes de qualquer script do app rodar. O supabase-js
+      consome e apaga esse hash ao criar a sessão (detectSessionInUrl), e é lá
+      que vem o `type=invite` / `type=recovery` — sem isso a tela de senha não
+      tem como saber se é um primeiro acesso ou uma recuperação.
+    -->
+    <script>window.__authHash = window.location.hash || '';</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

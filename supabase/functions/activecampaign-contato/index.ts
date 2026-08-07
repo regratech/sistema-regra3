@@ -136,8 +136,11 @@ Deno.serve(async (req) => {
     const admin = createClient(url, serviceKey);
 
     // Só o próprio sistema (service_role) ou um admin logado sincroniza contato.
+    // A chamada interna manda a própria service key: nas chaves novas do
+    // Supabase (`sb_secret_…`) ela não é JWT, então o papel não vem no token e
+    // a comparação direta com o segredo é o que reconhece o sistema.
     const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
-    let autorizado = papelDoToken(token) === "service_role";
+    let autorizado = token === serviceKey || papelDoToken(token) === "service_role";
     if (!autorizado) {
       const { data: caller } = await admin.auth.getUser(token);
       if (!caller?.user) return json({ error: "Não autenticado" }, 401);

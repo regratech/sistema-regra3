@@ -4,30 +4,72 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useBuffetName } from '@/hooks/use-buffet-name';
+import { useAcesso } from '@/hooks/use-acesso';
+import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown } from 'lucide-react';
 
-const NAV = [
-  { label: 'Ver Campanhas', href: '/eventos', icon: CalendarDays },
-  { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks },
-  { label: 'CRM', href: '/crm', icon: Contact },
-  { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb },
+type Icone = typeof CalendarDays;
+
+// Item de menu. `feature` é a funcionalidade que o grupo de acesso do buffet
+// precisa ter liberada (ver src/lib/permissoes.ts); `soAdmin` é para as telas
+// da Regra 3, que nenhum grupo libera. O admin do sistema enxerga tudo.
+type Item = { label: string; href: string; icon: Icone; feature?: FuncionalidadeKey; soAdmin?: boolean };
+type Grupo = { label: string; icon: Icone; filhos: Item[] };
+type Entrada = Item | Grupo;
+
+const ehGrupo = (e: Entrada): e is Grupo => 'filhos' in e;
+
+// As três telas do ciclo de campanha vivem juntas em "Ações de Vendas": o
+// calendário do ano, o que fazer agora, e o catálogo que alimenta os dois.
+const NAV: Entrada[] = [
+  {
+    label: 'Ações de Vendas',
+    icon: Megaphone,
+    filhos: [
+      { label: 'Calendário', href: '/eventos', icon: CalendarDays, feature: 'eventos' },
+      { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
+      { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: FolderCog, soAdmin: true },
+    ],
+  },
+  { label: 'CRM', href: '/crm', icon: Contact, feature: 'crm' },
+  { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb, feature: 'solucoes' },
 ];
 
 // O item "Configurações" depende do papel:
 // - admin: painel de administração (/admin) — o admin não tem equipe própria;
-// - usuário comum: a própria equipe (/configuracoes).
+// - usuário comum: a própria equipe (/configuracoes), se o grupo liberar.
 
 const SIDEBAR = 'bg-[hsl(var(--sidebar-background))] border-[hsl(var(--sidebar-border))]';
+
+// Bloco da conta no rodapé: só vira link para "Meus Dados" quando o grupo de
+// acesso libera essa tela; caso contrário fica sendo apenas a identificação.
+function ContaBlock({
+  ativo, className, onClick, children,
+}: {
+  ativo: boolean;
+  className: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  if (!ativo) return <div className={className}>{children}</div>;
+  return (
+    <Link to="/meus-dados" title="Meus Dados" className={className} onClick={onClick}>
+      {children}
+    </Link>
+  );
+}
 
 export default function Sidebar() {
   const { user, signOut } = useAuth();
   const { isAdmin } = useIsAdmin();
   const { isMember } = useMembership();
+  const { pode } = useAcesso();
   const buffetName = useBuffetName();
   const roleLabel = isAdmin ? 'Administrador' : (buffetName || 'Buffet');
+  const podeMeusDados = pode('meus_dados');
   const location = useLocation();
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
@@ -45,67 +87,158 @@ export default function Sidebar() {
   const isActive = (href: string) =>
     location.pathname === href || location.pathname.startsWith(href + '/');
 
+  const podeVerItem = (i: Item) => (i.soAdmin ? isAdmin : !i.feature || pode(i.feature));
+
   // Membros não têm aba de Configurações (a gestão de equipe é do dono/admin).
-  // Admin ganha também "Gerenciar Eventos" (categorias, pacotes e sugestões).
-  const navItems = [
-    ...NAV,
-    ...(isAdmin ? [{ label: 'Gerenciar Eventos', href: '/gerenciar-eventos', icon: FolderCog }] : []),
-    ...(isMember
+  // Grupo sem nenhum filho visível some junto com os filhos.
+  const navItems: Entrada[] = [
+    ...NAV.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
+      .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
+    ...(isMember || (!isAdmin && !pode('equipe'))
       ? []
       : [isAdmin
           ? { label: 'Configurações', href: '/admin', icon: Settings }
           : { label: 'Configurações', href: '/configuracoes', icon: Settings }]),
   ];
 
+  // Um grupo nasce aberto quando a tela atual é de um filho dele; o clique
+  // manda por cima disso (e vale até a próxima navegação para fora).
+  const [gruposManuais, setGruposManuais] = React.useState<Record<string, boolean>>({});
+  const grupoAberto = (g: Grupo) => gruposManuais[g.label] ?? g.filhos.some((f) => isActive(f.href));
+  const alternarGrupo = (g: Grupo) =>
+    setGruposManuais((m) => ({ ...m, [g.label]: !grupoAberto(g) }));
+
+  // Estilo comum dos itens do rail: ícone centralizado quando colapsado, texto
+  // aparecendo quando o rail expande no hover.
+  const railItem = (ativo: boolean) =>
+    cn(
+      'flex h-10 w-full items-center justify-center rounded-md px-0 transition-all group-hover:justify-start group-hover:px-3',
+      ativo
+        ? 'bg-primary/15 text-primary'
+        : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
+    );
+  const railLabel =
+    'ml-0 w-0 overflow-hidden whitespace-nowrap text-[13.5px] font-medium opacity-0 transition-all duration-150 group-hover:ml-3 group-hover:w-auto group-hover:opacity-100';
+
   // ── RAIL (desktop): colapsado centralizado, expande no hover ──
   const railNav = (
     <nav className="flex flex-col gap-0.5 px-1.5">
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const active = isActive(item.href);
+      {navItems.map((entrada) => {
+        if (!ehGrupo(entrada)) {
+          const Icon = entrada.icon;
+          return (
+            <Link key={entrada.href} to={entrada.href} title={entrada.label} className={railItem(isActive(entrada.href))}>
+              <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
+              <span className={railLabel}>{entrada.label}</span>
+            </Link>
+          );
+        }
+
+        const Icon = entrada.icon;
+        const aberto = grupoAberto(entrada);
+        // Colapsado o grupo se comporta como um item só: o ícone acende quando
+        // qualquer filho está aberto, já que os nomes não cabem.
+        const algumFilhoAtivo = entrada.filhos.some((f) => isActive(f.href));
         return (
-          <Link
-            key={item.href}
-            to={item.href}
-            title={item.label}
-            className={cn(
-              'flex h-10 items-center justify-center rounded-md px-0 transition-all group-hover:justify-start group-hover:px-3',
-              active
-                ? 'bg-primary/15 text-primary'
-                : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
+          <div key={entrada.label}>
+            <button
+              type="button"
+              onClick={() => alternarGrupo(entrada)}
+              title={entrada.label}
+              className={railItem(algumFilhoAtivo)}
+            >
+              <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
+              <span className={railLabel}>{entrada.label}</span>
+              <ChevronDown
+                className={cn(
+                  'ml-auto hidden h-4 w-4 shrink-0 transition-transform group-hover:block',
+                  aberto && 'rotate-180'
+                )}
+              />
+            </button>
+
+            {/* Só faz sentido com o rail aberto: colapsado sobrariam ícones
+                soltos sem o nome da tela. */}
+            {aberto && (
+              <div className="hidden flex-col gap-0.5 group-hover:flex">
+                {entrada.filhos.map((f) => {
+                  const FilhoIcon = f.icon;
+                  const ativo = isActive(f.href);
+                  return (
+                    <Link
+                      key={f.href}
+                      to={f.href}
+                      className={cn(
+                        'flex h-9 items-center gap-2.5 rounded-md pl-9 pr-3 text-[13px] font-medium transition-colors',
+                        ativo
+                          ? 'bg-primary/15 text-primary'
+                          : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
+                      )}
+                    >
+                      <FilhoIcon className="h-4 w-4 shrink-0" strokeWidth={2} />
+                      <span className="truncate">{f.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
             )}
-          >
-            <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
-            <span className="ml-0 w-0 overflow-hidden whitespace-nowrap text-[13.5px] font-medium opacity-0 transition-all duration-150 group-hover:ml-3 group-hover:w-auto group-hover:opacity-100">
-              {item.label}
-            </span>
-          </Link>
+          </div>
         );
       })}
     </nav>
   );
 
   // ── DRAWER (mobile): tudo visível ──
+  const drawerItem = (ativo: boolean, extra = '') =>
+    cn(
+      'flex h-9 items-center gap-2.5 rounded-[5px] px-2.5 text-[13px] font-medium',
+      ativo
+        ? 'bg-primary/15 text-primary'
+        : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]',
+      extra
+    );
+
   const drawerNav = (
     <nav className="flex flex-col gap-0.5 px-2">
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const active = isActive(item.href);
+      {navItems.map((entrada) => {
+        if (!ehGrupo(entrada)) {
+          const Icon = entrada.icon;
+          return (
+            <Link key={entrada.href} to={entrada.href} onClick={() => setOpen(false)} className={drawerItem(isActive(entrada.href))}>
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+              {entrada.label}
+            </Link>
+          );
+        }
+
+        const Icon = entrada.icon;
+        const aberto = grupoAberto(entrada);
         return (
-          <Link
-            key={item.href}
-            to={item.href}
-            onClick={() => setOpen(false)}
-            className={cn(
-              'flex h-9 items-center gap-2.5 rounded-[5px] px-2.5 text-[13px] font-medium',
-              active
-                ? 'bg-primary/15 text-primary'
-                : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
-            )}
-          >
-            <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
-            {item.label}
-          </Link>
+          <div key={entrada.label}>
+            <button
+              type="button"
+              onClick={() => alternarGrupo(entrada)}
+              className={drawerItem(entrada.filhos.some((f) => isActive(f.href)), 'w-full')}
+            >
+              <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
+              {entrada.label}
+              <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 transition-transform', aberto && 'rotate-180')} />
+            </button>
+            {aberto && entrada.filhos.map((f) => {
+              const FilhoIcon = f.icon;
+              return (
+                <Link
+                  key={f.href}
+                  to={f.href}
+                  onClick={() => setOpen(false)}
+                  className={drawerItem(isActive(f.href), 'pl-7')}
+                >
+                  <FilhoIcon className="h-4 w-4 shrink-0" strokeWidth={2} />
+                  <span className="truncate">{f.label}</span>
+                </Link>
+              );
+            })}
+          </div>
         );
       })}
     </nav>
@@ -155,13 +288,13 @@ export default function Sidebar() {
         {/* Conta do usuário no rodapé do menu (clique no nome → Meus Dados) */}
         <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
           <div className="flex h-9 items-center justify-center px-0 group-hover:justify-start group-hover:px-1">
-            <Link to="/meus-dados" title="Meus Dados" className="flex min-w-0 items-center group-hover:flex-1">
+            <ContaBlock ativo={podeMeusDados} className="flex min-w-0 items-center group-hover:flex-1">
               {avatar}
               <div className="ml-0 w-0 min-w-0 overflow-hidden opacity-0 transition-all duration-150 group-hover:ml-2.5 group-hover:w-auto group-hover:opacity-100">
                 <p className="truncate text-[12.5px] font-semibold text-[hsl(var(--sidebar-accent-foreground))]">{displayName}</p>
                 <p className={cn('truncate text-[10.5px]', isAdmin ? 'text-primary' : 'text-[hsl(var(--sidebar-foreground))]')}>{roleLabel}</p>
               </div>
-            </Link>
+            </ContaBlock>
             <button type="button" onClick={handleLogout} title="Sair" className="ml-0 hidden shrink-0 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:bg-destructive/20 hover:text-destructive group-hover:ml-1 group-hover:inline-flex">
               <LogOut className="h-[17px] w-[17px]" />
             </button>
@@ -183,13 +316,13 @@ export default function Sidebar() {
             <div className="flex-1 pt-1">{drawerNav}</div>
             <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
               <div className="flex items-center gap-2.5 px-1.5 py-1">
-                <Link to="/meus-dados" onClick={() => setOpen(false)} title="Meus Dados" className="flex min-w-0 flex-1 items-center gap-2.5">
+                <ContaBlock ativo={podeMeusDados} onClick={() => setOpen(false)} className="flex min-w-0 flex-1 items-center gap-2.5">
                   {avatar}
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13px] font-semibold text-[hsl(var(--sidebar-accent-foreground))]">{displayName}</p>
                     <p className={cn('truncate text-[11px]', isAdmin ? 'text-primary' : 'text-[hsl(var(--sidebar-foreground))]')}>{roleLabel}</p>
                   </div>
-                </Link>
+                </ContaBlock>
                 <button type="button" onClick={handleLogout} title="Sair" className="shrink-0 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:bg-destructive/20 hover:text-destructive">
                   <LogOut className="h-[18px] w-[18px]" />
                 </button>

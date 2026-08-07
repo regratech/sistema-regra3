@@ -1,0 +1,56 @@
+// Funcionalidades liberadas para o usuário logado (grupo de acesso do buffet).
+//
+// O admin do sistema enxerga tudo. O usuário comum enxerga o que o grupo dele
+// libera; membros de equipe herdam o grupo do dono (a RPC já resolve isso).
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
+import {
+  getMeuAcesso, TODAS_AS_FUNCIONALIDADES, rotaInicial,
+  type FuncionalidadeKey,
+} from '@/lib/permissoes';
+
+export interface AcessoAtual {
+  /** Admin do sistema: passa por cima do grupo. */
+  isAdmin: boolean;
+  /** Nome do grupo, para mostrar na tela ("Organização 2026"). */
+  grupo: string | null;
+  funcionalidades: Set<FuncionalidadeKey>;
+  /** Se a funcionalidade está liberada. Enquanto carrega, responde false. */
+  pode: (key: FuncionalidadeKey) => boolean;
+  /** Primeira tela que o usuário pode abrir (login e raiz do site). */
+  rotaInicial: string;
+  semNenhumAcesso: boolean;
+  loading: boolean;
+}
+
+export function useAcesso(): AcessoAtual {
+  const { user } = useAuth();
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ['acesso', user?.id],
+    enabled: !!user,
+    staleTime: 5 * 60_000, // grupo muda raramente
+    // Mais tentativas que o padrão: a primeira chamada pode sair antes de a
+    // sessão estar restaurada, e insistir é melhor que barrar quem tem acesso.
+    retry: 3,
+    retryDelay: (tentativa) => Math.min(300 * 2 ** tentativa, 2_000),
+    queryFn: getMeuAcesso,
+  });
+
+  const isAdmin = !!data?.admin;
+  const funcionalidades = new Set<FuncionalidadeKey>(
+    isAdmin ? TODAS_AS_FUNCIONALIDADES : (data?.funcionalidades ?? [])
+  );
+
+  return {
+    isAdmin,
+    grupo: data?.grupo ?? null,
+    funcionalidades,
+    pode: (key) => funcionalidades.has(key),
+    rotaInicial: rotaInicial(funcionalidades),
+    semNenhumAcesso: !!data && funcionalidades.size === 0,
+    // Sem resposta ainda (carregando ou tentando de novo) o app segura a
+    // navegação em vez de concluir que a pessoa não tem acesso a nada.
+    loading: isLoading || (!data && !isError),
+  };
+}

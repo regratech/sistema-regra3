@@ -545,7 +545,7 @@ export default function GerenciarEventosPage() {
   return (
     <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       <BarraFixa>
-        <h1 className="mb-3 text-2xl font-bold text-foreground md:text-3xl lg:hidden">Gerenciar Eventos</h1>
+        <h1 className="mb-3 text-2xl font-bold text-foreground md:text-3xl lg:hidden">Editar ações de vendas</h1>
 
         <div className="flex flex-wrap gap-2">
           {/* A aba "Categorias" saiu: criar e excluir categoria/subcategoria
