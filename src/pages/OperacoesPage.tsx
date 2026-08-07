@@ -12,6 +12,7 @@ import { useMembership } from '@/hooks/use-membership';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import { getOperacoes, getTodasAcoes, getTipos, deleteOperacao, type Operacao } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
+import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,6 +32,8 @@ export default function OperacoesPage() {
   const [busca, setBusca] = useState('');
   const [tipoFiltro, setTipoFiltro] = useState('');
   const [excluir, setExcluir] = useState<Operacao | null>(null);
+  // Popup de criar/editar: null fechado, 'nova' criação, ou a operação em edição.
+  const [form, setForm] = useState<'nova' | Operacao | null>(null);
 
   const { data: operacoes = [], isLoading } = useQuery({ queryKey: ['operacoes'], enabled: !!user, queryFn: getOperacoes });
   const { data: acoes = [] } = useQuery({ queryKey: ['operacao-acoes-todas'], enabled: !!user, queryFn: getTodasAcoes });
@@ -71,7 +74,7 @@ export default function OperacoesPage() {
 
   useSetHeaderActions(
     podeEditar ? (
-      <Button onClick={() => navigate('/operacoes/nova')}>
+      <Button onClick={() => setForm('nova')}>
         <Plus className="mr-1.5 h-4 w-4" /> Nova operação
       </Button>
     ) : null,
@@ -110,7 +113,7 @@ export default function OperacoesPage() {
               {tipos.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
             </select>
             {podeEditar && (
-              <Button onClick={() => navigate('/operacoes/nova')} className="shrink-0 lg:hidden">
+              <Button onClick={() => setForm('nova')} className="shrink-0 lg:hidden">
                 <Plus className="h-4 w-4 sm:mr-1.5" />
                 <span className="hidden sm:inline">Nova operação</span>
               </Button>
@@ -198,7 +201,7 @@ export default function OperacoesPage() {
                       </Link>
                       {podeEditar && (
                         <>
-                          <button type="button" onClick={() => navigate(`/operacoes/${o.id}/editar`)} title="Editar operação"
+                          <button type="button" onClick={() => setForm(o)} title="Editar operação"
                             className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -216,6 +219,14 @@ export default function OperacoesPage() {
           </section>
         ))
       )}
+
+      <OperacaoFormDialog
+        open={!!form}
+        onOpenChange={(o) => { if (!o) setForm(null); }}
+        operacao={form === 'nova' ? null : form}
+        // Criou → abre direto o checklist novo; editou → a lista já recarrega.
+        onSalvo={(op) => { if (form === 'nova') navigate(`/operacoes/${op.id}`); }}
+      />
 
       <ConfirmDialog
         open={!!excluir}

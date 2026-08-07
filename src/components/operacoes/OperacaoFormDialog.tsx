@@ -1,28 +1,35 @@
-// Criar / editar uma operação (evento fechado).
-// Ao CRIAR, o checklist do tipo escolhido é instanciado na hora — por isso o
-// tipo não é editável depois: trocar o tipo não deve apagar o trabalho feito.
+// Formulário de operação em POPUP — criar e editar sem sair da lista.
+// Em telas baixas o conteúdo rola dentro do diálogo (max-h + overflow), então
+// o formulário inteiro continua alcançável no celular.
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMembership } from '@/hooks/use-membership';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
-  getTipos, getOperacao, getClientesSugestoes, criarOperacao, updateOperacao,
+  getTipos, getClientesSugestoes, criarOperacao, updateOperacao, type Operacao,
 } from '@/lib/operacoes-store';
 import ComboboxBusca from '@/components/ComboboxBusca';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
-import BarraFixa from '@/components/BarraFixa';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { ClipboardList, ArrowLeft } from 'lucide-react';
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+} from '@/components/ui/dialog';
 
-export default function OperacaoFormPage() {
-  const { id } = useParams<{ id: string }>();
-  const editando = !!id;
-  const navigate = useNavigate();
+interface Props {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Operação em edição; null = criar uma nova. */
+  operacao: Operacao | null;
+  /** Chamado após salvar (na criação recebe a operação nova). */
+  onSalvo?: (op: Operacao) => void;
+}
+
+export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSalvo }: Props) {
+  const editando = !!operacao;
   const qc = useQueryClient();
   const { user } = useAuth();
   const { ownerId } = useMembership();
@@ -41,31 +48,27 @@ export default function OperacaoFormPage() {
   const [notes, setNotes] = useState('');
   const [salvando, setSalvando] = useState(false);
 
-  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos-ativos'], queryFn: () => getTipos(true) });
-  const { data: clientes = [] } = useQuery({ queryKey: ['operacao-clientes'], enabled: !!user, queryFn: getClientesSugestoes });
+  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos-ativos'], enabled: open, queryFn: () => getTipos(true) });
+  const { data: clientes = [] } = useQuery({ queryKey: ['operacao-clientes'], enabled: open && !!user, queryFn: getClientesSugestoes });
   const { data: membros = [] } = useQuery({
-    queryKey: ['membros', donoId], enabled: !!donoId, queryFn: () => getMyMembers(donoId),
+    queryKey: ['membros', donoId], enabled: open && !!donoId, queryFn: () => getMyMembers(donoId),
   });
   const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
 
-  const { data: operacao } = useQuery({
-    queryKey: ['operacao', id], enabled: editando, queryFn: () => getOperacao(id!),
-  });
-
-  // Edição: preenche o formulário quando a operação chega.
+  // Recarrega os campos a cada abertura (nova operação ou edição de outra).
   useEffect(() => {
-    if (!operacao) return;
-    setEventDate(operacao.event_date);
-    setName(operacao.name);
-    setTipoKey(operacao.tipo_key);
-    setCliente(operacao.cliente_nome);
-    setTitulo(operacao.titulo_negocio);
-    setConvidados(operacao.convidados != null ? String(operacao.convidados) : '');
-    setValor(operacao.valor_proposta != null ? String(operacao.valor_proposta) : '');
-    setLocal(operacao.local_evento);
-    setResponsavel(operacao.responsible);
-    setNotes(operacao.notes);
-  }, [operacao]);
+    if (!open) return;
+    setEventDate(operacao?.event_date ?? '');
+    setName(operacao?.name ?? '');
+    setTipoKey(operacao?.tipo_key ?? '');
+    setCliente(operacao?.cliente_nome ?? '');
+    setTitulo(operacao?.titulo_negocio ?? '');
+    setConvidados(operacao?.convidados != null ? String(operacao.convidados) : '');
+    setValor(operacao?.valor_proposta != null ? String(operacao.valor_proposta) : '');
+    setLocal(operacao?.local_evento ?? '');
+    setResponsavel(operacao?.responsible ?? '');
+    setNotes(operacao?.notes ?? '');
+  }, [open, operacao]);
 
   const salvar = async () => {
     if (!eventDate) { toast.error('Informe a data do evento'); return; }
@@ -86,23 +89,21 @@ export default function OperacaoFormPage() {
         responsible: responsavel,
         notes: notes.trim(),
       };
+      let salva: Operacao;
       if (editando) {
-        await updateOperacao(id!, payload);
+        salva = await updateOperacao(operacao!.id, payload);
         toast.success('Operação atualizada');
+        qc.invalidateQueries({ queryKey: ['operacao', operacao!.id] });
+        qc.invalidateQueries({ queryKey: ['operacao-acoes', operacao!.id] });
       } else {
-        const op = await criarOperacao(payload);
+        salva = await criarOperacao(payload);
         toast.success('Operação criada com o checklist do tipo escolhido');
-        qc.invalidateQueries({ queryKey: ['operacoes'] });
-        qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
-        qc.invalidateQueries({ queryKey: ['operacao-clientes'] });
-        navigate(`/operacoes/${op.id}`, { replace: true });
-        return;
       }
       qc.invalidateQueries({ queryKey: ['operacoes'] });
-      qc.invalidateQueries({ queryKey: ['operacao', id] });
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
       qc.invalidateQueries({ queryKey: ['operacao-clientes'] });
-      navigate(`/operacoes/${id}`, { replace: true });
+      onOpenChange(false);
+      onSalvo?.(salva);
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao salvar a operação');
     } finally {
@@ -113,21 +114,18 @@ export default function OperacaoFormPage() {
   const label = 'mb-1 block text-xs font-medium text-muted-foreground';
 
   return (
-    <div className="max-w-3xl px-4 pb-4 md:px-8 md:pb-6">
-      <BarraFixa>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => navigate(-1)} title="Voltar"
-            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground">
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <h1 className="flex items-center gap-2 text-xl font-bold text-foreground">
-            <ClipboardList className="h-5 w-5 text-primary" />
-            {editando ? 'Editar operação' : 'Nova operação'}
-          </h1>
-        </div>
-      </BarraFixa>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* max-h + overflow: o popup nunca passa da tela; o miolo rola. */}
+      <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{editando ? 'Editar operação' : 'Nova operação'}</DialogTitle>
+          <DialogDescription>
+            {editando
+              ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
+              : 'O checklist do tipo escolhido é criado junto com a operação.'}
+          </DialogDescription>
+        </DialogHeader>
 
-      <div className="glass-strong animate-fade-in rounded-2xl p-5 shadow-sm md:p-7">
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
@@ -193,13 +191,13 @@ export default function OperacaoFormPage() {
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => navigate(-1)}>Cancelar</Button>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button onClick={salvar} disabled={salvando}>
             {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar operação'}
           </Button>
-        </div>
-      </div>
-    </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

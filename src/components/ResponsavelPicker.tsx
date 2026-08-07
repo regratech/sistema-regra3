@@ -121,7 +121,10 @@ export default function ResponsavelPicker({
           <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-56 p-0">
+      {/* pointer-events-auto: dentro de um Dialog (form de operação) o Radix
+          põe pointer-events:none no body e este popover vai para um portal
+          fora do dialog — sem isto o clique nas opções não chega. */}
+      <PopoverContent align="start" className="pointer-events-auto w-56 p-0">
         <Command filter={(v, s) => (v.toLowerCase().includes(s.toLowerCase()) ? 1 : 0)}>
           <CommandInput placeholder="Buscar responsável..." />
           <CommandList>

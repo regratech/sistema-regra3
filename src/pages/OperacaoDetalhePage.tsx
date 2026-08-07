@@ -15,6 +15,7 @@ import {
   dataDaAcao, type OperacaoAcao, type StatusAcao,
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
+import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import ComboboxBusca from '@/components/ComboboxBusca';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -66,6 +67,8 @@ export default function OperacaoDetalhePage() {
     return [...mapa.entries()];
   }, [acoes]);
   const nomesDosBlocos = useMemo(() => blocos.map(([b]) => b), [blocos]);
+
+  const [editarOperacao, setEditarOperacao] = useState(false);
 
   // ── Nova ação / editar texto ──
   const [novaAberta, setNovaAberta] = useState(false);
@@ -167,7 +170,7 @@ export default function OperacaoDetalhePage() {
             </p>
           </div>
           {podeEditarTudo && (
-            <Button variant="outline" onClick={() => navigate(`/operacoes/${operacao.id}/editar`)}>
+            <Button variant="outline" onClick={() => setEditarOperacao(true)}>
               <Pencil className="mr-1.5 h-4 w-4" /> Editar
             </Button>
           )}
@@ -287,6 +290,12 @@ export default function OperacaoDetalhePage() {
           </section>
         ))
       )}
+
+      <OperacaoFormDialog
+        open={editarOperacao}
+        onOpenChange={setEditarOperacao}
+        operacao={operacao}
+      />
 
       {/* Nova ação */}
       <Dialog open={novaAberta} onOpenChange={setNovaAberta}>
