@@ -1,41 +1,66 @@
 // Editar ações de eventos (SÓ ADMIN) — o padrão de cada tipo de operação.
 //
-// Aqui a Regra 3 dita o método: para cada TIPO de evento (Social, Corporativo,
-// Encomenda…), os BLOCOS (ex.: "Comercial", "Pré-produção") e as AÇÕES de cada
-// bloco, com o prazo em dias antes do evento. É esse conjunto que toda operação
-// nova daquele tipo recebe — mesma estrutura do checklist que o buffet executa.
+// Mesma estrutura da aba "Ações padrão" de Editar ações de vendas: escolhe-se o
+// TIPO no topo, e abaixo vêm as ETAPAS (blocos) com suas ações — o que fazer,
+// dias p/ entrega e se o usuário pode editar aquele texto. É este pacote que
+// toda operação nova daquele tipo recebe pronto.
 //
-// Mudanças valem para operações NOVAS; as já criadas não são tocadas (o
-// trabalho em andamento do buffet é dele).
+// Mudanças valem para operações NOVAS; as já criadas não são tocadas.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
-  getTipos, addTipo, updateTipo, deleteTipo,
+  getTipos, updateTipo, deleteTipo,
   getTemplates, getTemplateCountsPorTipo, addTemplate, updateTemplate, deleteTemplate,
-  renameBloco, deleteBloco, CORES_SUGERIDAS,
-  type OperacaoTemplate, type OperacaoTipo,
+  renameBloco, deleteBloco, moverBloco, CORES_SUGERIDAS, COR_TIPO_PADRAO,
+  type OperacaoTemplate,
 } from '@/lib/operacoes-store';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import BarraFixa from '@/components/BarraFixa';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
+import TipoPicker from '@/components/operacoes/TipoPicker';
 import { Button } from '@/components/ui/button';
-import { FolderCog, Plus, Pencil, Trash2, Layers, EyeOff, Eye } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import {
+  FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, ChevronUp, ChevronDown, Search, X, Palette,
+} from 'lucide-react';
+
+// Busca tolerante: ignora acento e caixa.
+const normalizar = (s: string) =>
+  s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+function CampoBusca({ value, onChange, placeholder, className = '' }: {
+  value: string; onChange: (v: string) => void; placeholder: string; className?: string;
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder}
+        className="glass-input w-full rounded-lg py-2 pl-9 pr-8 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+      />
+      {value && (
+        <button onClick={() => onChange('')} title="Limpar busca"
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground transition-colors hover:text-foreground">
+          <X className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function EditarAcoesEventosPage() {
   const { isAdmin, loading } = useIsAdmin();
   const qc = useQueryClient();
 
   const [tipoSel, setTipoSel] = useState('');
-  const [novoTipoAberto, setNovoTipoAberto] = useState(false);
-  const [renomearTipo, setRenomearTipo] = useState<OperacaoTipo | null>(null);
-  const [excluirTipo, setExcluirTipo] = useState<OperacaoTipo | null>(null);
-  const [novoBlocoAberto, setNovoBlocoAberto] = useState(false);
-  const [renomearBlocoDe, setRenomearBlocoDe] = useState<string | null>(null);
-  const [excluirBlocoNome, setExcluirBlocoNome] = useState<string | null>(null);
+  const [busca, setBusca] = useState('');
+  const [excluirTipoAberto, setExcluirTipoAberto] = useState(false);
+  const [novaEtapaAberta, setNovaEtapaAberta] = useState(false);
+  const [excluirEtapa, setExcluirEtapa] = useState<string | null>(null);
   const [excluirTpl, setExcluirTpl] = useState<OperacaoTemplate | null>(null);
 
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: isAdmin, queryFn: () => getTipos(false) });
@@ -52,10 +77,24 @@ export default function EditarAcoesEventosPage() {
   useEffect(() => { setTemplates(templatesServidor); }, [templatesServidor]);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
+  const q = normalizar(busca.trim());
+  const visiveis = useMemo(
+    () => (q ? templates.filter((t) => normalizar(`${t.bloco} ${t.what_to_do}`).includes(q)) : templates),
+    [templates, q],
+  );
+
+  // Ordem das etapas: a do menor sort_order de cada bloco.
   const blocos = useMemo(() => {
     const mapa = new Map<string, OperacaoTemplate[]>();
-    templates.forEach((t) => (mapa.get(t.bloco) ?? mapa.set(t.bloco, []).get(t.bloco)!).push(t));
+    [...visiveis].sort((a, b) => a.sort_order - b.sort_order)
+      .forEach((t) => (mapa.get(t.bloco) ?? mapa.set(t.bloco, []).get(t.bloco)!).push(t));
     return [...mapa.entries()];
+  }, [visiveis]);
+  const ordemBlocos = useMemo(() => {
+    const nomes: string[] = [];
+    [...templates].sort((a, b) => a.sort_order - b.sort_order)
+      .forEach((t) => { if (!nomes.includes(t.bloco)) nomes.push(t.bloco); });
+    return nomes;
   }, [templates]);
 
   const recarregar = () => {
@@ -73,7 +112,7 @@ export default function EditarAcoesEventosPage() {
     }
   };
 
-  /** Edita a linha na tela e grava (texto e número com folga). */
+  /** Edita a linha na tela e grava com folga (texto e número). */
   const mudar = (t: OperacaoTemplate, campo: 'what_to_do' | 'days_to_delivery', valor: string | number | null) => {
     setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, [campo]: valor } as OperacaoTemplate : x)));
     const chave = `${t.id}:${campo}`;
@@ -89,23 +128,31 @@ export default function EditarAcoesEventosPage() {
     }, 600);
   };
 
+  const alternarEditavel = (t: OperacaoTemplate, valor: boolean) => {
+    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, editable: valor } : x)));
+    rodar(async () => { await updateTemplate(t.id, { editable: valor }); recarregar(); });
+  };
+
   const adicionarAcao = async (bloco: string) => {
     const doBloco = templates.filter((x) => x.bloco === bloco);
-    const maxOrder = Math.max(0, ...doBloco.map((x) => x.sort_order));
+    const maxOrder = Math.max(0, ...templates.map((x) => x.sort_order));
     const dias = doBloco.length ? doBloco[doBloco.length - 1].days_to_delivery : null;
     await rodar(async () => {
-      await addTemplate({ tipo_key: tipoAtivo, bloco, what_to_do: '', days_to_delivery: dias, sort_order: maxOrder + 10 });
+      await addTemplate({ tipo_key: tipoAtivo, bloco, what_to_do: '', days_to_delivery: dias, sort_order: maxOrder + 1 });
       recarregar();
     });
   };
 
-  const criarBloco = async (nome: string) => {
-    if (templates.some((t) => t.bloco.toLowerCase() === nome.toLowerCase())) {
-      toast.error('Já existe um bloco com esse nome neste tipo');
+  const criarEtapa = async (nome: string) => {
+    if (templates.some((t) => normalizar(t.bloco) === normalizar(nome))) {
+      toast.error('Já existe uma etapa com esse nome neste tipo');
       return;
     }
     await adicionarAcao(nome);
   };
+
+  const mover = (bloco: string, dir: -1 | 1) =>
+    rodar(async () => { await moverBloco(templates, bloco, dir, 'operacao_templates'); recarregar(); });
 
   if (loading) {
     return (
@@ -118,107 +165,41 @@ export default function EditarAcoesEventosPage() {
 
   const tipoObj = tipos.find((x) => x.key === tipoAtivo) ?? null;
 
-  const campoTexto = (t: OperacaoTemplate) => (
-    <input
-      type="text"
-      value={t.what_to_do}
-      onChange={(e) => mudar(t, 'what_to_do', e.target.value)}
-      placeholder="Insira a ação padrão…"
-      className="w-full rounded bg-transparent px-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:bg-primary/5 focus:outline-none"
-    />
-  );
-
-  const campoDias = (t: OperacaoTemplate) => (
-    <input
-      type="number"
-      min={0}
-      value={t.days_to_delivery ?? ''}
-      onChange={(e) => mudar(t, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-      placeholder="—"
-      className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
-    />
-  );
-
-  const cabecalhoDoBloco = (bloco: string) => (
-    <div className="flex items-center justify-between border-b border-border bg-muted/50 px-5 py-3">
-      <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
-        <Layers className="h-4 w-4 shrink-0 text-muted-foreground/60" /> {bloco}
-      </h3>
-      <div className="flex items-center gap-2">
-        <button onClick={() => adicionarAcao(bloco)}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80">
-          <Plus className="h-3.5 w-3.5" /> Adicionar ação
-        </button>
-        <button onClick={() => setRenomearBlocoDe(bloco)} title="Renomear bloco"
-          className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <button onClick={() => setExcluirBlocoNome(bloco)} title="Excluir bloco"
-          className="p-1 text-destructive/60 transition-colors hover:text-destructive">
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+    <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
-        <h1 className="mb-3 flex items-center gap-2 text-2xl font-bold text-foreground md:text-3xl lg:hidden">
+        <h1 className="mb-3 flex items-center gap-2 text-2xl font-bold text-foreground lg:hidden">
           <FolderCog className="h-6 w-6 text-primary" /> Editar ações de eventos
         </h1>
-        {/* Tipos de evento: escolher um edita o padrão dele. */}
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-          {tipos.map((x) => (
-            <button key={x.key} type="button" onClick={() => setTipoSel(x.key)}
-              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-all"
-              style={{
-                backgroundColor: tipoAtivo === x.key ? `${x.color}33` : 'transparent',
-                borderColor: tipoAtivo === x.key ? x.color : 'hsl(var(--border))',
-                color: 'hsl(var(--foreground))',
-                opacity: x.active ? 1 : 0.5,
-              }}>
-              {!x.active && <EyeOff className="h-3 w-3" />}
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: x.color }} />
-              {x.label}
-              <span className="opacity-70">({counts[x.key] ?? 0})</span>
-            </button>
-          ))}
-          <button type="button" onClick={() => setNovoTipoAberto(true)}
-            className="flex shrink-0 items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-[12.5px] font-semibold text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary">
-            <Plus className="h-3.5 w-3.5" /> Novo tipo
-          </button>
-        </div>
-      </BarraFixa>
 
-      {tipoObj && (
-        <div className="animate-fade-in">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <p className="max-w-2xl text-sm text-muted-foreground">
-              Toda operação do tipo <strong className="text-foreground">{tipoObj.label}</strong> nasce com estes
-              blocos e ações. O prazo conta em dias <strong>antes</strong> da data do evento.
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Cor do tipo: pinta a borda do card na lista de Operações e as
-                  etiquetas, como as categorias fazem no Calendário. */}
+        {/* Tipo de evento em foco + o que se pode fazer com ele */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-64">
+            <TipoPicker tipos={tipos} value={tipoAtivo} onChange={setTipoSel} podeCriar />
+          </div>
+
+          {tipoObj && (
+            <>
+              {/* Cor do tipo: pinta o card na lista de Operações e as etiquetas */}
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" title="Cor do tipo">
-                    <span className="mr-1.5 h-3.5 w-3.5 rounded-full ring-1 ring-border" style={{ backgroundColor: tipoObj.color }} />
-                    Cor
-                  </Button>
+                  <button
+                    title={`Cor do tipo "${tipoObj.label}"`}
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                  >
+                    <span className="h-3.5 w-3.5 rounded-full ring-1 ring-border" style={{ backgroundColor: tipoObj.color || COR_TIPO_PADRAO }} />
+                    <Palette className="h-3.5 w-3.5" /> Cor
+                  </button>
                 </PopoverTrigger>
-                <PopoverContent align="end" className="pointer-events-auto w-56">
-                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Cor do tipo “{tipoObj.label}”</p>
+                <PopoverContent align="start" className="pointer-events-auto w-56">
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Cor de “{tipoObj.label}”</p>
                   <div className="mb-3 grid grid-cols-5 gap-2">
                     {CORES_SUGERIDAS.map((c) => (
                       <button
-                        key={c}
-                        type="button"
-                        title={c}
+                        key={c} type="button" title={c}
                         onClick={() => rodar(async () => { await updateTipo(tipoObj.key, { color: c }); recarregarTipos(); })}
                         className={`h-7 w-7 rounded-full ring-offset-2 ring-offset-background transition-transform hover:scale-110 ${
-                          tipoObj.color.toLowerCase() === c ? 'ring-2 ring-foreground' : 'ring-1 ring-border'
+                          (tipoObj.color || '').toLowerCase() === c.toLowerCase() ? 'ring-2 ring-foreground' : 'ring-1 ring-border'
                         }`}
                         style={{ backgroundColor: c }}
                       />
@@ -227,135 +208,208 @@ export default function EditarAcoesEventosPage() {
                   <label className="flex items-center gap-2 text-xs text-muted-foreground">
                     Outra:
                     <input
-                      type="color"
-                      value={tipoObj.color}
+                      type="color" value={tipoObj.color || COR_TIPO_PADRAO}
                       onChange={(e) => rodar(async () => { await updateTipo(tipoObj.key, { color: e.target.value }); recarregarTipos(); })}
                       className="h-7 w-12 cursor-pointer rounded border border-border bg-transparent"
                     />
                   </label>
                 </PopoverContent>
               </Popover>
-              <Button variant="outline" size="sm" onClick={() => setRenomearTipo(tipoObj)}>
-                <Pencil className="mr-1.5 h-3.5 w-3.5" /> Renomear
-              </Button>
-              <Button variant="outline" size="sm"
-                title={tipoObj.active ? 'Esconder do dropdown do usuário' : 'Voltar a mostrar para o usuário'}
+
+              <button
                 onClick={() => rodar(async () => { await updateTipo(tipoObj.key, { active: !tipoObj.active }); recarregarTipos(); },
-                  tipoObj.active ? 'Tipo desativado (some do dropdown)' : 'Tipo reativado')}>
-                {tipoObj.active ? <EyeOff className="mr-1.5 h-3.5 w-3.5" /> : <Eye className="mr-1.5 h-3.5 w-3.5" />}
-                {tipoObj.active ? 'Desativar' : 'Ativar'}
-              </Button>
-              <Button variant="outline" size="sm" onClick={() => setExcluirTipo(tipoObj)}
-                className="text-destructive hover:bg-destructive/10">
-                <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Excluir
-              </Button>
-              <Button size="sm" onClick={() => setNovoBlocoAberto(true)}>
-                <Plus className="mr-1.5 h-3.5 w-3.5" /> Novo bloco
-              </Button>
-            </div>
-          </div>
+                  tipoObj.active ? 'Tipo desativado (some do dropdown do usuário)' : 'Tipo reativado')}
+                title={tipoObj.active ? 'Esconder do dropdown do usuário' : 'Voltar a mostrar para o usuário'}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+              >
+                {tipoObj.active ? <><EyeOff className="h-3.5 w-3.5" /> Desativar</> : <><Eye className="h-3.5 w-3.5" /> Ativar</>}
+              </button>
 
-          {blocos.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              Este tipo ainda não tem padrão. Crie o primeiro bloco — ex.: “Comercial”, “Pré-produção”, “Dia do evento”.
-            </div>
-          ) : (
-            <>
-              {/* Desktop: uma tabela por bloco (mesmo formato do checklist) */}
-              <div className="hidden md:block">
-                {blocos.map(([bloco, lista]) => (
-                  <div key={bloco} className="glass mb-4 overflow-hidden rounded-2xl">
-                    {cabecalhoDoBloco(bloco)}
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          <th className="px-4 py-2.5 text-left" style={{ minWidth: 260 }}>O que fazer</th>
-                          <th className="w-40 px-4 py-2.5 text-center">Dias p/ entrega</th>
-                          <th className="w-16 px-4 py-2.5" />
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {lista.map((t) => (
-                          <tr key={t.id} className="border-b border-border/60 last:border-0">
-                            <td className="px-4 py-2">{campoTexto(t)}</td>
-                            <td className="px-4 py-2 text-center">{campoDias(t)}</td>
-                            <td className="px-4 py-2">
-                              <button onClick={() => setExcluirTpl(t)} title="Excluir ação"
-                                className="p-1 text-destructive/60 transition-colors hover:text-destructive">
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ))}
-              </div>
+              <button
+                onClick={() => setExcluirTipoAberto(true)}
+                title={`Excluir o tipo "${tipoObj.label}" e todo o padrão dele`}
+                className="shrink-0 rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setExcluirTipoAberto(true)}
+                className="shrink-0 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              >
+                Excluir tipo
+              </button>
 
-              {/* Celular: cartões empilhados */}
-              <div className="space-y-4 md:hidden">
-                {blocos.map(([bloco, lista]) => (
-                  <div key={bloco} className="glass overflow-hidden rounded-2xl">
-                    {cabecalhoDoBloco(bloco)}
-                    <div className="divide-y divide-border/60">
-                      {lista.map((t) => (
-                        <div key={t.id} className="space-y-2 p-4">
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0 flex-1">
-                              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
-                              {campoTexto(t)}
-                            </div>
-                            <button onClick={() => setExcluirTpl(t)} title="Excluir ação"
-                              className="p-1 text-destructive/60 transition-colors hover:text-destructive">
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                          <div>
-                            <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dias p/ entrega</span>
-                            {campoDias(t)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              {!tipoObj.active && (
+                <span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold text-muted-foreground">
+                  desativado · não aparece para o usuário
+                </span>
+              )}
             </>
           )}
+
+          <p className="w-full text-xs text-muted-foreground">
+            Este pacote é montado automaticamente quando alguém cria uma operação deste tipo.
+          </p>
+        </div>
+      </BarraFixa>
+
+      {tipoObj && (
+        <div className="animate-fade-in space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <CampoBusca
+              value={busca} onChange={setBusca}
+              placeholder="Buscar por etapa ou ação..."
+              className="w-full sm:max-w-sm"
+            />
+            {busca.trim() !== '' && (
+              <span className="text-xs text-muted-foreground">
+                {visiveis.length} de {templates.length} {templates.length === 1 ? 'ação' : 'ações'}
+              </span>
+            )}
+            <Button onClick={() => setNovaEtapaAberta(true)} className="ml-auto shrink-0">
+              <Plus className="h-4 w-4" /> Nova etapa
+            </Button>
+          </div>
+
+          {blocos.length === 0 && (
+            <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
+              {busca.trim()
+                ? 'Nenhuma ação encontrada para essa busca.'
+                : 'Este pacote está vazio — crie a primeira etapa com o botão "Nova etapa". É esta sequência que o usuário recebe pré-montada ao criar uma operação deste tipo.'}
+            </p>
+          )}
+
+          {/* Blocos por etapa — o mesmo formato que o usuário vê na operação */}
+          {blocos.map(([bloco, itens]) => (
+            <div key={bloco} className="glass overflow-hidden rounded-2xl">
+              <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
+                <input
+                  defaultValue={bloco} maxLength={80}
+                  onBlur={(e) => {
+                    const novo = e.target.value.trim();
+                    if (novo && novo !== bloco) rodar(async () => { await renameBloco(tipoAtivo, bloco, novo); recarregar(); });
+                  }}
+                  title="Renomear etapa"
+                  className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                />
+                <div className="flex shrink-0 items-center gap-2">
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={() => mover(bloco, -1)}
+                      disabled={ordemBlocos.indexOf(bloco) <= 0}
+                      title="Mover etapa para cima"
+                      className="rounded p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+                    >
+                      <ChevronUp className="h-4 w-4" />
+                    </button>
+                    <button
+                      onClick={() => mover(bloco, 1)}
+                      disabled={ordemBlocos.indexOf(bloco) === ordemBlocos.length - 1}
+                      title="Mover etapa para baixo"
+                      className="rounded p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent"
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => adicionarAcao(bloco)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                  </button>
+                  <button
+                    onClick={() => setExcluirEtapa(bloco)}
+                    title="Excluir etapa inteira"
+                    className="p-1 text-destructive/60 transition-colors hover:text-destructive"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2 font-semibold">O que fazer</th>
+                      <th className="w-28 px-4 py-2 text-center font-semibold">Dias p/ entrega</th>
+                      <th className="w-44 px-4 py-2 font-semibold">Usuário pode editar?</th>
+                      <th className="w-14 px-4 py-2 text-right" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itens.map((t) => (
+                      <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
+                        <td className="px-4 py-1.5">
+                          <input
+                            value={t.what_to_do} maxLength={200}
+                            onChange={(e) => mudar(t, 'what_to_do', e.target.value)}
+                            placeholder="Insira a ação padrão…"
+                            className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                          />
+                        </td>
+                        <td className="px-4 py-1.5 text-center">
+                          <input
+                            type="number" min={0} value={t.days_to_delivery ?? ''}
+                            onChange={(e) => mudar(t, 'days_to_delivery', e.target.value === '' ? null : Number(e.target.value))}
+                            className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                          />
+                        </td>
+                        <td className="px-4 py-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-2">
+                            <Switch checked={t.editable} onCheckedChange={(v) => alternarEditavel(t, v)} className="scale-90 data-[state=checked]:bg-success" />
+                            <span className={`inline-flex items-center gap-1 text-xs font-medium ${t.editable ? 'text-success' : 'text-muted-foreground'}`}>
+                              {t.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
+                            </span>
+                          </label>
+                        </td>
+                        <td className="px-4 py-1.5 text-right">
+                          <button onClick={() => setExcluirTpl(t)} title="Excluir ação padrão"
+                            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ))}
+
+          <p className="text-xs text-muted-foreground">
+            Mudanças no pacote valem para as <strong>próximas</strong> operações criadas — operações existentes não são alteradas.
+          </p>
         </div>
       )}
 
-      {/* Tipos */}
-      <InputDialog open={novoTipoAberto} onOpenChange={setNovoTipoAberto}
-        title="Novo tipo de evento" placeholder="Ex.: Formatura"
-        onConfirm={(v) => rodar(async () => { const t = await addTipo(v); recarregarTipos(); setTipoSel(t.key); }, 'Tipo criado')} />
-      <InputDialog open={!!renomearTipo} onOpenChange={(o) => { if (!o) setRenomearTipo(null); }}
-        title="Renomear tipo" defaultValue={renomearTipo?.label ?? ''}
-        onConfirm={(v) => rodar(async () => { await updateTipo(renomearTipo!.key, { label: v }); recarregarTipos(); }, 'Tipo renomeado')} />
-      <ConfirmDialog open={!!excluirTipo} onOpenChange={(o) => { if (!o) setExcluirTipo(null); }}
+      <InputDialog
+        open={novaEtapaAberta} onOpenChange={setNovaEtapaAberta}
+        title="Nova etapa"
+        placeholder='Ex.: "Comercial", "Pré-produção", "Dia do evento"'
+        onConfirm={criarEtapa}
+      />
+      <ConfirmDialog
+        open={excluirTipoAberto} onOpenChange={setExcluirTipoAberto}
         title="Excluir tipo de evento"
-        description={`"${excluirTipo?.label ?? ''}" e todo o padrão dele serão excluídos. Se houver operações desse tipo, a exclusão é bloqueada — nesse caso, desative.`}
+        description={`"${tipoObj?.label ?? ''}" e todo o padrão dele serão excluídos. Se houver operações desse tipo, a exclusão é bloqueada — nesse caso, desative.`}
         confirmLabel="Excluir"
-        onConfirm={() => rodar(async () => { await deleteTipo(excluirTipo!.key); setExcluirTipo(null); setTipoSel(''); recarregarTipos(); }, 'Tipo excluído')} />
-
-      {/* Blocos e ações */}
-      <InputDialog open={novoBlocoAberto} onOpenChange={setNovoBlocoAberto}
-        title="Novo bloco" placeholder='Ex.: "Comercial", "Pré-produção", "Dia do evento"'
-        onConfirm={criarBloco} />
-      <InputDialog open={!!renomearBlocoDe} onOpenChange={(o) => { if (!o) setRenomearBlocoDe(null); }}
-        title="Renomear bloco" defaultValue={renomearBlocoDe ?? ''}
-        onConfirm={(v) => rodar(async () => { await renameBloco(tipoAtivo, renomearBlocoDe!, v); setRenomearBlocoDe(null); recarregar(); }, 'Bloco renomeado')} />
-      <ConfirmDialog open={!!excluirBlocoNome} onOpenChange={(o) => { if (!o) setExcluirBlocoNome(null); }}
-        title="Excluir bloco"
-        description={`O bloco "${excluirBlocoNome ?? ''}" e todas as ações padrão dele saem deste tipo.`}
+        onConfirm={() => rodar(async () => { await deleteTipo(tipoObj!.key); setTipoSel(''); recarregarTipos(); }, 'Tipo excluído')}
+      />
+      <ConfirmDialog
+        open={!!excluirEtapa} onOpenChange={(o) => { if (!o) setExcluirEtapa(null); }}
+        title="Excluir etapa"
+        description={`A etapa "${excluirEtapa ?? ''}" e todas as ações padrão dela saem deste tipo.`}
         confirmLabel="Excluir"
-        onConfirm={() => rodar(async () => { await deleteBloco(tipoAtivo, excluirBlocoNome!); setExcluirBlocoNome(null); recarregar(); }, 'Bloco excluído')} />
-      <ConfirmDialog open={!!excluirTpl} onOpenChange={(o) => { if (!o) setExcluirTpl(null); }}
+        onConfirm={() => rodar(async () => { await deleteBloco(tipoAtivo, excluirEtapa!); setExcluirEtapa(null); recarregar(); }, 'Etapa excluída')}
+      />
+      <ConfirmDialog
+        open={!!excluirTpl} onOpenChange={(o) => { if (!o) setExcluirTpl(null); }}
         title="Excluir ação padrão"
         description={`"${excluirTpl?.what_to_do || 'Ação sem descrição'}" sai do padrão deste tipo.`}
         confirmLabel="Excluir"
-        onConfirm={() => rodar(async () => { await deleteTemplate(excluirTpl!.id); setExcluirTpl(null); recarregar(); })} />
+        onConfirm={() => rodar(async () => { await deleteTemplate(excluirTpl!.id); setExcluirTpl(null); recarregar(); })}
+      />
     </div>
   );
 }

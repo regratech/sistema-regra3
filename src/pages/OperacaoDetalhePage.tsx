@@ -10,6 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
@@ -24,7 +25,7 @@ import InputDialog from '@/components/InputDialog';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers,
+  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -44,10 +45,15 @@ export default function OperacaoDetalhePage() {
   const { isMember, canEdit, isEditor, name: meuNome, ownerId } = membership;
   const donoId = ownerId ?? user?.id ?? '';
 
+  const { isAdmin } = useIsAdmin();
   const podeEditarTudo = !isMember || membership.isTeamAdmin;
   // Editor mexe só nas ações em que é o responsável (o RLS garante; a UI espelha).
   const podeMexer = (a: OperacaoAcao) =>
     podeEditarTudo || (isEditor && (a.responsible ?? '') === (meuNome ?? ''));
+  // O TEXTO da ação obedece à trava do admin: ação do método marcada como não
+  // editável fica só de leitura para o buffet (status e responsável seguem).
+  const podeEditarTexto = (a: OperacaoAcao) =>
+    podeMexer(a) && (isAdmin || a.is_user_created || a.editable !== false);
 
   const { data: operacao, isLoading } = useQuery({
     queryKey: ['operacao', id], enabled: !!id, queryFn: () => getOperacao(id!),
@@ -216,16 +222,21 @@ export default function OperacaoDetalhePage() {
   const podeAdicionar = podeEditarTudo || canEdit;
 
   // ── Peças reaproveitadas nas duas versões (tabela e cartão) ──
-  const campoTexto = (a: OperacaoAcao) => (
-    <input
-      type="text"
-      value={a.what_to_do}
-      readOnly={!podeMexer(a)}
-      onChange={(e) => mudar(a, 'what_to_do', e.target.value, true)}
-      placeholder="Insira sua ação…"
-      className="w-full rounded bg-transparent px-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 read-only:cursor-default focus:bg-primary/5 focus:outline-none"
-    />
-  );
+  const campoTexto = (a: OperacaoAcao) =>
+    podeEditarTexto(a) ? (
+      <input
+        type="text"
+        value={a.what_to_do}
+        onChange={(e) => mudar(a, 'what_to_do', e.target.value, true)}
+        placeholder="Insira sua ação…"
+        className="w-full rounded bg-transparent px-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:bg-primary/5 focus:outline-none"
+      />
+    ) : (
+      <span className="flex items-center gap-1.5 px-1 text-sm font-medium text-foreground"
+        title="Ação padrão do método — não editável">
+        <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {a.what_to_do || '—'}
+      </span>
+    );
 
   const campoDias = (a: OperacaoAcao) => (
     <input

@@ -73,6 +73,8 @@ export interface OperacaoAcao {
   notes: string;
   sort_order: number;
   is_user_created: boolean;
+  /** false = ação do método travada pelo admin (texto não editável pelo buffet). */
+  editable: boolean;
 }
 
 export interface OperacaoTemplate {
@@ -82,6 +84,7 @@ export interface OperacaoTemplate {
   what_to_do: string;
   days_to_delivery: number | null;
   sort_order: number;
+  editable: boolean;
 }
 
 // Prazo da ação: N dias antes da data do evento.
@@ -238,8 +241,11 @@ export async function getTodasAcoes(): Promise<OperacaoAcao[]> {
   return (data ?? []) as OperacaoAcao[];
 }
 
-export async function addAcao(a: Omit<OperacaoAcao, 'id' | 'sort_order'> & { sort_order?: number }): Promise<OperacaoAcao> {
-  const { data, error } = await t('operacao_acoes').insert(a).select().single();
+export async function addAcao(
+  a: Omit<OperacaoAcao, 'id' | 'sort_order' | 'editable'> & { sort_order?: number; editable?: boolean },
+): Promise<OperacaoAcao> {
+  // Ação criada pelo buffet nasce editável; travar é decisão do admin no padrão.
+  const { data, error } = await t('operacao_acoes').insert({ editable: true, ...a }).select().single();
   if (error) throw error;
   return data as OperacaoAcao;
 }
@@ -277,9 +283,37 @@ export async function getTemplateCountsPorTipo(): Promise<Record<string, number>
   return mapa;
 }
 
-export async function addTemplate(tpl: Omit<OperacaoTemplate, 'id'>): Promise<void> {
-  const { error } = await t('operacao_templates').insert(tpl);
+export async function addTemplate(tpl: Omit<OperacaoTemplate, 'id' | 'editable'> & { editable?: boolean }): Promise<void> {
+  const { error } = await t('operacao_templates').insert({ editable: true, ...tpl });
   if (error) throw error;
+}
+
+/** Reordena as etapas (blocos) trocando as faixas de sort_order das ações. */
+export async function moverBloco(
+  itens: Array<{ id: string; bloco: string; sort_order: number }>,
+  bloco: string,
+  direcao: -1 | 1,
+  tabela: 'operacao_templates' | 'operacao_acoes',
+): Promise<void> {
+  const ordenados = [...itens].sort((a, b) => a.sort_order - b.sort_order);
+  const nomes: string[] = [];
+  ordenados.forEach((x) => { if (!nomes.includes(x.bloco)) nomes.push(x.bloco); });
+  const i = nomes.indexOf(bloco);
+  const j = i + direcao;
+  if (i < 0 || j < 0 || j >= nomes.length) return;
+  [nomes[i], nomes[j]] = [nomes[j], nomes[i]];
+
+  // Renumera tudo na nova ordem dos blocos, mantendo a ordem interna de cada um.
+  let n = 1;
+  const novos: Array<{ id: string; sort_order: number }> = [];
+  for (const nome of nomes) {
+    for (const x of ordenados) if (x.bloco === nome) novos.push({ id: x.id, sort_order: n++ });
+  }
+  const mudou = novos.filter((x) => itens.find((o) => o.id === x.id)?.sort_order !== x.sort_order);
+  for (const u of mudou) {
+    const { error } = await t(tabela).update({ sort_order: u.sort_order }).eq('id', u.id);
+    if (error) throw error;
+  }
 }
 
 export async function updateTemplate(id: string, patch: Partial<OperacaoTemplate>): Promise<void> {
@@ -325,6 +359,7 @@ export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
     days_to_delivery: p.days_to_delivery,
     delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
     status: 'Pendente',
+    editable: p.editable,
     sort_order: base + (i + 1) * 10,
     is_user_created: false,
   }));
@@ -344,6 +379,7 @@ async function instanciarTemplates(op: Operacao): Promise<number> {
     days_to_delivery: p.days_to_delivery,
     delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
     status: 'Pendente',
+    editable: p.editable,
     sort_order: p.sort_order || (i + 1) * 10,
     is_user_created: false,
   }));
