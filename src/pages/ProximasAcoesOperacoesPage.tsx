@@ -20,6 +20,7 @@ import {
 import type { DbAction, DbEvent } from '@/lib/supabase-store';
 import BarraFixa from '@/components/BarraFixa';
 import AdminUserPicker from '@/components/AdminUserPicker';
+import TipoPicker from '@/components/operacoes/TipoPicker';
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
 import ResponsavelPicker, { ResponsavelFilter, SEM_RESPONSAVEL } from '@/components/ResponsavelPicker';
 import {
@@ -56,6 +57,7 @@ export default function ProximasAcoesOperacoesPage() {
   const [search, setSearch] = useState('');
   const [soMinhas, setSoMinhas] = useState(true);
   const [responsavelFilter, setResponsavelFilter] = useState('');
+  const [tipoFiltro, setTipoFiltro] = useState('');
 
   const { isAdmin } = useIsAdmin();
   const { isMember, isEditor, isTeamAdmin, name: myName } = useMembership();
@@ -83,6 +85,12 @@ export default function ProximasAcoesOperacoesPage() {
   const responsibleNames = useMemo(() => membros.map((m) => m.name), [membros]);
 
   const opPorId = useMemo(() => Object.fromEntries(operacoes.map((o) => [o.id, o])) as Record<string, Operacao>, [operacoes]);
+  // Só os tipos que aparecem nas operações deste buffet — filtrar por um tipo
+  // que ele não usa não leva a lugar nenhum.
+  const tiposVisiveis = useMemo(
+    () => tipos.filter((t) => operacoes.some((o) => o.tipo_key === t.key)),
+    [tipos, operacoes],
+  );
   const corDoTipo = (key?: string) => tipos.find((t) => t.key === key)?.color ?? COR_TIPO_PADRAO;
   const rotuloDoTipo = (key?: string) => tipos.find((t) => t.key === key)?.label ?? '';
 
@@ -94,11 +102,13 @@ export default function ProximasAcoesOperacoesPage() {
 
   /** Filtros de escopo (quem vê o quê) — valem também no calendário. */
   const noEscopo = (a: OperacaoAcao) => {
-    if (!a.delivery_date) return false;
+    // Ação oculta pelo buffet não entra na fila de trabalho.
+    if (!a.delivery_date || a.hidden) return false;
     const resp = a.responsible ?? '';
     if (isMember && soMinhas && resp !== myName) return false;
     if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
     else if (responsavelFilter && resp !== responsavelFilter) return false;
+    if (tipoFiltro && opPorId[a.operacao_id]?.tipo_key !== tipoFiltro) return false;
     return true;
   };
 
@@ -114,12 +124,12 @@ export default function ProximasAcoesOperacoesPage() {
       return inRange || overduePending;
     }).sort((a, b) => (a.delivery_date ?? '').localeCompare(b.delivery_date ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, rangeFilter, todayStr, endStr, opPorId, search, isMember, soMinhas, myName, responsavelFilter]);
+  }, [acoes, rangeFilter, todayStr, endStr, opPorId, search, isMember, soMinhas, myName, responsavelFilter, tipoFiltro]);
 
   // Calendário: só os filtros de escopo (o mês inteiro, sem período nem busca).
   const calendarAcoes = useMemo(() => acoes.filter(noEscopo),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [acoes, isMember, soMinhas, myName, responsavelFilter]);
+    [acoes, isMember, soMinhas, myName, responsavelFilter, tipoFiltro, opPorId]);
 
   // A grade do calendário é a mesma das campanhas: traduz operação → evento.
   const paraCalendario = (lista: OperacaoAcao[]) =>
@@ -336,6 +346,10 @@ export default function ProximasAcoesOperacoesPage() {
           {canAssign && responsibleNames.length > 0 && (
             <ResponsavelFilter value={responsavelFilter} options={responsibleNames} onChange={setResponsavelFilter} />
           )}
+          {/* Tipo de evento: mesma linguagem do filtro da lista de Operações. */}
+          <div className="w-full sm:w-44">
+            <TipoPicker tipos={tiposVisiveis} value={tipoFiltro} onChange={setTipoFiltro} permiteTodos />
+          </div>
           {viewMode !== 'calendar' && (
             <select
               value={rangeFilter}

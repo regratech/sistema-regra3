@@ -64,6 +64,23 @@ principalmente, **em qual buffet a operação nova é criada** — por isso a te
 passa esse dado ao formulário em vez de o diálogo ler o seletor por conta
 própria (ele monta junto com a página e ficaria com o valor anterior).
 
+## O que o buffet pode mexer no checklist
+
+O padrão é o método da Regra 3 — o buffet trabalha nele, não o reescreve:
+
+| | Buffet | Admin |
+|---|---|---|
+| Texto/prazo de ação **padrão** | não (salvo se o admin marcar "Usuário pode editar?") | sim |
+| Renomear/excluir **bloco padrão** | não | sim, em Editar ações de eventos |
+| **Ocultar** ação ou bloco inteiro | **sim** | sim |
+| Criar bloco novo | **sim** | sim |
+| Acrescentar ação (em bloco novo **ou** padrão) | **sim** | sim |
+| Editar/excluir o que ele mesmo criou | **sim** | sim |
+
+Ocultar é o caminho para o que não se aplica àquele evento: a ação sai da fila
+de Próximas Ações e do cálculo de andamento, mas continua registrada. Por isso
+`operacao_acoes.hidden`, e por isso o padrão nasce com `editable = false`.
+
 ## Mudar o padrão depois
 
 Alterações nos templates valem para operações **novas**. As já criadas não são

@@ -85,8 +85,9 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
     if (!tipoKey) { toast.error('Escolha o tipo de evento'); return; }
     setSalvando(true);
     try {
+      // `user_id` fica FORA daqui: ele é do cadastro, não da edição. Mandá-lo
+      // no update transferiria a operação de buffet sem ninguém pedir.
       const payload = {
-        user_id: donoId,
         name: name.trim(),
         event_date: eventDate,
         tipo_key: tipoKey,
@@ -105,7 +106,8 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         qc.invalidateQueries({ queryKey: ['operacao', operacao!.id] });
         qc.invalidateQueries({ queryKey: ['operacao-acoes', operacao!.id] });
       } else {
-        salva = await criarOperacao(payload);
+        // Só na criação o dono é definido: o buffet em foco.
+        salva = await criarOperacao({ ...payload, user_id: donoId });
         toast.success('Operação criada com o checklist do tipo escolhido');
       }
       qc.invalidateQueries({ queryKey: ['operacoes'] });
@@ -120,13 +122,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
     }
   };
 
-  const label = 'mb-1 block text-xs font-medium text-muted-foreground';
+  const label = 'mb-0.5 block text-[11.5px] font-medium text-muted-foreground';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Coluna com miolo rolável: o popup nunca passa da tela e o rodapé com
           os botões fica sempre à vista, mesmo em tela baixa. */}
-      <DialogContent className="glass-strong flex max-h-[90vh] flex-col sm:max-w-2xl">
+      <DialogContent className="glass-strong flex max-h-[92vh] w-[calc(100vw-1.5rem)] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editando ? 'Editar operação' : 'Nova operação'}</DialogTitle>
           <DialogDescription>
@@ -136,7 +138,9 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
+        {/* gap menor e scrollbar fina: com 10 campos, cada pixel de altura
+            economizado é uma rolagem a menos. */}
+        <div className="-mr-1 grid min-h-0 flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto pr-2 [scrollbar-width:thin] sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
             <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
@@ -208,8 +212,8 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Observações importantes</label>
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
-              placeholder="Restrições alimentares, combinados com o cliente, detalhes do contrato…" maxLength={2000} />
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
+              placeholder="Restrições alimentares, combinados, detalhes do contrato…" maxLength={2000} />
           </div>
         </div>
 

@@ -75,6 +75,8 @@ export interface OperacaoAcao {
   is_user_created: boolean;
   /** false = ação do método travada pelo admin (texto não editável pelo buffet). */
   editable: boolean;
+  /** Ação escondida pelo buffet: some da fila de Próximas Ações e do andamento. */
+  hidden: boolean;
 }
 
 export interface OperacaoTemplate {
@@ -255,10 +257,14 @@ export async function getTodasAcoes(userId?: string | null): Promise<OperacaoAca
 }
 
 export async function addAcao(
-  a: Omit<OperacaoAcao, 'id' | 'sort_order' | 'editable'> & { sort_order?: number; editable?: boolean },
+  a: Omit<OperacaoAcao, 'id' | 'sort_order' | 'editable' | 'hidden'>
+    & { sort_order?: number; editable?: boolean; hidden?: boolean },
 ): Promise<OperacaoAcao> {
-  // Ação criada pelo buffet nasce editável; travar é decisão do admin no padrão.
-  const { data, error } = await t('operacao_acoes').insert({ editable: true, ...a }).select().single();
+  // Ação criada pelo buffet é dele: nasce editável. Travar é decisão do admin,
+  // e só vale para o que vem do padrão do tipo.
+  const { data, error } = await t('operacao_acoes')
+    .insert({ editable: true, hidden: false, ...a })
+    .select().single();
   if (error) throw error;
   return data as OperacaoAcao;
 }
@@ -270,6 +276,15 @@ export async function updateAcao(id: string, patch: Partial<OperacaoAcao>): Prom
 
 export async function deleteAcao(id: string): Promise<void> {
   const { error } = await t('operacao_acoes').delete().eq('id', id);
+  if (error) throw error;
+}
+
+/** Esconde (ou mostra) o bloco inteiro de uma operação, de uma vez. */
+export async function ocultarBloco(operacaoId: string, bloco: string, oculto: boolean): Promise<void> {
+  const { error } = await t('operacao_acoes')
+    .update({ hidden: oculto })
+    .eq('operacao_id', operacaoId)
+    .eq('bloco', bloco);
   if (error) throw error;
 }
 
@@ -373,6 +388,7 @@ export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
     delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
     status: 'Pendente',
     editable: p.editable,
+    hidden: false,
     sort_order: base + (i + 1) * 10,
     is_user_created: false,
   }));

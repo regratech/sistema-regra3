@@ -15,7 +15,7 @@ import { useMembership } from '@/hooks/use-membership';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
   getOperacao, getAcoesDaOperacao, getTipos, addAcao, updateAcao, deleteAcao,
-  aplicarPadraoDoTipo, dataDaAcao, type OperacaoAcao, type StatusAcao,
+  ocultarBloco, aplicarPadraoDoTipo, dataDaAcao, type OperacaoAcao, type StatusAcao,
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
@@ -24,8 +24,9 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Switch } from '@/components/ui/switch';
 import {
-  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock,
+  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock, Eye, EyeOff,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -50,10 +51,18 @@ export default function OperacaoDetalhePage() {
   // Editor mexe só nas ações em que é o responsável (o RLS garante; a UI espelha).
   const podeMexer = (a: OperacaoAcao) =>
     podeEditarTudo || (isEditor && (a.responsible ?? '') === (meuNome ?? ''));
-  // O TEXTO da ação obedece à trava do admin: ação do método marcada como não
-  // editável fica só de leitura para o buffet (status e responsável seguem).
+
+  // O que é PADRÃO (veio do tipo) o buffet não altera: só o admin muda o método.
+  // O buffet acrescenta o que é dele e esconde o que não se aplica.
+  const ehPadrao = (a: OperacaoAcao) => !a.is_user_created;
   const podeEditarTexto = (a: OperacaoAcao) =>
-    podeMexer(a) && (isAdmin || a.is_user_created || a.editable !== false);
+    podeMexer(a) && (isAdmin || a.is_user_created || a.editable === true);
+  // Excluir de vez: só o que o próprio buffet criou (o admin apaga qualquer).
+  const podeExcluir = (a: OperacaoAcao) => podeEditarTudo && (isAdmin || a.is_user_created);
+  // Bloco padrão = tem alguma ação do método. Não se renomeia nem se apaga:
+  // esconde-se (o admin, esse sim, mexe no padrão em "Editar ações de eventos").
+  const blocoEhPadrao = (bloco: string) =>
+    !isAdmin && acoes.some((a) => a.bloco === bloco && ehPadrao(a));
 
   const { data: operacao, isLoading } = useQuery({
     queryKey: ['operacao', id], enabled: !!id, queryFn: () => getOperacao(id!),
@@ -175,6 +184,18 @@ export default function OperacaoDetalhePage() {
     }
   };
 
+  const alternarBloco = async (bloco: string, ocultar: boolean) => {
+    if (!id) return;
+    setAcoes((prev) => prev.map((a) => (a.bloco === bloco ? { ...a, hidden: ocultar } : a)));
+    try {
+      await ocultarBloco(id, bloco, ocultar);
+      qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao alterar o bloco');
+      recarregar();
+    }
+  };
+
   const confirmarExcluirBloco = async () => {
     if (!excluirBloco) return;
     try {
@@ -277,6 +298,15 @@ export default function OperacaoDetalhePage() {
 
   const acoesDaLinha = (a: OperacaoAcao) => (
     <div className="flex items-center gap-1">
+      {/* Visível: é assim que o buffet tira do caminho uma ação do método que
+          não se aplica a este evento — sem apagar o padrão. */}
+      <Switch
+        checked={!a.hidden}
+        disabled={!podeMexer(a)}
+        onCheckedChange={() => mudar(a, 'hidden', !a.hidden)}
+        title={a.hidden ? 'Ação oculta — não aparece em Próximas Ações' : 'Ação visível'}
+        className="scale-75 data-[state=checked]:bg-success"
+      />
       <Popover>
         <PopoverTrigger asChild>
           <button
@@ -298,7 +328,7 @@ export default function OperacaoDetalhePage() {
           />
         </PopoverContent>
       </Popover>
-      {podeEditarTudo && (
+      {podeExcluir(a) && (
         <button
           onClick={() => setExcluirAcao(a)}
           className="p-1 text-destructive/60 transition-colors hover:text-destructive"
@@ -310,35 +340,60 @@ export default function OperacaoDetalhePage() {
     </div>
   );
 
-  const cabecalhoDoBloco = (bloco: string) => (
-    <div className="flex items-center justify-between border-b border-border bg-muted/50 px-5 py-3">
-      <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
-        <Layers className="h-4 w-4 shrink-0 text-muted-foreground/60" /> {bloco}
-      </h3>
-      {podeAdicionar && (
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => adicionarAcao(bloco)}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
-          >
-            <Plus className="h-3.5 w-3.5" /> Adicionar ação
-          </button>
-          {podeEditarTudo && (
-            <>
-              <button onClick={() => setRenomearBloco(bloco)} title="Renomear bloco"
-                className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button onClick={() => setExcluirBloco(bloco)} title="Excluir bloco"
-                className="p-1 text-destructive/60 transition-colors hover:text-destructive">
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </>
+  const cabecalhoDoBloco = (bloco: string, lista: OperacaoAcao[]) => {
+    const padrao = blocoEhPadrao(bloco);
+    const todoOculto = lista.length > 0 && lista.every((a) => a.hidden);
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5 sm:px-5">
+        <h3 className={`flex min-w-0 items-center gap-2 text-sm font-bold ${todoOculto ? 'text-muted-foreground' : 'text-foreground'}`}>
+          <Layers className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+          <span className="truncate">{bloco}</span>
+          {padrao && (
+            <span title="Bloco do método — o conteúdo padrão é definido pela Regra 3">
+              <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />
+            </span>
           )}
-        </div>
-      )}
-    </div>
-  );
+          {todoOculto && <span className="shrink-0 text-[11px] font-medium">(oculto)</span>}
+        </h3>
+        {podeAdicionar && (
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Acrescentar ação vale para qualquer bloco, inclusive os do método. */}
+            <button
+              onClick={() => adicionarAcao(bloco)}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+            >
+              <Plus className="h-3.5 w-3.5" /> Adicionar ação
+            </button>
+            {podeEditarTudo && (
+              <>
+                <button
+                  onClick={() => alternarBloco(bloco, !todoOculto)}
+                  title={todoOculto ? 'Mostrar o bloco' : 'Ocultar o bloco inteiro'}
+                  className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
+                >
+                  {todoOculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                </button>
+                {/* Renomear e excluir só valem para bloco criado pelo buffet:
+                    o do método se esconde, não se apaga. */}
+                {!padrao && (
+                  <>
+                    <button onClick={() => setRenomearBloco(bloco)} title="Renomear bloco"
+                      className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button onClick={() => setExcluirBloco(bloco)} title="Excluir bloco"
+                      className="p-1 text-destructive/60 transition-colors hover:text-destructive">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
@@ -420,7 +475,7 @@ export default function OperacaoDetalhePage() {
           <div className="hidden md:block">
             {blocos.map(([bloco, lista]) => (
               <div key={bloco} className="glass mb-4 overflow-hidden rounded-2xl">
-                {cabecalhoDoBloco(bloco)}
+                {cabecalhoDoBloco(bloco, lista)}
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -460,7 +515,7 @@ export default function OperacaoDetalhePage() {
           <div className="space-y-4 md:hidden">
             {blocos.map(([bloco, lista]) => (
               <div key={bloco} className="glass overflow-hidden rounded-2xl">
-                {cabecalhoDoBloco(bloco)}
+                {cabecalhoDoBloco(bloco, lista)}
                 <div className="divide-y divide-border/60">
                   {lista.map((a) => (
                     <div key={a.id} className={`space-y-2 p-4 ${rowClass(a.status)}`}>
