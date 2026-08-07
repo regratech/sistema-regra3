@@ -54,6 +54,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
     queryKey: ['membros', donoId], enabled: open && !!donoId, queryFn: () => getMyMembers(donoId),
   });
   const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
+  const trocouTipo = editando && !!tipoKey && tipoKey !== operacao?.tipo_key;
 
   // Recarrega os campos a cada abertura (nova operação ou edição de outra).
   useEffect(() => {
@@ -115,8 +116,9 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* max-h + overflow: o popup nunca passa da tela; o miolo rola. */}
-      <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      {/* Coluna com miolo rolável: o popup nunca passa da tela e o rodapé com
+          os botões fica sempre à vista, mesmo em tela baixa. */}
+      <DialogContent className="glass-strong flex max-h-[90vh] flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>{editando ? 'Editar operação' : 'Nova operação'}</DialogTitle>
           <DialogDescription>
@@ -126,24 +128,26 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto pr-1 sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
             <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
           </div>
           <div>
             <label className={label}>Tipo de evento *</label>
-            {editando ? (
-              <p className="glass-input cursor-not-allowed rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground"
-                title="O tipo define o checklist criado; ele não muda depois.">
-                {tipos.find((x) => x.key === tipoKey)?.label ?? tipoKey}
+            <select value={tipoKey} onChange={(e) => setTipoKey(e.target.value)}
+              className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30">
+              <option value="">Escolha o tipo…</option>
+              {tipos.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
+            </select>
+            {/* Trocar o tipo não mexe no checklist em andamento: as ações já
+                criadas são trabalho do buffet. O pacote do tipo novo entra por
+                escolha, no botão do checklist. */}
+            {trocouTipo && (
+              <p className="mt-1.5 text-[11.5px] text-amber-600 dark:text-amber-400">
+                O checklist atual continua como está. Para trazer as ações padrão
+                do novo tipo, use “Aplicar ações padrão” na tela da operação.
               </p>
-            ) : (
-              <select value={tipoKey} onChange={(e) => setTipoKey(e.target.value)}
-                className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30">
-                <option value="">Escolha o tipo…</option>
-                {tipos.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-              </select>
             )}
           </div>
           <div className="sm:col-span-2">

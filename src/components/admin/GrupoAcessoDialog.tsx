@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  FUNCIONALIDADES, criarGrupo, atualizarGrupo,
+  FUNCIONALIDADES, TODAS_AS_FUNCIONALIDADES, criarGrupo, atualizarGrupo,
   type FuncionalidadeKey, type GrupoAcesso,
 } from '@/lib/permissoes';
 import { Button } from '@/components/ui/button';
@@ -75,7 +75,9 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong sm:max-w-lg">
+      {/* Coluna com miolo rolável: o rodapé com "Salvar" fica sempre à vista,
+          por mais que a lista de funcionalidades cresça. */}
+      <DialogContent className="glass-strong flex max-h-[90vh] flex-col sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{grupo ? 'Editar grupo' : 'Novo grupo de acesso'}</DialogTitle>
           <DialogDescription>
@@ -83,7 +85,7 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome</label>
             <Input value={name} onChange={(e) => setName(e.target.value)}
@@ -95,13 +97,28 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
               placeholder="Para que serve este grupo" rows={2} maxLength={300} />
           </div>
           <div>
-            <p className="mb-1.5 text-xs font-medium text-muted-foreground">Funcionalidades</p>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Funcionalidades <span className="text-muted-foreground/70">({features.size}/{FUNCIONALIDADES.length})</span>
+              </p>
+              {/* Atalhos: com a lista crescendo, marcar uma a uma cansa. */}
+              <div className="flex items-center gap-1">
+                <button type="button" onClick={() => setFeatures(new Set(TODAS_AS_FUNCIONALIDADES))}
+                  className="rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+                  Marcar todas
+                </button>
+                <button type="button" onClick={() => setFeatures(new Set())}
+                  className="rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-muted">
+                  Limpar
+                </button>
+              </div>
+            </div>
             <div className="space-y-1.5 rounded-lg border border-border p-2.5">
               {FUNCIONALIDADES.map((f) => (
                 <label key={f.key} className="flex cursor-pointer items-start gap-2.5 rounded-md p-1.5 hover:bg-muted/50">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 accent-[hsl(var(--primary))]"
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
                     checked={features.has(f.key)}
                     onChange={() => alternar(f.key)}
                   />

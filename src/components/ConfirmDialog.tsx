@@ -1,13 +1,12 @@
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -19,6 +18,12 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
 }
 
+/**
+ * Confirmação de ação. Construído sobre o Dialog (e não sobre o AlertDialog do
+ * Radix) de propósito: o AlertDialog ignora clique fora por design — desliga os
+ * eventos do resto da página — e no sistema todo popup fecha clicando fora.
+ * Cancelar é o padrão seguro aqui, então fechar sem confirmar não perde nada.
+ */
 export default function ConfirmDialog({
   open,
   onOpenChange,
@@ -29,18 +34,20 @@ export default function ConfirmDialog({
   cancelLabel = 'Cancelar',
 }: ConfirmDialogProps) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent className="glass-strong">
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
           {/* whitespace-pre-line: permite quebrar parágrafos com \n na descrição */}
-          {description && <AlertDialogDescription className="whitespace-pre-line">{description}</AlertDialogDescription>}
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{cancelLabel}</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>{confirmLabel}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          {description && (
+            <DialogDescription className="whitespace-pre-line">{description}</DialogDescription>
+          )}
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
+          <Button onClick={() => { onConfirm(); onOpenChange(false); }}>{confirmLabel}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

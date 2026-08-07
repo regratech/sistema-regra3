@@ -12,7 +12,7 @@ import { useMembership } from '@/hooks/use-membership';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
   getOperacao, getAcoesDaOperacao, getTipos, addAcao, updateAcao, deleteAcao,
-  dataDaAcao, type OperacaoAcao, type StatusAcao,
+  aplicarPadraoDoTipo, dataDaAcao, type OperacaoAcao, type StatusAcao,
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
@@ -26,7 +26,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, ClipboardList,
+  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, ClipboardList, Layers,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -69,6 +69,7 @@ export default function OperacaoDetalhePage() {
   const nomesDosBlocos = useMemo(() => blocos.map(([b]) => b), [blocos]);
 
   const [editarOperacao, setEditarOperacao] = useState(false);
+  const [aplicando, setAplicando] = useState(false);
 
   // ── Nova ação / editar texto ──
   const [novaAberta, setNovaAberta] = useState(false);
@@ -83,6 +84,22 @@ export default function OperacaoDetalhePage() {
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
     qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+  };
+
+  const aplicarPadrao = async () => {
+    if (!id) return;
+    setAplicando(true);
+    try {
+      const n = await aplicarPadraoDoTipo(id);
+      toast.success(n === 0
+        ? 'O checklist já tem todas as ações padrão deste tipo.'
+        : `${n} ação(ões) adicionada(s) do padrão do tipo.`);
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao aplicar o padrão');
+    } finally {
+      setAplicando(false);
+    }
   };
 
   const salvarNova = async () => {
@@ -214,9 +231,17 @@ export default function OperacaoDetalhePage() {
           <ClipboardList className="h-5 w-5 text-primary" /> Checklist da operação
         </h2>
         {canEdit || !isMember ? (
-          <Button variant="outline" onClick={() => setNovaAberta(true)}>
-            <Plus className="mr-1.5 h-4 w-4" /> Adicionar ação
-          </Button>
+          <div className="flex items-center gap-1.5">
+            {/* Útil depois de trocar o tipo da operação: traz o que falta do
+                pacote novo, sem tocar no que já está em andamento. */}
+            <Button variant="outline" onClick={aplicarPadrao} disabled={aplicando}>
+              <Layers className="mr-1.5 h-4 w-4" />
+              {aplicando ? 'Aplicando…' : 'Aplicar ações padrão'}
+            </Button>
+            <Button variant="outline" onClick={() => setNovaAberta(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Adicionar ação
+            </Button>
+          </div>
         ) : null}
       </div>
 

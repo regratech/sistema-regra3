@@ -275,6 +275,35 @@ export async function deleteBloco(tipoKey: string, bloco: string): Promise<void>
 
 // ── Instanciação: operação nova recebe o pacote do tipo ───────────────────
 
+/**
+ * Aplica o pacote do tipo ATUAL na operação, pulando o que já existe (mesmo
+ * bloco + mesmo texto). Usado quando o tipo é trocado depois de criada: nada
+ * do checklist em andamento é apagado, só entra o que falta.
+ */
+export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
+  const op = await getOperacao(operacaoId);
+  if (!op) throw new Error('Operação não encontrada');
+  const [pack, atuais] = await Promise.all([getTemplates(op.tipo_key), getAcoesDaOperacao(operacaoId)]);
+  const jaTem = new Set(atuais.map((a) => `${a.bloco}||${a.what_to_do}`));
+  const novas = pack.filter((p) => !jaTem.has(`${p.bloco}||${p.what_to_do}`));
+  if (novas.length === 0) return 0;
+  const base = Math.max(0, ...atuais.map((a) => a.sort_order));
+  const linhas = novas.map((p, i) => ({
+    operacao_id: op.id,
+    user_id: op.user_id,
+    bloco: p.bloco,
+    what_to_do: p.what_to_do,
+    days_to_delivery: p.days_to_delivery,
+    delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
+    status: 'Pendente',
+    sort_order: base + (i + 1) * 10,
+    is_user_created: false,
+  }));
+  const { error } = await t('operacao_acoes').insert(linhas);
+  if (error) throw error;
+  return linhas.length;
+}
+
 async function instanciarTemplates(op: Operacao): Promise<number> {
   const pack = await getTemplates(op.tipo_key);
   if (pack.length === 0) return 0;
