@@ -15,13 +15,24 @@ Ações de Vendas — lá o calendário de campanhas, aqui a execução dos even
 ## Como funciona
 
 1. Em **Editar ações de eventos**, o admin mantém os TIPOS (Social,
-   Corporativo, Encomenda — e os que criar) e, para cada tipo, os blocos e as
-   ações padrão, com prazo em dias ANTES da data do evento. Tipos desativados
+   Corporativo, Encomenda — e os que criar) e, para cada tipo, os BLOCOS e as
+   AÇÕES padrão, com prazo em dias ANTES da data do evento. Tipos desativados
    somem do dropdown do usuário, sem perder o histórico.
+
+   O bloco é o agrupamento de quem executa ou da etapa — "Comercial",
+   "Pré-produção", "Dia do evento" — e dentro dele ficam as ações daquela
+   frente. É a mesma ideia dos blocos de etapa do Calendário, e a tela usa o
+   mesmo formato: um card por bloco, tabela com "o que fazer" e "dias p/
+   entrega", tudo editável na própria linha.
 2. Em **Operações → Nova operação**, o usuário informa data, nome, tipo,
    cliente, título do negócio, convidados, valor da proposta, local,
    responsável e observações. Ao salvar, o checklist do tipo é instanciado com
    as datas calculadadas. Por isso o tipo não muda depois de criado.
+   No checklist da operação o buffet trabalha na mesma estrutura: cada bloco é
+   um card com sua tabela (o que fazer, responsável, dias p/ entrega, data,
+   status), e ele pode criar blocos e ações próprios. Mexer em "dias p/
+   entrega" recalcula a data de entrega a partir da data do evento.
+
 3. **Próximas Ações** enfileira as ações de todas as operações pelo prazo, com
    filtros por status/responsável e edição inline.
 

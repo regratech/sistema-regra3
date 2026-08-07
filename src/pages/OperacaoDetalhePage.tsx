@@ -1,8 +1,10 @@
-// Detalhe da operação: ficha do evento + checklist em blocos.
-// O checklist nasce do padrão do tipo (definido pelo admin em "Editar ações de
-// eventos"); aqui a equipe executa — status, responsável, observações — e pode
-// acrescentar ações próprias.
-import { useMemo, useState } from 'react';
+// Detalhe da operação: ficha do evento + checklist em BLOCOS e AÇÕES.
+//
+// Mesmo formato do cronograma de campanhas (Calendário): cada bloco é um card
+// com sua tabela — o que fazer, responsável, dias p/ entrega, data, status —
+// e tudo se edita na própria linha. O conteúdo padrão de cada bloco vem do
+// tipo de evento, montado pelo admin em "Editar ações de eventos".
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -17,23 +19,21 @@ import {
 import BarraFixa from '@/components/BarraFixa';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
-import ComboboxBusca from '@/components/ComboboxBusca';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import InputDialog from '@/components/InputDialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-} from '@/components/ui/dialog';
-import {
-  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, ClipboardList, Layers,
+  ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const STATUS: StatusAcao[] = ['Pendente', 'Iniciado', 'Concluído'];
 
-const statusCls = (s: string) =>
+const statusClass = (s: string) =>
   s === 'Concluído' ? 'status-concluido' : s === 'Iniciado' ? 'status-iniciado' : 'status-pendente';
+
+const rowClass = (s: string) =>
+  s === 'Concluído' ? 'row-concluido' : s === 'Iniciado' ? '' : 'row-pendente';
 
 export default function OperacaoDetalhePage() {
   const { id } = useParams<{ id: string }>();
@@ -45,14 +45,14 @@ export default function OperacaoDetalhePage() {
   const donoId = ownerId ?? user?.id ?? '';
 
   const podeEditarTudo = !isMember || membership.isTeamAdmin;
-  // Editor mexe só nas ações em que é o responsável (o RLS garante; a UI avisa).
-  const podeEditarAcao = (a: OperacaoAcao) =>
+  // Editor mexe só nas ações em que é o responsável (o RLS garante; a UI espelha).
+  const podeMexer = (a: OperacaoAcao) =>
     podeEditarTudo || (isEditor && (a.responsible ?? '') === (meuNome ?? ''));
 
   const { data: operacao, isLoading } = useQuery({
     queryKey: ['operacao', id], enabled: !!id, queryFn: () => getOperacao(id!),
   });
-  const { data: acoes = [] } = useQuery({
+  const { data: acoesServidor = [] } = useQuery({
     queryKey: ['operacao-acoes', id], enabled: !!id, queryFn: () => getAcoesDaOperacao(id!),
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
@@ -61,29 +61,82 @@ export default function OperacaoDetalhePage() {
   });
   const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
 
+  // Cópia local: a linha responde na hora e a gravação vai por trás.
+  const [acoes, setAcoes] = useState<OperacaoAcao[]>([]);
+  useEffect(() => { setAcoes(acoesServidor); }, [acoesServidor]);
+
+  const [editarOperacao, setEditarOperacao] = useState(false);
+  const [aplicando, setAplicando] = useState(false);
+  const [novoBlocoAberto, setNovoBlocoAberto] = useState(false);
+  const [renomearBloco, setRenomearBloco] = useState<string | null>(null);
+  const [excluirAcao, setExcluirAcao] = useState<OperacaoAcao | null>(null);
+  const [excluirBloco, setExcluirBloco] = useState<string | null>(null);
+
+  // Texto e notas gravam com folga; select e data gravam na hora.
+  const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  const recarregar = () => {
+    qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
+    qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+  };
+
   const blocos = useMemo(() => {
     const mapa = new Map<string, OperacaoAcao[]>();
     acoes.forEach((a) => (mapa.get(a.bloco) ?? mapa.set(a.bloco, []).get(a.bloco)!).push(a));
     return [...mapa.entries()];
   }, [acoes]);
-  const nomesDosBlocos = useMemo(() => blocos.map(([b]) => b), [blocos]);
 
-  const [editarOperacao, setEditarOperacao] = useState(false);
-  const [aplicando, setAplicando] = useState(false);
+  /** Atualiza a linha na tela e agenda (ou faz) a gravação. */
+  const mudar = (a: OperacaoAcao, campo: keyof OperacaoAcao, valor: unknown, comFolga = false) => {
+    setAcoes((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } as OperacaoAcao : x)));
 
-  // ── Nova ação / editar texto ──
-  const [novaAberta, setNovaAberta] = useState(false);
-  const [novaBloco, setNovaBloco] = useState('');
-  const [novaTexto, setNovaTexto] = useState('');
-  const [novaDias, setNovaDias] = useState('');
-  const [editAcao, setEditAcao] = useState<OperacaoAcao | null>(null);
-  const [editTexto, setEditTexto] = useState('');
-  const [editNotas, setEditNotas] = useState('');
-  const [excluirAcao, setExcluirAcao] = useState<OperacaoAcao | null>(null);
+    const gravar = async () => {
+      try {
+        const patch: Partial<OperacaoAcao> = { [campo]: valor } as Partial<OperacaoAcao>;
+        // Mudou "dias p/ entrega" → a data de entrega acompanha.
+        if (campo === 'days_to_delivery' && operacao) {
+          patch.delivery_date = valor === null ? null : dataDaAcao(operacao.event_date, Number(valor));
+          setAcoes((prev) => prev.map((x) => (x.id === a.id ? { ...x, delivery_date: patch.delivery_date! } : x)));
+        }
+        await updateAcao(a.id, patch);
+        qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+      } catch (e) {
+        toast.error((e as Error).message || 'Sem permissão para alterar esta ação');
+        recarregar();
+      }
+    };
 
-  const recarregar = () => {
-    qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
-    qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+    const chave = `${a.id}:${String(campo)}`;
+    if (timers.current[chave]) clearTimeout(timers.current[chave]);
+    if (comFolga) timers.current[chave] = setTimeout(gravar, 600);
+    else gravar();
+  };
+
+  const adicionarAcao = async (bloco: string) => {
+    if (!operacao) return;
+    try {
+      const doBloco = acoes.filter((x) => x.bloco === bloco);
+      const maxOrder = Math.max(0, ...doBloco.map((x) => x.sort_order));
+      // Herda o prazo da última ação do bloco: quase sempre é o que se quer,
+      // e o campo continua editável na linha.
+      const dias = doBloco.length ? doBloco[doBloco.length - 1].days_to_delivery : null;
+      await addAcao({
+        operacao_id: operacao.id,
+        user_id: operacao.user_id,
+        bloco,
+        what_to_do: '',
+        days_to_delivery: dias,
+        delivery_date: dias !== null ? dataDaAcao(operacao.event_date, dias) : null,
+        status: 'Pendente',
+        responsible: '',
+        notes: '',
+        sort_order: maxOrder + 10,
+        is_user_created: true,
+      });
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao adicionar');
+    }
   };
 
   const aplicarPadrao = async () => {
@@ -102,53 +155,6 @@ export default function OperacaoDetalhePage() {
     }
   };
 
-  const salvarNova = async () => {
-    if (!operacao) return;
-    if (!novaBloco.trim()) { toast.error('Escolha ou crie um bloco'); return; }
-    if (!novaTexto.trim()) { toast.error('Descreva a ação'); return; }
-    try {
-      const dias = novaDias.trim() ? Number(novaDias) : null;
-      await addAcao({
-        operacao_id: operacao.id,
-        user_id: operacao.user_id,
-        bloco: novaBloco.trim(),
-        what_to_do: novaTexto.trim(),
-        days_to_delivery: dias,
-        delivery_date: dias !== null ? dataDaAcao(operacao.event_date, dias) : null,
-        status: 'Pendente',
-        responsible: '',
-        notes: '',
-        is_user_created: true,
-      });
-      toast.success('Ação adicionada');
-      setNovaAberta(false);
-      setNovaBloco(''); setNovaTexto(''); setNovaDias('');
-      recarregar();
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao adicionar');
-    }
-  };
-
-  const salvarEdicao = async () => {
-    if (!editAcao) return;
-    try {
-      await updateAcao(editAcao.id, { what_to_do: editTexto.trim(), notes: editNotas.trim() });
-      setEditAcao(null);
-      recarregar();
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao salvar');
-    }
-  };
-
-  const mudar = async (a: OperacaoAcao, patch: Partial<OperacaoAcao>) => {
-    try {
-      await updateAcao(a.id, patch);
-      recarregar();
-    } catch (e) {
-      toast.error((e as Error).message || 'Sem permissão para alterar esta ação');
-    }
-  };
-
   const confirmarExcluirAcao = async () => {
     if (!excluirAcao) return;
     try {
@@ -157,6 +163,40 @@ export default function OperacaoDetalhePage() {
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir');
+    }
+  };
+
+  const confirmarExcluirBloco = async () => {
+    if (!excluirBloco) return;
+    try {
+      await Promise.all(acoes.filter((a) => a.bloco === excluirBloco).map((a) => deleteAcao(a.id)));
+      toast.success('Bloco excluído');
+      setExcluirBloco(null);
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir o bloco');
+    }
+  };
+
+  const salvarNovoBloco = async (nome: string) => {
+    if (!operacao) return;
+    if (acoes.some((a) => a.bloco.toLowerCase() === nome.toLowerCase())) {
+      toast.error('Já existe um bloco com esse nome');
+      return;
+    }
+    await adicionarAcao(nome);
+  };
+
+  const aplicarRenomearBloco = async (novo: string) => {
+    if (!renomearBloco) return;
+    try {
+      await Promise.all(
+        acoes.filter((a) => a.bloco === renomearBloco).map((a) => updateAcao(a.id, { bloco: novo }))
+      );
+      setRenomearBloco(null);
+      recarregar();
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao renomear');
     }
   };
 
@@ -171,9 +211,123 @@ export default function OperacaoDetalhePage() {
 
   const tipoLabel = tipos.find((x) => x.key === operacao.tipo_key)?.label ?? operacao.tipo_key;
   const hoje = format(new Date(), 'yyyy-MM-dd');
+  const atrasada = (a: OperacaoAcao) => a.status !== 'Concluído' && !!a.delivery_date && a.delivery_date < hoje;
+  const classeDaData = (a: OperacaoAcao) => (atrasada(a) ? 'text-destructive font-semibold' : 'text-foreground');
+  const podeAdicionar = podeEditarTudo || canEdit;
+
+  // ── Peças reaproveitadas nas duas versões (tabela e cartão) ──
+  const campoTexto = (a: OperacaoAcao) => (
+    <input
+      type="text"
+      value={a.what_to_do}
+      readOnly={!podeMexer(a)}
+      onChange={(e) => mudar(a, 'what_to_do', e.target.value, true)}
+      placeholder="Insira sua ação…"
+      className="w-full rounded bg-transparent px-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 read-only:cursor-default focus:bg-primary/5 focus:outline-none"
+    />
+  );
+
+  const campoDias = (a: OperacaoAcao) => (
+    <input
+      type="number"
+      value={a.days_to_delivery ?? ''}
+      readOnly={!podeMexer(a)}
+      onChange={(e) => mudar(a, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null, true)}
+      className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border read-only:cursor-default focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+    />
+  );
+
+  const campoData = (a: OperacaoAcao) => (
+    <input
+      type="date"
+      value={a.delivery_date ?? ''}
+      readOnly={!podeMexer(a)}
+      title={atrasada(a) ? 'Entrega atrasada' : undefined}
+      onChange={(e) => mudar(a, 'delivery_date', e.target.value || null)}
+      className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium transition-colors hover:border-border read-only:cursor-default focus:border-primary/50 focus:bg-primary/5 focus:outline-none ${classeDaData(a)}`}
+    />
+  );
+
+  const campoStatus = (a: OperacaoAcao) => (
+    <select
+      value={a.status}
+      disabled={!podeMexer(a)}
+      onChange={(e) => mudar(a, 'status', e.target.value as StatusAcao)}
+      className={`cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-70 ${statusClass(a.status)}`}
+    >
+      <option value="Pendente">Pendente</option>
+      <option value="Iniciado">Iniciado</option>
+      <option value="Concluído">Concluído</option>
+    </select>
+  );
+
+  const acoesDaLinha = (a: OperacaoAcao) => (
+    <div className="flex items-center gap-1">
+      <Popover>
+        <PopoverTrigger asChild>
+          <button
+            className={`p-1 transition-colors ${a.notes ? 'text-primary' : 'text-muted-foreground/40 hover:text-muted-foreground'}`}
+            title="Notas"
+          >
+            <StickyNote className="h-4 w-4" fill={a.notes ? 'hsl(var(--primary))' : 'none'} />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent className="pointer-events-auto w-72" align="end">
+          <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
+          <textarea
+            value={a.notes ?? ''}
+            readOnly={!podeMexer(a)}
+            onChange={(e) => mudar(a, 'notes', e.target.value, true)}
+            className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            rows={4}
+            placeholder="Adicionar notas..."
+          />
+        </PopoverContent>
+      </Popover>
+      {podeEditarTudo && (
+        <button
+          onClick={() => setExcluirAcao(a)}
+          className="p-1 text-destructive/60 transition-colors hover:text-destructive"
+          title="Excluir ação"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
+  const cabecalhoDoBloco = (bloco: string) => (
+    <div className="flex items-center justify-between border-b border-border bg-muted/50 px-5 py-3">
+      <h3 className="flex items-center gap-2 text-sm font-bold text-foreground">
+        <Layers className="h-4 w-4 shrink-0 text-muted-foreground/60" /> {bloco}
+      </h3>
+      {podeAdicionar && (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => adicionarAcao(bloco)}
+            className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+          >
+            <Plus className="h-3.5 w-3.5" /> Adicionar ação
+          </button>
+          {podeEditarTudo && (
+            <>
+              <button onClick={() => setRenomearBloco(bloco)} title="Renomear bloco"
+                className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
+                <Pencil className="h-3.5 w-3.5" />
+              </button>
+              <button onClick={() => setExcluirBloco(bloco)} title="Excluir bloco"
+                className="p-1 text-destructive/60 transition-colors hover:text-destructive">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="max-w-5xl px-4 pb-4 md:px-8 md:pb-6">
+    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" onClick={() => navigate('/operacoes')} title="Voltar"
@@ -195,7 +349,7 @@ export default function OperacaoDetalhePage() {
       </BarraFixa>
 
       {/* Ficha do evento */}
-      <section className="glass-strong mb-6 animate-fade-in rounded-2xl p-5 shadow-sm">
+      <section className="glass-strong mb-5 animate-fade-in rounded-2xl p-5 shadow-sm">
         <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {operacao.cliente_nome && (
             <p className="flex items-center gap-1.5 text-foreground">
@@ -225,95 +379,116 @@ export default function OperacaoDetalhePage() {
         )}
       </section>
 
-      {/* Checklist */}
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="flex items-center gap-2 text-lg font-bold text-foreground">
-          <ClipboardList className="h-5 w-5 text-primary" /> Checklist da operação
-        </h2>
-        {canEdit || !isMember ? (
-          <div className="flex items-center gap-1.5">
-            {/* Útil depois de trocar o tipo da operação: traz o que falta do
-                pacote novo, sem tocar no que já está em andamento. */}
+      {/* Barra do checklist */}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-bold text-foreground">Checklist da operação</h2>
+        {podeAdicionar && (
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button variant="outline" onClick={aplicarPadrao} disabled={aplicando}>
               <Layers className="mr-1.5 h-4 w-4" />
               {aplicando ? 'Aplicando…' : 'Aplicar ações padrão'}
             </Button>
-            <Button variant="outline" onClick={() => setNovaAberta(true)}>
-              <Plus className="mr-1.5 h-4 w-4" /> Adicionar ação
+            <Button onClick={() => setNovoBlocoAberto(true)}>
+              <Plus className="mr-1.5 h-4 w-4" /> Novo bloco
             </Button>
           </div>
-        ) : null}
+        )}
       </div>
 
       {blocos.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          Este tipo de evento ainda não tem ações padrão. {podeEditarTudo ? 'Adicione ações por aqui, ou peça ao admin para montar o padrão do tipo.' : ''}
+          Este tipo de evento ainda não tem ações padrão.
+          {podeAdicionar ? ' Crie um bloco por aqui, ou peça ao admin para montar o padrão do tipo.' : ''}
         </div>
       ) : (
-        blocos.map(([bloco, lista]) => (
-          <section key={bloco} className="mb-5 animate-fade-in">
-            <h3 className="mb-2 text-[13px] font-bold uppercase tracking-wide text-muted-foreground">{bloco}</h3>
-            <div className="overflow-hidden rounded-xl border border-border">
-              {lista.map((a, i) => {
-                const atrasada = a.status !== 'Concluído' && !!a.delivery_date && a.delivery_date < hoje;
-                const podeMexer = podeEditarAcao(a);
-                return (
-                  <div key={a.id}
-                    className={`flex flex-wrap items-center gap-2 px-3 py-2.5 ${i > 0 ? 'border-t border-border/60' : ''} ${a.status === 'Concluído' ? 'opacity-70' : ''}`}>
-                    {/* Status */}
-                    <select
-                      value={a.status}
-                      disabled={!podeMexer}
-                      onChange={(e) => mudar(a, { status: e.target.value as StatusAcao })}
-                      className={`rounded-full px-2 py-1 text-[11.5px] font-semibold focus:outline-none disabled:cursor-not-allowed ${statusCls(a.status)}`}
-                    >
-                      {STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
+        <>
+          {/* Desktop: uma tabela por bloco */}
+          <div className="hidden md:block">
+            {blocos.map(([bloco, lista]) => (
+              <div key={bloco} className="glass mb-4 overflow-hidden rounded-2xl">
+                {cabecalhoDoBloco(bloco)}
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2.5 text-left" style={{ minWidth: 220 }}>O que fazer</th>
+                      <th className="w-32 px-4 py-2.5 text-left">Responsável</th>
+                      <th className="w-28 px-4 py-2.5 text-center">Dias p/ entrega</th>
+                      <th className="w-36 px-4 py-2.5 text-left">Data de entrega</th>
+                      <th className="w-32 px-4 py-2.5 text-left">Status</th>
+                      <th className="w-20 px-4 py-2.5" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((a) => (
+                      <tr key={a.id} className={`border-b border-border/60 last:border-0 ${rowClass(a.status)}`}>
+                        <td className="px-4 py-2">{campoTexto(a)}</td>
+                        <td className="px-4 py-2">
+                          <ResponsavelPicker
+                            value={a.responsible ?? ''}
+                            options={nomesEquipe}
+                            onChange={(nome) => mudar(a, 'responsible', nome)}
+                            canEdit={podeEditarTudo}
+                          />
+                        </td>
+                        <td className="px-4 py-2 text-center">{campoDias(a)}</td>
+                        <td className="px-4 py-2">{campoData(a)}</td>
+                        <td className="px-4 py-2">{campoStatus(a)}</td>
+                        <td className="px-4 py-2">{acoesDaLinha(a)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+          </div>
 
-                    <div className="min-w-0 flex-1">
-                      <p className={`text-[13.5px] text-foreground ${a.status === 'Concluído' ? 'line-through' : ''}`}>
-                        {a.what_to_do}
-                      </p>
-                      {a.notes && (
-                        <p className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-muted-foreground">
-                          <StickyNote className="h-3 w-3 shrink-0" /> {a.notes}
-                        </p>
-                      )}
-                    </div>
-
-                    <span className={`shrink-0 text-[12px] ${atrasada ? 'font-semibold text-destructive' : 'text-muted-foreground'}`}
-                      title={a.days_to_delivery != null ? `${a.days_to_delivery} dia(s) antes do evento` : undefined}>
-                      {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM') : '—'}
-                    </span>
-
-                    <ResponsavelPicker
-                      value={a.responsible ?? ''}
-                      options={nomesEquipe}
-                      onChange={(nome) => mudar(a, { responsible: nome })}
-                      canEdit={podeEditarTudo}
-                    />
-
-                    {podeMexer && (
-                      <div className="flex shrink-0 items-center">
-                        <button type="button" title="Editar ação"
-                          onClick={() => { setEditAcao(a); setEditTexto(a.what_to_do); setEditNotas(a.notes ?? ''); }}
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        {podeEditarTudo && (
-                          <button type="button" title="Excluir ação" onClick={() => setExcluirAcao(a)}
-                            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
+          {/* Celular: cartões empilhados */}
+          <div className="space-y-4 md:hidden">
+            {blocos.map(([bloco, lista]) => (
+              <div key={bloco} className="glass overflow-hidden rounded-2xl">
+                {cabecalhoDoBloco(bloco)}
+                <div className="divide-y divide-border/60">
+                  {lista.map((a) => (
+                    <div key={a.id} className={`space-y-2 p-4 ${rowClass(a.status)}`}>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
+                          {campoTexto(a)}
+                        </div>
+                        {acoesDaLinha(a)}
                       </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        ))
+                      <div>
+                        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Responsável</span>
+                        <div className="mt-0.5">
+                          <ResponsavelPicker
+                            value={a.responsible ?? ''}
+                            options={nomesEquipe}
+                            onChange={(nome) => mudar(a, 'responsible', nome)}
+                            canEdit={podeEditarTudo}
+                          />
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-end gap-3">
+                        <div>
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dias p/ entrega</span>
+                          {campoDias(a)}
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Data de entrega</span>
+                          {campoData(a)}
+                        </div>
+                        <div>
+                          <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status</span>
+                          {campoStatus(a)}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <OperacaoFormDialog
@@ -322,61 +497,36 @@ export default function OperacaoDetalhePage() {
         operacao={operacao}
       />
 
-      {/* Nova ação */}
-      <Dialog open={novaAberta} onOpenChange={setNovaAberta}>
-        <DialogContent className="glass-strong sm:max-w-md">
-          <DialogHeader><DialogTitle>Adicionar ação</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Bloco</label>
-              <ComboboxBusca value={novaBloco} onChange={setNovaBloco} options={nomesDosBlocos}
-                placeholder="Escolher ou criar um bloco…" maxLength={60} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
-              <Textarea value={novaTexto} onChange={(e) => setNovaTexto(e.target.value)} rows={2} maxLength={300} autoFocus />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Prazo (dias antes do evento)</label>
-              <Input type="number" min={0} value={novaDias} onChange={(e) => setNovaDias(e.target.value)} placeholder="Ex.: 15" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setNovaAberta(false)}>Cancelar</Button>
-            <Button onClick={salvarNova}>Adicionar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* Editar texto/observações da ação */}
-      <Dialog open={!!editAcao} onOpenChange={(o) => { if (!o) setEditAcao(null); }}>
-        <DialogContent className="glass-strong sm:max-w-md">
-          <DialogHeader><DialogTitle>Editar ação</DialogTitle></DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">O que fazer</label>
-              <Textarea value={editTexto} onChange={(e) => setEditTexto(e.target.value)} rows={2} maxLength={300} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Observações</label>
-              <Textarea value={editNotas} onChange={(e) => setEditNotas(e.target.value)} rows={2} maxLength={500}
-                placeholder="Anotações da execução" />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditAcao(null)}>Cancelar</Button>
-            <Button onClick={salvarEdicao}>Salvar</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <InputDialog
+        open={novoBlocoAberto}
+        onOpenChange={setNovoBlocoAberto}
+        title="Novo bloco"
+        placeholder='Ex.: "Comercial", "Pré-produção", "Dia do evento"'
+        onConfirm={salvarNovoBloco}
+      />
+      <InputDialog
+        open={!!renomearBloco}
+        onOpenChange={(o) => { if (!o) setRenomearBloco(null); }}
+        title="Renomear bloco"
+        defaultValue={renomearBloco ?? ''}
+        onConfirm={aplicarRenomearBloco}
+      />
 
       <ConfirmDialog
         open={!!excluirAcao}
         onOpenChange={(o) => { if (!o) setExcluirAcao(null); }}
         title="Excluir ação"
-        description={`"${excluirAcao?.what_to_do ?? ''}" será removida do checklist.`}
+        description={`"${excluirAcao?.what_to_do || 'Ação sem descrição'}" será removida do checklist.`}
         confirmLabel="Excluir"
         onConfirm={confirmarExcluirAcao}
+      />
+      <ConfirmDialog
+        open={!!excluirBloco}
+        onOpenChange={(o) => { if (!o) setExcluirBloco(null); }}
+        title="Excluir bloco"
+        description={`O bloco "${excluirBloco ?? ''}" e todas as ações dele saem desta operação.`}
+        confirmLabel="Excluir"
+        onConfirm={confirmarExcluirBloco}
       />
     </div>
   );
