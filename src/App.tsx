@@ -21,6 +21,11 @@ const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
 const AdminPage = lazy(() => import("./pages/AdminPage"));
 const GerenciarEventosPage = lazy(() => import("./pages/GerenciarEventosPage"));
+const OperacoesPage = lazy(() => import("./pages/OperacoesPage"));
+const OperacaoFormPage = lazy(() => import("./pages/OperacaoFormPage"));
+const OperacaoDetalhePage = lazy(() => import("./pages/OperacaoDetalhePage"));
+const ProximasAcoesOperacoesPage = lazy(() => import("./pages/ProximasAcoesOperacoesPage"));
+const EditarAcoesEventosPage = lazy(() => import("./pages/EditarAcoesEventosPage"));
 const CrmLayout = lazy(() => import("./pages/crm/CrmLayout"));
 const FunilPage = lazy(() => import("./pages/crm/FunilPage"));
 const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
@@ -140,6 +145,13 @@ function AppRoutes() {
           <Route path="/eventos/:id" element={<ProtectedRoute feature="eventos"><EventoDetalhePage /></ProtectedRoute>} />
           <Route path="/eventos/:id/editar" element={<ProtectedRoute feature="eventos"><EventoFormPage /></ProtectedRoute>} />
           <Route path="/proximas-acoes" element={<ProtectedRoute feature="proximas_acoes"><ProximasAcoesPage /></ProtectedRoute>} />
+          {/* Módulo Operações (grupo "Gerenciar Eventos" no menu) */}
+          <Route path="/operacoes" element={<ProtectedRoute feature="operacoes"><OperacoesPage /></ProtectedRoute>} />
+          <Route path="/operacoes/nova" element={<ProtectedRoute feature="operacoes"><OperacaoFormPage /></ProtectedRoute>} />
+          <Route path="/operacoes/:id" element={<ProtectedRoute feature="operacoes"><OperacaoDetalhePage /></ProtectedRoute>} />
+          <Route path="/operacoes/:id/editar" element={<ProtectedRoute feature="operacoes"><OperacaoFormPage /></ProtectedRoute>} />
+          <Route path="/operacoes-acoes" element={<ProtectedRoute feature="operacoes_acoes"><ProximasAcoesOperacoesPage /></ProtectedRoute>} />
+          <Route path="/editar-acoes-eventos" element={<ProtectedRoute><EditarAcoesEventosPage /></ProtectedRoute>} />
           <Route path="/crm" element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/crm/funil" replace />} />
             <Route path="funil" element={<FunilPage />} />

@@ -15,6 +15,12 @@ export default function TopBar() {
     path.startsWith('/eventos/') ? 'Evento' :
     path === '/eventos' ? 'Calendário' :
     path.startsWith('/proximas-acoes') ? 'Próximas Ações' :
+    path.startsWith('/operacoes-acoes') ? 'Próximas Ações' :
+    path.startsWith('/operacoes/nova') ? 'Nova Operação' :
+    path.startsWith('/operacoes/') && path.includes('/editar') ? 'Editar Operação' :
+    path.startsWith('/operacoes/') ? 'Operação' :
+    path.startsWith('/operacoes') ? 'Operações' :
+    path.startsWith('/editar-acoes-eventos') ? 'Editar ações de eventos' :
     path.startsWith('/crm') ? 'CRM' :
     path.startsWith('/nossas-solucoes') ? 'Nossas Soluções' :
     path.startsWith('/meus-dados') ? 'Meus Dados' :

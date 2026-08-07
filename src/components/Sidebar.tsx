@@ -9,7 +9,7 @@ import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -32,6 +32,17 @@ const NAV: Entrada[] = [
       { label: 'Calendário', href: '/eventos', icon: CalendarDays, feature: 'eventos' },
       { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
       { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: FolderCog, soAdmin: true },
+    ],
+  },
+  // O ciclo do evento FECHADO: cadastrar a operação, executar o checklist, e
+  // (para o admin) padronizar as ações de cada tipo.
+  {
+    label: 'Gerenciar Eventos',
+    icon: PartyPopper,
+    filhos: [
+      { label: 'Operações', href: '/operacoes', icon: ClipboardList, feature: 'operacoes' },
+      { label: 'Próximas Ações', href: '/operacoes-acoes', icon: ListChecks, feature: 'operacoes_acoes' },
+      { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: FolderCog, soAdmin: true },
     ],
   },
   { label: 'CRM', href: '/crm', icon: Contact, feature: 'crm' },

@@ -1,0 +1,46 @@
+# Operações (menu "Gerenciar Eventos")
+
+O ciclo do evento **fechado**: o buffet cadastra a operação e recebe o
+checklist que a Regra 3 padronizou para aquele tipo de evento. É o espelho de
+Ações de Vendas — lá o calendário de campanhas, aqui a execução dos eventos.
+
+## As três telas
+
+| Tela | Rota | Quem vê |
+|---|---|---|
+| Operações | `/operacoes` | funcionalidade `operacoes` |
+| Próximas Ações | `/operacoes-acoes` | funcionalidade `operacoes_acoes` |
+| Editar ações de eventos | `/editar-acoes-eventos` | só admin |
+
+## Como funciona
+
+1. Em **Editar ações de eventos**, o admin mantém os TIPOS (Social,
+   Corporativo, Encomenda — e os que criar) e, para cada tipo, os blocos e as
+   ações padrão, com prazo em dias ANTES da data do evento. Tipos desativados
+   somem do dropdown do usuário, sem perder o histórico.
+2. Em **Operações → Nova operação**, o usuário informa data, nome, tipo,
+   cliente, título do negócio, convidados, valor da proposta, local,
+   responsável e observações. Ao salvar, o checklist do tipo é instanciado com
+   as datas calculadadas. Por isso o tipo não muda depois de criado.
+3. **Próximas Ações** enfileira as ações de todas as operações pelo prazo, com
+   filtros por status/responsável e edição inline.
+
+## Dados (schema `calendario`, tabelas `operacao_*`)
+
+- `operacao_tipos` — catálogo de tipos (admin).
+- `operacoes` — a operação em si (`user_id` = dono do buffet).
+- `operacao_acoes` — o checklist instanciado.
+- `operacao_templates` — o padrão de cada tipo (admin).
+- `operacao_clientes` — nomes de cliente já usados, por buffet, para o
+  autocomplete do formulário. **Não é o CRM**: o módulo não lê nem escreve nada
+  no schema `public` de propósito — a integração com o CRM fica para depois.
+
+O RLS espelha `events`/`actions`: dono tudo; membro lê; `admin_equipe` edita
+tudo; `editor` atualiza só as ações em que é o responsável (casado por nome,
+como nas campanhas); admin do sistema tudo.
+
+## Mudar o padrão depois
+
+Alterações nos templates valem para operações **novas**. As já criadas não são
+tocadas — o checklist em andamento pertence ao buffet (mesma regra dos pacotes
+de Ações de Vendas).

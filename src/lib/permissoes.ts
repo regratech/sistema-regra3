@@ -13,6 +13,8 @@ import { cal } from '@/integrations/supabase/client';
 export type FuncionalidadeKey =
   | 'eventos'
   | 'proximas_acoes'
+  | 'operacoes'
+  | 'operacoes_acoes'
   | 'crm'
   | 'solucoes'
   | 'meus_dados'
@@ -39,6 +41,18 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Próximas Ações',
     descricao: 'Lista de ações a executar, com responsáveis e prazos.',
     rota: '/proximas-acoes',
+  },
+  {
+    key: 'operacoes',
+    label: 'Operações',
+    descricao: 'Eventos fechados em execução: cadastro e checklist de cada operação.',
+    rota: '/operacoes',
+  },
+  {
+    key: 'operacoes_acoes',
+    label: 'Próximas Ações (Operações)',
+    descricao: 'Lista de ações das operações, com responsáveis e prazos.',
+    rota: '/operacoes-acoes',
   },
   {
     key: 'crm',

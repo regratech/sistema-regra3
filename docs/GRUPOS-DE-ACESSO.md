@@ -54,6 +54,8 @@ escolhidas em cada grupo.
 |---|---|
 | `eventos` | Calendário (`/eventos`), dentro de "Ações de Vendas" |
 | `proximas_acoes` | Próximas Ações (`/proximas-acoes`) |
+| `operacoes` | Operações (`/operacoes`), dentro de "Gerenciar Eventos" |
+| `operacoes_acoes` | Próximas Ações das operações (`/operacoes-acoes`) |
 | `crm` | CRM (`/crm`) — **também bloqueado no RLS** |
 | `solucoes` | Soluções Regra 3 (`/nossas-solucoes`) |
 | `meus_dados` | Meus Dados (`/meus-dados`) |
