@@ -7,10 +7,13 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useMembership } from '@/hooks/use-membership';
 import { getMyMembers } from '@/lib/supabase-store';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
-  getTipos, getClientesSugestoes, criarOperacao, updateOperacao, type Operacao,
+  getTipos, getClientesSugestoes, criarOperacao, updateOperacao,
+  COR_TIPO_PADRAO, type Operacao,
 } from '@/lib/operacoes-store';
 import ComboboxBusca from '@/components/ComboboxBusca';
+import TipoPicker from '@/components/operacoes/TipoPicker';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,6 +35,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
   const editando = !!operacao;
   const qc = useQueryClient();
   const { user } = useAuth();
+  const { isAdmin } = useIsAdmin();
   const { ownerId } = useMembership();
   // Membro cria no calendário do dono; dono (e admin) no próprio.
   const donoId = ownerId ?? user?.id ?? '';
@@ -54,7 +58,6 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
     queryKey: ['membros', donoId], enabled: open && !!donoId, queryFn: () => getMyMembers(donoId),
   });
   const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
-  const trocouTipo = editando && !!tipoKey && tipoKey !== operacao?.tipo_key;
 
   // Recarrega os campos a cada abertura (nova operação ou edição de outra).
   useEffect(() => {
@@ -135,19 +138,29 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
           </div>
           <div>
             <label className={label}>Tipo de evento *</label>
-            <select value={tipoKey} onChange={(e) => setTipoKey(e.target.value)}
-              className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30">
-              <option value="">Escolha o tipo…</option>
-              {tipos.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}
-            </select>
-            {/* Trocar o tipo não mexe no checklist em andamento: as ações já
-                criadas são trabalho do buffet. O pacote do tipo novo entra por
-                escolha, no botão do checklist. */}
-            {trocouTipo && (
-              <p className="mt-1.5 text-[11.5px] text-amber-600 dark:text-amber-400">
-                O checklist atual continua como está. Para trazer as ações padrão
-                do novo tipo, use “Aplicar ações padrão” na tela da operação.
-              </p>
+            {/* Depois de criada, a operação não troca de tipo: o checklist
+                nasceu do tipo escolhido e já está sendo executado — trocar
+                deixaria a operação classificada como uma coisa e trabalhando
+                como outra. */}
+            {editando ? (
+              <>
+                <p className="glass-input flex cursor-not-allowed items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground">
+                  <span className="h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: tipos.find((x) => x.key === tipoKey)?.color ?? COR_TIPO_PADRAO }} />
+                  {tipos.find((x) => x.key === tipoKey)?.label ?? tipoKey}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-muted-foreground">
+                  O tipo não muda depois de criada — ele define o checklist da operação.
+                </p>
+              </>
+            ) : (
+              <TipoPicker
+                tipos={tipos}
+                value={tipoKey}
+                onChange={setTipoKey}
+                podeCriar={isAdmin}
+                className="px-3 py-2"
+              />
             )}
           </div>
           <div className="sm:col-span-2">

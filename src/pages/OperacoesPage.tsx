@@ -9,6 +9,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
+import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import {
@@ -17,6 +18,7 @@ import {
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
+import TipoPicker from '@/components/operacoes/TipoPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,6 +29,7 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 
 export default function OperacoesPage() {
   const { user } = useAuth();
+  const { isAdmin } = useIsAdmin();
   const { isMember, canEdit } = useMembership();
   const podeEditar = !isMember || canEdit;
   const navigate = useNavigate();
@@ -65,6 +68,13 @@ export default function OperacoesPage() {
   const meses = useMemo(
     () => [...new Set(operacoes.map((o) => o.event_date.slice(0, 7)))].sort(),
     [operacoes],
+  );
+
+  // Tipos no filtro: os ativos e também os desativados que ainda têm operação
+  // (senão sumiria o filtro de um evento que está na tela).
+  const tiposVisiveis = useMemo(
+    () => tipos.filter((x) => x.active || operacoes.some((o) => o.tipo_key === x.key)),
+    [tipos, operacoes],
   );
 
   const q = busca.trim().toLowerCase();
@@ -128,6 +138,17 @@ export default function OperacoesPage() {
                 <option key={m} value={m}>{format(parseISO(m + '-01'), 'MMMM yyyy', { locale: ptBR })}</option>
               ))}
             </select>
+            {/* Filtro por tipo: dropdown com busca e "Todos os tipos". O admin
+                cadastra um tipo novo pelo próprio seletor. */}
+            <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
+              <TipoPicker
+                tipos={tiposVisiveis}
+                value={tipoFiltro}
+                onChange={setTipoFiltro}
+                permiteTodos
+                podeCriar={isAdmin}
+              />
+            </div>
             {podeEditar && (
               <Button onClick={() => setForm('nova')} className="shrink-0 lg:hidden">
                 <Plus className="h-4 w-4 sm:mr-1.5" />
@@ -137,30 +158,6 @@ export default function OperacoesPage() {
           </div>
         </div>
       </BarraFixa>
-
-      {/* Filtro por tipo — mesmas pílulas coloridas das categorias do Calendário */}
-      {tipos.length > 0 && (
-        <div className="mb-6 flex flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
-          {tipos.filter((x) => x.active || operacoes.some((o) => o.tipo_key === x.key)).map((x) => {
-            const ativo = tipoFiltro === x.key;
-            return (
-              <button
-                key={x.key}
-                onClick={() => setTipoFiltro(ativo ? '' : x.key)}
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-all sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
-                style={{
-                  backgroundColor: ativo ? `${x.color}33` : 'transparent',
-                  borderColor: ativo ? x.color : 'hsl(var(--border))',
-                  color: 'hsl(var(--foreground))',
-                }}
-              >
-                <span className="h-2 w-2 shrink-0 rounded-full sm:h-3 sm:w-3" style={{ backgroundColor: x.color }} />
-                {x.label}
-              </button>
-            );
-          })}
-        </div>
-      )}
 
       {isLoading ? (
         <div className="flex min-h-[40vh] items-center justify-center">

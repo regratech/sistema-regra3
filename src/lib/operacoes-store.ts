@@ -23,12 +23,24 @@ export interface OperacaoTipo {
 }
 
 /** Cor de fallback quando o tipo sumiu ou ainda não carregou. */
-export const COR_TIPO_PADRAO = '#6b7280';
+export const COR_TIPO_PADRAO = '#7D6B57';
 
-/** Paleta sugerida no seletor de cor do admin. */
+/**
+ * Paleta da marca Regra 3 — os mesmos tons das categorias do Calendário
+ * (dourado, petróleo, terracota) e variações que convivem com eles. Nada de
+ * azul/roxo de biblioteca: o sistema inteiro é terroso.
+ */
 export const CORES_SUGERIDAS = [
-  '#d38f24', '#2563eb', '#16a34a', '#dc2626', '#7c3aed',
-  '#db2777', '#0891b2', '#ca8a04', '#4b5563', '#ea580c',
+  '#C8912E', // dourado (marca)
+  '#8A6420', // dourado escuro
+  '#B26E4A', // terracota (marca)
+  '#8C5638', // terracota escura
+  '#3E7C86', // petróleo (marca)
+  '#2C5B63', // petróleo escuro
+  '#6B7F5E', // sálvia
+  '#9E5B4E', // telha
+  '#7D6B57', // areia escura
+  '#4B5563', // grafite
 ];
 
 export interface Operacao {
