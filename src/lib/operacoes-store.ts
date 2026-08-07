@@ -155,8 +155,15 @@ export async function deleteTipo(key: string): Promise<void> {
 
 // ── Operações ─────────────────────────────────────────────────────────────
 
-export async function getOperacoes(): Promise<Operacao[]> {
-  const { data, error } = await t('operacoes').select('*').order('event_date', { ascending: true });
+/**
+ * Operações visíveis. O RLS já isola por buffet — o `userId` existe para o
+ * ADMIN, que enxerga todos e precisa escolher de quem quer ver (mesma lógica
+ * do calendário de campanhas).
+ */
+export async function getOperacoes(userId?: string | null): Promise<Operacao[]> {
+  let q = t('operacoes').select('*').order('event_date', { ascending: true });
+  if (userId) q = q.eq('user_id', userId);
+  const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as Operacao[];
 }
@@ -205,8 +212,11 @@ export async function deleteOperacao(id: string): Promise<void> {
 
 // ── Clientes (sugestões; não é o CRM) ─────────────────────────────────────
 
-export async function getClientesSugestoes(): Promise<string[]> {
-  const { data, error } = await t('operacao_clientes').select('nome').order('nome');
+export async function getClientesSugestoes(ownerId?: string | null): Promise<string[]> {
+  let q = t('operacao_clientes').select('nome').order('nome');
+  // Admin enxerga todos os buffets: sem recorte, sugeriria cliente de outro.
+  if (ownerId) q = q.eq('owner_id', ownerId);
+  const { data, error } = await q;
   if (error) throw error;
   return ((data ?? []) as Array<{ nome: string }>).map((c) => c.nome);
 }
@@ -232,11 +242,14 @@ export async function getAcoesDaOperacao(operacaoId: string): Promise<OperacaoAc
   return (data ?? []) as OperacaoAcao[];
 }
 
-/** Todas as ações visíveis (RLS escopa) — Próximas Ações e barras de andamento. */
-export async function getTodasAcoes(): Promise<OperacaoAcao[]> {
-  const { data, error } = await t('operacao_acoes')
+/** Todas as ações visíveis (RLS escopa) — Próximas Ações e barras de andamento.
+ *  `userId` recorta por buffet, para o admin escolher de quem ver. */
+export async function getTodasAcoes(userId?: string | null): Promise<OperacaoAcao[]> {
+  let q = t('operacao_acoes')
     .select('*')
     .order('delivery_date', { ascending: true, nullsFirst: false });
+  if (userId) q = q.eq('user_id', userId);
+  const { data, error } = await q;
   if (error) throw error;
   return (data ?? []) as OperacaoAcao[];
 }

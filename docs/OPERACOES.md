@@ -50,6 +50,20 @@ O RLS espelha `events`/`actions`: dono tudo; membro lê; `admin_equipe` edita
 tudo; `editor` atualiza só as ações em que é o responsável (casado por nome,
 como nas campanhas); admin do sistema tudo.
 
+## Escopo por buffet
+
+Cada buffet vê só as operações dele — o RLS já isola. O **admin** enxerga
+todos, então escolhe um no seletor de usuário, igual em Ver Campanhas e
+Próximas Ações; a escolha é a mesma das outras telas (`r3.adminSelectedUser`),
+para não ter que reescolher a cada aba. Sem escolher, a tela pede a seleção em
+vez de misturar buffets.
+
+O buffet em foco define de quem são as operações listadas, de quem é a equipe
+oferecida no "responsável", quais nomes de cliente aparecem no autocomplete e,
+principalmente, **em qual buffet a operação nova é criada** — por isso a tela
+passa esse dado ao formulário em vez de o diálogo ler o seletor por conta
+própria (ele monta junto com a página e ficaria com o valor anterior).
+
 ## Mudar o padrão depois
 
 Alterações nos templates valem para operações **novas**. As já criadas não são

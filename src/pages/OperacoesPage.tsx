@@ -8,15 +8,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
-import { useAuth } from '@/contexts/AuthContext';
-import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
+import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import {
   getOperacoes, getTodasAcoes, getTipos, deleteOperacao,
   COR_TIPO_PADRAO, type Operacao,
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
+import AdminUserPicker from '@/components/AdminUserPicker';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -28,9 +28,9 @@ import {
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export default function OperacoesPage() {
-  const { user } = useAuth();
-  const { isAdmin } = useIsAdmin();
   const { isMember, canEdit } = useMembership();
+  // Admin vê todos os buffets, então escolhe um; dono/membro já vêm escopados.
+  const { isAdmin, buffetId, owners, adminUserId, setAdminUserId, esperando } = useOperacoesEscopo();
   const podeEditar = !isMember || canEdit;
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -42,9 +42,13 @@ export default function OperacoesPage() {
   // Popup de criar/editar: null fechado, 'nova' criação, ou a operação em edição.
   const [form, setForm] = useState<'nova' | Operacao | null>(null);
 
-  const { data: operacoes = [], isLoading } = useQuery({ queryKey: ['operacoes'], enabled: !!user, queryFn: getOperacoes });
-  const { data: acoes = [] } = useQuery({ queryKey: ['operacao-acoes-todas'], enabled: !!user, queryFn: getTodasAcoes });
-  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: !!user, queryFn: () => getTipos(false) });
+  const { data: operacoes = [], isLoading } = useQuery({
+    queryKey: ['operacoes', buffetId], enabled: !!buffetId, queryFn: () => getOperacoes(buffetId),
+  });
+  const { data: acoes = [] } = useQuery({
+    queryKey: ['operacao-acoes-todas', buffetId], enabled: !!buffetId, queryFn: () => getTodasAcoes(buffetId),
+  });
+  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
 
   const tipoDe = useMemo(
     () => Object.fromEntries(tipos.map((x) => [x.key, x])) as Record<string, (typeof tipos)[number]>,
@@ -117,6 +121,11 @@ export default function OperacoesPage() {
           <ClipboardList className="h-6 w-6 text-primary" /> Operações
         </h1>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          {isAdmin && (
+            <div className="shrink-0">
+              <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />
+            </div>
+          )}
           <div className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
@@ -159,7 +168,12 @@ export default function OperacoesPage() {
         </div>
       </BarraFixa>
 
-      {isLoading ? (
+      {isAdmin && !adminUserId ? (
+        <div className="glass rounded-2xl p-12 text-center">
+          <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
+          <p className="text-lg font-semibold text-muted-foreground">Selecione um usuário para ver as operações</p>
+        </div>
+      ) : isLoading || esperando ? (
         <div className="flex min-h-[40vh] items-center justify-center">
           <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
         </div>
@@ -279,6 +293,7 @@ export default function OperacoesPage() {
         open={!!form}
         onOpenChange={(o) => { if (!o) setForm(null); }}
         operacao={form === 'nova' ? null : form}
+        buffetId={buffetId}
         // Criou → abre direto o checklist novo; editou → a lista já recarrega.
         onSalvo={(op) => { if (form === 'nova') navigate(`/operacoes/${op.id}`); }}
       />

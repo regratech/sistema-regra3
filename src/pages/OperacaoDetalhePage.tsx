@@ -62,8 +62,11 @@ export default function OperacaoDetalhePage() {
     queryKey: ['operacao-acoes', id], enabled: !!id, queryFn: () => getAcoesDaOperacao(id!),
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
+  // A equipe é a do buffet DONO da operação — o admin abrindo a operação de um
+  // cliente precisa ver os membros daquele buffet, não os dele.
+  const donoDaOperacao = operacao?.user_id ?? donoId;
   const { data: membros = [] } = useQuery({
-    queryKey: ['membros', donoId], enabled: !!donoId, queryFn: () => getMyMembers(donoId),
+    queryKey: ['membros', donoDaOperacao], enabled: !!donoDaOperacao, queryFn: () => getMyMembers(donoDaOperacao),
   });
   const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
 

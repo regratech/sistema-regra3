@@ -9,9 +9,9 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO, addDays } from 'date-fns';
 import { toast } from 'sonner';
-import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
+import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
   getOperacoes, getTodasAcoes, getTipos, updateAcao,
@@ -19,10 +19,11 @@ import {
 } from '@/lib/operacoes-store';
 import type { DbAction, DbEvent } from '@/lib/supabase-store';
 import BarraFixa from '@/components/BarraFixa';
+import AdminUserPicker from '@/components/AdminUserPicker';
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
 import ResponsavelPicker, { ResponsavelFilter, SEM_RESPONSAVEL } from '@/components/ResponsavelPicker';
 import {
-  CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search,
+  CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users,
 } from 'lucide-react';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
@@ -56,24 +57,28 @@ export default function ProximasAcoesOperacoesPage() {
   const [soMinhas, setSoMinhas] = useState(true);
   const [responsavelFilter, setResponsavelFilter] = useState('');
 
-  const { user } = useAuth();
   const { isAdmin } = useIsAdmin();
-  const { isMember, isEditor, isTeamAdmin, name: myName, ownerId } = useMembership();
+  const { isMember, isEditor, isTeamAdmin, name: myName } = useMembership();
   const isFullEditor = !isMember || isTeamAdmin;
   const canAssign = isFullEditor;
   const canEditAcao = (a: OperacaoAcao) =>
     isFullEditor || (isEditor && (a.responsible ?? '') === (myName ?? ''));
 
   const qc = useQueryClient();
-  const acoesKey = ['operacao-acoes-todas'];
+  // Admin vê todos os buffets, então escolhe um; dono/membro já vêm escopados.
+  const { buffetId, owners, adminUserId, setAdminUserId } = useOperacoesEscopo();
+  const acoesKey = ['operacao-acoes-todas', buffetId];
 
-  const { data: acoes = [], isLoading } = useQuery({ queryKey: acoesKey, enabled: !!user, queryFn: getTodasAcoes });
-  const { data: operacoes = [] } = useQuery({ queryKey: ['operacoes'], enabled: !!user, queryFn: getOperacoes });
-  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: !!user, queryFn: () => getTipos(false) });
+  const { data: acoes = [], isLoading } = useQuery({
+    queryKey: acoesKey, enabled: !!buffetId, queryFn: () => getTodasAcoes(buffetId),
+  });
+  const { data: operacoes = [] } = useQuery({
+    queryKey: ['operacoes', buffetId], enabled: !!buffetId, queryFn: () => getOperacoes(buffetId),
+  });
+  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
 
-  const donoId = ownerId ?? user?.id ?? '';
   const { data: membros = [] } = useQuery({
-    queryKey: ['membros', donoId], enabled: !!donoId, queryFn: () => getMyMembers(donoId),
+    queryKey: ['membros', buffetId], enabled: !!buffetId, queryFn: () => getMyMembers(buffetId!),
   });
   const responsibleNames = useMemo(() => membros.map((m) => m.name), [membros]);
 
@@ -315,6 +320,7 @@ export default function ProximasAcoesOperacoesPage() {
         <h1 className="mb-3 text-2xl font-bold text-foreground lg:hidden">Próximas Ações</h1>
 
         <div className="flex flex-wrap items-center gap-3">
+          {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
           {isMember && (
             <div className="inline-flex overflow-hidden rounded-lg border border-border">
               <button type="button" onClick={() => setSoMinhas(true)}
@@ -363,7 +369,12 @@ export default function ProximasAcoesOperacoesPage() {
         </div>
       </BarraFixa>
 
-      {viewMode === 'calendar' ? (
+      {isAdmin && !adminUserId ? (
+        <div className="glass rounded-2xl p-12 text-center">
+          <Users className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
+          <p className="text-lg font-semibold text-muted-foreground">Selecione um usuário para ver as ações</p>
+        </div>
+      ) : viewMode === 'calendar' ? (
         <EventCalendar
           acoes={paraCalendario(calendarAcoes)}
           eventosMap={operacoesComoEventos}

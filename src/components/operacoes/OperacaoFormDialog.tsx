@@ -4,10 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { useAuth } from '@/contexts/AuthContext';
-import { useMembership } from '@/hooks/use-membership';
+import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import { getMyMembers } from '@/lib/supabase-store';
-import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
   getTipos, getClientesSugestoes, criarOperacao, updateOperacao,
   COR_TIPO_PADRAO, type Operacao,
@@ -27,18 +25,22 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   /** Operação em edição; null = criar uma nova. */
   operacao: Operacao | null;
+  /**
+   * Buffet dono da operação nova. Vem de quem abriu o diálogo (a tela sabe qual
+   * buffet está em foco) — ler o seletor daqui daria valor velho, porque este
+   * componente monta junto com a página e não é remontado a cada troca.
+   */
+  buffetId?: string | null;
   /** Chamado após salvar (na criação recebe a operação nova). */
   onSalvo?: (op: Operacao) => void;
 }
 
-export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSalvo }: Props) {
+export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffetId, onSalvo }: Props) {
   const editando = !!operacao;
   const qc = useQueryClient();
-  const { user } = useAuth();
-  const { isAdmin } = useIsAdmin();
-  const { ownerId } = useMembership();
-  // Membro cria no calendário do dono; dono (e admin) no próprio.
-  const donoId = ownerId ?? user?.id ?? '';
+  const { isAdmin } = useOperacoesEscopo();
+  // Ao editar, o dono é o que a operação já tem; ao criar, o buffet em foco.
+  const donoId = operacao?.user_id ?? buffetId ?? '';
 
   const [eventDate, setEventDate] = useState('');
   const [name, setName] = useState('');
@@ -53,7 +55,9 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
   const [salvando, setSalvando] = useState(false);
 
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos-ativos'], enabled: open, queryFn: () => getTipos(true) });
-  const { data: clientes = [] } = useQuery({ queryKey: ['operacao-clientes'], enabled: open && !!user, queryFn: getClientesSugestoes });
+  const { data: clientes = [] } = useQuery({
+    queryKey: ['operacao-clientes', donoId], enabled: open && !!donoId, queryFn: () => getClientesSugestoes(donoId),
+  });
   const { data: membros = [] } = useQuery({
     queryKey: ['membros', donoId], enabled: open && !!donoId, queryFn: () => getMyMembers(donoId),
   });
@@ -75,6 +79,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, onSal
   }, [open, operacao]);
 
   const salvar = async () => {
+    if (!donoId) { toast.error('Escolha o buffet no seletor antes de criar a operação'); return; }
     if (!eventDate) { toast.error('Informe a data do evento'); return; }
     if (!name.trim()) { toast.error('Dê um nome ao evento'); return; }
     if (!tipoKey) { toast.error('Escolha o tipo de evento'); return; }
