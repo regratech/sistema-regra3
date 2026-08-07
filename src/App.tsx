@@ -34,9 +34,6 @@ const RedefinirSenhaPage = lazy(() => import("./pages/RedefinirSenhaPage"));
 const SemAcessoPage = lazy(() => import("./pages/SemAcessoPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
-// Assistente de suporte: fica em todas as telas, mas só baixa quando o usuário
-// está logado — visitante na tela de login não paga esse chunk.
-const AssistenteWidget = lazy(() => import("./components/assistente/AssistenteWidget"));
 
 function PageSpinner() {
   return (
@@ -170,11 +167,10 @@ function AppRoutes() {
       </main>
       {/* Fora do <main>: o botão é fixo na viewport e não deve entrar no fluxo
           da página nem no Suspense das rotas. */}
-      {user && acesso.pode('assistente') && (
-        <Suspense fallback={null}>
-          <AssistenteWidget />
-        </Suspense>
-      )}
+      {/* Assistente de suporte desligado por enquanto. Para voltar: renderizar
+          <AssistenteWidget /> aqui (dentro de um Suspense, para quem tem a
+          funcionalidade) e tirar o `oculta` de `assistente` em
+          src/lib/permissoes.ts. O código do widget continua no repositório. */}
     </HeaderActionsProvider>
   );
 }

@@ -27,6 +27,12 @@ export interface Funcionalidade {
   descricao: string;
   /** Rota principal da funcionalidade (null = não é uma tela do menu). */
   rota: string | null;
+  /**
+   * Funcionalidade desligada no momento: some das telas de grupo, mas a chave
+   * continua aqui para não apagar o que já está gravado nos grupos quando ela
+   * voltar.
+   */
+  oculta?: boolean;
 }
 
 export const FUNCIONALIDADES: Funcionalidade[] = [
@@ -83,8 +89,12 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Assistente de suporte',
     descricao: 'Botão de ajuda com IA e abertura de chamados.',
     rota: null,
+    oculta: true, // desligado por enquanto (ver App.tsx)
   },
 ];
+
+/** As que o admin monta nos grupos — sem as desligadas. */
+export const FUNCIONALIDADES_VISIVEIS = FUNCIONALIDADES.filter((f) => !f.oculta);
 
 export const TODAS_AS_FUNCIONALIDADES: FuncionalidadeKey[] = FUNCIONALIDADES.map((f) => f.key);
 

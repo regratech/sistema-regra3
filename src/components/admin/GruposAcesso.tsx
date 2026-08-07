@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  FUNCIONALIDADES, listarGrupos, excluirGrupo,
+  FUNCIONALIDADES_VISIVEIS, listarGrupos, excluirGrupo,
   getGruposDosUsuarios, type GrupoAcesso,
 } from '@/lib/permissoes';
 import { Button } from '@/components/ui/button';
@@ -108,7 +108,7 @@ export default function GruposAcesso() {
                     {g.features.length === 0 ? (
                       <span className="text-xs italic text-muted-foreground">Nenhuma funcionalidade liberada</span>
                     ) : (
-                      FUNCIONALIDADES.filter((f) => g.features.includes(f.key)).map((f) => (
+                      FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key)).map((f) => (
                         <span key={f.key} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                           {f.label}
                         </span>
@@ -121,7 +121,7 @@ export default function GruposAcesso() {
                     <span className="text-xs italic text-muted-foreground">Nenhuma funcionalidade liberada</span>
                   ) : (
                     <div className="flex flex-wrap gap-1.5">
-                      {FUNCIONALIDADES.filter((f) => g.features.includes(f.key)).map((f) => (
+                      {FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key)).map((f) => (
                         <span key={f.key} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                           {f.label}
                         </span>

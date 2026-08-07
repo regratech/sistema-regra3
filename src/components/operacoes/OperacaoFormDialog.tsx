@@ -19,6 +19,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
+import { Lock } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -123,12 +124,15 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
   };
 
   const label = 'mb-0.5 block text-[11.5px] font-medium text-muted-foreground';
+  // Controles 4px mais baixos que o padrão: com 10 campos, isso é o que faz o
+  // formulário caber numa tela de notebook sem rolagem.
+  const campo = 'h-9 text-sm';
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Coluna com miolo rolável: o popup nunca passa da tela e o rodapé com
           os botões fica sempre à vista, mesmo em tela baixa. */}
-      <DialogContent className="glass-strong flex max-h-[92vh] w-[calc(100vw-1.5rem)] flex-col sm:max-w-2xl">
+      <DialogContent className="glass-strong flex max-h-[92vh] w-[calc(100vw-1.5rem)] flex-col gap-3 p-4 sm:max-w-2xl sm:p-5">
         <DialogHeader>
           <DialogTitle>{editando ? 'Editar operação' : 'Nova operação'}</DialogTitle>
           <DialogDescription>
@@ -143,7 +147,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         <div className="-mr-1 grid min-h-0 flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto pr-2 [scrollbar-width:thin] sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
-            <Input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+            <Input className={campo} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
           </div>
           <div>
             <label className={label}>Tipo de evento *</label>
@@ -152,29 +156,28 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
                 deixaria a operação classificada como uma coisa e trabalhando
                 como outra. */}
             {editando ? (
-              <>
-                <p className="glass-input flex cursor-not-allowed items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground">
-                  <span className="h-2.5 w-2.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: tipos.find((x) => x.key === tipoKey)?.color ?? COR_TIPO_PADRAO }} />
-                  {tipos.find((x) => x.key === tipoKey)?.label ?? tipoKey}
-                </p>
-                <p className="mt-1.5 text-[11.5px] text-muted-foreground">
-                  O tipo não muda depois de criada — ele define o checklist da operação.
-                </p>
-              </>
+              <p
+                className="glass-input flex h-9 cursor-not-allowed items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground"
+                title="O tipo não muda depois de criada — ele define o checklist da operação."
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ backgroundColor: tipos.find((x) => x.key === tipoKey)?.color ?? COR_TIPO_PADRAO }} />
+                {tipos.find((x) => x.key === tipoKey)?.label ?? tipoKey}
+                <Lock className="ml-auto h-3 w-3 shrink-0" />
+              </p>
             ) : (
               <TipoPicker
                 tipos={tipos}
                 value={tipoKey}
                 onChange={setTipoKey}
                 podeCriar={isAdmin}
-                className="px-3 py-2"
+                className="h-9 px-3 py-0"
               />
             )}
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Nome do evento *</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)}
+            <Input className={campo} value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Casamento Ana & Pedro" maxLength={120} />
           </div>
           <div>
@@ -187,32 +190,33 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
               searchPlaceholder="Buscar cliente ou digitar um novo…"
               emptyLabel="Digite o nome do cliente."
               maxLength={120}
+              className="h-9"
             />
           </div>
           <div>
             <label className={label}>Título do negócio</label>
-            <Input value={titulo} onChange={(e) => setTitulo(e.target.value)}
+            <Input className={campo} value={titulo} onChange={(e) => setTitulo(e.target.value)}
               placeholder="Como o negócio é chamado internamente" maxLength={120} />
           </div>
           <div>
             <label className={label}>Quantidade de convidados</label>
-            <Input type="number" min={0} value={convidados} onChange={(e) => setConvidados(e.target.value)} placeholder="Ex.: 150" />
+            <Input className={campo} type="number" min={0} value={convidados} onChange={(e) => setConvidados(e.target.value)} placeholder="Ex.: 150" />
           </div>
           <div>
             <label className={label}>Valor da proposta (R$)</label>
-            <Input type="number" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 25000,00" />
+            <Input className={campo} type="number" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 25000,00" />
           </div>
           <div>
             <label className={label}>Local do evento</label>
-            <Input value={local} onChange={(e) => setLocal(e.target.value)} placeholder="Salão, endereço…" maxLength={160} />
+            <Input className={campo} value={local} onChange={(e) => setLocal(e.target.value)} placeholder="Salão, endereço…" maxLength={160} />
           </div>
           <div>
             <label className={label}>Responsável</label>
-            <ResponsavelPicker value={responsavel} options={nomesEquipe} onChange={setResponsavel} />
+            <ResponsavelPicker value={responsavel} options={nomesEquipe} onChange={setResponsavel} className="h-9 w-full justify-between" />
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Observações importantes</label>
-            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2}
+            <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="min-h-0 text-sm"
               placeholder="Restrições alimentares, combinados, detalhes do contrato…" maxLength={2000} />
           </div>
         </div>
