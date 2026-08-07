@@ -16,9 +16,20 @@ export type StatusAcao = 'Pendente' | 'Iniciado' | 'Concluído';
 export interface OperacaoTipo {
   key: string;
   label: string;
+  /** Cor da borda do card e das etiquetas (definida pelo admin). */
+  color: string;
   sort_order: number;
   active: boolean;
 }
+
+/** Cor de fallback quando o tipo sumiu ou ainda não carregou. */
+export const COR_TIPO_PADRAO = '#6b7280';
+
+/** Paleta sugerida no seletor de cor do admin. */
+export const CORES_SUGERIDAS = [
+  '#d38f24', '#2563eb', '#16a34a', '#dc2626', '#7c3aed',
+  '#db2777', '#0891b2', '#ca8a04', '#4b5563', '#ea580c',
+];
 
 export interface Operacao {
   id: string;
@@ -97,15 +108,21 @@ export async function addTipo(label: string): Promise<OperacaoTipo> {
   let n = 2;
   while (existentes.some((x) => x.key === key)) key = `${base}-${n++}`;
   const maxOrder = Math.max(0, ...existentes.map((x) => x.sort_order));
+  // Cor: a próxima da paleta que ninguém está usando (evita dois tipos iguais).
+  const usadas = new Set(existentes.map((x) => x.color));
+  const cor = CORES_SUGERIDAS.find((c) => !usadas.has(c)) ?? COR_TIPO_PADRAO;
   const { data, error } = await t('operacao_tipos')
-    .insert({ key, label: label.trim(), sort_order: maxOrder + 10 })
+    .insert({ key, label: label.trim(), color: cor, sort_order: maxOrder + 10 })
     .select()
     .single();
   if (error) throw error;
   return data as OperacaoTipo;
 }
 
-export async function updateTipo(key: string, patch: Partial<Pick<OperacaoTipo, 'label' | 'active' | 'sort_order'>>): Promise<void> {
+export async function updateTipo(
+  key: string,
+  patch: Partial<Pick<OperacaoTipo, 'label' | 'active' | 'sort_order' | 'color'>>,
+): Promise<void> {
   const { error } = await t('operacao_tipos').update(patch).eq('key', key);
   if (error) throw error;
 }

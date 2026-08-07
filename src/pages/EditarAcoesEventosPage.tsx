@@ -15,8 +15,10 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
   getTipos, addTipo, updateTipo, deleteTipo,
   getTemplates, getTemplateCountsPorTipo, addTemplate, updateTemplate, deleteTemplate,
-  renameBloco, deleteBloco, type OperacaoTemplate, type OperacaoTipo,
+  renameBloco, deleteBloco, CORES_SUGERIDAS,
+  type OperacaoTemplate, type OperacaoTipo,
 } from '@/lib/operacoes-store';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import BarraFixa from '@/components/BarraFixa';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
@@ -169,12 +171,15 @@ export default function EditarAcoesEventosPage() {
         <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
           {tipos.map((x) => (
             <button key={x.key} type="button" onClick={() => setTipoSel(x.key)}
-              className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
-                tipoAtivo === x.key
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-muted text-muted-foreground hover:text-foreground'
-              } ${!x.active ? 'opacity-50' : ''}`}>
+              className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-all"
+              style={{
+                backgroundColor: tipoAtivo === x.key ? `${x.color}33` : 'transparent',
+                borderColor: tipoAtivo === x.key ? x.color : 'hsl(var(--border))',
+                color: 'hsl(var(--foreground))',
+                opacity: x.active ? 1 : 0.5,
+              }}>
               {!x.active && <EyeOff className="h-3 w-3" />}
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: x.color }} />
               {x.label}
               <span className="opacity-70">({counts[x.key] ?? 0})</span>
             </button>
@@ -194,6 +199,42 @@ export default function EditarAcoesEventosPage() {
               blocos e ações. O prazo conta em dias <strong>antes</strong> da data do evento.
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
+              {/* Cor do tipo: pinta a borda do card na lista de Operações e as
+                  etiquetas, como as categorias fazem no Calendário. */}
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button variant="outline" size="sm" title="Cor do tipo">
+                    <span className="mr-1.5 h-3.5 w-3.5 rounded-full ring-1 ring-border" style={{ backgroundColor: tipoObj.color }} />
+                    Cor
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="pointer-events-auto w-56">
+                  <p className="mb-2 text-xs font-semibold text-muted-foreground">Cor do tipo “{tipoObj.label}”</p>
+                  <div className="mb-3 grid grid-cols-5 gap-2">
+                    {CORES_SUGERIDAS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        title={c}
+                        onClick={() => rodar(async () => { await updateTipo(tipoObj.key, { color: c }); recarregarTipos(); })}
+                        className={`h-7 w-7 rounded-full ring-offset-2 ring-offset-background transition-transform hover:scale-110 ${
+                          tipoObj.color.toLowerCase() === c ? 'ring-2 ring-foreground' : 'ring-1 ring-border'
+                        }`}
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                  </div>
+                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                    Outra:
+                    <input
+                      type="color"
+                      value={tipoObj.color}
+                      onChange={(e) => rodar(async () => { await updateTipo(tipoObj.key, { color: e.target.value }); recarregarTipos(); })}
+                      className="h-7 w-12 cursor-pointer rounded border border-border bg-transparent"
+                    />
+                  </label>
+                </PopoverContent>
+              </Popover>
               <Button variant="outline" size="sm" onClick={() => setRenomearTipo(tipoObj)}>
                 <Pencil className="mr-1.5 h-3.5 w-3.5" /> Renomear
               </Button>

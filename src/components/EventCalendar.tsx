@@ -147,9 +147,11 @@ type EventCalendarProps = {
   // Permite mudar o status direto no painel do dia (quem pode = canEditAcao).
   onStatusChange?: (id: string, status: string) => void;
   canEditAcao?: (a: DbAction) => boolean;
+  /** Base do link "ver evento" — Operações reusa esta grade apontando para lá. */
+  linkBase?: string;
 };
 
-export default function EventCalendar({ acoes, eventosMap, onStatusChange, canEditAcao }: EventCalendarProps) {
+export default function EventCalendar({ acoes, eventosMap, onStatusChange, canEditAcao, linkBase = '/eventos' }: EventCalendarProps) {
   const { month, year, selected, setSelected } = useCalendarStore();
 
   const daysInMonth = getDaysInMonth(new Date(year, month, 1));
@@ -332,7 +334,7 @@ export default function EventCalendar({ acoes, eventosMap, onStatusChange, canEd
                     </span>
                   )}
                   {evento && (
-                    <Link to={`/eventos/${evento.id}`} title="Ver evento"
+                    <Link to={`${linkBase}/${evento.id}`} title="Ver evento"
                       className="hidden shrink-0 items-center gap-1 text-xs font-medium text-primary hover:underline sm:inline-flex">
                       <ExternalLink className="h-3.5 w-3.5" />
                     </Link>
