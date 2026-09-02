@@ -61,10 +61,25 @@ export default function EventoForm({
     }
   }, [id, isEdit]);
 
+  /*
+    Categoria e subcategoria são OBRIGATÓRIAS: é delas que sai o pacote de
+    ações do evento — sem elas o evento nascia mudo, sem checklist nenhum.
+    A subcategoria só é cobrada quando a categoria escolhida TEM subcategorias;
+    exigi-la numa categoria sem nenhuma travaria o formulário para sempre.
+  */
+  const subcategoriasDaCategoria = categoria
+    ? (eventCategories[categoria]?.subcategories ?? [])
+    : [];
+  const incompleto =
+    !data || !nome.trim() || !categoria
+    || (subcategoriasDaCategoria.length > 0 && !subcategoria);
+
   const validate = () => {
     const e: Record<string, string> = {};
     if (!data) e.data = 'Data é obrigatória';
     if (!nome.trim()) e.nome = 'Nome é obrigatório';
+    if (!categoria) e.categoria = 'Categoria é obrigatória';
+    else if (subcategoriasDaCategoria.length > 0 && !subcategoria) e.subcategoria = 'Subcategoria é obrigatória';
     setErrors(e);
     return Object.keys(e).length === 0;
   };
@@ -165,7 +180,7 @@ export default function EventoForm({
 
       <div>
         <label className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          Categoria do evento
+          Categoria do evento *
           {!isEdit && (
             <InfoDica rotulo="Sobre a categoria do evento">
               O evento receberá o pacote de ações recomendado para esta categoria/subcategoria.
@@ -184,7 +199,7 @@ export default function EventoForm({
       </div>
       {categoria && (
         <div>
-          <label className="mb-1.5 block text-sm font-semibold text-foreground">Subcategoria</label>
+          <label className="mb-1.5 block text-sm font-semibold text-foreground">Subcategoria *</label>
           <Selecao
             value={subcategoria}
             onChange={setSubcategoria}
@@ -250,9 +265,9 @@ export default function EventoForm({
             botão apagado ensina antes dele. O title diz o que falta. */}
         <button
           type="submit"
-          disabled={saving || !data || !nome.trim()}
-          title={!data || !nome.trim()
-            ? 'Preencha a data e o nome do evento para salvar'
+          disabled={saving || incompleto}
+          title={incompleto
+            ? 'Preencha data, nome, categoria e subcategoria para salvar'
             : undefined}
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110 disabled:opacity-60"
         >

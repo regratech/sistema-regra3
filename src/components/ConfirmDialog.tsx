@@ -85,7 +85,10 @@ export default function ConfirmDialog({
             {ressalvas.join(' ')}
           </p>
         )}
-        <DialogFooter>
+        {/* LADO A LADO também no celular (o padrão do rodapé empilha em
+            coluna): Cancelar à esquerda, a ação à direita, dividindo a
+            largura — dois alvos grandes na mesma linha. */}
+        <DialogFooter className="flex-row gap-2">
           {/*
             CANCELAR com borda (e não fantasma) e com o foco ao abrir.
 
@@ -95,20 +98,20 @@ export default function ConfirmDialog({
             foco caía no "x" do canto, que abria a caixa já com um anel de foco
             no lugar mais estranho da tela.
 
-            Largura cheia no celular: com os botões empilhados, meio botão
-            perdido no meio da faixa não parece alvo de toque.
+            `flex-1` no celular: os dois dividem a linha em alvos do mesmo
+            tamanho; no desktop voltam à largura natural, alinhados à direita.
           */}
           <Button
             variant="outline"
             autoFocus
-            className="w-full sm:w-auto"
+            className="flex-1 sm:flex-none"
             onClick={() => onOpenChange(false)}
           >
             {cancelLabel}
           </Button>
           <Button
             variant={destrutiva ? 'destructive' : 'default'}
-            className={cn('w-full sm:w-auto', destrutiva && 'gap-1.5')}
+            className={cn('flex-1 sm:flex-none', destrutiva && 'gap-1.5')}
             onClick={() => { onConfirm(); onOpenChange(false); }}
           >
             {confirmLabel}
