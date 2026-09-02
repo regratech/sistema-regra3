@@ -365,16 +365,23 @@ export default function TeamManager({
                         ) : (
                           <span className="inline-block h-7 w-7" aria-hidden />
                         )}
-                        {/* O ACESSO como indicador: verde tem login, cinza não
-                            tem. Liga/desliga é na ficha — e a LIXEIRA também
-                            mora só lá ("Remover usuário"): apagar gente não
-                            merece atalho de um clique na lista. */}
-                        <span
-                          className="inline-flex h-7 w-7 items-center justify-center"
-                          title={hasLogin ? 'Com acesso ao sistema' : 'Sem acesso — ligue na ficha (editar)'}
+                        {/* O ESCUDO liga e desliga o acesso: cinza abre a
+                            criação da senha, verde pede confirmação e remove o
+                            login. A LIXEIRA continua só na ficha ("Remover
+                            usuário"): apagar gente não merece atalho de um
+                            clique na lista. */}
+                        <button
+                          type="button"
+                          onClick={() => (hasLogin ? setRevokeTarget(m) : openPw(m))}
+                          title={hasLogin
+                            ? 'Com acesso — clique para remover o acesso'
+                            : 'Sem acesso — clique para criar o acesso'}
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                            hasLogin ? 'hover:bg-destructive/10' : 'hover:bg-primary/10'
+                          }`}
                         >
                           <ShieldCheck className={`h-4 w-4 ${hasLogin ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground/40'}`} />
-                        </span>
+                        </button>
                         {/* EDITAR por último, no quadradinho com lápis — é a
                             porta da ficha, e no canto ela fica sempre no mesmo
                             lugar em toda linha. */}
