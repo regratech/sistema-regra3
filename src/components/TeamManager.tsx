@@ -144,17 +144,25 @@ export default function TeamManager({
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const target = deleteTarget;
+    /*
+      A LINHA SOME NA HORA. Apagar no servidor demora — quem tem login passa
+      por Edge Function — e segurar a linha na tela até a resposta fazia o
+      clique parecer ignorado. Tira da tela primeiro (linha e ficha), grava
+      por trás; se o servidor recusar, a lista recarrega e a linha volta.
+    */
+    setDeleteTarget(null);
+    setEditTarget((t) => (t && t.id === target.id ? null : t));
+    qc.setQueryData<DbMember[]>(['members', ownerId], (old) =>
+      old ? old.filter((m) => m.id !== target.id) : old);
     try {
-      if (deleteTarget.member_user_id) await deleteMemberWithLogin(deleteTarget.id);
-      else await deleteMember(deleteTarget.id);
+      if (target.member_user_id) await deleteMemberWithLogin(target.id);
+      else await deleteMember(target.id);
       toast.success('Membro removido');
-      // A ficha fica aberta por baixo da confirmação — removido o membro,
-      // ela fecha junto (não há mais o que editar).
-      setEditTarget((t) => (t && t.id === deleteTarget.id ? null : t));
-      setDeleteTarget(null);
       refresh();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao remover membro');
+      qc.invalidateQueries({ queryKey: ['members', ownerId] }); // a linha volta
     }
   };
 
