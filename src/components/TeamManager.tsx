@@ -539,9 +539,10 @@ export default function TeamManager({
               </button>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => { setPwTarget(null); setPw(''); }}>Cancelar</Button>
-            <Button onClick={handlePwConfirm} disabled={pwBusy}>
+          {/* Mesma linha, meio a meio — o padrão dos rodapés da ficha. */}
+          <DialogFooter className="flex-row gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => { setPwTarget(null); setPw(''); }}>Cancelar</Button>
+            <Button className="flex-1" onClick={handlePwConfirm} disabled={pwBusy}>
               {pwBusy ? 'Salvando...' : pwTarget?.mode === 'create' ? 'Criar acesso' : 'Trocar senha'}
             </Button>
           </DialogFooter>
