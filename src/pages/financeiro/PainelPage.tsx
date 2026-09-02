@@ -1262,7 +1262,7 @@ function Simulador({
             <CampoDinheiro valor={ticket} onChange={setTicket} className="min-w-0 flex-1" />
             {/* A seta traz o ticket REAL do período para o campo — o mesmo
                 atalho do diálogo de parâmetros. */}
-            <TrazerTicketReal valor={ticketReal} onTrazer={setTicket} />
+            <TrazerTicketReal valor={ticketReal} valorAtual={ticket} onTrazer={setTicket} />
           </div>
         </label>
         <label className="flex flex-col gap-1">

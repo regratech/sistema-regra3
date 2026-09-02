@@ -17,7 +17,7 @@ import { TituloComDica } from '@/components/InfoDica';
 import { Campo, Grade, inputCls } from '@/components/crm/Campos';
 import CampoDinheiro from '@/components/CampoDinheiro';
 import TrazerTicketReal from '@/components/financeiro/TrazerTicketReal';
-import { CONFIG_PADRAO, brl, type ConfigFinanceiro } from '@/lib/financeiro';
+import { CONFIG_PADRAO, brl, paraTextoDinheiro, type ConfigFinanceiro } from '@/lib/financeiro';
 import { salvarConfig } from '@/lib/financeiro-store';
 
 interface Props {
@@ -138,11 +138,22 @@ export default function ParametrosDialog({
             dica="Valor médio de um evento seu. Deixe zerado para o painel usar o valor médio REAL do período faturado — informe um número aqui só quando quiser planejar com outro patamar. O botão ao lado preenche o campo com o real da empresa, para partir dele."
           >
             <div className="flex flex-wrap items-center gap-2">
-              <CampoDinheiro valor={ticket} onChange={setTicket} disabled={!podeEditar} className="min-w-[140px] flex-1" />
+              {/* Campo vazio = "seguindo o real" — e o real aparece DENTRO do
+                  campo, como placeholder: é o número em uso, sem virar valor
+                  digitado (digitado congela; vazio acompanha o período). */}
+              <CampoDinheiro
+                valor={ticket}
+                onChange={setTicket}
+                disabled={!podeEditar}
+                placeholder={ticketReal != null && ticketReal > 0 ? paraTextoDinheiro(ticketReal) : undefined}
+                className="min-w-[140px] flex-1"
+              />
               {/* Ninguém sabe o próprio ticket de cabeça — a seta traz o REAL
                   calculado do faturamento para o campo, e dali a pessoa ajusta
                   se quiser. */}
-              {podeEditar && <TrazerTicketReal valor={ticketReal} onTrazer={setTicket} />}
+              {podeEditar && (
+                <TrazerTicketReal valor={ticketReal} valorAtual={ticket} onTrazer={setTicket} vazioUsaOReal />
+              )}
             </div>
           </Campo>
         </Grade>
@@ -153,14 +164,20 @@ export default function ParametrosDialog({
             : <>Usando o valor real do período: <strong className="text-foreground">{brl(ticketReal)}</strong>.</>}
         </p>
 
-        <DialogFooter className="gap-2 sm:gap-2">
+        {/* Os TRÊS na mesma linha, também no celular (o padrão do rodapé
+            empilha em coluna). Em tela estreita os secundários viram só o
+            ícone — o title conta o resto — e o Salvar, que é a ação da tela,
+            fica sempre por extenso, na ponta direita. */}
+        <DialogFooter className="flex-row items-center justify-end gap-2">
           {podeEditar && (
             <Button variant="ghost" onClick={restaurar} disabled={salvando} title="Volta aos números do método">
-              <RotateCcw className="h-4 w-4" /> Padrão do método
+              <RotateCcw className="h-4 w-4" />
+              <span className="hidden sm:inline">Padrão do método</span>
             </Button>
           )}
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={salvando}>
-            <X className="h-4 w-4" /> Fechar
+          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={salvando} title="Fechar sem salvar">
+            <X className="h-4 w-4" />
+            <span className="hidden sm:inline">Fechar</span>
           </Button>
           {podeEditar && (
             <Button onClick={gravar} disabled={salvando}>
