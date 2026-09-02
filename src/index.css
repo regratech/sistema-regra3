@@ -9,6 +9,12 @@
 
 @layer base {
   :root {
+    /* O app é CLARO, e dizemos isso ao navegador: é daqui que o Chrome do
+       celular tira a cor das barras do sistema (branca nas telas claras).
+       Telas escuras — o login — trocam para dark em tempo real, via o hook
+       use-barras-escuras, e desfazem ao sair. */
+    color-scheme: light;
+
     --background: 40 25% 98%;        /* gelo #faf9f6 */
     --foreground: 220 14% 20%;       /* slate escuro */
 

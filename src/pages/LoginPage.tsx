@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
+import { useBarrasEscuras } from '@/hooks/use-barras-escuras';
 import logo from '@/assets/logo-regra3.png';
 
 type Msg = { tipo: 'erro' | 'ok' | 'aviso'; texto: string } | null;
@@ -14,6 +15,8 @@ export default function LoginPage() {
   const [msg, setMsg] = useState<Msg>(null);
   const navigate = useNavigate();
   const { signIn } = useAuth();
+  // Tela escura → barras do celular escuras (a de navegação ficava branca).
+  useBarrasEscuras();
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
