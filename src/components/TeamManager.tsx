@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -148,6 +148,9 @@ export default function TeamManager({
       if (deleteTarget.member_user_id) await deleteMemberWithLogin(deleteTarget.id);
       else await deleteMember(deleteTarget.id);
       toast.success('Membro removido');
+      // A ficha fica aberta por baixo da confirmação — removido o membro,
+      // ela fecha junto (não há mais o que editar).
+      setEditTarget((t) => (t && t.id === deleteTarget.id ? null : t));
       setDeleteTarget(null);
       refresh();
     } catch (e) {
@@ -204,17 +207,39 @@ export default function TeamManager({
     setEditPapel(papelDe(member));
   };
 
+  /*
+    A ficha fica ABERTA por baixo dos diálogos de senha e das confirmações —
+    fechar só no X, clicando fora, no Cancelar ou quando o membro deixa de
+    existir. Por isso ela precisa enxergar o membro ATUALIZADO quando essas
+    interações terminam (acesso criado, acesso removido): `editTarget` é a
+    foto de quando abriu; o fresco vem do cache de membros.
+  */
+  const membroDaFicha = editTarget
+    ? (members.find((x) => x.id === editTarget.id) ?? editTarget)
+    : null;
+  const fichaTemLogin = !!membroDaFicha?.member_user_id;
+
+  useEffect(() => {
+    // O acesso mudou com a ficha aberta (senha criada / login removido): o
+    // papel exibido acompanha o real, senão a ficha mostraria o palpite velho.
+    if (membroDaFicha) setEditPapel(papelDe(membroDaFicha));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fichaTemLogin]);
+
   const handleEditSave = async () => {
     if (!editTarget) return;
     if (!editName.trim()) { toast.error('Informe o nome'); return; }
     setEditBusy(true);
     try {
       await editMember(editTarget.id, { name: editName.trim(), email: editEmail.trim() || null });
-      // Cargo e papel gravam junto — a edição inteira mora neste diálogo.
-      if ((editTarget.cargo_id ?? '') !== editCargo) {
+      // Cargo e papel gravam junto — a edição inteira mora neste diálogo. O
+      // diff compara com o membro FRESCO: com a ficha aberta pode ter nascido
+      // um acesso (e o papel "editor" junto) que a foto de abertura não viu.
+      const atual = membroDaFicha ?? editTarget;
+      if ((atual.cargo_id ?? '') !== editCargo) {
         await setMemberCargo(editTarget.id, editCargo || null);
       }
-      if (editTarget.member_user_id && papelDe(editTarget) !== editPapel) {
+      if (atual.member_user_id && papelDe(atual) !== editPapel) {
         await setMemberRole(editTarget.id, editPapel);
       }
       toast.success('Dados atualizados');
@@ -374,7 +399,7 @@ export default function TeamManager({
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 E-mail
                 {/* Quem já tem login: a explicação vira "i" ao lado do rótulo. */}
-                {editTarget?.member_user_id && (
+                {fichaTemLogin && (
                   <InfoDica rotulo="Sobre o e-mail do membro">
                     Este membro tem acesso — o e-mail também é o login dele, e será atualizado.
                   </InfoDica>
@@ -400,24 +425,25 @@ export default function TeamManager({
                     cadastro do membro fica).
                   </InfoDica>
                 </span>
+                {/* A ficha NÃO fecha: o diálogo de senha (ou a confirmação)
+                    abre por cima e, terminado, a pessoa continua aqui. */}
                 <Switch
-                  checked={!!editTarget?.member_user_id}
+                  checked={fichaTemLogin}
                   onCheckedChange={(ligar) => {
-                    const m = editTarget;
+                    const m = membroDaFicha;
                     if (!m) return;
-                    setEditTarget(null);
                     if (ligar) openPw(m); else setRevokeTarget(m);
                   }}
                   className="shrink-0 data-[state=checked]:bg-success"
                 />
               </div>
 
-              {editTarget?.member_user_id && (
+              {fichaTemLogin && (
                 <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                   <span className="text-[13px] font-medium text-foreground">Senha</span>
                   <Button
                     variant="outline" size="sm"
-                    onClick={() => { const m = editTarget; setEditTarget(null); if (m) openPw(m); }}
+                    onClick={() => { if (membroDaFicha) openPw(membroDaFicha); }}
                   >
                     Trocar <ChevronRight className="h-3.5 w-3.5" />
                   </Button>
@@ -451,7 +477,7 @@ export default function TeamManager({
                     O que este membro pode fazer no sistema do buffet. Só vale para quem tem acesso.
                   </InfoDica>
                 </span>
-                {editTarget?.member_user_id ? (
+                {fichaTemLogin ? (
                   <Selecao
                     value={editPapel}
                     onChange={(v) => setEditPapel(v as MemberRole)}
@@ -469,14 +495,16 @@ export default function TeamManager({
             <Button
               variant="outline"
               className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
-              onClick={() => { const m = editTarget; setEditTarget(null); if (m) setDeleteTarget(m); }}
+              onClick={() => { if (membroDaFicha) setDeleteTarget(membroDaFicha); }}
             >
               Remover usuário
             </Button>
           </div>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditTarget(null)}>Cancelar</Button>
-            <Button onClick={handleEditSave} disabled={editBusy}>{editBusy ? 'Salvando...' : 'Salvar'}</Button>
+          {/* Salvar e Cancelar na MESMA linha, meio a meio — e a ficha só
+              fecha por eles, pelo X ou clicando fora. */}
+          <DialogFooter className="flex-row gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setEditTarget(null)}>Cancelar</Button>
+            <Button className="flex-1" onClick={handleEditSave} disabled={editBusy}>{editBusy ? 'Salvando...' : 'Salvar'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

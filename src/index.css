@@ -43,7 +43,9 @@
     --input: 220 13% 88%;
     --ring: 36 72% 49%;
 
-    --radius: 0.7rem;
+    /* 0.5rem (era 0.7): cantos mais discretos no app inteiro — diálogos,
+       campos e botões derivam todos deste raio. */
+    --radius: 0.5rem;
 
     --glass-bg: 0 0% 100% / 0.72;
     --glass-border: 220 13% 90% / 0.9;
