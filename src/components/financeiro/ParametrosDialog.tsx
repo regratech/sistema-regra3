@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Check, Loader2, RotateCcw, X } from 'lucide-react';
+import { Check, Loader2, RotateCcw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog';
@@ -104,8 +104,13 @@ export default function ParametrosDialog({
         </DialogHeader>
 
         <Grade>
+          {/* `justify-between` em TODOS: o rótulo que quebra em duas linhas
+              ("Margem de contribuição (%)") deixava o campo dele mais baixo
+              que o do vizinho. Com o controle ancorado na base, os inputs de
+              cada linha ficam sempre alinhados entre si. */}
           <Campo
             label="Margem de contribuição (%)"
+            className="justify-between"
             dica="Do que entra de uma venda, quanto sobra depois de pagar os custos VARIÁVEIS daquele evento (alimentos, staff, descartáveis, locação). É esta sobra que paga a despesa fixa e vira lucro. O método parte de 50%."
           >
             {numero(mc, setMc, 1, 100, 0.5)}
@@ -113,6 +118,7 @@ export default function ParametrosDialog({
 
           <Campo
             label="Alíquota de imposto (%)"
+            className="justify-between"
             dica="O percentual que sai do faturamento bruto em impostos. No Simples Nacional costuma começar em 6%."
           >
             {numero(aliquota, setAliquota, 0, 99, 0.1)}
@@ -120,6 +126,7 @@ export default function ParametrosDialog({
 
           <Campo
             label="Dias produtivos por mês"
+            className="justify-between"
             dica="Quantos dias por mês a estrutura realmente é usada para produzir. O método trabalha com 22."
           >
             {numero(dias, setDias, 1, 31)}
@@ -127,6 +134,7 @@ export default function ParametrosDialog({
 
           <Campo
             label="Horas produtivas por dia"
+            className="justify-between"
             dica="Quantas horas de trabalho efetivo cabem num dia produtivo. O método trabalha com 8."
           >
             {numero(horas, setHoras, 1, 24)}
@@ -164,28 +172,28 @@ export default function ParametrosDialog({
             : <>Usando o valor real do período: <strong className="text-foreground">{brl(ticketReal)}</strong>.</>}
         </p>
 
-        {/* Os TRÊS na mesma linha, também no celular (o padrão do rodapé
-            empilha em coluna). Em tela estreita os secundários viram só o
-            ícone — o title conta o resto — e o Salvar, que é a ação da tela,
-            fica sempre por extenso, na ponta direita. */}
-        <DialogFooter className="flex-row items-center justify-end gap-2">
-          {podeEditar && (
-            <Button variant="ghost" onClick={restaurar} disabled={salvando} title="Volta aos números do método">
+        {/* Uma linha só, escritos e com fundos diferentes: "Padrão do método"
+            no canto ESQUERDO (contorno) e o Salvar em âmbar na direita — os
+            dois cantos dizem o peso de cada um. Sem botão de fechar: o X do
+            topo do diálogo já faz isso. */}
+        {podeEditar && (
+          <DialogFooter className="flex-row items-center justify-between gap-2">
+            <Button
+              variant="outline"
+              onClick={restaurar}
+              disabled={salvando}
+              title="Volta aos números do método"
+              className="px-2.5 text-[13px] sm:px-4 sm:text-sm"
+            >
               <RotateCcw className="h-4 w-4" />
-              <span className="hidden sm:inline">Padrão do método</span>
+              Padrão do método
             </Button>
-          )}
-          <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={salvando} title="Fechar sem salvar">
-            <X className="h-4 w-4" />
-            <span className="hidden sm:inline">Fechar</span>
-          </Button>
-          {podeEditar && (
-            <Button onClick={gravar} disabled={salvando}>
+            <Button onClick={gravar} disabled={salvando} className="px-3 text-[13px] sm:px-4 sm:text-sm">
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Salvar
             </Button>
-          )}
-        </DialogFooter>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
