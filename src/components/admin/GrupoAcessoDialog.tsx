@@ -10,7 +10,7 @@ import {
   FUNCIONALIDADES_VISIVEIS, criarGrupo, atualizarGrupo,
   type FuncionalidadeKey, type GrupoAcesso,
 } from '@/lib/permissoes';
-import { TituloComDica } from '@/components/InfoDica';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -39,7 +39,14 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
     if (!open) return;
     setName(grupo?.name ?? '');
     setDescription(grupo?.description ?? '');
-    setFeatures(new Set(grupo?.features ?? []));
+    /*
+      Grupo NOVO já nasce com "Meus Dados" e "Minha Equipe" marcados: todo
+      cliente precisa mexer na própria conta e montar a equipe — esquecer
+      essas duas era o erro padrão ao criar um grupo. Dá para desmarcar,
+      se algum grupo realmente não deve tê-las; ao EDITAR vale o que está
+      gravado, sem forçar nada.
+    */
+    setFeatures(new Set(grupo?.features ?? ['meus_dados', 'equipe']));
   }, [open, grupo]);
 
   const alternar = (key: FuncionalidadeKey) =>
@@ -131,17 +138,20 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
               </div>
             </div>
             <div className="space-y-1.5 rounded-lg border border-border p-2.5">
+              {/* A descrição vira o "i" (padrão do sistema): solta embaixo de
+                  cada nome, a lista de sete ocupava a tela inteira do celular.
+                  O texto continua a um toque de quem precisa dele. */}
               {FUNCIONALIDADES_VISIVEIS.map((f) => (
-                <label key={f.key} className="flex cursor-pointer items-start gap-2.5 rounded-md p-1.5 hover:bg-muted/50">
+                <label key={f.key} className="flex cursor-pointer items-center gap-2.5 rounded-md p-1.5 hover:bg-muted/50">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
+                    className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
                     checked={features.has(f.key)}
                     onChange={() => alternar(f.key)}
                   />
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-foreground">{f.label}</span>
-                    <span className="block text-[11.5px] text-muted-foreground">{f.descricao}</span>
+                  <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
+                    {f.label}
+                    <InfoDica rotulo={`Sobre: ${f.label}`}>{f.descricao}</InfoDica>
                   </span>
                 </label>
               ))}
