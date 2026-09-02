@@ -85,7 +85,11 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
           </TituloComDica>
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+        {/* `-mx-1 … p-1`: o miolo rola, e sem folga lateral o ANEL DE FOCO dos
+            campos era decepado na borda do overflow. A margem negativa devolve
+            o alinhamento e o padding dá o respiro por onde o anel aparece —
+            mesmo remédio do formulário de operação. */}
+        <div className="-mx-1 -my-1 min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome</label>
             <Input value={name} onChange={(e) => setName(e.target.value)}

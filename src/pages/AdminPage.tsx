@@ -12,9 +12,9 @@ import {
 } from '@/components/ui/dialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import ChamadosAdmin from '@/components/admin/ChamadosAdmin';
+// ChamadosAdmin e WhatsAppAdmin ficam de fora por enquanto — ver o comentário
+// na TabsList.
 import GruposAcesso from '@/components/admin/GruposAcesso';
-import WhatsAppAdmin from '@/components/admin/WhatsAppAdmin';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import { listarGrupos, getGruposDosUsuarios, setGrupoDoUsuario, rotuloFuncionalidade } from '@/lib/permissoes';
@@ -198,11 +198,12 @@ export default function AdminPage() {
             lista. `top-14` encosta embaixo do TopBar (desktop) e da barra da
             marca (celular), ambas fixas com a mesma altura. */}
         <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
+          {/* Chamados e WhatsApp saíram de cena por enquanto (decisão de
+              02/09/2026): os componentes continuam prontos — para voltar, é
+              só devolver os TabsTrigger/TabsContent. */}
           <TabsList className="mb-3 max-w-full overflow-x-auto">
             <TabsTrigger value="usuarios">Usuários</TabsTrigger>
             <TabsTrigger value="grupos">Grupos de acesso</TabsTrigger>
-            <TabsTrigger value="chamados">Chamados</TabsTrigger>
-            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
           </TabsList>
 
           {aba === 'usuarios' && (
@@ -236,14 +237,6 @@ export default function AdminPage() {
 
         <TabsContent value="grupos" className="pt-4">
           <GruposAcesso />
-        </TabsContent>
-
-        <TabsContent value="chamados" className="pt-4">
-          <ChamadosAdmin />
-        </TabsContent>
-
-        <TabsContent value="whatsapp" className="pt-4">
-          <WhatsAppAdmin />
         </TabsContent>
 
         <TabsContent value="usuarios" className="pt-4">

@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  getMeuAcesso, TODAS_AS_FUNCIONALIDADES, rotaInicial,
+  comEmbutidas, getMeuAcesso, TODAS_AS_FUNCIONALIDADES, rotaInicial,
   type FuncionalidadeKey,
 } from '@/lib/permissoes';
 
@@ -38,9 +38,11 @@ export function useAcesso(): AcessoAtual {
   });
 
   const isAdmin = !!data?.admin;
-  const funcionalidades = new Set<FuncionalidadeKey>(
+  // `comEmbutidas`: Calendário traz as Próximas Ações junto, e Operações traz
+  // as ações das operações — no grupo é uma marcação só.
+  const funcionalidades = comEmbutidas(new Set<FuncionalidadeKey>(
     isAdmin ? TODAS_AS_FUNCIONALIDADES : (data?.funcionalidades ?? [])
-  );
+  ));
 
   return {
     isAdmin,

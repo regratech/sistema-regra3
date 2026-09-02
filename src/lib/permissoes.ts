@@ -40,7 +40,7 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   {
     key: 'eventos',
     label: 'Calendário',
-    descricao: 'Calendário de campanhas do buffet: ver, criar e editar eventos.',
+    descricao: 'Calendário de campanhas do buffet: ver, criar e editar eventos. Inclui a lista de Próximas Ações.',
     rota: '/eventos',
   },
   {
@@ -48,11 +48,14 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Próximas Ações',
     descricao: 'Lista de ações a executar, com responsáveis e prazos.',
     rota: '/proximas-acoes',
+    // EMBUTIDA no Calendário (ver comEmbutidas): ver o calendário e executar
+    // as ações dele são a mesma liberação — duas caixas era uma pegadinha.
+    oculta: true,
   },
   {
     key: 'operacoes',
     label: 'Operações',
-    descricao: 'Eventos fechados em execução: cadastro e checklist de cada operação.',
+    descricao: 'Eventos fechados em execução: cadastro e checklist de cada operação. Inclui as Próximas Ações das operações.',
     rota: '/operacoes',
   },
   {
@@ -60,6 +63,8 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Próximas Ações (Operações)',
     descricao: 'Lista de ações das operações, com responsáveis e prazos.',
     rota: '/operacoes-acoes',
+    // EMBUTIDA em Operações, pelo mesmo motivo da de cima.
+    oculta: true,
   },
   {
     key: 'crm',
@@ -105,6 +110,22 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
 
 /** As que o admin monta nos grupos — sem as desligadas. */
 export const FUNCIONALIDADES_VISIVEIS = FUNCIONALIDADES.filter((f) => !f.oculta);
+
+/**
+ * As funcionalidades EMBUTIDAS: quem tem o módulo tem a lista dele junto.
+ *
+ * Calendário carrega as Próximas Ações; Operações carrega as Próximas Ações
+ * das operações. No grupo é UMA marcação — ver o módulo e executar as ações
+ * dele são a mesma liberação, e duas caixas separadas eram a pegadinha de
+ * liberar a tela sem a lista (ou vice-versa). Grupos antigos que gravaram as
+ * chaves avulsas continuam valendo: aqui só se ACRESCENTA.
+ */
+export function comEmbutidas(fns: Set<FuncionalidadeKey>): Set<FuncionalidadeKey> {
+  const total = new Set(fns);
+  if (total.has('eventos')) total.add('proximas_acoes');
+  if (total.has('operacoes')) total.add('operacoes_acoes');
+  return total;
+}
 
 export const TODAS_AS_FUNCIONALIDADES: FuncionalidadeKey[] = FUNCIONALIDADES.map((f) => f.key);
 
