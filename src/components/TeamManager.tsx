@@ -15,7 +15,8 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus } from 'lucide-react';
+import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
 import CargosDialog from '@/components/CargosDialog';
@@ -41,6 +42,13 @@ const papelDe = (m: DbMember): MemberRole =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   ((m.permissions as any)?.role as MemberRole) || 'leitura';
 
+const ROTULO_PAPEL: Record<MemberRole, string> = {
+  leitura: 'Somente leitura',
+  editor: 'Editor',
+  admin_equipe: 'Admin da equipe',
+};
+const OPCOES_PAPEL = PAPEIS_ORDEM.map((p) => ({ value: p, label: ROTULO_PAPEL[p] }));
+
 // Gestão de membros de um dono (owner). Reutilizado em Configurações
 // (owner = usuário logado) e no painel Admin (owner = buffet expandido).
 // `filter` (opcional) filtra os membros por nome/email — usado pela busca do admin.
@@ -63,6 +71,9 @@ export default function TeamManager({
   const [editTarget, setEditTarget] = useState<DbMember | null>(null);
   const [editName, setEditName] = useState('');
   const [editEmail, setEditEmail] = useState('');
+  // Cargo e papel agora se editam AQUI: a linha da tabela é só leitura.
+  const [editCargo, setEditCargo] = useState('');
+  const [editPapel, setEditPapel] = useState<MemberRole>('leitura');
   const [editBusy, setEditBusy] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState<string | null>(null);
   const [cargosAberto, setCargosAberto] = useState(false);
@@ -171,30 +182,6 @@ export default function TeamManager({
     }
   };
 
-  // Classifica o membro num cargo (null = sem cargo), com feedback otimista.
-  const handleCargoChange = async (m: DbMember, cargoId: string) => {
-    const valor = cargoId || null;
-    patchMember(m.id, { cargo_id: valor } as Partial<DbMember>);
-    try {
-      await setMemberCargo(m.id, valor);
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao salvar o cargo');
-      refresh();
-    }
-  };
-
-  // Troca o papel do membro (Fase 2), com feedback otimista.
-  const handleRoleChange = async (m: DbMember, role: MemberRole) => {
-    patchMember(m.id, { permissions: { role } } as Partial<DbMember>);
-    try {
-      await setMemberRole(m.id, role);
-      onChanged?.();
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao atualizar o papel');
-      qc.invalidateQueries({ queryKey: ['members', ownerId] });
-    }
-  };
-
   const handleRevoke = async () => {
     if (!revokeTarget) return;
     const target = revokeTarget;
@@ -214,6 +201,8 @@ export default function TeamManager({
     setEditTarget(member);
     setEditName(member.name);
     setEditEmail(member.email ?? '');
+    setEditCargo(member.cargo_id ?? '');
+    setEditPapel(papelDe(member));
   };
 
   const handleEditSave = async () => {
@@ -222,6 +211,13 @@ export default function TeamManager({
     setEditBusy(true);
     try {
       await editMember(editTarget.id, { name: editName.trim(), email: editEmail.trim() || null });
+      // Cargo e papel gravam junto — a edição inteira mora neste diálogo.
+      if ((editTarget.cargo_id ?? '') !== editCargo) {
+        await setMemberCargo(editTarget.id, editCargo || null);
+      }
+      if (editTarget.member_user_id && papelDe(editTarget) !== editPapel) {
+        await setMemberRole(editTarget.id, editPapel);
+      }
       toast.success('Dados atualizados');
       setEditTarget(null);
       refresh();
@@ -330,57 +326,30 @@ export default function TeamManager({
                     <td className="px-3 py-2 text-muted-foreground">
                       <span className="block max-w-[200px] truncate lg:max-w-[260px]" title={m.email || undefined}>{m.email || '—'}</span>
                     </td>
-                    {/* whitespace-nowrap na célula e na pílula: sem isso a
-                        coluna espremia "com acesso" em duas linhas e o selo
-                        virava uma bolha alta e desalinhada. */}
+                    {/*
+                      A LINHA É SÓ LEITURA (02/09/2026): acesso, cargo e papel
+                      viraram texto — a tabela era uma fileira de controles
+                      soltos (pílula clicável, dois dropdowns por linha), e
+                      tudo isso agora se edita num lugar só, o lápis. A linha
+                      informa; o Editar mexe.
+                    */}
                     <td className="whitespace-nowrap px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() => (hasLogin ? setRevokeTarget(m) : openPw(m))}
-                        title={hasLogin ? 'Clique para remover o acesso' : 'Clique para criar o acesso'}
-                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 transition-colors ${
+                      <span
+                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 ${
                           hasLogin
-                            ? 'bg-green-100 text-green-700 hover:bg-green-200 dark:bg-green-500/15 dark:text-green-400 dark:hover:bg-green-500/25'
-                            : 'bg-muted text-muted-foreground hover:bg-muted/70'
+                            ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400'
+                            : 'bg-muted text-muted-foreground'
                         }`}
                       >
                         {hasLogin && <ShieldCheck className="h-3 w-3 shrink-0" />}
                         {hasLogin ? 'com acesso' : 'sem acesso'}
-                      </button>
+                      </span>
                     </td>
-                    {/* CARGO: o que a pessoa faz no buffet. Vale para quem
-                        tem login e para quem não tem — é organograma, não
-                        permissão. */}
-                    <td className="px-3 py-2">
-                      <Selecao
-                        value={m.cargo_id ?? ''}
-                        onChange={(v) => handleCargoChange(m, v)}
-                        vazio="Sem cargo"
-                        title="O que esta pessoa faz no buffet"
-                        className="w-auto min-w-[140px] px-2 py-1 text-xs font-medium"
-                        options={cargos.map((c) => ({ value: c.id, label: c.nome }))}
-                        acoes={[
-                          { rotulo: 'Novo cargo', icone: Plus, onSelecionar: () => setNovoCargoPara(m) },
-                          { rotulo: 'Gerenciar cargos…', icone: Briefcase, onSelecionar: () => setCargosAberto(true) },
-                        ]}
-                      />
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {nomeDoCargo(m.cargo_id) || '—'}
                     </td>
-                    <td className="px-3 py-2">
-                      {hasLogin ? (
-                        <Selecao
-                          value={((m.permissions as any)?.role as MemberRole) || 'leitura'}
-                          onChange={(v) => handleRoleChange(m, v as MemberRole)}
-                          title="O que este membro pode fazer no calendário do buffet"
-                          className="w-auto min-w-[152px] px-2 py-1 text-xs font-medium"
-                          options={[
-                            { value: 'leitura', label: 'Somente leitura' },
-                            { value: 'editor', label: 'Editor' },
-                            { value: 'admin_equipe', label: 'Admin da equipe' },
-                          ]}
-                        />
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
+                      {hasLogin ? ROTULO_PAPEL[papelDe(m)] : '—'}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{fmt(m.created_at)}</td>
                     <td className="px-3 py-2">
@@ -420,7 +389,7 @@ export default function TeamManager({
       <Dialog open={!!editTarget} onOpenChange={(o) => { if (!o) setEditTarget(null); }}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <TituloComDica dica="Atualize o nome e o e-mail do membro.">Editar membro</TituloComDica>
+            <TituloComDica dica="Tudo do membro num lugar só: nome, e-mail, cargo, papel e o acesso ao sistema.">Editar membro</TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -440,6 +409,96 @@ export default function TeamManager({
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
                 placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />
             </div>
+
+            {/*
+              A FICHA EM LINHAS, rótulo à esquerda e controle à direita — o
+              desenho de ficha de item que o cliente pediu: cada propriedade é
+              uma linha com divisória, o interruptor diz o estado do acesso, e
+              a ação destrutiva mora sozinha no rodapé, em vermelho.
+            */}
+            <div className="divide-y divide-border/60 rounded-lg border border-border">
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  Acesso ao sistema
+                  <InfoDica compacto rotulo="Sobre o acesso">
+                    Ligado, o membro entra com o e-mail e a senha dele. Ligar abre a
+                    criação da senha; desligar pede confirmação e remove o login (o
+                    cadastro do membro fica).
+                  </InfoDica>
+                </span>
+                <Switch
+                  checked={!!editTarget?.member_user_id}
+                  onCheckedChange={(ligar) => {
+                    const m = editTarget;
+                    if (!m) return;
+                    setEditTarget(null);
+                    if (ligar) openPw(m); else setRevokeTarget(m);
+                  }}
+                  className="shrink-0 data-[state=checked]:bg-success"
+                />
+              </div>
+
+              {editTarget?.member_user_id && (
+                <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <span className="text-[13px] font-medium text-foreground">Senha</span>
+                  <Button
+                    variant="outline" size="sm"
+                    onClick={() => { const m = editTarget; setEditTarget(null); if (m) openPw(m); }}
+                  >
+                    Trocar <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  Cargo
+                  <InfoDica compacto rotulo="Sobre o cargo">
+                    O que a pessoa faz no buffet — organograma, não permissão.
+                  </InfoDica>
+                </span>
+                <Selecao
+                  value={editCargo}
+                  onChange={setEditCargo}
+                  vazio="Sem cargo"
+                  className="w-auto min-w-[150px] px-2 py-1.5 text-xs font-medium"
+                  options={cargos.map((c) => ({ value: c.id, label: c.nome }))}
+                  acoes={[
+                    { rotulo: 'Novo cargo', icone: Plus, onSelecionar: () => { if (editTarget) setNovoCargoPara(editTarget); } },
+                    { rotulo: 'Gerenciar cargos…', icone: Briefcase, onSelecionar: () => setCargosAberto(true) },
+                  ]}
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                  Permissão
+                  <InfoDica compacto rotulo="Sobre a permissão">
+                    O que este membro pode fazer no sistema do buffet. Só vale para quem tem acesso.
+                  </InfoDica>
+                </span>
+                {editTarget?.member_user_id ? (
+                  <Selecao
+                    value={editPapel}
+                    onChange={(v) => setEditPapel(v as MemberRole)}
+                    className="w-auto min-w-[150px] px-2 py-1.5 text-xs font-medium"
+                    options={OPCOES_PAPEL}
+                  />
+                ) : (
+                  <span className="text-xs text-muted-foreground">sem acesso</span>
+                )}
+              </div>
+            </div>
+
+            {/* A saída sem volta, sozinha e em vermelho, como na ficha de
+                referência: longe do Salvar e impossível de confundir. */}
+            <Button
+              variant="outline"
+              className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => { const m = editTarget; setEditTarget(null); if (m) setDeleteTarget(m); }}
+            >
+              Remover da equipe
+            </Button>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditTarget(null)}>Cancelar</Button>
@@ -463,7 +522,7 @@ export default function TeamManager({
               {pwTarget?.mode === 'create' && (
                 <InfoDica rotulo="Sobre a senha inicial">
                   O membro entra com o e-mail acima e esta senha e passa a acessar o
-                  calendário do buffet. Começa como <strong>Editor</strong> — você ajusta o papel na tabela.
+                  calendário do buffet. Começa como <strong>Editor</strong> — você ajusta a permissão no Editar.
                 </InfoDica>
               )}
             </label>
