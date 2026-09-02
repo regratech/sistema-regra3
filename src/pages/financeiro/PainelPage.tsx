@@ -1114,12 +1114,18 @@ function GraficoMeses({
         ))}
       </div>
 
-      {/* A legenda vem AGRUPADA POR BARRA, e não como sete quadradinhos soltos:
-          o âmbar aparece nas três, e é o rótulo da barra que diz se ele
-          significa "vendido", "veio do próprio mês" ou "entrou". */}
-      <div className="mt-2.5 grid gap-x-5 gap-y-1.5 text-[11px] text-muted-foreground sm:grid-cols-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
+      {/*
+        A legenda em TRÊS LINHAS, com o rótulo numa coluna fixa e as fichas na
+        outra — sempre alinhadas. Na grade de três colunas cada grupo quebrava
+        linha na própria largura e as fichas caíam desencontradas ("futuros"
+        sozinho embaixo, "atrasado" noutra altura); em linhas, o olho desce
+        pelos rótulos e lê as cores de cada barra na horizontal.
+        Continua agrupada POR BARRA, e não como sete quadradinhos soltos: o
+        âmbar aparece nas três, e é o rótulo que diz o que ele significa ali.
+      */}
+      <div className="mt-3 space-y-1.5 border-t border-border/60 pt-2.5 text-[11px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             1. Vendido
             <InfoDica rotulo="Sobre: vendido">
               As parcelas dos eventos que ACONTECEM neste mês, tenha o dinheiro entrado
@@ -1134,8 +1140,8 @@ function GraficoMeses({
             <span className="h-2.5 w-2.5 rounded-sm bg-primary/25" /> evento no mês
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             2. A vencer
             <InfoDica rotulo="Sobre: a vencer">
               As parcelas com VENCIMENTO neste mês, pagas ou não: o que o mês tinha para
@@ -1157,8 +1163,8 @@ function GraficoMeses({
             <span className="h-2.5 w-2.5 rounded-sm bg-petrol" /> futuros
           </span>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             3. Realizado
             <InfoDica rotulo="Sobre: realizado">
               As MESMAS parcelas da barra ao lado, separadas pelo que aconteceu com elas:
