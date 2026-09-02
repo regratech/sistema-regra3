@@ -16,23 +16,24 @@ const COR_ESCURA = '#0c0c0c';
 export function useBarrasEscuras() {
   useEffect(() => {
     const raiz = document.documentElement;
-    const escopoAnterior = raiz.style.colorScheme;
     raiz.style.colorScheme = 'dark';
 
+    // Num F5 direto no /login o index.html já criou esta meta durante o
+    // parse (a cor precisa existir ANTES de o React montar) — reusa.
     let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    const criada = !meta;
     if (!meta) {
       meta = document.createElement('meta');
       meta.name = 'theme-color';
       document.head.appendChild(meta);
     }
-    const corAnterior = meta.getAttribute('content');
     meta.setAttribute('content', COR_ESCURA);
 
+    // A saída é sempre para o CLARO — o único contexto escuro do app é este.
+    // "Restaurar o valor anterior" devolveria o escuro do próprio index.html
+    // e as telas claras herdariam a barra preta.
     return () => {
-      raiz.style.colorScheme = escopoAnterior;
-      if (criada) meta.remove();
-      else if (corAnterior) meta.setAttribute('content', corAnterior);
+      raiz.style.colorScheme = '';
+      meta.remove();
     };
   }, []);
 }

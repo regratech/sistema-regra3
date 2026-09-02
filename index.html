@@ -25,6 +25,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+    <!--
+      As barras do celular (navegação embaixo e endereço) precisam da cor certa
+      JÁ NO CARREGAMENTO: num F5 dentro do /login, o Chrome do Android decide a
+      cor antes de o React montar — o hook use-barras-escuras chegava tarde e a
+      barra ficava branca sobre a tela preta. Aqui a tela escura se declara
+      durante o parse; nas demais rotas não faz nada (o app é claro). As
+      TROCAS de tela em navegação continuam por conta do hook.
+    -->
+    <script>
+      if (location.pathname === '/login') {
+        document.documentElement.style.colorScheme = 'dark';
+        var metaBarras = document.createElement('meta');
+        metaBarras.name = 'theme-color';
+        metaBarras.content = '#0c0c0c';
+        document.head.appendChild(metaBarras);
+      }
+    </script>
   </head>
 
   <body>
