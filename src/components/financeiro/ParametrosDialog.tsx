@@ -134,9 +134,23 @@ export default function ParametrosDialog({
           <Campo
             label="Ticket médio de referência"
             className="col-span-2"
-            dica="Valor médio de um evento seu. Deixe zerado para o painel usar o valor médio REAL do período faturado — informe um número aqui só quando quiser planejar com outro patamar."
+            dica="Valor médio de um evento seu. Deixe zerado para o painel usar o valor médio REAL do período faturado — informe um número aqui só quando quiser planejar com outro patamar. O botão ao lado preenche o campo com o real da empresa, para partir dele."
           >
-            <CampoDinheiro valor={ticket} onChange={setTicket} disabled={!podeEditar} />
+            <div className="flex flex-wrap items-center gap-2">
+              <CampoDinheiro valor={ticket} onChange={setTicket} disabled={!podeEditar} className="min-w-[140px] flex-1" />
+              {/* Ninguém sabe o próprio ticket de cabeça — o botão traz o REAL
+                  calculado do faturamento, e dali a pessoa ajusta se quiser. */}
+              {podeEditar && ticketReal != null && ticketReal > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setTicket(ticketReal)}
+                  title={`Preenche o campo com o ticket médio real do período faturado: ${brl(ticketReal)}`}
+                >
+                  Usar o real · {brl(ticketReal)}
+                </Button>
+              )}
+            </div>
           </Campo>
         </Grade>
 

@@ -12,7 +12,7 @@
 //   4. quanto preciso vender?     (metas)
 //   5. e se…?                     (simulação)
 //   6. o que pode me derrubar?    (riscos)
-import { forwardRef, useMemo, useState, type ReactNode } from 'react';
+import { forwardRef, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -847,18 +847,26 @@ PilhaBarra.displayName = 'PilhaBarra';
   explica só a si mesma, e o quadradinho liga o número ao pedaço.
 */
 function BalaoDaBarra({
-  titulo, total, partes, children,
+  titulo, total, partes, aberto, onMudar, children,
 }: {
   titulo: string;
   total: number;
   partes: Pedaco[];
+  /**
+   * CONTROLADO de fora: no celular não existe hover, então o balão abre por
+   * CLIQUE na barra — e só um de cada vez, o da coluna escolhida. O estado
+   * mora no gráfico; aqui só se obedece. No desktop o hover continua
+   * funcionando: o Radix pede para abrir/fechar via onMudar.
+   */
+  aberto: boolean;
+  onMudar: (aberto: boolean) => void;
   children: ReactNode;
 }) {
   // Pedaço zerado não vira linha: num balão de três, um "R$ 0,00" só ocupa
   // altura para dizer que não há nada ali.
   const comValor = partes.filter((x) => x.valor > 0.005);
   return (
-    <Tooltip delayDuration={80}>
+    <Tooltip delayDuration={80} open={aberto} onOpenChange={onMudar}>
       <TooltipTrigger asChild>{children}</TooltipTrigger>
       <TooltipContent side="top" className="px-3 py-2">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -905,9 +913,24 @@ function GraficoMeses({
   onEscolherMes: (m: number) => void;
 }) {
   const { vendido, aVencer } = meses;
-  const teto = Math.max(...vendido, ...aVencer, pontoEquilibrio, 1);
-  const alt = (v: number) => Math.max((v / teto) * 100, v > 0 ? 1.5 : 0);
-  const alturaEquilibrio = pontoEquilibrio > 0 ? (pontoEquilibrio / teto) * 100 : null;
+
+  /*
+    O BALÃO ABERTO, um por vez, pela chave da barra ("8-vendido").
+
+    No celular não há hover: tocar numa coluna abre o balão DELA (e só dela);
+    tocar de novo fecha, tocar noutra troca. No desktop o hover continua
+    mandando — o Radix pede abrir/fechar e o estado obedece.
+  */
+  const [balao, setBalao] = useState<string | null>(null);
+  /*
+    O toque decide por uma FOTO do estado tirada no pointerdown: o Radix fecha
+    o balão no pointerdown do gatilho, antes do nosso click — sem a foto, o
+    segundo toque na mesma coluna via o balão "já fechado" e reabria, e não
+    havia como fechar tocando nela.
+  */
+  const balaoNoToque = useRef<string | null>(null);
+  const cliqueNaColuna = (chave: string) =>
+    setBalao(balaoNoToque.current === chave ? null : chave);
 
   /*
     NO CELULAR, cinco meses em volta do escolhido — não os doze.
@@ -922,10 +945,38 @@ function GraficoMeses({
     grandes valem mais que três centradas com espaço sobrando ao lado.
 
     O corte é por CSS (`hidden sm:flex`), e não por `slice`: assim o desktop
-    continua com os doze sem a tela precisar saber em qual largura está.
+    continua com os doze sem a tela precisar saber em qual largura está. Mas a
+    ESCALA precisa saber (`estreito`, abaixo): medir cinco meses visíveis
+    contra o maior mês do ano — que pode estar fora da janela — encolhia as
+    barras e pendurava a linha do equilíbrio num teto invisível.
   */
   const inicioJanela = Math.min(Math.max(mesDestaque - 1 - 2, 0), MESES_CURTOS.length - 5);
   const naJanela = (i: number) => i >= inicioJanela && i < inicioJanela + 5;
+
+  // O MESMO corte do `sm:` do Tailwind — escala e CSS têm de concordar sobre
+  // quais barras existem.
+  const [estreito, setEstreito] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639.98px)');
+    const sincronizar = () => setEstreito(mq.matches);
+    sincronizar();
+    mq.addEventListener('change', sincronizar);
+    return () => mq.removeEventListener('change', sincronizar);
+  }, []);
+
+  const consideradas = estreito
+    ? [...vendido, ...aVencer].filter((_, i) => naJanela(i % 12))
+    : [...vendido, ...aVencer];
+  /*
+    8% DE FOLGA no teto: quando o ponto de equilíbrio é o maior valor do
+    gráfico, a linha caía exatamente no topo e o selo "equilíbrio" vazava por
+    cima do título da seção — pior no celular, onde cobria o cabeçalho. Com a
+    folga a linha nunca encosta na borda; e se ainda ficar alta, o selo troca
+    de lado e desce para baixo da linha (ver o render).
+  */
+  const teto = Math.max(...consideradas, pontoEquilibrio, 1) * 1.08;
+  const alt = (v: number) => Math.max((v / teto) * 100, v > 0 ? 1.5 : 0);
+  const alturaEquilibrio = pontoEquilibrio > 0 ? (pontoEquilibrio / teto) * 100 : null;
 
   return (
     <div className="glass rounded-xl p-3 sm:p-4">
@@ -937,7 +988,14 @@ function GraficoMeses({
             className="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-primary/60"
             style={{ bottom: `${alturaEquilibrio}%` }}
           >
-            <span className="absolute -top-4 right-0 rounded bg-primary/10 px-1 text-[9.5px] font-semibold text-primary">
+            {/* Linha alta → o selo desce para BAIXO dela: em cima ele saía do
+                gráfico e atropelava o título da seção. */}
+            <span
+              className={cn(
+                'absolute right-0 rounded bg-primary/10 px-1 text-[9.5px] font-semibold text-primary',
+                alturaEquilibrio > 86 ? 'top-0.5' : '-top-4',
+              )}
+            >
               equilíbrio
             </span>
           </div>
@@ -977,25 +1035,64 @@ function GraficoMeses({
                   destaque ? 'opacity-100' : 'opacity-80 group-hover:opacity-100',
                 )}
               >
+                {/*
+                  Cada coluna num invólucro COM o clique: é ele que abre o
+                  balão daquela coluna (e só o dela) no celular, onde hover não
+                  existe. O invólucro fica FORA do TooltipTrigger de propósito —
+                  o Radix fecha o balão no clique do próprio gatilho, e como o
+                  nosso handler roda depois (bolha), é a nossa palavra que fica.
+                  O clique continua subindo até o botão do mês: tocar numa barra
+                  também escolhe o mês, como a dica da seção promete.
+                */}
                 {/* 1. VENDIDO — a barra de referência, em âmbar apagado. */}
-                <BalaoDaBarra titulo={`${mesRotulo} · vendido`} total={v} partes={[]}>
-                  <PilhaBarra
-                    className={cn('w-1/3', destaque && '[&>span]:bg-primary/40')}
-                    altura={alt(v)}
-                    total={v}
-                    partes={vendidoPedaco}
-                  />
-                </BalaoDaBarra>
+                <span
+                  className="flex h-full w-1/3 items-end"
+                  onPointerDownCapture={() => { balaoNoToque.current = balao; }}
+                  onClick={() => cliqueNaColuna(`${i}-vendido`)}
+                >
+                  <BalaoDaBarra
+                    titulo={`${mesRotulo} · vendido`} total={v} partes={[]}
+                    aberto={balao === `${i}-vendido`}
+                    onMudar={(ab) => setBalao((atual) => (ab ? `${i}-vendido` : atual === `${i}-vendido` ? null : atual))}
+                  >
+                    <PilhaBarra
+                      className={cn('w-full', destaque && '[&>span]:bg-primary/40')}
+                      altura={alt(v)}
+                      total={v}
+                      partes={vendidoPedaco}
+                    />
+                  </BalaoDaBarra>
+                </span>
 
                 {/* 2. A VENCER, por origem do evento. */}
-                <BalaoDaBarra titulo={`${mesRotulo} · a vencer`} total={previsto} partes={origens}>
-                  <PilhaBarra className="w-1/3" altura={alt(previsto)} total={previsto} partes={origens} />
-                </BalaoDaBarra>
+                <span
+                  className="flex h-full w-1/3 items-end"
+                  onPointerDownCapture={() => { balaoNoToque.current = balao; }}
+                  onClick={() => cliqueNaColuna(`${i}-vencer`)}
+                >
+                  <BalaoDaBarra
+                    titulo={`${mesRotulo} · a vencer`} total={previsto} partes={origens}
+                    aberto={balao === `${i}-vencer`}
+                    onMudar={(ab) => setBalao((atual) => (ab ? `${i}-vencer` : atual === `${i}-vencer` ? null : atual))}
+                  >
+                    <PilhaBarra className="w-full" altura={alt(previsto)} total={previsto} partes={origens} />
+                  </BalaoDaBarra>
+                </span>
 
                 {/* 3. REALIZADO — as mesmas parcelas, pelo que aconteceu. */}
-                <BalaoDaBarra titulo={`${mesRotulo} · realizado`} total={previsto} partes={situacoes}>
-                  <PilhaBarra className="w-1/3" altura={alt(previsto)} total={previsto} partes={situacoes} />
-                </BalaoDaBarra>
+                <span
+                  className="flex h-full w-1/3 items-end"
+                  onPointerDownCapture={() => { balaoNoToque.current = balao; }}
+                  onClick={() => cliqueNaColuna(`${i}-realizado`)}
+                >
+                  <BalaoDaBarra
+                    titulo={`${mesRotulo} · realizado`} total={previsto} partes={situacoes}
+                    aberto={balao === `${i}-realizado`}
+                    onMudar={(ab) => setBalao((atual) => (ab ? `${i}-realizado` : atual === `${i}-realizado` ? null : atual))}
+                  >
+                    <PilhaBarra className="w-full" altura={alt(previsto)} total={previsto} partes={situacoes} />
+                  </BalaoDaBarra>
+                </span>
               </span>
             </button>
           );
