@@ -245,9 +245,15 @@ export default function EventoForm({
       </div>
 
       <div className="flex gap-3 pt-2">
+        {/* O Salvar só ARMA com os obrigatórios preenchidos (data e nome):
+            botão vivo que responde com "Data é obrigatória" ensina no erro;
+            botão apagado ensina antes dele. O title diz o que falta. */}
         <button
           type="submit"
-          disabled={saving}
+          disabled={saving || !data || !nome.trim()}
+          title={!data || !nome.trim()
+            ? 'Preencha a data e o nome do evento para salvar'
+            : undefined}
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110 disabled:opacity-60"
         >
           {saving
