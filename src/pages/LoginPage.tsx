@@ -224,7 +224,33 @@ const CSS = `
   transition:border-color .15s ease, box-shadow .15s ease;
 }
 .login-regra3 input::placeholder { color:#b5aea2; }
+/*
+  AUTOFILL sem o azul-acinzentado do navegador: quando o Chrome/Safari preenche
+  o e-mail e a senha salvos, ele pinta o fundo do campo com uma cor própria que
+  ignora o background. O único jeito de vencer é a sombra interna opaca da cor
+  do campo (o background o navegador não deixa trocar), com a transição longa
+  segurando o flash azul do primeiro render.
+*/
+.login-regra3 input:-webkit-autofill,
+.login-regra3 input:-webkit-autofill:hover,
+.login-regra3 input:-webkit-autofill:focus,
+.login-regra3 input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #fffdf9 inset;
+  box-shadow: 0 0 0 1000px #fffdf9 inset;
+  -webkit-text-fill-color: var(--texto);
+  caret-color: var(--texto);
+  transition: background-color 99999s ease-out;
+}
+.login-regra3 input:autofill {
+  box-shadow: 0 0 0 1000px #fffdf9 inset;
+}
 .login-regra3 input:focus { outline:none; border-color:var(--ambar); box-shadow:0 0 0 4px rgba(232,161,58,.16); }
+/* Com foco E autofill, as duas sombras convivem: o anel âmbar por fora, o
+   fundo creme por dentro — senão o foco apagava a correção do fundo. */
+.login-regra3 input:-webkit-autofill:focus {
+  box-shadow: 0 0 0 4px rgba(232,161,58,.16), 0 0 0 1000px #fffdf9 inset;
+  -webkit-box-shadow: 0 0 0 4px rgba(232,161,58,.16), 0 0 0 1000px #fffdf9 inset;
+}
 .login-regra3 .linha-senha { display:flex; align-items:baseline; justify-content:space-between; }
 .login-regra3 .linha-senha label { margin-bottom:6px; }
 .login-regra3 .campo-senha-wrap { position:relative; }
