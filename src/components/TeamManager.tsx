@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, Trash2, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
+import { UserPlus, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
@@ -325,9 +325,8 @@ export default function TeamManager({
                           <Pencil className="h-4 w-4" />
                         </button>
                         {/* Cada ação tem a SUA coluna: quem não tem login ganha
-                            um espaço vazio no lugar do envelope, senão o lápis e
-                            a lixeira escorregam e nenhuma linha alinha com a
-                            outra. */}
+                            um espaço vazio no lugar do envelope, senão os ícones
+                            escorregam e nenhuma linha alinha com a outra. */}
                         {hasLogin ? (
                           <button type="button" onClick={() => handleSendRecovery(m)} disabled={recoveryBusy === m.id}
                             title="Enviar e-mail de recuperação de senha"
@@ -337,10 +336,16 @@ export default function TeamManager({
                         ) : (
                           <span className="inline-block h-7 w-7" aria-hidden />
                         )}
-                        <button type="button" onClick={() => setDeleteTarget(m)} title="Remover membro"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        {/* O ACESSO por último, como indicador: verde tem login,
+                            cinza não tem. Liga/desliga é na ficha (lápis) — e a
+                            LIXEIRA também mora só lá ("Remover usuário"): apagar
+                            gente não merece atalho de um clique na lista. */}
+                        <span
+                          className="inline-flex h-7 w-7 items-center justify-center"
+                          title={hasLogin ? 'Com acesso ao sistema' : 'Sem acesso — ligue na ficha (lápis)'}
+                        >
+                          <ShieldCheck className={`h-4 w-4 ${hasLogin ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground/40'}`} />
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -463,7 +468,7 @@ export default function TeamManager({
               className="w-full border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
               onClick={() => { const m = editTarget; setEditTarget(null); if (m) setDeleteTarget(m); }}
             >
-              Remover da equipe
+              Remover usuário
             </Button>
           </div>
           <DialogFooter>
