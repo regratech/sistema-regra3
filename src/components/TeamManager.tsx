@@ -1,7 +1,6 @@
 import { useState, useMemo } from 'react';
 import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { format, parseISO } from 'date-fns';
 import {
   getMyMembers, addMember, deleteMember, deleteMemberWithLogin,
   createMemberLogin, resetMemberPassword, revokeMemberAccess,
@@ -15,7 +14,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
+import { UserPlus, Trash2, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
@@ -272,8 +271,6 @@ export default function TeamManager({
     }
   };
 
-  const fmt = (iso?: string) => { try { return iso ? format(parseISO(iso), 'dd/MM/yyyy') : '—'; } catch { return '—'; } };
-
   return (
     <div>
       {/* Formulário de adição */}
@@ -295,26 +292,22 @@ export default function TeamManager({
 
       </div>
 
-      {/* Tabela de membros */}
+      {/* Tabela de membros — SÓ O NOME E OS ÍCONES (02/09/2026): e-mail,
+          acesso, cargo, papel e data moram todos na ficha que o lápis abre.
+          A lista responde "quem está na equipe"; o resto é conversa da ficha. */}
       <div className="mt-4 overflow-x-auto rounded-lg border border-border">
-        {/* min-w garante que a tabela role para o lado no mobile em vez de espremer as colunas */}
-        <table className="w-full min-w-[720px] text-sm">
+        <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <ThOrd campo="name"       label="Nome"      cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="email"      label="E-mail"    cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="acesso"     label="Acesso"    cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="cargo"      label="Cargo"     cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="papel"      label="Permissão" cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="created_at" label="Criado em" cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="name" label="Nome" cls="!px-3 !py-2" {...ordProps} />
               <th className="px-3 py-2 text-right">Ações</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
+              <tr><td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
             ) : visibleMembers.length === 0 ? (
-              <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">
+              <tr><td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">
                 {filter.trim() ? 'Nenhum membro encontrado.' : 'Nenhum membro cadastrado ainda.'}
               </td></tr>
             ) : (
@@ -322,36 +315,9 @@ export default function TeamManager({
                 const hasLogin = !!m.member_user_id;
                 return (
                   <tr key={m.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                    <td className="whitespace-nowrap px-3 py-2 font-medium text-foreground">{m.name}</td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      <span className="block max-w-[200px] truncate lg:max-w-[260px]" title={m.email || undefined}>{m.email || '—'}</span>
+                    <td className="px-3 py-2 font-medium text-foreground">
+                      <span className="block max-w-[520px] truncate">{m.name}</span>
                     </td>
-                    {/*
-                      A LINHA É SÓ LEITURA (02/09/2026): acesso, cargo e papel
-                      viraram texto — a tabela era uma fileira de controles
-                      soltos (pílula clicável, dois dropdowns por linha), e
-                      tudo isso agora se edita num lugar só, o lápis. A linha
-                      informa; o Editar mexe.
-                    */}
-                    <td className="whitespace-nowrap px-3 py-2">
-                      <span
-                        className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold leading-5 ${
-                          hasLogin
-                            ? 'bg-green-100 text-green-700 dark:bg-green-500/15 dark:text-green-400'
-                            : 'bg-muted text-muted-foreground'
-                        }`}
-                      >
-                        {hasLogin && <ShieldCheck className="h-3 w-3 shrink-0" />}
-                        {hasLogin ? 'com acesso' : 'sem acesso'}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                      {nomeDoCargo(m.cargo_id) || '—'}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                      {hasLogin ? ROTULO_PAPEL[papelDe(m)] : '—'}
-                    </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted-foreground">{fmt(m.created_at)}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1">
                         <button type="button" onClick={() => openEdit(m)} title="Editar dados"
