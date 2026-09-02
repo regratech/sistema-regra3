@@ -872,17 +872,51 @@ export async function getAllOwners(): Promise<OwnerProfile[]> {
 // Criar acesso, trocar senha e excluir exigem privilégios de admin do Supabase,
 // então rodam no servidor. Cada função valida que o chamador é o dono OU admin.
 
+/**
+ * O erro vira TEXTO legível, seja qual for o formato que chegou.
+ *
+ * O aviso da tela já apareceu como "{}": um erro-objeto serializado passa por
+ * `if (j?.error)` sendo truthy sem ser string, e `new Error(objeto)` imprime
+ * lixo. Aqui só sai string de verdade — objeto é vasculhado pelas chaves
+ * usuais, e o que não der para ler vira o aviso genérico (com o erro cru no
+ * console para diagnóstico).
+ */
+function mensagemDoErro(v: unknown): string {
+  if (typeof v === 'string') {
+    const s = v.trim();
+    return s && s !== '{}' ? s : '';
+  }
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['error', 'message', 'msg', 'error_description']) {
+      const s = o[k];
+      if (typeof s === 'string' && s.trim() && s.trim() !== '{}') return s.trim();
+    }
+  }
+  return '';
+}
+
 async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promise<any> {
   const { data, error } = await supabase.functions.invoke(fn, { body });
   if (error) {
-    let msg = error.message || 'Falha na operação';
+    let msg = '';
     const ctx: any = (error as any).context;
     if (ctx && typeof ctx.json === 'function') {
-      try { const j = await ctx.json(); if (j?.error) msg = j.error; } catch { /* ignora */ }
+      try { msg = mensagemDoErro(await ctx.json()); } catch { /* corpo já lido ou não-JSON */ }
+    }
+    if (!msg) msg = mensagemDoErro(error.message);
+    if (!msg) {
+      console.error(`[${fn}] erro sem mensagem legível:`, error);
+      msg = 'Falha na operação — tente de novo.';
     }
     throw new Error(msg);
   }
-  if (data && (data as any).error) throw new Error((data as any).error);
+  const msgNoCorpo = data ? mensagemDoErro((data as any).error) : '';
+  if (msgNoCorpo) throw new Error(msgNoCorpo);
+  if (data && (data as any).error) {
+    console.error(`[${fn}] erro sem mensagem legível no corpo:`, data);
+    throw new Error('Falha na operação — tente de novo.');
+  }
   return data;
 }
 
