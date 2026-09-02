@@ -17,12 +17,17 @@ import { cn } from '@/lib/utils';
  *   </h2>
  */
 export default function InfoDica({
-  children, className, rotulo = 'Mais informações',
+  children, className, rotulo = 'Mais informações', compacto = false,
 }: {
   children: ReactNode;
   className?: string;
   /** Rótulo acessível do botão (o que este "i" explica). */
   rotulo?: string;
+  /**
+   * Versão menor, para listas densas em que o "i" acompanha texto pequeno —
+   * no tamanho cheio ele disputava atenção com o próprio nome do item.
+   */
+  compacto?: boolean;
 }) {
   return (
     <Popover>
@@ -35,13 +40,14 @@ export default function InfoDica({
           onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            'inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full align-middle',
+            'inline-flex shrink-0 items-center justify-center rounded-full align-middle',
+            compacto ? 'h-4 w-4' : 'h-5 w-5',
             'text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground',
             'focus:outline-none focus:ring-2 focus:ring-primary/30',
             className,
           )}
         >
-          <Info className="h-[15px] w-[15px]" />
+          <Info className={compacto ? 'h-3 w-3' : 'h-[15px] w-[15px]'} />
         </button>
       </PopoverTrigger>
       {/* pointer-events-auto: dentro de um Dialog o Radix desliga os eventos do
