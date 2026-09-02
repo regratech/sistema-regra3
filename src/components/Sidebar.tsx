@@ -7,9 +7,10 @@ import { useBuffetName } from '@/hooks/use-buffet-name';
 import { useAcesso } from '@/hooks/use-acesso';
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
+import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -45,7 +46,30 @@ const NAV: Entrada[] = [
       { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: FolderCog, soAdmin: true },
     ],
   },
-  { label: 'CRM', href: '/crm', icon: Contact, feature: 'crm' },
+  // As quatro telas do CRM viraram submenu. Elas eram abas dentro da página, e
+  // aba é navegação escondida: quem estava em Operações não via que existia um
+  // funil. No menu elas aparecem junto com o resto do sistema.
+  {
+    label: 'CRM',
+    icon: Contact,
+    filhos: [
+      { label: 'Funil',        href: '/crm/funil',        icon: KanbanSquare, feature: 'crm' },
+      { label: 'Clientes',     href: '/crm/clientes',     icon: Users,        feature: 'crm' },
+      { label: 'Fornecedores', href: '/crm/fornecedores', icon: Truck,        feature: 'crm' },
+      { label: 'Parceiros',    href: '/crm/parceiros',    icon: Handshake,    feature: 'crm' },
+    ],
+  },
+  // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
+  // ("como estou?"), depois as duas telas que o alimentam.
+  {
+    label: 'Financeiro',
+    icon: Wallet,
+    filhos: [
+      { label: 'Painel',       href: '/financeiro/painel',      icon: Gauge,      feature: 'financeiro' },
+      { label: 'Custos Fixos', href: '/financeiro/custos',      icon: Receipt,    feature: 'financeiro' },
+      { label: 'Faturamento',  href: '/financeiro/faturamento', icon: TrendingUp, feature: 'financeiro' },
+    ],
+  },
   { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb, feature: 'solucoes' },
 ];
 
@@ -82,6 +106,7 @@ export default function Sidebar() {
   const roleLabel = isAdmin ? 'Administrador' : (buffetName || 'Buffet');
   const podeMeusDados = pode('meus_dados');
   const location = useLocation();
+  const tituloTela = getPageTitle(location.pathname);
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
 
@@ -123,7 +148,9 @@ export default function Sidebar() {
   // aparecendo quando o rail expande no hover.
   const railItem = (ativo: boolean) =>
     cn(
-      'flex h-10 w-full items-center justify-center rounded-md px-0 transition-all group-hover:justify-start group-hover:px-3',
+      // rounded-[5px]: o mesmo canto do menu do celular. O `rounded-md` do
+      // sistema (≈9px) arredondava demais um item de menu alto e estreito.
+      'flex h-9 w-full items-center justify-center rounded-[5px] px-0 transition-all group-hover:justify-start group-hover:px-3',
       ativo
         ? 'bg-primary/15 text-primary'
         : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
@@ -180,7 +207,7 @@ export default function Sidebar() {
                       key={f.href}
                       to={f.href}
                       className={cn(
-                        'flex h-9 items-center gap-2.5 rounded-md pl-9 pr-3 text-[13px] font-medium transition-colors',
+                        'flex h-8 items-center gap-2.5 rounded-[5px] pl-8 pr-3 text-[13px] font-medium transition-colors',
                         ativo
                           ? 'bg-primary/15 text-primary'
                           : 'text-[hsl(var(--sidebar-foreground))] hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-accent-foreground))]'
@@ -273,24 +300,32 @@ export default function Sidebar() {
       {/* Barra superior (mobile) — fixa, para a marca e o menu continuarem à
           mão ao rolar qualquer tela. Mesma altura do TopBar do desktop (h-14),
           e é por isso que o <main> reserva `pt-14` em todos os tamanhos. */}
-      <div className={cn('fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between border-b px-4 lg:hidden', SIDEBAR)}>
-        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
+      <div className={cn('fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between gap-3 border-b px-4 lg:hidden', SIDEBAR)}>
+        {/* Marca à esquerda e título da tela encostado no menu, à direita: no
+            mobile o cabeçalho é o único lugar onde o título aparece (as telas
+            não repetem um <h1> no corpo). */}
+        <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto shrink-0" />
+        {tituloTela && (
+          <h1 className="ml-auto min-w-0 truncate text-xl font-bold text-[hsl(var(--sidebar-foreground))]">
+            {tituloTela}
+          </h1>
+        )}
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
           <Menu className="h-5 w-5" />
         </button>
       </div>
 
       {/* Rail (desktop) — 46px colapsado, expande no hover; logo/ícones centralizados */}
-      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[56px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[240px] hover:shadow-2xl lg:flex', SIDEBAR)}>
+      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[48px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[248px] hover:shadow-2xl lg:flex', SIDEBAR)}>
         {/* Marca centralizada: selo "3" (colapsado) / logo (expandido) */}
-        <div className="relative flex h-20 items-center justify-center pt-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary transition-opacity duration-150 group-hover:opacity-0">
-            <img src={logoRSelo} alt="Regra 3" className="h-6 w-6 object-contain" />
+        <div className="relative flex h-[60px] items-center justify-center pt-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary transition-opacity duration-150 group-hover:opacity-0">
+            <img src={logoRSelo} alt="Regra 3" className="h-5 w-5 object-contain" />
           </div>
           <img
             src={logoRegra3}
             alt="Regra 3 — Escola de Buffet"
-            className="logo-dark absolute left-1/2 h-10 w-auto max-w-[190px] -translate-x-1/2 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+            className="logo-dark absolute left-1/2 h-9 w-auto max-w-[168px] -translate-x-1/2 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
           />
         </div>
 
@@ -317,10 +352,12 @@ export default function Sidebar() {
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
-          <div className={cn('absolute inset-y-0 left-0 flex w-56 flex-col border-r animate-in slide-in-from-left duration-200', SIDEBAR)}>
-            <div className="flex h-14 items-center justify-between px-3">
+          <div className={cn('absolute inset-y-0 left-0 flex w-[268px] flex-col border-r animate-in slide-in-from-left duration-200', SIDEBAR)}>
+            {/* Logo CENTRALIZADA na faixa: o X sai do fluxo (absolute) para
+                não empurrar a marca para a esquerda. */}
+            <div className="relative flex h-14 items-center justify-center px-3">
               <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
-              <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:text-white">
+              <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="absolute right-2 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>

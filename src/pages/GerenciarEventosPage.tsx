@@ -18,14 +18,19 @@ import {
 } from '@/lib/supabase-store';
 import ComboboxBusca from '@/components/ComboboxBusca';
 import BarraFixa from '@/components/BarraFixa';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DEFAULT_PROGRAMACOES, type EventCategoryDef } from '@/lib/types';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import Selecao from '@/components/Selecao';
+import InputSugestoes from '@/components/InputSugestoes';
+import CampoData from '@/components/CampoData';
+import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { toast } from 'sonner';
-import { CalendarPlus, Layers, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X } from 'lucide-react';
+import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes';
 
@@ -143,7 +148,7 @@ export default function GerenciarEventosPage() {
   const [novaCat, setNovaCat] = useState('');
   const [novaSub, setNovaSub] = useState('');
   const [novaOrientacao, setNovaOrientacao] = useState('');
-  const [publicarJa, setPublicarJa] = useState(true);
+  const [publicarJa, setPublicarJa] = useState(false);
   const [salvandoSugestao, setSalvandoSugestao] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteSuggTarget, setDeleteSuggTarget] = useState<DbSuggestedEvent | null>(null);
@@ -153,6 +158,12 @@ export default function GerenciarEventosPage() {
   // Clicar na mesma coluna inverte; em outra, começa pela ordem crescente.
   const ordenarPor = (campo: CampoOrdem) =>
     setOrdem((o) => (o.campo === campo ? { campo, asc: !o.asc } : { campo, asc: true }));
+
+  // FILTROS da lista (não confundir com os campos de criação lá em cima):
+  // aqui "" significa TODOS, que é a opção que abre cada um deles.
+  const [filtroPotencial, setFiltroPotencial] = useState('');
+  const [filtroCatSug, setFiltroCatSug] = useState('');
+  const [periodoSug, setPeriodoSug] = useState<Periodo>(PERIODO_VAZIO);
 
   const sugeridosVisiveis = useMemo(() => {
     const chave = (s: DbSuggestedEvent): string | number => {
@@ -177,11 +188,20 @@ export default function GerenciarEventosPage() {
     };
     // A busca cobre o que está visível na linha: nome, categoria e subcategoria.
     const termo = normalizar(buscaSugeridos.trim());
-    const filtrados = termo === '' ? sugeridos : sugeridos.filter((s) => normalizar(
-      [s.name, s.event_category ? categorias[s.event_category]?.shortLabel ?? s.event_category : '', s.event_subcategory ?? ''].join(' '),
-    ).includes(termo));
+    const filtrados = sugeridos.filter((s) => {
+      if (filtroPotencial && s.sales_potential !== filtroPotencial) return false;
+      if (filtroCatSug && s.event_category !== filtroCatSug) return false;
+      if (periodoSug.de) {
+        const d = s.event_date?.slice(0, 10);
+        if (!d || d < periodoSug.de || d > (periodoSug.ate || periodoSug.de)) return false;
+      }
+      if (termo === '') return true;
+      return normalizar(
+        [s.name, s.event_category ? categorias[s.event_category]?.shortLabel ?? s.event_category : '', s.event_subcategory ?? ''].join(' '),
+      ).includes(termo);
+    });
     return [...filtrados].sort((a, b) => (ordem.asc ? cmp(a, b) : -cmp(a, b)));
-  }, [sugeridos, ordem, categorias, buscaSugeridos]);
+  }, [sugeridos, ordem, categorias, buscaSugeridos, filtroPotencial, filtroCatSug, periodoSug]);
   // Evento sugerido aberto no editor (dados + ações próprias).
   const [editando, setEditando] = useState<DbSuggestedEvent | null>(null);
 
@@ -341,10 +361,14 @@ export default function GerenciarEventosPage() {
     return b;
   }, [templatesVisiveis]);
 
-  // "Nova etapa": catálogo menos as etapas que este pacote já tem.
+  // "Nova etapa": o catálogo INTEIRO. Antes escondia as etapas que este pacote
+  // já tinha, e o resultado era uma lista de duas ou três opções sem explicação
+  // — quem procurava uma etapa que existe achava que ela havia sumido. As que já
+  // estão no pacote vão para o fim, com o aviso de que já existem aqui.
   const etapasNovaOpcoes = useMemo(() => {
     const jaTem = new Set(templates.map((t) => t.category_key));
-    return montarEtapas(catalogo?.etapas).filter((e) => !jaTem.has(e));
+    const todas = montarEtapas(catalogo?.etapas);
+    return [...todas.filter((e) => !jaTem.has(e)), ...todas.filter((e) => jaTem.has(e))];
   }, [catalogo, templates]);
 
   // Ações oferecidas no diálogo: as já usadas na etapa alvo, menos as que o
@@ -365,7 +389,7 @@ export default function GerenciarEventosPage() {
         event_category: catSel, event_subcategory: subSel,
         category_key: etapa, what_to_do: texto,
         days_to_delivery: tplDlgDias.trim() === '' ? null : Number(tplDlgDias),
-        sort_order: templates.length + 1, editable: true,
+        sort_order: templates.length + 1, editable: true, hideable: true,
       });
       // Limpa a busca: senão a ação recém-criada nasce filtrada para fora e dá
       // a impressão de que o botão não fez nada.
@@ -438,7 +462,6 @@ export default function GerenciarEventosPage() {
 
   // ── Categorias ──
   const [novaCatLabel, setNovaCatLabel] = useState('');
-  const [novaCatShort, setNovaCatShort] = useState('');
   const [novaCatCor, setNovaCatCor] = useState('#C8912E');
   const [deleteCatTarget, setDeleteCatTarget] = useState<string | null>(null);
 
@@ -466,10 +489,15 @@ export default function GerenciarEventosPage() {
   const [subNovaNome, setSubNovaNome] = useState('');
   const [criandoCat, setCriandoCat] = useState(false);
 
-  const abrirDlgNovaCat = () => {
-    setModoCat(catKeys.length ? 'existente' : 'nova');
+  /**
+   * `modo`: 'nova' cria uma categoria (com a primeira subcategoria dentro dela);
+   * 'existente' só acrescenta uma subcategoria à categoria escolhida. É o mesmo
+   * diálogo — o que muda é por onde ele começa.
+   */
+  const abrirDlgNovaCat = (modo?: 'nova' | 'existente') => {
+    setModoCat(catKeys.length ? (modo ?? 'existente') : 'nova');
     setCatEscolhida(catSel || catKeys[0] || '');
-    setNovaCatLabel(''); setNovaCatShort(''); setNovaCatCor('#C8912E');
+    setNovaCatLabel(''); setNovaCatCor('#C8912E');
     setSubNovaNome('');
     setDlgNovaCat(true);
   };
@@ -484,11 +512,11 @@ export default function GerenciarEventosPage() {
       if (modoCat === 'nova') {
         const label = novaCatLabel.trim();
         if (!label) { toast.error('Informe o nome da categoria.'); return; }
-        catKey = slugify(novaCatShort.trim() || label);
+        // Sem "nome curto": a chave e o rótulo curto saem do próprio nome.
+        catKey = slugify(label);
         if (!catKey) { toast.error('Nome de categoria inválido.'); return; }
         await upsertEventCategory({
-          key: catKey, label,
-          short_label: novaCatShort.trim() || label,
+          key: catKey, label, short_label: label,
           color: novaCatCor, sort_order: (catsDb?.cats.length ?? 0) + 1,
         });
       }
@@ -529,14 +557,18 @@ export default function GerenciarEventosPage() {
   }
   if (!isAdmin) return <Navigate to="/eventos" replace />;
 
+  // Controle segmentado: as duas abas dividem uma mesma caixa, com a ativa
+  // preenchida. Solto na barra, o par de botões ficava torto e não parecia um
+  // seletor — parecia dois botões que por acaso estavam ali.
   const abaBtn = (key: Aba, Icon: typeof Layers, label: string) => (
     <button
       onClick={() => setAba(key)}
-      className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${
-        aba === key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'
+      title={label}
+      className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 py-1.5 text-[13.5px] font-semibold transition-colors ${
+        aba === key ? 'bg-primary text-primary-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
       }`}
     >
-      <Icon className="h-4 w-4" /> {label}
+      <Icon className="h-4 w-4 shrink-0" /> {label}
     </button>
   );
 
@@ -545,15 +577,203 @@ export default function GerenciarEventosPage() {
   return (
     <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       <BarraFixa>
-        <h1 className="mb-3 text-2xl font-bold text-foreground md:text-3xl lg:hidden">Editar ações de vendas</h1>
-
-        <div className="flex flex-wrap gap-2">
+        <div className="flex justify-center">
+          <div className="inline-flex w-full max-w-md items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
           {/* A aba "Categorias" saiu: criar e excluir categoria/subcategoria
               agora acontece dentro de "Ações padrão", que é onde o admin já
               está quando precisa delas. */}
           {abaBtn('sugeridos', CalendarPlus, 'Eventos sugeridos')}
           {abaBtn('pacotes', Layers, 'Ações padrão')}
+          </div>
         </div>
+
+        {/* NOVO EVENTO SUGERIDO — sem cartão e sem título: virou a linha de
+            controles da aba, no mesmo desenho dos filtros das outras telas.
+            Ícones à esquerda, "+" na ponta direita. Cada seletor mostra só o
+            ícone no celular e acende a borda quando tem valor. */}
+        {aba === 'sugeridos' && !editando && (
+          <div className="mt-2 space-y-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <CampoData
+                valor={novaData}
+                onChange={setNovaData}
+                title="Data do evento"
+                placeholder="Data"
+                // Largura fixa no desktop: sem isso o campo encolhia quando
+                // estava vazio e a linha inteira dançava a cada escolha.
+                className="shrink-0 sm:w-[168px]"
+              />
+              <Selecao
+                // w-auto vence o w-full da base: no compacto o botão é do tamanho do ícone.
+                className="w-auto shrink-0 sm:w-[150px]"
+                compacto
+                icone={TrendingUp}
+                value={novoPotencial}
+                onChange={setNovoPotencial}
+                title="Potencial de vendas"
+                options={[
+                  { value: 'Alto', label: 'Alto' },
+                  { value: 'Médio', label: 'Médio' },
+                  { value: 'Baixo', label: 'Baixo' },
+                ]}
+              />
+              <Selecao
+                // w-auto vence o w-full da base: no compacto o botão é do tamanho do ícone.
+                className="w-auto shrink-0 sm:w-[280px]"
+                compacto
+                icone={Layers}
+                value={novaCat}
+                onChange={(v) => { setNovaCat(v); setNovaSub(''); }}
+                vazio="Categoria…"
+                title="Categoria do evento"
+                options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+              />
+              <Selecao
+                // w-auto vence o w-full da base: no compacto o botão é do tamanho do ícone.
+                className="w-auto shrink-0 sm:w-[190px]"
+                compacto
+                icone={Tag}
+                value={novaSub}
+                onChange={setNovaSub}
+                disabled={!novaCat}
+                vazio="Subcategoria…"
+                title={novaCat ? 'Subcategoria' : 'Escolha a categoria primeiro'}
+                options={(categorias[novaCat]?.subcategories ?? []).map((s) => ({ value: s, label: s }))}
+              />
+              <label
+                className="ml-1 flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-foreground"
+                // "Visível" e não "Publicar": é a mesma chave da coluna
+                // "Visível" da tabela logo abaixo, e o evento nasce no estado
+                // que esta chave diz.
+                title="Nasce visível para todos os usuários"
+              >
+                <Switch checked={publicarJa} onCheckedChange={setPublicarJa} className="data-[state=checked]:bg-success" />
+                <span className="hidden sm:inline">Visível</span>
+              </label>
+
+              {/* O "+" na ponta direita, como nas outras abas. */}
+              <Button
+                onClick={handleCriarSugestao}
+                disabled={salvandoSugestao}
+                className="ml-auto shrink-0 px-2.5 sm:px-4"
+                title="Criar evento sugerido"
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">{salvandoSugestao ? 'Criando…' : 'Criar'}</span>
+              </Button>
+            </div>
+
+            {/* Os dois campos de digitar ficam embaixo, largos — é neles que se
+                escreve, e espremê-los na linha dos ícones era o que tornava o
+                nome impossível de digitar no celular. */}
+            <div className="grid gap-1.5 sm:grid-cols-3">
+              <div className="relative min-w-0">
+                <Tag className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  className={`${inputCls} w-full pl-8`}
+                  placeholder="Nome do evento (ex.: Natal)"
+                  title="Nome do evento sugerido"
+                  value={novoNome}
+                  onChange={(e) => setNovoNome(e.target.value)}
+                  maxLength={120}
+                />
+              </div>
+              {/* A orientação é um TEXTO, não um rótulo: no desktop ela fica com
+                  o dobro da largura do nome. */}
+              <div className="relative min-w-0 sm:col-span-2">
+                <Lightbulb className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  className={`${inputCls} w-full pl-8`}
+                  placeholder="Orientação para a campanha (opcional) — o texto que o buffet vai ler"
+                  title="Orientação para a campanha de vendas"
+                  value={novaOrientacao}
+                  onChange={(e) => setNovaOrientacao(e.target.value)}
+                  maxLength={500}
+                />
+              </div>
+            </div>
+
+          </div>
+        )}
+
+        {/* Os filtros do pacote sobem para a faixa fixa: escolher categoria,
+            buscar uma etapa e criar a próxima são coisas que se faz no meio da
+            lista, e antes era preciso voltar ao topo para alcançá-las. */}
+        {aba === 'pacotes' && (
+          <div className="mt-2 space-y-1.5">
+        {/* Uma linha por seletor no celular, com os controles daquele seletor
+            GRUDADOS NELE: o "i", o "+" e as exclusões pertencem ao pacote que
+            está selecionado, e soltos numa terceira linha pareciam botões de
+            outra coisa. */}
+        {/* CADA SELETOR COM OS SEUS DOIS BOTÕES: "+" cria e a lixeira apaga —
+            o de cima mexe na CATEGORIA, o de baixo na SUBCATEGORIA. Antes havia
+            um "+" só e duas lixeiras no fim da linha, e não dava para saber
+            qual apagava o quê. Mesmo par de ícones nos dois: o que diz de quem
+            é cada um é estar do lado do seletor. */}
+        {/* No celular, uma linha para cada (não cabem os dois lado a lado com
+            nome à mostra); no desktop os dois voltam para a mesma linha. */}
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+          {/* Cada seletor com o nome à mostra — no ícone sozinho, saber de que
+              pacote se está falando virava adivinhação. */}
+          <div className="flex min-w-0 items-center gap-1">
+            <Selecao
+              // Categoria é o nome mais comprido dos dois ("Ações Datas
+              // Comemorativas"): no desktop ela leva mais largura.
+              className="min-w-0 flex-1 sm:w-[320px] sm:flex-none"
+              icone={Layers}
+              value={catSel}
+              onChange={(v) => { setPacoteCat(v); setPacoteSub(''); }}
+              title="Categoria"
+              options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+            />
+            <button
+              onClick={() => abrirDlgNovaCat('nova')}
+              title="Nova categoria"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            {catSel && (
+              <button
+                onClick={() => setDeleteCatTarget(catSel)}
+                title={`Excluir a categoria "${categorias[catSel]?.label ?? catSel}" e todas as suas subcategorias`}
+                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex min-w-0 items-center gap-1">
+            <Selecao
+              className="min-w-0 flex-1 sm:w-[220px] sm:flex-none"
+              icone={Tag}
+              value={subSel}
+              onChange={setPacoteSub}
+              title="Subcategoria"
+              options={subsDaCat.map((s) => ({ value: s, label: s }))}
+            />
+            <button
+              onClick={() => abrirDlgNovaCat('existente')}
+              title="Nova subcategoria nesta categoria"
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+            {subSel && (
+              <button
+                onClick={() => setDeleteSubTarget({ cat: catSel, sub: subSel })}
+                title={`Excluir a subcategoria "${subSel}"`}
+                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </div>
+
+          </div>
+        )}
       </BarraFixa>
 
       {/* ══ EVENTOS SUGERIDOS — EDITOR ══ */}
@@ -568,53 +788,43 @@ export default function GerenciarEventosPage() {
 
       {/* ══ EVENTOS SUGERIDOS — LISTA ══ */}
       {aba === 'sugeridos' && !editando && (
-        <div className="space-y-6">
-          <section className="glass-strong rounded-2xl p-4">
-            <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-              <h2 className="text-base font-semibold text-foreground">Novo evento sugerido</h2>
-              <p className="text-xs text-muted-foreground">
-                Aparece no calendário de todos os usuários, desligado — cada um decide se fará a campanha.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {/* min-w-0 deixa os dois campos de texto encolherem para tudo caber numa linha */}
-              <input className={`${inputCls} w-[150px] min-w-0 flex-1`} placeholder="Nome (ex.: Natal)" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} maxLength={120} />
-              <input className={`${inputCls} w-[132px] shrink-0`} type="date" value={novaData} onChange={(e) => setNovaData(e.target.value)} />
-              <select className={`${inputCls} w-[132px] shrink-0`} value={novoPotencial} onChange={(e) => setNovoPotencial(e.target.value)} title="Potencial de vendas">
-                <option value="Alto">Potencial: Alto</option>
-                <option value="Médio">Potencial: Médio</option>
-                <option value="Baixo">Potencial: Baixo</option>
-              </select>
-              <select className={`${inputCls} w-[140px] shrink-0`} value={novaCat} onChange={(e) => { setNovaCat(e.target.value); setNovaSub(''); }}>
-                <option value="">Categoria...</option>
-                {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
-              </select>
-              <select className={`${inputCls} w-[140px] shrink-0`} value={novaSub} onChange={(e) => setNovaSub(e.target.value)} disabled={!novaCat}>
-                <option value="">Subcategoria...</option>
-                {(categorias[novaCat]?.subcategories ?? []).map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <input className={`${inputCls} w-[150px] min-w-0 flex-1`} placeholder="Orientação (opcional)" title="Orientação para a campanha de vendas" value={novaOrientacao} onChange={(e) => setNovaOrientacao(e.target.value)} maxLength={500} />
-              <label
-                className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-sm font-medium text-foreground"
-                title="Publicar imediatamente para todos os usuários"
-              >
-                <Switch checked={publicarJa} onCheckedChange={setPublicarJa} className="data-[state=checked]:bg-success" />
-                Publicar
-              </label>
-              <Button onClick={handleCriarSugestao} disabled={salvandoSugestao} className="shrink-0">
-                <Plus className="h-4 w-4" /> {salvandoSugestao ? 'Criando...' : 'Criar'}
-              </Button>
-            </div>
-          </section>
-
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="space-y-3">
+          {/* A busca fica em cima da TABELA, fora do sub-cabeçalho fixo: ela é
+              da lista, e presa lá em cima só roubava altura da tela. */}
+          {/* FILTROS da lista — todos com a opção "Todos", que é o padrão. */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <CampoBusca
               value={buscaSugeridos} onChange={setBuscaSugeridos}
               placeholder="Buscar por evento, categoria ou subcategoria..."
-              className="w-full sm:max-w-sm"
+              className="min-w-0 flex-1 sm:max-w-sm"
             />
-            {buscaSugeridos.trim() !== '' && (
-              <span className="text-xs text-muted-foreground">
+            <FiltroPeriodo valor={periodoSug} onChange={setPeriodoSug} className="shrink-0" />
+            <Selecao
+              className="w-auto shrink-0 sm:w-[150px]"
+              compacto
+              icone={TrendingUp}
+              value={filtroPotencial}
+              onChange={setFiltroPotencial}
+              vazio="Todos os potenciais"
+              title="Filtrar por potencial"
+              options={[
+                { value: 'Alto', label: 'Alto' },
+                { value: 'Médio', label: 'Médio' },
+                { value: 'Baixo', label: 'Baixo' },
+              ]}
+            />
+            <Selecao
+              className="w-auto shrink-0 sm:w-[170px]"
+              compacto
+              icone={Layers}
+              value={filtroCatSug}
+              onChange={setFiltroCatSug}
+              vazio="Todas as categorias"
+              title="Filtrar por categoria"
+              options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+            />
+            {(buscaSugeridos.trim() !== '' || filtroPotencial || filtroCatSug || periodoSug.de) && (
+              <span className="shrink-0 text-xs text-muted-foreground">
                 {sugeridosVisiveis.length} de {sugeridos.length} {sugeridos.length === 1 ? 'evento' : 'eventos'}
               </span>
             )}
@@ -627,7 +837,7 @@ export default function GerenciarEventosPage() {
                   {(['name', 'event_date', 'event_category', 'sales_potential', 'visible'] as const).map((campo, i) => (
                     <ThOrd
                       key={campo} campo={campo}
-                      label={['Evento', 'Data', 'Categoria', 'Potencial', 'Visível p/ usuários'][i]}
+                      label={['Evento', 'Data', 'Categoria', 'Potencial', 'Visível'][i]}
                       ordem={ordem} onOrdenar={ordenarPor} dicas={DICA_ORDEM}
                     />
                   ))}
@@ -654,11 +864,15 @@ export default function GerenciarEventosPage() {
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{s.sales_potential}</td>
                     <td className="px-4 py-2.5">
-                      <label className="inline-flex cursor-pointer items-center gap-2">
+                      {/* Só o interruptor: o olho e a palavra "Visível/Oculto"
+                          repetiam em cada linha o que a chave já diz, e a
+                          coluna já se chama "Visível". O estado por extenso
+                          fica no title. */}
+                      <label
+                        className="inline-flex cursor-pointer items-center"
+                        title={s.visible ? 'Visível para os usuários' : 'Oculto dos usuários'}
+                      >
                         <Switch checked={s.visible} disabled={busyId === s.id} onCheckedChange={() => handleToggleVisivel(s)} className="data-[state=checked]:bg-success" />
-                        <span className={`inline-flex items-center gap-1 text-xs font-medium ${s.visible ? 'text-success' : 'text-muted-foreground'}`}>
-                          {s.visible ? <><Eye className="h-3.5 w-3.5" /> Visível</> : <><EyeOff className="h-3.5 w-3.5" /> Oculto</>}
-                        </span>
                       </label>
                     </td>
                     <td className="px-4 py-2.5 text-right">
@@ -687,61 +901,25 @@ export default function GerenciarEventosPage() {
 
       {/* ══ AÇÕES PADRÃO (PACOTES) ══ */}
       {aba === 'pacotes' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <select className={inputCls} value={catSel} onChange={(e) => { setPacoteCat(e.target.value); setPacoteSub(''); }}>
-              {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
-            </select>
-            <select className={inputCls} value={subSel} onChange={(e) => setPacoteSub(e.target.value)}>
-              {subsDaCat.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-
-            <Button variant="outline" onClick={abrirDlgNovaCat} className="shrink-0">
-              <Plus className="h-4 w-4" /> Nova categoria / subcategoria
-            </Button>
-
-            {/* Excluir o que está selecionado: a lista de categorias saiu daqui,
-                então a exclusão passa a acontecer no que está em foco. */}
-            {subSel && (
-              <button
-                onClick={() => setDeleteSubTarget({ cat: catSel, sub: subSel })}
-                title={`Excluir a subcategoria "${subSel}"`}
-                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-            {catSel && (
-              <button
-                onClick={() => setDeleteCatTarget(catSel)}
-                title={`Excluir a categoria "${categorias[catSel]?.label ?? catSel}" e todas as suas subcategorias`}
-                className="shrink-0 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-              >
-                Excluir categoria
-              </button>
-            )}
-
-            <p className="w-full text-xs text-muted-foreground">
-              Este pacote é montado automaticamente quando alguém cria um evento desta categoria/subcategoria.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
+        <div className="space-y-3">
+          {/* Busca e "nova etapa" ficam em cima da lista, fora do sub-cabeçalho
+              fixo: são da lista, não do pacote escolhido. */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
             <CampoBusca
               value={buscaTpl} onChange={setBuscaTpl}
               placeholder="Buscar por etapa ou ação..."
-              className="w-full sm:max-w-sm"
+              className="min-w-0 flex-1 sm:max-w-sm"
             />
             {buscaTpl.trim() !== '' && (
               <span className="text-xs text-muted-foreground">
                 {templatesVisiveis.length} de {templates.length} {templates.length === 1 ? 'ação' : 'ações'}
               </span>
             )}
-            <Button onClick={() => abrirDlgTpl(null)} className="ml-auto shrink-0">
-              <Plus className="h-4 w-4" /> Nova etapa
+            <Button onClick={() => abrirDlgTpl(null)} className="shrink-0 px-2.5 sm:ml-auto sm:px-4" title="Nova etapa">
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Novo</span>
             </Button>
           </div>
-
           {templatesVisiveis.length === 0 && (
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
               {buscaTpl.trim()
@@ -754,11 +932,11 @@ export default function GerenciarEventosPage() {
           {Object.entries(blocosTpl).map(([bloco, itens]) => (
             <div key={bloco} className="glass overflow-hidden rounded-2xl">
               <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
-                <input
-                  defaultValue={bloco} maxLength={80} list="etapas-catalogo"
-                  onBlur={(e) => renomearBlocoTpl(bloco, e.target.value)}
+                <InputSugestoes
+                  valor={bloco} maxLength={80} sugestoes={etapasOpcoes}
+                  onConfirmar={(v) => renomearBlocoTpl(bloco, v)}
                   title="Renomear etapa"
-                  className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                  className="rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
                 />
                 <div className="flex shrink-0 items-center gap-2">
                   <div className="flex items-center gap-0.5">
@@ -796,37 +974,48 @@ export default function GerenciarEventosPage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-sm">
+                <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">O que fazer</th>
-                      <th className="w-28 px-4 py-2 text-center font-semibold">Dias p/ entrega</th>
-                      <th className="w-44 px-4 py-2 font-semibold">Usuário pode editar?</th>
-                      <th className="w-14 px-4 py-2 text-right"></th>
+                      <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
+                      {/* Duas permissões do usuário sobre a ação do método:
+                          mexer no texto e tirar do checklist. */}
+                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Editar</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Ocultar</th>
+                      <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {itens.map((t) => (
                       <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                        <td className="px-4 py-1.5">
+                        <td className="px-2 py-1 sm:px-4 sm:py-1.5">
                           <input defaultValue={t.what_to_do} maxLength={200}
                             onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.what_to_do) patchTemplate(t.id, { what_to_do: e.target.value.trim() }); }}
                             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
                         </td>
-                        <td className="px-4 py-1.5 text-center">
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
                           <input type="number" defaultValue={t.days_to_delivery ?? ''}
                             onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) patchTemplate(t.id, { days_to_delivery: v }); }}
-                            className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                            className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm" />
                         </td>
-                        <td className="px-4 py-1.5">
-                          <label className="inline-flex cursor-pointer items-center gap-2">
-                            <Switch checked={t.editable} onCheckedChange={(v) => patchTemplate(t.id, { editable: v })} className="data-[state=checked]:bg-success scale-90" />
-                            <span className={`inline-flex items-center gap-1 text-xs font-medium ${t.editable ? 'text-success' : 'text-muted-foreground'}`}>
-                              {t.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
-                            </span>
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.editable ? 'O buffet pode editar o texto desta ação' : 'Texto travado pelo método'}>
+                            <Switch checked={t.editable} onCheckedChange={(v) => patchTemplate(t.id, { editable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.editable
+                              ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
+                              : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
                         </td>
-                        <td className="px-4 py-1.5 text-right">
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
+                            <Switch checked={t.hideable} onCheckedChange={(v) => patchTemplate(t.id, { hideable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.hideable
+                              ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
+                              : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
+                          </label>
+                        </td>
+                        <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
                           <button onClick={() => setDeleteTplTarget(t)} title="Excluir ação padrão"
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                             <Trash2 className="h-4 w-4" />
@@ -840,14 +1029,6 @@ export default function GerenciarEventosPage() {
             </div>
           ))}
 
-          {/* sugestões ao renomear a etapa no cabeçalho do bloco */}
-          <datalist id="etapas-catalogo">
-            {etapasOpcoes.map((p) => <option key={p} value={p} />)}
-          </datalist>
-
-          <p className="text-xs text-muted-foreground">
-            Mudanças no pacote valem para os <strong>próximos</strong> eventos criados — eventos existentes não são alterados.
-          </p>
         </div>
       )}
 
@@ -885,24 +1066,20 @@ export default function GerenciarEventosPage() {
       <Dialog open={tplDlgOpen} onOpenChange={(o) => { if (!o) setTplDlgOpen(false); }}>
         <DialogContent className="glass-strong sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{tplDlgEtapaFixa ? `Adicionar ação em “${tplDlgEtapaFixa}”` : 'Nova etapa'}</DialogTitle>
+            <TituloComDica
+              dica={tplDlgEtapaFixa
+                ? 'Escolha uma ação já usada nessa etapa ou digite uma nova.'
+                : 'Escolha uma etapa já usada (ou digite uma nova) e a primeira ação dela.'}
+            >
+              {tplDlgEtapaFixa ? `Adicionar ação em “${tplDlgEtapaFixa}”` : 'Nova etapa'}
+            </TituloComDica>
           </DialogHeader>
           {!tplDlgEtapaFixa && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Escolha uma etapa já usada (ou digite uma nova) e a primeira ação dela.
-              </p>
-              <ComboboxBusca
-                value={tplDlgEtapa} onChange={setTplDlgEtapa} options={etapasNovaOpcoes} maxLength={80}
-                placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
-                emptyLabel="Digite o nome da etapa para criar."
-              />
-            </>
-          )}
-          {tplDlgEtapaFixa && (
-            <p className="text-sm text-muted-foreground">
-              Escolha uma ação já usada nessa etapa ou digite uma nova.
-            </p>
+            <ComboboxBusca
+              value={tplDlgEtapa} onChange={setTplDlgEtapa} options={etapasNovaOpcoes} maxLength={80}
+              placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
+              emptyLabel="Digite o nome da etapa para criar."
+            />
           )}
           <ComboboxBusca
             value={tplDlgAcao} onChange={setTplDlgAcao} options={acoesTplOpcoes} maxLength={200}
@@ -910,7 +1087,7 @@ export default function GerenciarEventosPage() {
             emptyLabel="Digite a ação para criar."
           />
           <div className="w-36">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entrega (dias antes)</label>
             <Input type="number" value={tplDlgDias} onChange={(e) => setTplDlgDias(e.target.value)} placeholder="30" />
           </div>
           <DialogFooter>
@@ -986,45 +1163,54 @@ export default function GerenciarEventosPage() {
               </div>
 
               {modoCat === 'existente' ? (
-                <select className={inputCls} value={catEscolhida} onChange={(e) => setCatEscolhida(e.target.value)}>
-                  {catKeys.map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
-                </select>
+                <Selecao
+                  value={catEscolhida}
+                  onChange={setCatEscolhida}
+                  options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+                />
               ) : (
-                <div className="flex flex-col gap-2 sm:flex-row">
+                // Só nome e cor. O "nome curto" saiu: era mais um campo para
+                // preencher e, vazio, já virava o nome completo — que é o que
+                // ele passa a ser sempre. A cor virou uma bolinha, do tamanho
+                // em que ela aparece nas listas.
+                <div className="flex items-center gap-2">
                   <Input
                     value={novaCatLabel} onChange={(e) => setNovaCatLabel(e.target.value)}
-                    placeholder="Nome completo (ex.: Ações de Parcerias)" maxLength={60} className="flex-1"
+                    placeholder="Nome da categoria (ex.: Ações de Parcerias)" maxLength={60} className="min-w-0 flex-1"
                   />
-                  <Input
-                    value={novaCatShort} onChange={(e) => setNovaCatShort(e.target.value)}
-                    placeholder="Nome curto" maxLength={20} className="sm:w-40"
-                  />
-                  <input
-                    type="color" value={novaCatCor} onChange={(e) => setNovaCatCor(e.target.value)}
+                  <label
                     title="Cor da categoria"
-                    className="h-10 w-full cursor-pointer rounded-lg border border-border bg-background p-1 sm:w-14"
-                  />
+                    className="relative h-8 w-8 shrink-0 cursor-pointer rounded-full border border-border shadow-sm transition-transform hover:scale-105"
+                    style={{ backgroundColor: novaCatCor }}
+                  >
+                    <input
+                      type="color" value={novaCatCor} onChange={(e) => setNovaCatCor(e.target.value)}
+                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                    />
+                  </label>
                 </div>
               )}
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Subcategoria *</label>
+              <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                Subcategoria *
+                <InfoDica rotulo="Sobre: Subcategoria">
+                  É a subcategoria que carrega o pacote de ações. Ao criar, você já cai nela para montar as etapas.
+                </InfoDica>
+              </label>
               <Input
                 value={subNovaNome} onChange={(e) => setSubNovaNome(e.target.value)}
                 placeholder="Ex.: Principais" maxLength={60}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoriaESub(); } }}
               />
-              <p className="mt-1 text-xs text-muted-foreground">
-                É a subcategoria que carrega o pacote de ações. Ao criar, você já cai nela para montar as etapas.
-              </p>
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDlgNovaCat(false)}>Cancelar</Button>
             <Button onClick={criarCategoriaESub} disabled={criandoCat}>
-              {criandoCat ? 'Criando…' : 'Criar e montar ações'}
+              {criandoCat ? 'Criando…' : 'Criar'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1089,11 +1275,14 @@ function SuggestionEditor({
   const blocos: Record<string, DbSuggestedEventAction[]> = {};
   acoes.forEach((a) => { (blocos[a.category_key] ||= []).push(a); });
 
+  // Catálogo inteiro de etapas — sugestões ao RENOMEAR um bloco.
+  const etapasTodas = useMemo(() => montarEtapas(catalogo?.etapas), [catalogo]);
+
   // Dropdown de nova etapa: esconde as que este evento já tem.
   const etapasOpcoes = useMemo(() => {
     const jaTem = new Set(acoes.map((a) => a.category_key));
-    return montarEtapas(catalogo?.etapas).filter((e) => !jaTem.has(e));
-  }, [catalogo, acoes]);
+    return etapasTodas.filter((e) => !jaTem.has(e));
+  }, [etapasTodas, acoes]);
 
   // Dropdown de nova ação: o que já se escreveu nessa etapa, tirando o que
   // este bloco já tem para não duplicar.
@@ -1231,34 +1420,41 @@ function SuggestionEditor({
               className="block w-full rounded bg-transparent px-1 py-0.5 text-xl font-bold text-foreground focus:bg-primary/5 focus:outline-none"
             />
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <select
-                value={cat} onChange={(e) => { setCat(e.target.value); setSub(''); }}
-                className="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold"
+              <Selecao
+                variante="pilula"
+                value={cat}
+                onChange={(v) => { setCat(v); setSub(''); }}
+                vazio="Sem categoria"
+                options={Object.keys(categorias).map((k) => ({
+                  value: k, label: categorias[k].label, cor: categorias[k].color,
+                }))}
+                className="rounded-full border-0 px-2.5 py-1 text-xs font-bold"
                 style={{ backgroundColor: categorias[cat]?.color ? categorias[cat].color + '30' : 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}
-              >
-                <option value="">Sem categoria</option>
-                {Object.keys(categorias).map((k) => <option key={k} value={k}>{categorias[k].label}</option>)}
-              </select>
+              />
               {cat && (
-                <select
-                  value={sub} onChange={(e) => setSub(e.target.value)}
-                  className="cursor-pointer rounded-full border-0 px-2.5 py-1 text-xs font-bold"
+                <Selecao
+                  variante="pilula"
+                  value={sub}
+                  onChange={setSub}
+                  vazio="Subcategoria…"
+                  options={(categorias[cat]?.subcategories ?? []).map((x) => ({ value: x, label: x }))}
+                  className="rounded-full border-0 px-2.5 py-1 text-xs font-bold"
                   style={{ backgroundColor: (categorias[cat]?.color ?? '#888') + '20', color: 'hsl(var(--foreground))' }}
-                >
-                  <option value="">Subcategoria...</option>
-                  {(categorias[cat]?.subcategories ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-                </select>
+                />
               )}
             </div>
           </div>
-          <select
-            value={potencial} onChange={(e) => setPotencial(e.target.value)}
-            className={`cursor-pointer rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
-          >
-            <option value="Alto">Potencial: Alto</option>
-            <option value="Médio">Potencial: Médio</option>
-            <option value="Baixo">Potencial: Baixo</option>
-          </select>
+          <Selecao
+            variante="pilula"
+            value={potencial}
+            onChange={setPotencial}
+            options={[
+              { value: 'Alto', label: 'Potencial: Alto' },
+              { value: 'Médio', label: 'Potencial: Médio' },
+              { value: 'Baixo', label: 'Potencial: Baixo' },
+            ]}
+            className={`rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
+          />
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Orientação para a campanha de vendas</label>
@@ -1268,16 +1464,26 @@ function SuggestionEditor({
             className="glass-input w-full resize-none rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Button onClick={salvarDados} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Button>
-          <p className="text-xs text-muted-foreground">Alterações valem para novas publicações e usuários novos — calendários que já receberam o evento não mudam.</p>
+          <InfoDica rotulo="Sobre salvar os dados">
+            Alterações valem para novas publicações e usuários novos — calendários que já receberam o evento não mudam.
+          </InfoDica>
         </div>
       </section>
 
       {/* Ações padrão DESTE evento — blocos por etapa, como na página do evento */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold text-foreground">Ações padrão deste evento</h2>
+          <h2 className="flex items-center gap-1.5 text-lg font-semibold text-foreground">
+            Ações padrão deste evento
+            {/* Só faz sentido explicar a sequência quando existe uma. */}
+            {acoes.length > 0 && (
+              <InfoDica rotulo="Sobre a sequência de ações">
+                A sequência vale para as <strong>próximas</strong> publicações deste evento e para usuários novos.
+              </InfoDica>
+            )}
+          </h2>
           <div className="flex items-center gap-2">
             {acoes.length === 0 && (
               <Button variant="outline" onClick={importarPacote} disabled={importando}>
@@ -1308,11 +1514,11 @@ function SuggestionEditor({
           <div key={bloco} className="glass overflow-hidden rounded-2xl">
             {/* Cabeçalho do bloco (etapa) */}
             <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
-              <input
-                defaultValue={bloco} maxLength={80} list="etapas-catalogo"
-                onBlur={(e) => renomearBloco(bloco, e.target.value)}
+              <InputSugestoes
+                valor={bloco} maxLength={80} sugestoes={etapasTodas}
+                onConfirmar={(v) => renomearBloco(bloco, v)}
                 title="Renomear etapa"
-                className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                className="rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
               />
               <div className="flex shrink-0 items-center gap-2">
                 <div className="flex items-center gap-0.5">
@@ -1351,13 +1557,13 @@ function SuggestionEditor({
 
             {/* Ações do bloco */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[680px] text-sm">
+              <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <th className="px-4 py-2">O que fazer</th>
-                    <th className="w-28 px-4 py-2 text-center">Dias p/ entrega</th>
+                    <th className="w-24 px-4 py-2 text-center" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
                     <th className="w-44 px-4 py-2">Usuário pode editar?</th>
-                    <th className="w-14 px-4 py-2 text-right"></th>
+                    <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1371,7 +1577,7 @@ function SuggestionEditor({
                       <td className="px-4 py-1.5 text-center">
                         <input type="number" defaultValue={a.days_to_delivery ?? ''}
                           onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) patchAcao(a.id, { days_to_delivery: v }); }}
-                          className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                          className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm" />
                       </td>
                       <td className="px-4 py-1.5">
                         <label className="inline-flex cursor-pointer items-center gap-2">
@@ -1381,7 +1587,7 @@ function SuggestionEditor({
                           </span>
                         </label>
                       </td>
-                      <td className="px-4 py-1.5 text-right">
+                      <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
                         <button onClick={async () => { await deleteSuggestedEventAction(a.id); recarregar(); }} title="Excluir ação"
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                           <Trash2 className="h-4 w-4" />
@@ -1394,34 +1600,22 @@ function SuggestionEditor({
             </div>
           </div>
         ))}
-
-        {acoes.length > 0 && (
-          <p className="text-xs text-muted-foreground">
-            A sequência vale para as <strong>próximas</strong> publicações deste evento e para usuários novos.
-          </p>
-        )}
       </section>
-
-      {/* sugestões ao renomear a etapa no cabeçalho do bloco */}
-      <datalist id="etapas-catalogo">
-        {montarEtapas(catalogo?.etapas).map((p) => <option key={p} value={p} />)}
-      </datalist>
 
       <Dialog open={!!acaoBloco} onOpenChange={(o) => { if (!o) { setAcaoBloco(null); setNovaAcao(''); } }}>
         <DialogContent className="glass-strong sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Adicionar ação em “{acaoBlocoLabel}”</DialogTitle>
+            <TituloComDica dica="Escolha uma ação já usada nessa etapa ou digite uma nova.">
+              Adicionar ação em “{acaoBlocoLabel}”
+            </TituloComDica>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Escolha uma ação já usada nessa etapa ou digite uma nova.
-          </p>
           <ComboboxBusca
             value={novaAcao} onChange={setNovaAcao} options={acoesOpcoes} maxLength={200}
             placeholder="Escolher ou descrever a ação..." searchPlaceholder="Buscar ou digitar a ação..."
             emptyLabel="Digite a ação para criar."
           />
           <div className="w-36">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Dias p/ entrega</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Entrega (dias antes)</label>
             <Input type="number" value={novaAcaoDias} onChange={(e) => setNovaAcaoDias(e.target.value)} placeholder="30" />
           </div>
           <DialogFooter>
@@ -1436,11 +1630,10 @@ function SuggestionEditor({
       <Dialog open={novaEtapaOpen} onOpenChange={(o) => { setNovaEtapaOpen(o); if (!o) setNovaEtapa(''); }}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Nova etapa</DialogTitle>
+            <TituloComDica dica="Escolha uma etapa já usada em outros pacotes ou digite o nome de uma nova.">
+              Nova etapa
+            </TituloComDica>
           </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Escolha uma etapa já usada em outros pacotes ou digite o nome de uma nova.
-          </p>
           <ComboboxBusca
             value={novaEtapa} onChange={setNovaEtapa} options={etapasOpcoes} maxLength={80}
             placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."

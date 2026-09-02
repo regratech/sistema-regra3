@@ -1,0 +1,168 @@
+import * as React from 'react';
+import { ChevronDown, Filter, Search } from 'lucide-react';
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
+} from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { combina } from '@/lib/texto';
+
+export type OpcaoFiltro = { value: string; label: string; color?: string };
+
+/**
+ * Dropdown de filtro no visual do app — o <select> nativo abre a lista do
+ * sistema operacional (fonte grande, fundo azul), que destoa do resto da tela.
+ *
+ * `multi` liga a seleção múltipla: o menu fica aberto e cada item vira um
+ * checkbox. Sem ele, escolher um item troca a seleção e fecha o menu.
+ * A primeira opção ("todos") sempre limpa o filtro — lista vazia quer dizer
+ * "mostra tudo" em todas as telas que usam este componente.
+ */
+export default function FiltroDropdown({
+  opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
+  compacto = false, icone: Icone = Filter,
+}: {
+  opcoes: OpcaoFiltro[];
+  valores: string[];
+  onChange: (valores: string[]) => void;
+  rotuloTodos: string;
+  /** Versão curta do rótulo "todos", usada só no celular (evita truncar). */
+  rotuloTodosCurto?: string;
+  multi?: boolean;
+  className?: string;
+  title?: string;
+  /**
+   * Botão de ÍCONE no celular: some o rótulo, a cor do que está filtrado vira
+   * o próprio ícone e o número aparece num selo quando há mais de um marcado.
+   * Numa barra com quatro filtros, é isso que os põe todos na mesma linha.
+   */
+  compacto?: boolean;
+  icone?: React.ComponentType<{ className?: string }>;
+}) {
+  // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
+  // de texto invisível esconderia opções sem explicação.
+  const [buscaTexto, setBuscaTexto] = React.useState('');
+  const visiveis = buscaTexto.trim() ? opcoes.filter((o) => combina(o.label, buscaTexto)) : opcoes;
+
+  const selecionadas = opcoes.filter((o) => valores.includes(o.value));
+  // Uma só opção marcada e com cor: a cor vira uma faixa na borda do botão,
+  // como acontecia com o filtro de categoria.
+  const corAtiva = selecionadas.length === 1 ? selecionadas[0].color : undefined;
+  /** Há filtro aplicado — lista vazia significa "mostra tudo". */
+  const ligado = selecionadas.length > 0;
+
+  const alternar = (value: string, marcado: boolean) => {
+    if (!multi) return onChange(marcado ? [value] : []);
+    onChange(marcado ? [...valores, value] : valores.filter((v) => v !== value));
+  };
+
+  return (
+    <DropdownMenu onOpenChange={(aberto) => { if (!aberto) setBuscaTexto(''); }}>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          title={title ?? (selecionadas.length ? selecionadas.map((o) => o.label).join(', ') : rotuloTodos)}
+          className={cn(
+            // h-10: mesma altura do campo de busca e dos seletores. A barra do
+            // cabeçalho fica desalinhada quando cada controle tem a sua.
+            'glass-input flex h-10 min-w-0 items-center gap-2 rounded-lg transition-colors',
+            'text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30',
+            compacto
+              ? 'shrink-0 justify-center px-2.5 sm:justify-between sm:px-3'
+              : 'justify-between px-4',
+            // Filtro LIGADO acende a borda. Com o rótulo escondido no celular,
+            // era possível sair da tela sem perceber que a lista estava
+            // filtrada e achar que "sumiram registros".
+            ligado && 'bg-primary/[0.04] ring-1 ring-primary/20',
+            // Sem cor própria, a borda vai de âmbar pela classe. O `!` é
+            // necessário porque `.glass-input` vive na camada de utilities do
+            // projeto, declarada depois das do Tailwind — sem ele a borda
+            // cinza dela ganharia. Com cor própria a borda vem do `style`
+            // abaixo, e aí a classe NÃO pode entrar: `!important` venceria o
+            // inline e toda categoria ficaria âmbar.
+            ligado && !corAtiva && '!border-primary/70',
+            className,
+          )}
+          style={
+            corAtiva
+              ? compacto
+                ? { borderColor: corAtiva }
+                : { borderLeft: `4px solid ${corAtiva}` }
+              : undefined
+          }
+        >
+          {compacto && (
+            // Uma cor marcada vira o próprio ícone; várias viram um selo com o
+            // número. Sem nada marcado, o ícone neutro de filtro.
+            corAtiva ? (
+              <span className="h-4 w-4 shrink-0 rounded-full" style={{ backgroundColor: corAtiva }} />
+            ) : selecionadas.length > 1 ? (
+              <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                {selecionadas.length}
+              </span>
+            ) : (
+              <Icone className={cn('h-4 w-4 shrink-0', selecionadas.length ? 'text-primary' : 'text-muted-foreground')} />
+            )
+          )}
+          <span className={cn('truncate', compacto && 'hidden sm:inline')}>
+            {selecionadas.length ? (
+              selecionadas.map((o) => o.label).join(', ')
+            ) : rotuloTodosCurto ? (
+              <>
+                <span className="sm:hidden">{rotuloTodosCurto}</span>
+                <span className="hidden sm:inline">{rotuloTodos}</span>
+              </>
+            ) : (
+              rotuloTodos
+            )}
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </button>
+      </DropdownMenuTrigger>
+      {/* A altura teto agora é do próprio DropdownMenuContent: ela acompanha o
+          espaço que sobra na tela (e encolhe quando o teclado do celular abre),
+          em vez de um 60vh fixo que ignorava o teclado. */}
+      <DropdownMenuContent
+        align="start"
+        className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[190px]"
+      >
+        {/* Busca no topo, como nos outros dropdowns do app. O stopPropagation
+            impede o menu de "pular" para a opção da letra digitada. */}
+        <div className="flex items-center gap-2 border-b border-border/70 px-2 pb-1.5 pt-0.5">
+          <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <input
+            value={buscaTexto}
+            onChange={(e) => setBuscaTexto(e.target.value)}
+            onKeyDown={(e) => e.stopPropagation()}
+            placeholder="Buscar…"
+            className="h-7 w-full bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+          />
+        </div>
+        <DropdownMenuCheckboxItem
+          checked={valores.length === 0}
+          onSelect={(e) => multi && e.preventDefault()}
+          onCheckedChange={() => onChange([])}
+        >
+          {rotuloTodos}
+        </DropdownMenuCheckboxItem>
+        {visiveis.length === 0 && (
+          <p className="px-3 py-4 text-center text-[12.5px] text-muted-foreground">Nada encontrado.</p>
+        )}
+        {visiveis.map((o) => (
+          <DropdownMenuCheckboxItem
+            key={o.value}
+            checked={valores.includes(o.value)}
+            onSelect={(e) => multi && e.preventDefault()}
+            onCheckedChange={(marcado) => alternar(o.value, marcado)}
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {o.color && (
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />
+              )}
+              <span className="truncate">{o.label}</span>
+            </span>
+          </DropdownMenuCheckboxItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

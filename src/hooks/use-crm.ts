@@ -13,13 +13,21 @@ import type { DonoDocumento, TipoFornecedor } from '@/lib/crm';
 
 export { useCrm };
 
-export function useClientes() {
+/**
+ * `empresa`: escopo explícito, para os FORMULÁRIOS. Sem ele a lista segue o
+ * filtro da tela — e com o admin em "Todos os buffets" o seletor de cliente de
+ * um negócio misturava os clientes de todas as contas. O formulário passa a
+ * empresa DO REGISTRO e a lista fica só nela.
+ */
+export function useClientes(empresa?: string | null) {
   const { empresaId } = useCrm();
   const { empresaFiltro } = useEscopo();
+  const alvo = empresa !== undefined ? empresa : empresaFiltro;
   return useQuery({
-    queryKey: ['crm', 'clientes', empresaFiltro ?? 'todos'],
-    enabled: !!empresaId,
-    queryFn: () => store.listarClientes(empresaFiltro),
+    queryKey: ['crm', 'clientes', alvo ?? 'todos'],
+    // Com escopo explícito, espera ele resolver: rodar sem filtro traria tudo.
+    enabled: !!empresaId && (empresa === undefined || !!empresa),
+    queryFn: () => store.listarClientes(alvo),
   });
 }
 
@@ -81,15 +89,23 @@ export function useLeads() {
   });
 }
 
-// Tipos de evento e usuários alimentam os formulários, que só abrem no próprio
-// buffet — por isso não seguem o escopo do admin.
-export function useUsuarios() {
+/**
+ * Pessoas do buffet para o campo "responsável": o dono e toda a equipe.
+ *
+ * Segue o buffet em foco (`empresaAlvo`), e não o `empresaId` de quem está
+ * logado: o admin editando o negócio de outro buffet precisa escolher entre a
+ * equipe DAQUELE buffet, não da dele.
+ */
+/** `empresa`: mesmo raciocínio do useClientes — a equipe DO REGISTRO. */
+export function useUsuarios(empresa?: string | null) {
   const { empresaId } = useCrm();
+  const { empresaAlvo } = useEscopo();
+  const alvo = empresa ?? empresaAlvo ?? empresaId;
   return useQuery({
-    queryKey: ['crm', 'usuarios', empresaId],
-    enabled: !!empresaId,
+    queryKey: ['crm', 'usuarios', alvo],
+    enabled: !!alvo,
     staleTime: 10 * 60_000,
-    queryFn: store.listarUsuarios,
+    queryFn: () => store.listarUsuarios(alvo),
   });
 }
 
@@ -111,12 +127,15 @@ export function useEtapasDoLead(leadId: string | undefined) {
   });
 }
 
+/** Catálogo de tipos do buffet em foco — cada buffet tem o seu. */
 export function useTiposEvento() {
   const { empresaId } = useCrm();
+  const { empresaAlvo } = useEscopo();
+  const alvo = empresaAlvo ?? empresaId;
   return useQuery({
-    queryKey: ['crm', 'tipos-evento', empresaId],
-    enabled: !!empresaId,
+    queryKey: ['crm', 'tipos-evento', alvo],
+    enabled: !!alvo,
     staleTime: 10 * 60_000,
-    queryFn: store.listarTiposEvento,
+    queryFn: () => store.listarTiposEvento(alvo),
   });
 }

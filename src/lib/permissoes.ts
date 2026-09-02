@@ -16,6 +16,7 @@ export type FuncionalidadeKey =
   | 'operacoes'
   | 'operacoes_acoes'
   | 'crm'
+  | 'financeiro'
   | 'solucoes'
   | 'meus_dados'
   | 'equipe'
@@ -65,6 +66,15 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'CRM',
     descricao: 'Funil de leads, clientes, fornecedores e parceiros.',
     rota: '/crm',
+  },
+  {
+    key: 'financeiro',
+    // Uma chave para as três telas do módulo (painel, custos, faturamento),
+    // como `crm` cobre as quatro telas do CRM: quem tem o financeiro tem o
+    // ciclo inteiro — custo fixo sem faturamento não calcula nada, e vice-versa.
+    label: 'Financeiro',
+    descricao: 'Custos fixos, faturamento por parcela e o painel de saúde da empresa.',
+    rota: '/financeiro/painel',
   },
   {
     key: 'solucoes',

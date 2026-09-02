@@ -8,16 +8,20 @@ import TeamManager from '@/components/TeamManager';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import ChamadosAdmin from '@/components/admin/ChamadosAdmin';
 import GruposAcesso from '@/components/admin/GruposAcesso';
+import WhatsAppAdmin from '@/components/admin/WhatsAppAdmin';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import { listarGrupos, getGruposDosUsuarios, setGrupoDoUsuario, rotuloFuncionalidade } from '@/lib/permissoes';
 import { toast } from 'sonner';
-import { Settings, Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
+import { Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
+import Selecao from '@/components/Selecao';
+import CampoBusca from '@/components/CampoBusca';
 
 type SortKey = 'recent' | 'name' | 'members';
 
@@ -194,34 +198,36 @@ export default function AdminPage() {
             lista. `top-14` encosta embaixo do TopBar (desktop) e da barra da
             marca (celular), ambas fixas com a mesma altura. */}
         <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
-          <h1 className="mb-2 flex items-center gap-2 text-xl font-bold text-foreground lg:hidden">
-            <Settings className="h-5 w-5 text-primary" /> Configurações
-          </h1>
-
           <TabsList className="mb-3 max-w-full overflow-x-auto">
             <TabsTrigger value="usuarios">Usuários</TabsTrigger>
             <TabsTrigger value="grupos">Grupos de acesso</TabsTrigger>
             <TabsTrigger value="chamados">Chamados</TabsTrigger>
+            <TabsTrigger value="whatsapp">WhatsApp</TabsTrigger>
           </TabsList>
 
           {aba === 'usuarios' && (
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
-              <div className="relative min-w-0 flex-1">
-                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar por nome ou e-mail..." className="pl-9" />
-              </div>
+              <CampoBusca
+                value={search}
+                onChange={setSearch}
+                placeholder="Buscar por nome ou e-mail…"
+                className="flex-1"
+              />
               <div className="flex items-center gap-2">
                 <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">Ordenar:</span>
-                <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}
-                  className="glass-input min-w-0 flex-1 rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none">
-                  <option value="recent">Mais recentes</option>
-                  <option value="name">Nome (A–Z)</option>
-                  <option value="members">Mais membros</option>
-                </select>
-                <Button onClick={abrirNovo} className="shrink-0">
-                  <UserPlus className="h-4 w-4 sm:mr-1.5" />
-                  <span className="hidden sm:inline">Novo usuário</span>
+                <Selecao
+                  value={sort}
+                  onChange={(v) => setSort(v as SortKey)}
+                  className="min-w-0 flex-1 text-sm font-medium sm:w-[190px] sm:flex-none"
+                  options={[
+                    { value: 'recent', label: 'Mais recentes' },
+                    { value: 'name', label: 'Nome (A–Z)' },
+                    { value: 'members', label: 'Mais membros' },
+                  ]}
+                />
+                <Button onClick={abrirNovo} title="Novo usuário" className="shrink-0">
+                  <UserPlus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Novo</span>
                 </Button>
               </div>
             </div>
@@ -234,6 +240,10 @@ export default function AdminPage() {
 
         <TabsContent value="chamados" className="pt-4">
           <ChamadosAdmin />
+        </TabsContent>
+
+        <TabsContent value="whatsapp" className="pt-4">
+          <WhatsAppAdmin />
         </TabsContent>
 
         <TabsContent value="usuarios" className="pt-4">
@@ -374,11 +384,16 @@ export default function AdminPage() {
       <Dialog open={novoOpen} onOpenChange={setNovoOpen}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Novo usuário</DialogTitle>
-            <DialogDescription>
-              A pessoa recebe um e-mail de boas-vindas e cria a própria senha. Você não precisa
-              definir senha nenhuma.
-            </DialogDescription>
+            <TituloComDica
+              dica={
+                <>
+                  A pessoa recebe um e-mail de boas-vindas e cria a própria senha. Você não precisa
+                  definir senha nenhuma.
+                </>
+              }
+            >
+              Novo usuário
+            </TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -422,8 +437,9 @@ export default function AdminPage() {
       <Dialog open={!!editTarget} onOpenChange={(o) => { if (!o) setEditTarget(null); }}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Editar usuário</DialogTitle>
-            <DialogDescription>Atualize o nome e o e-mail do usuário (buffet).</DialogDescription>
+            <TituloComDica dica="Atualize o nome e o e-mail do usuário (buffet).">
+              Editar usuário
+            </TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -431,10 +447,12 @@ export default function AdminPage() {
               <Input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail (login)</label>
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                E-mail (login)
+                <InfoDica rotulo="Sobre: E-mail (login)">O e-mail é o login do usuário e será atualizado na conta.</InfoDica>
+              </label>
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
                 placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />
-              <p className="mt-1.5 text-xs text-muted-foreground">O e-mail é o login do usuário e será atualizado na conta.</p>
             </div>
           </div>
           <DialogFooter>

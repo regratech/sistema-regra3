@@ -6,6 +6,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { AlertTriangle } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 
 interface ConfirmDialogProps {
@@ -16,6 +18,15 @@ interface ConfirmDialogProps {
   onConfirm: () => void;
   confirmLabel?: string;
   cancelLabel?: string;
+  /**
+   * A ação joga trabalho fora (apagar, resetar, excluir).
+   *
+   * Pinta o botão de vermelho e põe o triângulo no título. Sem isto, a
+   * confirmação de apagar um mês inteiro saía com o botão âmbar da marca —
+   * o mesmo de "Salvar" —, e o destaque visual recomendava justamente a ação
+   * que não tem volta.
+   */
+  destrutiva?: boolean;
 }
 
 /**
@@ -32,20 +43,76 @@ export default function ConfirmDialog({
   onConfirm,
   confirmLabel = 'Confirmar',
   cancelLabel = 'Cancelar',
+  destrutiva = false,
 }: ConfirmDialogProps) {
+  /*
+    O primeiro parágrafo é a CONSEQUÊNCIA; o resto é a ressalva.
+
+    Vinham os dois com o mesmo peso, separados por uma linha em branco que
+    abria um buraco no meio da caixa. Aqui o primeiro fica ao lado do ícone,
+    no corpo do texto, e o resto desce miúdo — que é a ordem em que a pessoa
+    lê antes de decidir: "o que acontece" e depois "o que NÃO acontece".
+  */
+  const [principal, ...ressalvas] = (description ?? '')
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="glass-strong overflow-y-auto sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {/* whitespace-pre-line: permite quebrar parágrafos com \n na descrição */}
-          {description && (
-            <DialogDescription className="whitespace-pre-line">{description}</DialogDescription>
-          )}
+          <div className="flex items-start gap-3">
+            {/* O ícone num disco claro, e não solto: solto ele competia com o
+                título pela primeira leitura; no disco ele vira o selo do tipo
+                da caixa, que é o papel dele. */}
+            {destrutiva && (
+              <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                <AlertTriangle className="h-[18px] w-[18px]" />
+              </span>
+            )}
+            <div className="min-w-0 space-y-1">
+              <DialogTitle>{title}</DialogTitle>
+              {principal && (
+                <DialogDescription className="leading-relaxed">{principal}</DialogDescription>
+              )}
+            </div>
+          </div>
         </DialogHeader>
+
+        {ressalvas.length > 0 && (
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+            {ressalvas.join(' ')}
+          </p>
+        )}
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>{cancelLabel}</Button>
-          <Button onClick={() => { onConfirm(); onOpenChange(false); }}>{confirmLabel}</Button>
+          {/*
+            CANCELAR com borda (e não fantasma) e com o foco ao abrir.
+
+            Fantasma, ele parecia texto ao lado de um botão cheio, e a saída
+            segura ficava menos visível que a ação sem volta. O foco inicial
+            nele é o que faz Enter e Esc terminarem no mesmo lugar — antes o
+            foco caía no "x" do canto, que abria a caixa já com um anel de foco
+            no lugar mais estranho da tela.
+
+            Largura cheia no celular: com os botões empilhados, meio botão
+            perdido no meio da faixa não parece alvo de toque.
+          */}
+          <Button
+            variant="outline"
+            autoFocus
+            className="w-full sm:w-auto"
+            onClick={() => onOpenChange(false)}
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={destrutiva ? 'destructive' : 'default'}
+            className={cn('w-full sm:w-auto', destrutiva && 'gap-1.5')}
+            onClick={() => { onConfirm(); onOpenChange(false); }}
+          >
+            {confirmLabel}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

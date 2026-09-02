@@ -6,24 +6,30 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
 import { useMembership } from '@/hooks/use-membership';
 import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import {
-  getOperacoes, getTodasAcoes, getTipos, deleteOperacao,
+  getOperacoes, getTodasAcoes, getTipos, deleteOperacao, empresaDoDono, negociosFechados,
   COR_TIPO_PADRAO, type Operacao,
 } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
+import DoFunilDialog from '@/components/operacoes/DoFunilDialog';
+import ReceitaFormDialog, { type ReceitaInicial } from '@/components/financeiro/ReceitaFormDialog';
+import { useAcesso } from '@/hooks/use-acesso';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
-  ClipboardList, Plus, Search, Users, MapPin, UserCircle2, ExternalLink, Pencil, Trash2,
+  ClipboardList, Layers, Plus, Search, Users, MapPin, UserCircle2, ExternalLink, Pencil, Trash2,
 } from 'lucide-react';
+import CampoBusca from '@/components/CampoBusca';
+import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
+import { combinaAlgum } from '@/lib/texto';
+import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -35,12 +41,24 @@ export default function OperacoesPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const [busca, setBusca] = useState('');
-  const [tipoFiltro, setTipoFiltro] = useState('');
-  const [mesAno, setMesAno] = useState('');
+  // O recorte da tela sobrevive a sair e voltar — ver `useEstadoPersistente`.
+  const [busca, setBusca] = useEstadoPersistente('ops.busca', '');
+  const [tipoFiltro, setTipoFiltro] = useEstadoPersistente('ops.tipo', '');
+  const [periodo, setPeriodo] = useEstadoPersistente<Periodo>('ops.periodo', PERIODO_VAZIO);
   const [excluir, setExcluir] = useState<Operacao | null>(null);
   // Popup de criar/editar: null fechado, 'nova' criação, ou a operação em edição.
   const [form, setForm] = useState<'nova' | Operacao | null>(null);
+  // Bandeja "Do funil" e a operação nascendo de um negócio escolhido nela.
+  const [doFunil, setDoFunil] = useState(false);
+  const [inicial, setInicial] =
+    useState<React.ComponentProps<typeof OperacaoFormDialog>['inicial']>(null);
+  // O evento vai para a Operação e para o Financeiro AO MESMO TEMPO — também
+  // quando nasce aqui. Salvou a operação, o faturamento abre em seguida, e o
+  // checklist novo fica guardado para abrir quando o faturamento fechar.
+  const { pode: podeFuncionalidade } = useAcesso();
+  const podeFinanceiro = podeFuncionalidade('financeiro');
+  const [novoFaturamento, setNovoFaturamento] = useState<ReceitaInicial | null>(null);
+  const [checklistDepois, setChecklistDepois] = useState<string | null>(null);
 
   const { data: operacoes = [], isLoading } = useQuery({
     queryKey: ['operacoes', buffetId], enabled: !!buffetId, queryFn: () => getOperacoes(buffetId),
@@ -50,6 +68,23 @@ export default function OperacoesPage() {
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
 
+  // Buffet → empresa do CRM → negócios fechados: a matéria-prima da bandeja
+  // "Do funil". O que ainda não virou operação é decidido aqui, cruzando com o
+  // lead_id das operações já carregadas.
+  const { data: empresaId = null } = useQuery({
+    queryKey: ['empresa-do-dono', buffetId], enabled: !!buffetId, queryFn: () => empresaDoDono(buffetId!),
+  });
+  const { data: fechados = [] } = useQuery({
+    queryKey: ['negocios-fechados', empresaId], enabled: !!empresaId, queryFn: () => negociosFechados(empresaId!),
+  });
+  const aExecutar = useMemo(() => {
+    const comOperacao = new Set(operacoes.map((o) => o.lead_id).filter(Boolean));
+    return fechados.filter((n) => !comOperacao.has(n.id));
+  }, [fechados, operacoes]);
+  // Só o NÚMERO entra nas dependências do cabeçalho — depender da lista seria
+  // laço infinito (ver o mesmo cuidado no Faturamento).
+  const pendentesDoFunil = aExecutar.length;
+
   const tipoDe = useMemo(
     () => Object.fromEntries(tipos.map((x) => [x.key, x])) as Record<string, (typeof tipos)[number]>,
     [tipos],
@@ -58,9 +93,13 @@ export default function OperacoesPage() {
   const rotuloDoTipo = (key: string) => tipoDe[key]?.label ?? key;
 
   // Andamento por operação (concluídas / total).
+  // Ação OCULTA fica fora da conta: o buffet escondeu porque ela não vale para
+  // este evento, então contar como pendente deixaria o andamento travado em
+  // algo que ninguém vai fazer.
   const progresso = useMemo(() => {
     const mapa: Record<string, { total: number; done: number; pct: number }> = {};
     acoes.forEach((a) => {
+      if (a.hidden) return;
       const p = (mapa[a.operacao_id] ??= { total: 0, done: 0, pct: 0 });
       p.total++;
       if (a.status === 'Concluído') p.done++;
@@ -69,11 +108,6 @@ export default function OperacoesPage() {
     return mapa;
   }, [acoes]);
 
-  const meses = useMemo(
-    () => [...new Set(operacoes.map((o) => o.event_date.slice(0, 7)))].sort(),
-    [operacoes],
-  );
-
   // Tipos no filtro: os ativos e também os desativados que ainda têm operação
   // (senão sumiria o filtro de um evento que está na tela).
   const tiposVisiveis = useMemo(
@@ -81,34 +115,52 @@ export default function OperacoesPage() {
     [tipos, operacoes],
   );
 
-  const q = busca.trim().toLowerCase();
+  // A busca ignora acento e caixa — ver lib/texto.
+  const q = busca;
   const visiveis = useMemo(
     () => operacoes.filter((o) =>
       (!tipoFiltro || o.tipo_key === tipoFiltro) &&
-      (!mesAno || o.event_date.startsWith(mesAno)) &&
-      (!q || [o.name, o.cliente_nome, o.local_evento, o.titulo_negocio, o.responsible]
-        .some((v) => (v ?? '').toLowerCase().includes(q)))
+      // Datas em ISO (aaaa-mm-dd): comparar como texto já ordena certo e não
+      // passa por fuso horário no caminho.
+      (!periodo.de || (o.event_date >= periodo.de && o.event_date <= (periodo.ate || periodo.de))) &&
+      combinaAlgum([o.name, o.cliente_nome, o.local_evento, o.titulo_negocio, o.responsible], q)
     ),
-    [operacoes, q, tipoFiltro, mesAno],
+    [operacoes, q, tipoFiltro, periodo],
   );
 
   useSetHeaderActions(
     podeEditar ? (
-      <Button onClick={() => setForm('nova')}>
-        <Plus className="mr-1.5 h-4 w-4" /> Nova operação
-      </Button>
+      <>
+        <Button variant="outline" onClick={() => setDoFunil(true)} title="Negócios fechados no funil que ainda não viraram operação">
+          <Layers className="h-4 w-4" />
+          <span className="hidden sm:inline">Do funil</span>
+          {pendentesDoFunil > 0 && (
+            <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+              {pendentesDoFunil}
+            </span>
+          )}
+        </Button>
+        <Button onClick={() => setForm('nova')} title="Novo evento">
+          <Plus className="h-4 w-4" />
+          <span className="hidden sm:inline">Novo</span>
+        </Button>
+      </>
     ) : null,
-    [podeEditar],
+    [podeEditar, pendentesDoFunil],
   );
 
   const confirmarExclusao = async () => {
     if (!excluir) return;
     try {
       await deleteOperacao(excluir.id);
-      toast.success('Operação excluída');
+      toast.success('Operação excluída — o faturamento dela saiu junto');
       setExcluir(null);
       qc.invalidateQueries({ queryKey: ['operacoes'] });
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+      // A exclusão derruba o faturamento vinculado e devolve o negócio à
+      // bandeja "Do funil" — os dois lados precisam recarregar.
+      qc.invalidateQueries({ queryKey: ['fin'] });
+      qc.invalidateQueries({ queryKey: ['negocios-fechados'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir');
     }
@@ -117,54 +169,54 @@ export default function OperacoesPage() {
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
-        <h1 className="mb-3 flex items-center gap-2 text-2xl font-bold text-foreground lg:hidden">
-          <ClipboardList className="h-6 w-6 text-primary" /> Operações
-        </h1>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        {/* Mesma barra do Calendário, na mesma ordem: usuário, os filtros em
+            ícone e o "novo" em cima; a busca sozinha na linha de baixo. */}
+        <div className="flex flex-wrap items-center gap-3">
           {isAdmin && (
             <div className="shrink-0">
               <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />
             </div>
           )}
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar operação..."
-              className="glass-input w-full rounded-lg py-2.5 pl-10 pr-4 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-            />
-          </div>
-          <div className="flex gap-3">
-            <select
-              value={mesAno}
-              onChange={(e) => setMesAno(e.target.value)}
-              className="glass-input min-w-0 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
-            >
-              <option value="">Todos os meses</option>
-              {meses.map((m) => (
-                <option key={m} value={m}>{format(parseISO(m + '-01'), 'MMMM yyyy', { locale: ptBR })}</option>
-              ))}
-            </select>
-            {/* Filtro por tipo: dropdown com busca e "Todos os tipos". O admin
-                cadastra um tipo novo pelo próprio seletor. */}
-            <div className="min-w-0 flex-1 sm:w-52 sm:flex-none">
-              <TipoPicker
-                tipos={tiposVisiveis}
-                value={tipoFiltro}
-                onChange={setTipoFiltro}
-                permiteTodos
-                podeCriar={isAdmin}
-              />
-            </div>
-            {podeEditar && (
-              <Button onClick={() => setForm('nova')} className="shrink-0 lg:hidden">
-                <Plus className="h-4 w-4 sm:mr-1.5" />
-                <span className="hidden sm:inline">Nova operação</span>
+          {/* A busca desce para a linha de baixo no celular (`order-last` +
+              largura cheia) — ver o mesmo padrão no Calendário. */}
+          <CampoBusca
+            value={busca}
+            onChange={setBusca}
+            placeholder="Buscar evento…"
+            className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:basis-0"
+          />
+          {/* Período: o mesmo calendário de intervalo do Calendário. */}
+          <FiltroPeriodo valor={periodo} onChange={setPeriodo} className="sm:w-44" />
+          {/* Tipo em ÍCONE: a bolinha assume a cor do tipo escolhido e diz qual
+              filtro está ligado sem gastar uma caixa de texto na barra. */}
+          <TipoPicker
+            tipos={tiposVisiveis}
+            value={tipoFiltro}
+            onChange={setTipoFiltro}
+            permiteTodos
+            compacto
+            podeCriar={isAdmin}
+            className="sm:w-52"
+          />
+          {podeEditar && (
+            <div className="ml-auto flex shrink-0 items-center gap-2 lg:hidden">
+              {/* O MESMO selo do cabeçalho largo: em tela estreita é este botão
+                  que aparece, e sem o número a pendência ficava invisível. */}
+              <Button variant="outline" onClick={() => setDoFunil(true)} className="px-2.5 sm:px-4" title="Negócios fechados a executar">
+                <Layers className="h-4 w-4" />
+                <span className="hidden sm:inline">Do funil</span>
+                {pendentesDoFunil > 0 && (
+                  <span className="ml-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
+                    {pendentesDoFunil}
+                  </span>
+                )}
               </Button>
-            )}
-          </div>
+              <Button onClick={() => setForm('nova')} title="Novo evento" className="px-2.5 sm:px-4">
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Novo</span>
+              </Button>
+            </div>
+          )}
         </div>
       </BarraFixa>
 
@@ -181,9 +233,11 @@ export default function OperacoesPage() {
         <div className="glass rounded-2xl p-12 text-center">
           <ClipboardList className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
           <p className="text-lg font-semibold text-muted-foreground">Nenhuma operação encontrada</p>
-          {podeEditar && !q && !tipoFiltro && !mesAno && (
+          {podeEditar && !q && !tipoFiltro && !periodo.de && (
             <p className="mt-1 text-sm text-muted-foreground">
-              Fechou um evento? Clique em “Nova operação” para montar o checklist dele.
+              {pendentesDoFunil > 0
+                ? `Há ${pendentesDoFunil} negócio(s) fechado(s) no funil esperando virar operação — abra “Do funil”.`
+                : 'Fechou um evento? Ele aparece em “Do funil” quando o negócio fecha no CRM — ou crie direto em “Novo”.'}
             </p>
           )}
         </div>
@@ -221,7 +275,16 @@ export default function OperacoesPage() {
                 <div className="mb-2 space-y-0.5 text-[11.5px] text-muted-foreground">
                   {o.cliente_nome && (
                     <p className="flex items-center gap-1 truncate">
-                      <UserCircle2 className="h-3 w-3 shrink-0" /> {o.cliente_nome}
+                      <UserCircle2 className="h-3 w-3 shrink-0" />
+                      {/* Leva direto à ficha: telefone, restrições e histórico
+                          do cliente a um clique de quem está executando. */}
+                      <Link
+                        to={`/crm/clientes/${o.cliente_id}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="truncate hover:text-primary hover:underline"
+                      >
+                        {o.cliente_nome}
+                      </Link>
                     </p>
                   )}
                   <p className="flex flex-wrap items-center gap-x-2.5">
@@ -291,18 +354,62 @@ export default function OperacoesPage() {
 
       <OperacaoFormDialog
         open={!!form}
-        onOpenChange={(o) => { if (!o) setForm(null); }}
+        onOpenChange={(o) => { if (!o) { setForm(null); setInicial(null); } }}
         operacao={form === 'nova' ? null : form}
         buffetId={buffetId}
-        // Criou → abre direto o checklist novo; editou → a lista já recarrega.
-        onSalvo={(op) => { if (form === 'nova') navigate(`/operacoes/${op.id}`); }}
+        // Escolhido na bandeja "Do funil", o cadastro nasce preenchido.
+        inicial={inicial}
+        // Criou → o faturamento abre em seguida (operação e financeiro
+        // recebem o evento juntos) e o checklist novo abre quando ele fechar.
+        // Sem o Financeiro liberado, vai direto ao checklist, como antes.
+        onSalvo={(op) => {
+          if (form !== 'nova') return;
+          if (podeFinanceiro && empresaId) {
+            setChecklistDepois(op.id);
+            setNovoFaturamento({
+              descricao: op.name,
+              cliente_id: op.cliente_id,
+              cliente_nome: op.cliente_nome ?? '',
+              operacao_id: op.id,
+              valor_operacao: op.valor_proposta != null ? Number(op.valor_proposta) : null,
+              data_evento: op.event_date,
+            });
+          } else {
+            navigate(`/operacoes/${op.id}`);
+          }
+        }}
+      />
+
+      {/* A mesma venda, do lado do dinheiro — lançou ou fechou sem lançar, o
+          evento continua na bandeja "A faturar" até alguém faturar. */}
+      <ReceitaFormDialog
+        open={!!novoFaturamento}
+        onOpenChange={(v) => {
+          if (!v) {
+            setNovoFaturamento(null);
+            // Faturado ou não, a execução segue: abre o checklist recém-criado.
+            if (checklistDepois) { navigate(`/operacoes/${checklistDepois}`); setChecklistDepois(null); }
+          }
+        }}
+        receita={null}
+        inicial={novoFaturamento}
+        empresaId={empresaId}
+        podeEditar={podeEditar}
+      />
+
+      {/* A fila do funil: negócios fechados esperando virar operação. */}
+      <DoFunilDialog
+        open={doFunil}
+        onOpenChange={setDoFunil}
+        negocios={aExecutar}
+        onEscolher={(base) => { setInicial(base); setForm('nova'); }}
       />
 
       <ConfirmDialog
         open={!!excluir}
         onOpenChange={(o) => { if (!o) setExcluir(null); }}
         title="Excluir operação"
-        description={`"${excluir?.name ?? ''}" e todas as ações dela serão excluídas. Deseja continuar?`}
+        description={`"${excluir?.name ?? ''}" será excluída com o checklist e o FATURAMENTO vinculado (parcelas e recebimentos). O negócio volta para a bandeja "Do funil". Deseja continuar?`}
         confirmLabel="Excluir"
         onConfirm={confirmarExclusao}
       />

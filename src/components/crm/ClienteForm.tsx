@@ -2,12 +2,19 @@
 // Obrigatório mesmo: nome e WhatsApp. Todo o resto está em abas, disponível
 // quando o gestor precisar — formulário longo obrigatório é o que faz o
 // cadastro nunca acontecer.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import {
+  Briefcase, FileText, MapPin, ShieldCheck, User, UtensilsCrossed,
+} from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import InfoDica from '@/components/InfoDica';
+import TelefoneInput from '@/components/TelefoneInput';
+import DocumentoInput from '@/components/DocumentoInput';
+import { documentoValidoOuVazio } from '@/lib/documento';
 import { Abas, AreaTexto, Campo, CampoCep, Grade, ListaChips, Secao, Selecao, Texto } from './Campos';
 import Documentos from './Documentos';
 import { useCrm, useClientes, useFornecedores, useUsuarios } from '@/hooks/use-crm';
@@ -15,18 +22,19 @@ import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarCliente, buscarDuplicado } from '@/lib/crm-store';
 import {
   ORIGENS, RESTRICOES_COMUNS, STATUS_CLIENTE, UFS, mascaraCep, mascaraDocumento,
-  mascaraTelefone, soDigitos, type Cliente, type TipoPessoa,
+  soDigitos, telefoneValidoOuVazio, type Cliente, type TipoPessoa,
 } from '@/lib/crm';
+import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 
 type AbaForm = 'essencial' | 'endereco' | 'comercial' | 'preferencias' | 'lgpd' | 'documentos';
 
-const ABAS: { value: AbaForm; label: string }[] = [
-  { value: 'essencial',    label: 'Essencial' },
-  { value: 'endereco',     label: 'Endereço' },
-  { value: 'comercial',    label: 'Comercial' },
-  { value: 'preferencias', label: 'Preferências' },
-  { value: 'documentos',   label: 'Documentos' },
-  { value: 'lgpd',         label: 'LGPD' },
+const ABAS: { value: AbaForm; label: string; icone: React.ComponentType<{ className?: string }> }[] = [
+  { value: 'essencial',    label: 'Essencial',    icone: User },
+  { value: 'endereco',     label: 'Endereço',     icone: MapPin },
+  { value: 'comercial',    label: 'Comercial',    icone: Briefcase },
+  { value: 'preferencias', label: 'Preferências', icone: UtensilsCrossed },
+  { value: 'documentos',   label: 'Documentos',   icone: FileText },
+  { value: 'lgpd',         label: 'LGPD',         icone: ShieldCheck },
 ];
 
 type FormState = Partial<Cliente> & { tipo_pessoa: TipoPessoa; nome: string };
@@ -43,18 +51,32 @@ const vazio = (): FormState => ({
 });
 
 export default function ClienteForm({
-  aberto, onFechar, cliente,
+  aberto, onFechar, cliente, empresaId: empresaForcada, nomeInicial, onSalvo,
 }: {
   aberto: boolean;
   onFechar: () => void;
   cliente?: Cliente | null;
+  /**
+   * Buffet que recebe a ficha nova, quando quem abre o formulário já sabe qual
+   * é. Fora das telas do CRM o alvo não vem do seletor de escopo: na operação,
+   * por exemplo, o dono é o buffet da operação — que nem sempre é o de quem
+   * está mexendo.
+   */
+  empresaId?: string | null;
+  /** Nome já digitado antes de abrir (a busca do seletor de cliente). */
+  nomeInicial?: string;
+  /** Recebe a ficha gravada — quem abriu costuma querer usá-la na hora. */
+  onSalvo?: (cliente: Cliente) => void;
 }) {
   const qc = useQueryClient();
   const { empresaId } = useCrm();
   const { empresaAlvo } = useEscopo();
-  const { data: clientes } = useClientes();
+  // Ao editar, a empresa é a DO REGISTRO — nunca a de quem está mexendo, e as
+  // listas (indicação, responsável) ficam só nela. Ver o porquê no LeadForm.
+  const empresaDoRegistro = cliente?.empresa_id ?? empresaForcada ?? empresaAlvo ?? empresaId;
+  const { data: clientes } = useClientes(empresaDoRegistro);
   const { data: parceiros } = useFornecedores(['parceiro']);
-  const { data: usuarios } = useUsuarios();
+  const { data: usuarios } = useUsuarios(empresaDoRegistro);
 
   const [aba, setAba] = useState<AbaForm>('essencial');
   const [f, setF] = useState<FormState>(vazio());
@@ -65,9 +87,9 @@ export default function ClienteForm({
   useEffect(() => {
     if (!aberto) return;
     setAba('essencial');
-    setF(cliente ? { ...cliente } : vazio());
+    setF(cliente ? { ...cliente } : { ...vazio(), nome: nomeInicial ?? '' });
     setTagsTexto((cliente?.tags ?? []).join(', '));
-  }, [aberto, cliente]);
+  }, [aberto, cliente, nomeInicial]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
@@ -81,10 +103,6 @@ export default function ClienteForm({
     [clientes, cliente?.id]
   );
 
-  // Ao editar, a empresa é a DO REGISTRO — nunca a de quem está mexendo.
-  // Sem isso o admin, ao salvar, puxaria o cliente do aluno para o buffet dele.
-  const empresaDoRegistro = cliente?.empresa_id ?? empresaAlvo ?? empresaId;
-
   async function salvar() {
     if (!empresaDoRegistro) return;
     if (!f.nome?.trim()) {
@@ -92,10 +110,30 @@ export default function ClienteForm({
       toast.error('Informe o nome do cliente.');
       return;
     }
+    // Telefone pela metade não se salva: é com ele que se manda mensagem, e o
+    // erro só apareceria no dia em que alguém tentasse ligar.
+    if (!telefoneValidoOuVazio(f.telefone)) {
+      setAba('essencial');
+      toast.error('O WhatsApp não é um número válido.', { description: 'Confira o país e o número.' });
+      return;
+    }
+    if (!telefoneValidoOuVazio(f.telefone_alt)) {
+      setAba('essencial');
+      toast.error('O telefone alternativo não é um número válido.');
+      return;
+    }
+    // Documento com dígito errado é erro de digitação — só aparece na nota.
+    if (!documentoValidoOuVazio(f.documento)) {
+      setAba('essencial');
+      toast.error(`${pj ? 'CNPJ' : 'CPF'} inválido.`, { description: 'Confira os números digitados.' });
+      return;
+    }
 
     setSalvando(true);
     try {
-      const telefone = f.telefone ? soDigitos(f.telefone) : null;
+      // Telefone já vem pronto do campo, em E.164 (`+5511987650001`) — passar
+      // `soDigitos` aqui comeria o "+" e o número perderia o país.
+      const telefone = f.telefone || null;
       const documento = f.documento ? soDigitos(f.documento) : null;
 
       // Deduplicação avisa, não bloqueia: às vezes é mesmo um cadastro novo.
@@ -109,13 +147,16 @@ export default function ClienteForm({
       const tags = tagsTexto.split(',').map((t) => t.trim()).filter(Boolean);
       const agora = new Date().toISOString();
 
-      await salvarCliente({
+      const gravado = await salvarCliente({
         ...f,
         empresa_id: empresaDoRegistro,
         nome: f.nome.trim(),
         telefone,
         documento,
         tags,
+        // Texto livre so quando a escolha e "Outro" — senao fica lixo de uma
+        // escolha que nao existe mais.
+        origem_outro: ehOutro(f.origem) ? (f.origem_outro?.trim() || null) : null,
         razao_social: pj ? f.razao_social ?? null : null,
         data_nascimento: f.data_nascimento || null,
         // Consentimento guarda a data em que foi dado — é isso que vale na LGPD.
@@ -130,6 +171,7 @@ export default function ClienteForm({
       qc.invalidateQueries({ queryKey: ['crm', 'clientes'] });
       if (cliente?.id) qc.invalidateQueries({ queryKey: ['crm', 'cliente', cliente.id] });
       toast.success(cliente ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+      onSalvo?.(gravado);
       onFechar();
     } catch (e) {
       toast.error('Não foi possível salvar', { description: (e as Error).message });
@@ -140,14 +182,26 @@ export default function ClienteForm({
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      {/*
+        Altura FIXA e rolagem só na área dos campos. Com a caixa se ajustando ao
+        conteúdo, cada aba tinha um tamanho e o diálogo — que é centralizado —
+        pulava de lugar a cada troca. Título, abas e botões ficam parados; só o
+        miolo rola.
+      */}
+      <DialogContent className="grid h-[calc(100dvh-1.5rem)] max-w-3xl grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:h-[620px] sm:max-h-[calc(100dvh-3rem)]">
         <DialogHeader>
           <DialogTitle>{cliente ? 'Editar cliente' : 'Novo cliente'}</DialogTitle>
         </DialogHeader>
 
         <Abas abas={ABAS} ativa={aba} onChange={setAba} />
 
-        <div className="py-2">
+        {/*
+          -mx-1.5 px-1.5: a área que rola vira uma caixa de recorte, e o anel
+          âmbar do campo em foco (`ring-2`) pinta FORA da borda dele — sem esta
+          folga lateral ele sai cortado rente aos campos. A margem negativa
+          devolve o espaço, então a largura dos campos não muda.
+        */}
+        <div className="scroll-fino -mx-1.5 overflow-y-auto px-1.5 py-2">
           {aba === 'essencial' && (
             <Secao>
               <div className="flex gap-2">
@@ -169,55 +223,98 @@ export default function ClienteForm({
               </div>
 
               <Grade>
-                <Campo label={pj ? 'Nome fantasia *' : 'Nome completo *'} className="sm:col-span-2">
-                  <Texto
-                    value={f.nome}
-                    onChange={(e) => set('nome', e.target.value)}
-                    placeholder={pj ? 'Como o cliente é conhecido' : 'Nome do contratante'}
-                    autoFocus
-                  />
-                </Campo>
-
+                {/*
+                  Pessoa jurídica começa PELO CNPJ: com ele a razão social, o
+                  e-mail e o endereço chegam prontos da Receita, e o resto do
+                  formulário vira conferência em vez de digitação.
+                  O campo ocupa a linha inteira — em meia coluna o número saía
+                  espremido, sem caber "00.000.000/0000-00".
+                */}
                 {pj && (
-                  <Campo label="Razão social" className="sm:col-span-2">
-                    <Texto
-                      value={f.razao_social ?? ''}
-                      onChange={(e) => set('razao_social', e.target.value)}
+                  <Campo
+                    label="CNPJ"
+                    className="col-span-2"
+                    dica="Complete os 14 dígitos e a razão social, o e-mail e o endereço vêm da Receita automaticamente."
+                  >
+                    <DocumentoInput
+                      value={f.documento ?? ''}
+                      onChange={(v) => set('documento', v)}
+                      tipo="pj"
+                      autoFocus
+                      // Só preenche o que está VAZIO: o que foi digitado à mão
+                      // vale mais que o cadastro público, que costuma estar velho.
+                      onDadosCnpj={(d) => setF((a) => ({
+                        ...a,
+                        nome: a.nome || d.razaoSocial,
+                        razao_social: a.razao_social || d.razaoSocial,
+                        email: a.email || d.email,
+                        cep: a.cep || d.cep,
+                        logradouro: a.logradouro || d.logradouro,
+                        numero: a.numero || d.numero,
+                        complemento: a.complemento || d.complemento,
+                        bairro: a.bairro || d.bairro,
+                        cidade: a.cidade || d.cidade,
+                        uf: a.uf || d.uf,
+                      }))}
                     />
                   </Campo>
                 )}
 
-                <Campo label="WhatsApp *">
+                {/*
+                  Um nome só. Antes havia "Nome fantasia" E "Razão social" — na
+                  prática o gestor preenchia o mesmo texto duas vezes. Fica o
+                  que vale no contrato e na nota; o outro campo acompanha por
+                  baixo, para as telas que leem `razao_social`.
+                */}
+                <Campo label={pj ? 'Razão social *' : 'Nome completo *'} className="col-span-2">
                   <Texto
-                    value={mascaraTelefone(f.telefone ?? '')}
-                    onChange={(e) => set('telefone', e.target.value)}
-                    placeholder="(11) 99999-9999"
-                    inputMode="tel"
-                  />
-                </Campo>
-                <Campo label="Telefone alternativo">
-                  <Texto
-                    value={mascaraTelefone(f.telefone_alt ?? '')}
-                    onChange={(e) => set('telefone_alt', e.target.value)}
-                    inputMode="tel"
-                  />
-                </Campo>
-
-                <Campo label={pj ? 'CNPJ' : 'CPF'} dica="Necessário para contrato e nota fiscal">
-                  <Texto
-                    value={mascaraDocumento(f.documento ?? '', f.tipo_pessoa)}
-                    onChange={(e) => set('documento', e.target.value)}
-                    inputMode="numeric"
-                  />
-                </Campo>
-                <Campo label={pj ? 'Inscrição estadual' : 'RG'}>
-                  <Texto
-                    value={f.inscricao_estadual ?? ''}
-                    onChange={(e) => set('inscricao_estadual', e.target.value)}
+                    value={f.nome}
+                    onChange={(e) => setF((a) => ({
+                      ...a,
+                      nome: e.target.value,
+                      ...(pj ? { razao_social: e.target.value } : {}),
+                    }))}
+                    placeholder={pj ? 'Razão social da empresa' : 'Nome do contratante'}
+                    autoFocus={!pj}
                   />
                 </Campo>
 
-                <Campo label="E-mail">
+                {/* Pessoa jurídica não tem mais "Inscrição estadual": buffet
+                    não emite nota com ela, e o campo só gastava uma linha do
+                    formulário. A coluna continua no banco — o que já estava
+                    gravado não se perde, apenas não se edita por aqui. */}
+                {!pj && (
+                  <>
+                    <Campo label="CPF" dica="Necessário para contrato e nota fiscal">
+                      <DocumentoInput
+                        value={f.documento ?? ''}
+                        onChange={(v) => set('documento', v)}
+                        tipo="pf"
+                      />
+                    </Campo>
+                    <Campo label="RG">
+                      <Texto
+                        value={f.inscricao_estadual ?? ''}
+                        onChange={(e) => set('inscricao_estadual', e.target.value)}
+                      />
+                    </Campo>
+                  </>
+                )}
+
+                <Campo label="WhatsApp *" className="col-span-2">
+                  <TelefoneInput
+                    value={f.telefone ?? ''}
+                    onChange={(v) => set('telefone', v)}
+                  />
+                </Campo>
+                <Campo label="Telefone alternativo" className="col-span-2">
+                  <TelefoneInput
+                    value={f.telefone_alt ?? ''}
+                    onChange={(v) => set('telefone_alt', v)}
+                  />
+                </Campo>
+
+                <Campo label="E-mail" className="col-span-2">
                   <Texto
                     type="email"
                     value={f.email ?? ''}
@@ -267,7 +364,7 @@ export default function ClienteForm({
                 <Campo label="Bairro">
                   <Texto value={f.bairro ?? ''} onChange={(e) => set('bairro', e.target.value)} />
                 </Campo>
-                <Campo label="Logradouro" className="sm:col-span-2">
+                <Campo label="Logradouro" className="col-span-2">
                   <Texto value={f.logradouro ?? ''} onChange={(e) => set('logradouro', e.target.value)} />
                 </Campo>
                 <Campo label="Número">
@@ -307,16 +404,19 @@ export default function ClienteForm({
                   />
                 </Campo>
                 <Campo label="Como conheceu">
-                  <Selecao
+                  <SelecaoComOutro
                     value={f.origem ?? ''}
                     onChange={(v) => set('origem', v || null)}
+                    outro={f.origem_outro ?? ''}
+                    onOutroChange={(v) => set('origem_outro', v)}
                     vazio="—"
                     options={ORIGENS}
+                    rotuloOutro="De onde veio?"
                   />
                 </Campo>
 
                 {f.origem === 'indicacao_cliente' && (
-                  <Campo label="Quem indicou (cliente)" className="sm:col-span-2">
+                  <Campo label="Quem indicou (cliente)" className="col-span-2">
                     <Selecao
                       value={f.indicado_por_cliente_id ?? ''}
                       onChange={(v) => set('indicado_por_cliente_id', v || null)}
@@ -327,7 +427,7 @@ export default function ClienteForm({
                 )}
 
                 {f.origem === 'indicacao_parceiro' && (
-                  <Campo label="Quem indicou (parceiro)" className="sm:col-span-2">
+                  <Campo label="Quem indicou (parceiro)" className="col-span-2">
                     <Selecao
                       value={f.indicado_por_parceiro_id ?? ''}
                       onChange={(v) => set('indicado_por_parceiro_id', v || null)}
@@ -345,7 +445,7 @@ export default function ClienteForm({
                     options={(usuarios ?? []).map((u) => ({ value: u.id, label: u.nome }))}
                   />
                 </Campo>
-                <Campo label="Tags" dica="Separe por vírgula: casamento, corporativo…">
+                <Campo label="Tags" dica="Separe por vírgula: casamento, corporativo…" className="col-span-2">
                   <Texto value={tagsTexto} onChange={(e) => setTagsTexto(e.target.value)} />
                 </Campo>
               </Grade>
@@ -401,15 +501,19 @@ export default function ClienteForm({
 
           {aba === 'lgpd' && (
             <Secao>
-              <p className="text-[12.5px] text-muted-foreground">
-                O consentimento fica registrado com a data em que foi dado.
-              </p>
               {[
                 { k: 'consentimento_contato' as const, t: 'Autoriza contato por WhatsApp e e-mail' },
                 { k: 'consentimento_imagem' as const, t: 'Autoriza uso das fotos do evento' },
               ].map(({ k, t }) => (
-                <div key={k} className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
-                  <span className="text-[13.5px] text-foreground">{t}</span>
+                <div key={k} className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5">
+                  {/* A seção não tem título: a explicação do registro vira o "i"
+                      ao lado do rótulo de cada consentimento (padrão do sistema). */}
+                  <span className="flex items-center gap-1.5 text-[13.5px] text-foreground">
+                    {t}
+                    <InfoDica rotulo={`Sobre: ${t}`}>
+                      O consentimento fica registrado com a data em que foi dado.
+                    </InfoDica>
+                  </span>
                   <Switch
                     checked={!!f[k]}
                     onCheckedChange={(v) => set(k, v)}

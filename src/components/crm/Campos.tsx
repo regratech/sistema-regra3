@@ -1,10 +1,11 @@
 // Peças de formulário reutilizadas pelas telas do CRM.
 import React from 'react';
-import { Check, ChevronsUpDown, Loader2, Plus, X } from 'lucide-react';
+import { Loader2, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import InfoDica from '@/components/InfoDica';
 import { buscarCep, type EnderecoCep } from '@/lib/cep';
 import { mascaraCep, soDigitos } from '@/lib/crm';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command';
@@ -19,9 +20,13 @@ export function Campo({
 }) {
   return (
     <label className={cn('flex flex-col gap-1', className)}>
-      <span className="text-[12.5px] font-medium text-muted-foreground">{label}</span>
+      {/* A dica vira um "i" ao lado do rótulo (padrão do sistema): o texto de
+          apoio aparece no clique em vez de ocupar uma linha embaixo do campo. */}
+      <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
+        {label}
+        {dica && <InfoDica rotulo={`Sobre: ${label}`}>{dica}</InfoDica>}
+      </span>
       {children}
-      {dica && <span className="text-[11.5px] text-muted-foreground/80">{dica}</span>}
     </label>
   );
 }
@@ -40,92 +45,19 @@ export function AreaTexto(props: React.TextareaHTMLAttributes<HTMLTextAreaElemen
 }
 
 /**
- * Dropdown com busca. Mesma API do `<select>` que existia aqui antes, para os
- * pontos de uso não precisarem mudar: value/onChange trabalham com o `value`
- * da opção, e `vazio` (quando passado) vira a opção de limpar a escolha.
+ * Dropdown de escolha única. Mora em `components/Selecao` — o CRM só
+ * reexporta, para os pontos de uso antigos não mudarem de import.
  */
-export function Selecao({
-  value, onChange, options, vazio, className, disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  vazio?: string;
-  className?: string;
-  disabled?: boolean;
-}) {
-  const [aberto, setAberto] = React.useState(false);
-  const escolhida = options.find((o) => o.value === value) ?? null;
-
-  const escolher = (v: string) => {
-    onChange(v);
-    setAberto(false);
-  };
-
-  return (
-    <Popover open={aberto} onOpenChange={setAberto}>
-      <PopoverTrigger asChild>
-        <button
-          type="button"
-          role="combobox"
-          aria-expanded={aberto}
-          disabled={disabled}
-          className={cn(
-            inputCls,
-            'flex cursor-pointer items-center justify-between gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50',
-            className
-          )}
-        >
-          <span className={cn('truncate', !escolhida && 'text-muted-foreground')}>
-            {escolhida?.label ?? vazio ?? 'Selecionar…'}
-          </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
-        </button>
-      </PopoverTrigger>
-
-      {/*
-        pointer-events-auto: dentro de um Dialog o Radix põe pointer-events:none
-        no body, e este popover vai para um portal FORA do dialog. Sem isto o
-        clique nas opções não chega.
-      */}
-      <PopoverContent
-        align="start"
-        className="pointer-events-auto w-[var(--radix-popover-trigger-width)] min-w-[220px] p-0"
-      >
-        <Command>
-          <CommandInput placeholder="Buscar…" />
-          <CommandList>
-            <CommandEmpty>Nada encontrado.</CommandEmpty>
-            <CommandGroup>
-              {vazio !== undefined && (
-                <CommandItem value={vazio} onSelect={() => escolher('')} className="cursor-pointer">
-                  <Check className={cn('mr-2 h-4 w-4 shrink-0', !value ? 'opacity-100' : 'opacity-0')} />
-                  <span className="truncate text-muted-foreground">{vazio}</span>
-                </CommandItem>
-              )}
-              {options.map((o) => (
-                <CommandItem
-                  key={o.value}
-                  value={o.label}
-                  onSelect={() => escolher(o.value)}
-                  className="cursor-pointer"
-                >
-                  <Check className={cn('mr-2 h-4 w-4 shrink-0', value === o.value ? 'opacity-100' : 'opacity-0')} />
-                  <span className="truncate">{o.label}</span>
-                </CommandItem>
-              ))}
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </PopoverContent>
-    </Popover>
-  );
-}
+export { default as Selecao, type OpcaoSelecao } from '@/components/Selecao';
 
 /**
  * Lista de itens que se adiciona e remove (restrições, por exemplo).
- * As sugestões entram por `datalist`: ajudam sem fechar a lista — dá para
- * digitar qualquer coisa que não esteja lá.
+ *
+ * As sugestões saíram do `datalist`: aquela lista quem desenha é o navegador,
+ * com a fonte e as cores do sistema operacional — no Windows ela abre preta no
+ * meio de uma tela clara, e não há CSS que resolva. Aqui a lista é do app, com
+ * a mesma cara dos outros menus. Continua dando para digitar qualquer coisa que
+ * não esteja nas sugestões: é campo livre, a lista só poupa digitação.
  */
 export function ListaChips({
   itens, onChange, sugestoes = [], placeholder = 'Adicionar…',
@@ -136,7 +68,8 @@ export function ListaChips({
   placeholder?: string;
 }) {
   const [texto, setTexto] = React.useState('');
-  const idLista = React.useId();
+  const [aberto, setAberto] = React.useState(false);
+  const caixa = React.useRef<HTMLDivElement>(null);
 
   const adicionar = (bruto: string) => {
     const v = bruto.trim();
@@ -147,9 +80,13 @@ export function ListaChips({
     setTexto('');
   };
 
+  const chave = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '');
   const disponiveis = sugestoes.filter(
     (s) => !itens.some((i) => i.toLowerCase() === s.toLowerCase())
   );
+  const filtradas = texto.trim()
+    ? disponiveis.filter((s) => chave(s).includes(chave(texto.trim())))
+    : disponiveis;
 
   return (
     <div className="space-y-2">
@@ -174,29 +111,61 @@ export function ListaChips({
         </div>
       )}
 
-      <div className="flex gap-2">
-        <input
-          value={texto}
-          list={idLista}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); adicionar(texto); }
+      <Popover open={aberto && filtradas.length > 0} onOpenChange={setAberto}>
+        <PopoverAnchor asChild>
+          <div ref={caixa} className="flex gap-2">
+            <input
+              value={texto}
+              onChange={(e) => { setTexto(e.target.value); setAberto(true); }}
+              onFocus={() => setAberto(true)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { e.preventDefault(); adicionar(texto); setAberto(false); }
+                if (e.key === 'Escape' && aberto) { e.preventDefault(); setAberto(false); }
+              }}
+              placeholder={placeholder}
+              className={cn(inputCls, 'flex-1')}
+            />
+            <button
+              type="button"
+              onClick={() => adicionar(texto)}
+              disabled={!texto.trim()}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted disabled:opacity-40"
+            >
+              <Plus className="h-4 w-4" /> Adicionar
+            </button>
+          </div>
+        </PopoverAnchor>
+
+        <PopoverContent
+          align="start"
+          className="pointer-events-auto w-[var(--radix-popover-trigger-width)] p-1.5"
+          // O foco NÃO sai do campo: quem está digitando continua digitando, e a
+          // lista só acompanha. Sem isto, abrir a lista tira o cursor do campo.
+          onOpenAutoFocus={(e) => e.preventDefault()}
+          // Clicar de volta no próprio campo não é "clicar fora" — sem esta
+          // guarda a lista pisca fechando e reabrindo a cada clique no input.
+          onInteractOutside={(e) => {
+            if (caixa.current?.contains(e.target as Node)) e.preventDefault();
           }}
-          placeholder={placeholder}
-          className={cn(inputCls, 'flex-1')}
-        />
-        <datalist id={idLista}>
-          {disponiveis.map((s) => <option key={s} value={s} />)}
-        </datalist>
-        <button
-          type="button"
-          onClick={() => adicionar(texto)}
-          disabled={!texto.trim()}
-          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border px-2.5 text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:opacity-40"
         >
-          <Plus className="h-4 w-4" /> Adicionar
-        </button>
-      </div>
+          <div className="scroll-fino max-h-[220px] overflow-y-auto">
+            {filtradas.map((s) => (
+              <button
+                key={s}
+                type="button"
+                // preventDefault no mousedown: o clique não chega a tirar o foco
+                // do campo, então a lista não fecha antes do onClick rodar.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => adicionar(s)}
+                className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-[13.5px] text-foreground transition-colors hover:bg-muted"
+              >
+                <Plus className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <span className="truncate">{s}</span>
+              </button>
+            ))}
+          </div>
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -279,14 +248,21 @@ export function Secao({ titulo, children }: { titulo?: string; children: React.R
   );
 }
 
+/**
+ * Grade dos formulários. DUAS colunas já no celular: campo curto (data, UF,
+ * número, convidados) ocupando a linha inteira é o que faz um formulário de
+ * dez campos virar uma rolagem sem fim numa tela de 6 polegadas.
+ *
+ * O que precisa de largura (nome, e-mail, endereço, telefone) marca
+ * `className="col-span-2"` no próprio `Campo` e volta a ocupar a linha toda.
+ */
 export function Grade({ children, cols = 2 }: { children: React.ReactNode; cols?: 2 | 3 | 4 }) {
   return (
     <div
       className={cn(
-        'grid gap-3',
-        cols === 2 && 'sm:grid-cols-2',
+        'grid grid-cols-2 gap-x-3 gap-y-3',
         cols === 3 && 'sm:grid-cols-3',
-        cols === 4 && 'sm:grid-cols-2 md:grid-cols-4'
+        cols === 4 && 'md:grid-cols-4'
       )}
     >
       {children}
@@ -298,34 +274,61 @@ export function Grade({ children, cols = 2 }: { children: React.ReactNode; cols?
 export function Abas<T extends string>({
   abas, ativa, onChange,
 }: {
-  abas: { value: T; label: string }[];
+  abas: { value: T; label: string; icone?: React.ComponentType<{ className?: string }> }[];
   ativa: T;
-  onChange: (v: T) => void;
+  // NoInfer: sem isto o `onChange` participa da inferência e alarga T para
+  // `string`, e aí passar um setState tipado (Dispatch<SetStateAction<AbaX>>)
+  // vira erro. T tem que sair de `abas`/`ativa` apenas.
+  onChange: (v: NoInfer<T>) => void;
 }) {
+  // Com ícone, o nome some no celular e as abas passam a caber todas na tela —
+  // arrastar uma faixa para descobrir que existe uma aba "LGPD" é o mesmo que
+  // ela não existir. No desktop sobra largura, então ícone E nome aparecem.
+  // O nome continua no HTML (sr-only) para leitor de tela e para o `title`.
+  const comIcone = abas.some((a) => a.icone);
+
   // Linha de base no wrapper: a faixa que rola não pode ser mais alta que a
   // própria caixa, senão o navegador desenha uma barra de rolagem vertical.
   //
   // O `after:` é o degradê na borda direita: em tela estreita as abas não cabem
   // e, com a barra de rolagem escondida, sem ele a última aba parece cortada
-  // em vez de "tem mais, arraste".
+  // em vez de "tem mais, arraste". Com ícone tudo cabe, então ele sai.
   return (
-    <div className="relative border-b border-border after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-8 after:bg-gradient-to-l after:from-background after:to-transparent sm:after:hidden">
-      <div className="no-scrollbar -mb-px flex gap-1 overflow-x-auto overflow-y-hidden">
-        {abas.map((a) => (
-          <button
-            key={a.value}
-            type="button"
-            onClick={() => onChange(a.value)}
-            className={cn(
-              'whitespace-nowrap border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors sm:px-3',
-              ativa === a.value
-                ? 'border-primary text-primary'
-                : 'border-transparent text-muted-foreground hover:text-foreground'
-            )}
-          >
-            {a.label}
-          </button>
-        ))}
+    <div
+      className={cn(
+        'relative border-b border-border',
+        !comIcone &&
+          'after:pointer-events-none after:absolute after:inset-y-0 after:right-0 after:w-8 after:bg-gradient-to-l after:from-background after:to-transparent sm:after:hidden',
+      )}
+    >
+      <div
+        className={cn(
+          'no-scrollbar -mb-px flex gap-1 overflow-y-hidden',
+          comIcone ? 'justify-between sm:justify-start sm:overflow-x-auto' : 'overflow-x-auto',
+        )}
+      >
+        {abas.map((a) => {
+          const Icone = a.icone;
+          return (
+            <button
+              key={a.value}
+              type="button"
+              title={a.label}
+              aria-label={a.label}
+              onClick={() => onChange(a.value)}
+              className={cn(
+                'flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors sm:px-3',
+                Icone && 'min-w-0 flex-1 sm:flex-none',
+                ativa === a.value
+                  ? 'border-primary text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {Icone && <Icone className="h-4 w-4 shrink-0" />}
+              <span className={cn(Icone && 'sr-only sm:not-sr-only')}>{a.label}</span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

@@ -8,6 +8,9 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { create } from 'zustand';
 import type { DbAction, DbEvent } from '@/lib/supabase-store';
 import { getCategoryColor } from '@/lib/types';
+import Selecao from '@/components/Selecao';
+import InfoDica from '@/components/InfoDica';
+import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 
 // --- Estado do mês/ano (compartilhado entre a barra de navegação e a grade) ---
 type CalendarMonth = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11;
@@ -50,6 +53,7 @@ const situacaoDe = (a: DbAction): Situacao => {
   return 'Pendente';
 };
 const monthName = (m: number) => format(new Date(2021, m, 1), 'MMMM', { locale: ptBR });
+const anoAtual = new Date().getFullYear();
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
 function computeResumo(acoes: DbAction[], month: number, year: number) {
@@ -66,18 +70,38 @@ function computeResumo(acoes: DbAction[], month: number, year: number) {
 export function CalendarSummary({ acoes }: { acoes: DbAction[] }) {
   const { month, year } = useCalendarStore();
   const resumo = useMemo(() => computeResumo(acoes, month, year), [acoes, month, year]);
+  // No celular sobra a COR e o NÚMERO: quatro pílulas com texto ocupavam duas
+  // linhas inteiras da barra. O que cada cor quer dizer fica no "i" ao lado —
+  // é informação de consulta, não de leitura constante.
   const stat = (s: Situacao, n: number, plural: string, singular: string) => (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-2.5 py-1 text-xs font-semibold text-foreground">
-      <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: SIT[s].color }} />
-      {n} {n === 1 ? singular : plural}
+    <span
+      title={`${n} ${n === 1 ? singular : plural}`}
+      className="inline-flex items-center gap-1.5 rounded-full bg-muted/60 px-2 py-1 text-xs font-semibold text-foreground sm:px-2.5"
+    >
+      <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: SIT[s].color }} />
+      {n}
+      <span className="hidden sm:inline">{n === 1 ? singular : plural}</span>
     </span>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex min-h-10 flex-wrap items-center gap-1.5 sm:gap-2">
       {resumo.Atrasado > 0 && stat('Atrasado', resumo.Atrasado, 'atrasadas', 'atrasada')}
       {stat('Pendente', resumo.Pendente, 'pendentes', 'pendente')}
       {resumo.Iniciado > 0 && stat('Iniciado', resumo.Iniciado, 'iniciadas', 'iniciada')}
       {stat('Concluído', resumo.Concluído, 'concluídas', 'concluída')}
+      {/* Legenda das cores — só faz falta no celular, onde o texto some. */}
+      <span className="sm:hidden">
+        <InfoDica rotulo="O que cada cor quer dizer">
+          <span className="flex flex-col gap-1.5">
+            {ORDEM.map((s) => (
+              <span key={s} className="flex items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: SIT[s].color }} />
+                {SIT[s].label}
+              </span>
+            ))}
+          </span>
+        </InfoDica>
+      </span>
     </div>
   );
 }
@@ -93,16 +117,31 @@ export function CalendarNav() {
   const prev = () => { if (month === 0) { setMonth(11); setYear(year - 1); } else setMonth((month - 1) as CalendarMonth); };
   const next = () => { if (month === 11) { setMonth(0); setYear(year + 1); } else setMonth((month + 1) as CalendarMonth); };
 
-  const navBtn = 'glass-input flex h-9 w-9 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-primary/10';
+  // No celular a barra inteira precisa caber ao lado dos filtros: setas mais
+  // estreitas e mês abreviado. No desktop volta ao tamanho de sempre.
+  const navBtn = 'glass-input flex h-10 w-8 shrink-0 items-center justify-center rounded-lg text-foreground transition-colors hover:bg-primary/10 sm:w-9';
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
       <button onClick={prev} title="Mês anterior" className={navBtn}><ChevronLeft className="h-4 w-4" /></button>
 
       <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setViewYear(year); }}>
         <PopoverTrigger asChild>
-          <button className="glass-input flex min-w-[140px] items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold capitalize text-foreground">
-            {monthName(month)} {year}
+          {/* `min-w-0` no celular: com largura mínima fixa a navegação de mês
+              não cabia ao lado dos filtros e caía para uma linha só dela. */}
+          {/*
+            `shrink-0` e sem `truncate`: o mês precisa caber INTEIRO. Truncado
+            virava "Ago …", que não diz nada — e reticências num rótulo de três
+            letras é só ruído.
+            No celular o ANO só aparece quando não é o corrente: é o que libera
+            a largura para o nome caber sem cortar, sem perder informação
+            (navegou para outro ano, o ano volta).
+          */}
+          <button className="glass-input flex h-10 shrink-0 items-center justify-between gap-1.5 rounded-lg px-2 text-[13px] font-semibold capitalize text-foreground sm:min-w-[140px] sm:gap-2 sm:px-3 sm:text-sm">
+            <span className="whitespace-nowrap sm:hidden">
+              {monthName(month).slice(0, 3)}{year === anoAtual ? '' : ` ${year}`}
+            </span>
+            <span className="hidden whitespace-nowrap sm:inline">{monthName(month)} {year}</span>
             <ChevronDown className="h-4 w-4 shrink-0 opacity-60" />
           </button>
         </PopoverTrigger>
@@ -133,7 +172,7 @@ export function CalendarNav() {
       </Popover>
 
       <button onClick={next} title="Próximo mês" className={navBtn}><ChevronRight className="h-4 w-4" /></button>
-      <button onClick={goToday} className="ml-1 rounded-lg bg-primary/10 px-3 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/20">Hoje</button>
+      <button onClick={goToday} className="h-10 shrink-0 rounded-lg bg-primary/10 px-2 text-[13px] font-semibold text-primary transition-colors hover:bg-primary/20 sm:ml-1 sm:px-3 sm:text-sm">Hoje</button>
     </div>
   );
 }
@@ -316,17 +355,15 @@ export default function EventCalendar({ acoes, eventosMap, onStatusChange, canEd
                     </span>
                   )}
                   {onStatusChange && canEditAcao?.(acao) ? (
-                    <select
+                    <Selecao
+                      variante="pilula"
                       value={acao.status}
-                      onChange={(e) => onStatusChange(acao.id, e.target.value)}
+                      onChange={(v) => onStatusChange(acao.id, v)}
                       title="Mudar o status"
-                      className="shrink-0 cursor-pointer rounded-full border-0 px-2 py-0.5 text-[11px] font-bold focus:outline-none focus:ring-2 focus:ring-primary/30"
+                      options={OPCOES_STATUS_ACAO}
+                      className="shrink-0 rounded-full border-0 px-2 py-0.5 text-[11px] font-bold"
                       style={{ backgroundColor: SIT[sit].color + '22', color: SIT[sit].color }}
-                    >
-                      <option value="Pendente">Pendente</option>
-                      <option value="Iniciado">Iniciado</option>
-                      <option value="Concluído">Concluído</option>
-                    </select>
+                    />
                   ) : (
                     <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold"
                       style={{ backgroundColor: SIT[sit].color + '22', color: SIT[sit].color }}>

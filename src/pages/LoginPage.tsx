@@ -88,6 +88,9 @@ export default function LoginPage() {
         <section className="painel-form">
           <div className="faixa-mobile">
             <img src={logo} alt="Regra 3 — Escola de Buffet" />
+            <p className="faixa-sub">
+              Menos erros. Menos desperdício.<br /><em>Mais lucro.</em>
+            </p>
           </div>
 
           <div className="cartao">
@@ -191,18 +194,19 @@ const CSS = `
 .login-regra3 .marca-sub { margin-top:14px; font-size:16px; color:rgba(255,255,255,.72); }
 .login-regra3 .marca-pilares { list-style:none; margin:clamp(18px,3.5vh,32px) 0 0; padding:0; display:grid; gap:clamp(10px,1.8vh,15px); }
 .login-regra3 .marca-pilares li { display:flex; align-items:center; gap:14px; font-size:15px; color:rgba(255,255,255,.88); }
-.login-regra3 .pilar-icone { flex:0 0 auto; width:26px; height:26px; border-radius:50%; background:rgba(232,161,58,.14); border:1px solid rgba(232,161,58,.45); position:relative; }
+.login-regra3 .pilar-icone { flex:0 0 auto; width:26px; height:26px; border-radius:7px; background:rgba(232,161,58,.14); border:1px solid rgba(232,161,58,.45); position:relative; }
 .login-regra3 .pilar-icone::after { content:''; position:absolute; left:9px; top:5px; width:5px; height:10px; border:solid var(--ambar); border-width:0 2px 2px 0; transform:rotate(45deg); }
 .login-regra3 .marca-rodape { position:relative; font-size:13px; color:rgba(255,255,255,.38); margin:0; }
 
 .login-regra3 .painel-form { position:relative; flex:1 1 48%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px; }
 .login-regra3 .faixa-mobile { display:none; }
+.login-regra3 .faixa-sub { display:none; }
 
-.login-regra3 .cartao { width:100%; max-width:440px; background:var(--branco); border:1px solid var(--borda); border-radius:20px; box-shadow:var(--sombra-cartao); padding:32px 36px 28px; }
+.login-regra3 .cartao { width:100%; max-width:440px; background:var(--branco); border:1px solid var(--borda); border-radius:10px; box-shadow:var(--sombra-cartao); padding:32px 36px 28px; }
 .login-regra3 .cartao h2 { font-family:'Archivo',sans-serif; font-weight:700; font-size:24px; letter-spacing:-.01em; margin:0; }
 .login-regra3 .cartao-sub { margin:6px 0 0; color:var(--texto-suave); font-size:15px; }
 
-.login-regra3 .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:12px 16px; border-radius:12px; font-family:'Inter',sans-serif; font-size:15px; font-weight:600; cursor:pointer; transition:transform .06s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease; }
+.login-regra3 .btn { display:flex; align-items:center; justify-content:center; gap:10px; width:100%; padding:12px 16px; border-radius:8px; font-family:'Inter',sans-serif; font-size:15px; font-weight:600; cursor:pointer; transition:transform .06s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease; }
 .login-regra3 .btn:active { transform:translateY(1px); }
 .login-regra3 .btn-primario { background:var(--ambar); color:#241a05; border:none; box-shadow:0 10px 24px -8px rgba(232,161,58,.55); margin-top:18px; }
 .login-regra3 .btn-primario:hover { background:var(--ambar-escuro); }
@@ -212,7 +216,7 @@ const CSS = `
 
 .login-regra3 label { display:block; font-size:13.5px; font-weight:600; margin:14px 0 6px; }
 .login-regra3 input[type=email], .login-regra3 input[type=password], .login-regra3 input[type=text] {
-  width:100%; padding:12px 14px; border:1.5px solid var(--borda); border-radius:12px;
+  width:100%; padding:12px 14px; border:1.5px solid var(--borda); border-radius:8px;
   font-family:'Inter',sans-serif; font-size:15px; color:var(--texto); background:#fffdf9;
   transition:border-color .15s ease, box-shadow .15s ease;
 }
@@ -222,18 +226,18 @@ const CSS = `
 .login-regra3 .linha-senha label { margin-bottom:6px; }
 .login-regra3 .campo-senha-wrap { position:relative; }
 .login-regra3 .campo-senha-wrap input { padding-right:48px; }
-.login-regra3 .btn-olho { position:absolute; right:6px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:var(--texto-suave); padding:8px; cursor:pointer; border-radius:8px; display:flex; }
+.login-regra3 .btn-olho { position:absolute; right:6px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:var(--texto-suave); padding:8px; cursor:pointer; border-radius:6px; display:flex; }
 .login-regra3 .btn-olho:hover { color:var(--texto); }
 .login-regra3 .link-discreto { font-size:13px; font-weight:500; color:var(--ambar-escuro); text-decoration:none; }
 .login-regra3 .link-discreto:hover { text-decoration:underline; }
 
-.login-regra3 .mensagem { margin-top:14px; padding:11px 14px; border-radius:10px; font-size:14px; line-height:1.45; }
+.login-regra3 .mensagem { margin-top:14px; padding:11px 14px; border-radius:6px; font-size:14px; line-height:1.45; }
 .login-regra3 .mensagem.erro { background:#fdeceb; border:1px solid #f2c4bf; color:var(--erro); }
 .login-regra3 .mensagem.ok { background:#e9f7ee; border:1px solid #bfe5cc; color:var(--ok); }
 .login-regra3 .mensagem.aviso { background:#fdf6e7; border:1px solid #f0dcb0; color:#8a6414; }
 
 .login-regra3 .teste-rapido { display:flex; align-items:center; gap:8px; margin-top:16px; font-size:12.5px; color:var(--texto-suave); }
-.login-regra3 .teste-rapido button { border:1px solid var(--borda); background:#fffdf9; border-radius:8px; padding:4px 10px; font-size:12.5px; color:var(--texto-suave); cursor:pointer; }
+.login-regra3 .teste-rapido button { border:1px solid var(--borda); background:#fffdf9; border-radius:6px; padding:4px 10px; font-size:12.5px; color:var(--texto-suave); cursor:pointer; }
 .login-regra3 .teste-rapido button:hover { border-color:var(--ambar); color:var(--texto); }
 
 .login-regra3 .rodape-form { position:absolute; bottom:18px; font-size:12.5px; color:#a39c8f; margin:0; }
@@ -241,10 +245,38 @@ const CSS = `
 @media (max-width:900px) {
   .login-regra3 .tela-login { height:auto; min-height:100dvh; }
   .login-regra3 .painel-marca { display:none; }
-  .login-regra3 .painel-form { background:var(--preto); justify-content:flex-start; padding:36px 20px 64px; gap:26px; }
+  .login-regra3 .painel-form {
+    background:
+      radial-gradient(560px 340px at 50% -6%, rgba(232,161,58,.20), transparent 62%),
+      radial-gradient(460px 320px at 112% 106%, rgba(232,161,58,.10), transparent 60%),
+      var(--preto);
+    justify-content:center; overflow:hidden;
+    padding:clamp(30px,6vh,52px) 20px calc(clamp(30px,6vh,52px) + env(safe-area-inset-bottom));
+    gap:clamp(20px,3.4vh,30px);
+  }
+  /* O "3" da marca marca d'água, como no painel do desktop. */
+  .login-regra3 .painel-form::after {
+    content:'3'; position:absolute; right:-38px; bottom:-96px;
+    font-family:'Archivo',sans-serif; font-weight:800; font-size:300px; line-height:1;
+    color:transparent; -webkit-text-stroke:2px rgba(255,255,255,.06);
+    user-select:none; pointer-events:none;
+  }
+  .login-regra3 .faixa-mobile,
+  .login-regra3 .cartao,
+  .login-regra3 .rodape-form { position:relative; z-index:1; }
   .login-regra3 .faixa-mobile { display:block; text-align:center; }
-  .login-regra3 .faixa-mobile img { width:min(230px,62vw); height:auto; mix-blend-mode:screen; }
-  .login-regra3 .rodape-form { color:rgba(255,255,255,.4); }
+  .login-regra3 .faixa-mobile img { width:min(215px,56vw); height:auto; mix-blend-mode:screen; }
+  .login-regra3 .faixa-sub {
+    display:block; margin:14px auto 0; max-width:300px; text-align:center;
+    font-size:14.5px; line-height:1.6; color:rgba(255,255,255,.6);
+  }
+  .login-regra3 .faixa-sub em { font-style:normal; font-weight:600; color:var(--ambar); }
+  .login-regra3 .cartao {
+    border-color:rgba(255,255,255,.10);
+    box-shadow:0 30px 70px -24px rgba(0,0,0,.9), 0 0 0 1px rgba(232,161,58,.06);
+  }
+  /* Estático: junto do cartão, em vez de órfão no fim da tela. */
+  .login-regra3 .rodape-form { position:static; margin:0; text-align:center; color:rgba(255,255,255,.42); }
 }
 @media (max-width:480px) {
   .login-regra3 .cartao { padding:28px 22px 24px; }

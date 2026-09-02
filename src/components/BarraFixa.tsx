@@ -22,7 +22,7 @@ export default function BarraFixa({
   return (
     <div
       className={cn(
-        'sticky top-14 z-20 -mx-4 mb-6 border-b border-border bg-background/95',
+        'sticky top-14 z-20 -mx-4 mb-6 border-b border-border bg-background/95 lg:top-11',
         'px-4 pb-3 pt-4 backdrop-blur md:-mx-8 md:px-8 md:pt-6',
         className
       )}

@@ -2,17 +2,21 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
-import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil, Users } from 'lucide-react';
+import { Search, ExternalLink, CalendarDays, Plus, Trash2, Copy, Pencil, Users, Tag, TrendingUp } from 'lucide-react';
 import { getEventos, getEventosByUser, updateEvento, seedIfEmpty, deleteEvento, duplicateEventoWithName, getEventsProgress, getAllOwners, getEventIdsByResponsible, limparSugestoesOcultas, DbEvent } from '@/lib/supabase-store';
 import { getCategoryColor } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
 import { Switch } from '@/components/ui/switch';
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
+} from '@/components/ui/dropdown-menu';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import BarraFixa from '@/components/BarraFixa';
+import FiltroDropdown from '@/components/FiltroDropdown';
+import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import EventoForm from '@/components/EventoForm';
@@ -20,6 +24,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { toast } from 'sonner';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
+import CampoBusca from '@/components/CampoBusca';
+import { Button } from '@/components/ui/button';
+import { combina } from '@/lib/texto';
+import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+
+const POTENCIAIS = ['Alto', 'Médio', 'Baixo'];
+
+// As mesmas cores das etiquetas de potencial (.potencial-alto/medio/baixo).
+// Com um potencial marcado, é ela que pinta o ícone do filtro no celular.
+const COR_POTENCIAL: Record<string, string> = {
+  Alto:  'hsl(var(--alto))',
+  Médio: 'hsl(var(--medio))',
+  Baixo: 'hsl(var(--baixo))',
+};
 
 export default function EventosPage() {
   const { user } = useAuth();
@@ -30,7 +48,7 @@ export default function EventosPage() {
   // Persistido: o admin não perde o usuário ao trocar de aba.
   const [adminUserId, setAdminUserId] = useAdminSelectedUser();
   // Membro: por padrão vê só as campanhas em que ele é responsável ("ver tudo" desliga).
-  const [soMinhas, setSoMinhas] = useState(true);
+  const [soMinhas, setSoMinhas] = useEstadoPersistente('eventos.soMinhas', true);
 
   // Editar campanhas (ligar/criar/excluir): dono/admin sempre; entre membros, só admin da equipe.
   const canWrite = isMember ? isTeamAdmin : true;
@@ -77,26 +95,50 @@ export default function EventosPage() {
     enabled: isAdmin ? !!adminUserId : !!user,
     queryFn: getEventsProgress,
   });
-  const [search, setSearch] = useState('');
-  const [mesAno, setMesAno] = useState('');
-  const [potencialFilter, setPotencialFilter] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('');
+  // O recorte da tela sobrevive a sair e voltar — ver `useEstadoPersistente`.
+  const [search, setSearch] = useEstadoPersistente('eventos.busca', '');
+  const [periodo, setPeriodo] = useEstadoPersistente<Periodo>('eventos.periodo', PERIODO_VAZIO);
+  // Potencial aceita mais de um valor ao mesmo tempo (lista vazia = todos).
+  const [potenciais, setPotenciais] = useEstadoPersistente<string[]>('eventos.potenciais', []);
+  const [categorias, setCategorias] = useEstadoPersistente<string[]>('eventos.categorias', []);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [duplicateTarget, setDuplicateTarget] = useState<DbEvent | null>(null);
   const [renameTarget, setRenameTarget] = useState<DbEvent | null>(null);
   const [novoOpen, setNovoOpen] = useState(false); // modal "Novo evento"
 
+  // Filtros mostram só o que EXISTE nos eventos deste calendário (mais o que
+  // estiver marcado). Oferecer o catálogo inteiro enchia a lista de opções que
+  // não achavam nada.
+  const categoriasDisponiveis = useMemo(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const presentes = new Set(eventos.map((e) => (e as any).event_category).filter(Boolean) as string[]);
+    categorias.forEach((k) => presentes.add(k));
+    return Object.entries(eventCategories)
+      .filter(([key]) => presentes.has(key))
+      .map(([key, cat]) => ({ value: key, label: cat.shortLabel || cat.label, color: cat.color }));
+  }, [eventos, eventCategories, categorias]);
+
+  const potenciaisDisponiveis = useMemo(() => {
+    const presentes = new Set(eventos.map((e) => e.sales_potential).filter(Boolean));
+    potenciais.forEach((v) => presentes.add(v));
+    return POTENCIAIS.filter((v) => presentes.has(v)).map((v) => ({ value: v, label: v, color: COR_POTENCIAL[v] }));
+  }, [eventos, potenciais]);
+
   const filtered = useMemo(() => {
     return eventos
       .filter((e) => {
-        const matchSearch = !search || e.name.toLowerCase().includes(search.toLowerCase());
-        const matchMesAno = !mesAno || e.event_date.startsWith(mesAno);
-        const matchPotencial = !potencialFilter || e.sales_potential === potencialFilter;
+        // Sem acento dos dois lados: quem digita "pascoa" quer achar "Páscoa".
+        const matchSearch = combina(e.name, search);
+        // As datas estão em ISO (aaaa-mm-dd): comparar como texto já ordena
+        // certo e não passa por fuso horário no caminho.
+        const matchPeriodo = !periodo.de
+          || (e.event_date >= periodo.de && e.event_date <= (periodo.ate || periodo.de));
+        const matchPotencial = !potenciais.length || potenciais.includes(e.sales_potential);
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const matchCategory = !categoryFilter || (e as any).event_category === categoryFilter;
+        const matchCategory = !categorias.length || categorias.includes((e as any).event_category);
         // Membro em "minhas": só campanhas onde ele é responsável por alguma ação.
         const matchMine = !(isMember && soMinhas) || myEventIds.includes(e.id);
-        return matchSearch && matchMesAno && matchPotencial && matchCategory && matchMine;
+        return matchSearch && matchPeriodo && matchPotencial && matchCategory && matchMine;
       })
       .sort((a, b) => {
         const aOn = a.has_actions && !a.hidden;
@@ -104,12 +146,7 @@ export default function EventosPage() {
         if (aOn !== bOn) return aOn ? -1 : 1;
         return a.event_date.localeCompare(b.event_date);
       });
-  }, [eventos, search, mesAno, potencialFilter, categoryFilter, isMember, soMinhas, myEventIds]);
-
-  const months = useMemo(() => {
-    const set = new Set(eventos.map((e) => e.event_date.slice(0, 7)));
-    return Array.from(set).sort();
-  }, [eventos]);
+  }, [eventos, search, periodo, potenciais, categorias, isMember, soMinhas, myEventIds]);
 
   // Liga/desliga a campanha: a tela responde na hora (otimista) e a gravação
   // acontece por trás; se falhar, desfaz e avisa.
@@ -180,14 +217,16 @@ export default function EventosPage() {
     toast.success('Nome do evento atualizado');
   };
 
+  // Botão do app (o mesmo componente de Operações, CRM e Funil). Antes era um
+  // <button> montado à mão aqui — mesma cor, mas peso de fonte, sombra e
+  // espaçamento diferentes, e a diferença aparecia lado a lado.
   const novoEventoBtn = (
-    <button
-      type="button"
-      onClick={() => setNovoOpen(true)}
-      className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-sm transition-all hover:brightness-110"
-    >
-      <Plus className="h-4 w-4" /> Novo evento
-    </button>
+    <Button onClick={() => setNovoOpen(true)} title="Novo evento" className="shrink-0 px-2.5 sm:px-4">
+      <Plus className="h-4 w-4" />
+      {/* Só "Novo": o que se cria já está dito pelo título da tela ao lado.
+          O nome completo fica no `title`, para quem passa o mouse. */}
+      <span className="hidden sm:inline">Novo</span>
+    </Button>
   );
   // Só quem pode editar cria evento.
   useSetHeaderActions(canWrite ? novoEventoBtn : null, [canWrite]);
@@ -203,13 +242,15 @@ export default function EventosPage() {
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
       <BarraFixa>
-      <div className="mb-3 flex items-center justify-between lg:hidden">
-        <h1 className="text-2xl md:text-3xl font-bold text-foreground">Calendário</h1>
-        {canWrite && novoEventoBtn}
-      </div>
-
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
+      {/* Filtros. No celular: usuário + busca na primeira linha, mês + categoria
+          na segunda, potencial + "novo" na terceira. No desktop tudo em uma
+          linha só, que estica até a borda (alinhada com os cards). */}
+      <div className="flex flex-wrap items-center gap-3">
+        {isAdmin && (
+          <div className="shrink-0">
+            <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />
+          </div>
+        )}
         {isMember && (
           <div className="inline-flex shrink-0 overflow-hidden rounded-lg border border-border">
             <button
@@ -228,42 +269,50 @@ export default function EventosPage() {
             </button>
           </div>
         )}
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="text"
-            placeholder="Buscar evento..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="glass-input w-full rounded-lg py-2.5 pl-10 pr-4 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-          />
-        </div>
-        {/* No mobile, "Todos os meses" e "Potencial" dividem a mesma linha. */}
-        <div className="flex gap-3">
-          <select
-            value={mesAno}
-            onChange={(e) => setMesAno(e.target.value)}
-            className="glass-input min-w-0 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
-          >
-            <option value="">Todos os meses</option>
-            {months.map((m) => (
-              <option key={m} value={m}>
-                {format(parseISO(m + '-01'), 'MMMM yyyy', { locale: ptBR })}
-              </option>
-            ))}
-          </select>
-          <select
-            value={potencialFilter}
-            onChange={(e) => setPotencialFilter(e.target.value)}
-            className="glass-input min-w-0 flex-1 rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 sm:flex-none"
-            title="Filtrar por potencial de venda"
-          >
-            <option value="">Potencial: Todos</option>
-            <option value="Alto">Potencial: Alto</option>
-            <option value="Médio">Potencial: Médio</option>
-            <option value="Baixo">Potencial: Baixo</option>
-          </select>
-        </div>
+        {/*
+          No celular a busca desce sozinha para a linha de baixo (`order-last`
+          + largura cheia) e os botões ficam todos em cima: campo de digitar
+          espremido entre ícones não serve para nada. No desktop `order-none`
+          devolve a ordem natural e tudo volta para uma linha só.
+        */}
+        <CampoBusca
+          value={search}
+          onChange={setSearch}
+          placeholder="Buscar evento…"
+          className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:basis-0"
+        />
+        {/* Os três filtros viram ícones no celular — mês com o calendário,
+            categoria e potencial com a cor do que está marcado — então cabem
+            todos na mesma faixa, ao lado do seletor de usuário. */}
+        <FiltroPeriodo valor={periodo} onChange={setPeriodo} className="sm:w-44" />
+        <FiltroDropdown
+          multi
+          compacto
+          icone={Tag}
+          className="sm:w-48"
+          opcoes={categoriasDisponiveis}
+          valores={categorias}
+          onChange={setCategorias}
+          rotuloTodos="Todas as categorias"
+          rotuloTodosCurto="Categorias"
+          title="Filtrar por tipo de ação"
+        />
+        <FiltroDropdown
+          multi
+          compacto
+          icone={TrendingUp}
+          className="sm:w-48"
+          opcoes={potenciaisDisponiveis}
+          valores={potenciais}
+          onChange={setPotenciais}
+          rotuloTodos="Todos os potenciais"
+          rotuloTodosCurto="Potenciais"
+          title="Filtrar por potencial de venda"
+        />
+        {/* Fecha a linha dos botões, encostado na borda direita (`ml-auto`):
+            é a ação principal da tela e fica no canto de sempre. No desktop
+            ele vive no cabeçalho (useSetHeaderActions), daí o `lg:hidden`. */}
+        {canWrite && <div className="ml-auto shrink-0 lg:hidden">{novoEventoBtn}</div>}
       </div>
       </BarraFixa>
 
@@ -274,32 +323,6 @@ export default function EventosPage() {
         </div>
       ) : (
       <>
-      {/* Category filter buttons — no mobile cabem em uma linha só (menores);
-          no desktop voltam ao tamanho normal e podem quebrar se preciso. */}
-      <div className="mb-6 flex flex-nowrap gap-1.5 overflow-x-auto sm:flex-wrap sm:gap-2">
-        {(Object.entries(eventCategories) as [string, { label: string; color: string }][]).map(([key, cat]) => {
-          const active = categoryFilter === key;
-          return (
-            <button
-              key={key}
-              onClick={() => setCategoryFilter(active ? '' : key)}
-              className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1.5 text-[11px] font-semibold transition-all sm:gap-2 sm:px-4 sm:py-2 sm:text-sm"
-              style={{
-                backgroundColor: active ? `${cat.color}33` : 'transparent',
-                borderColor: active ? cat.color : 'hsl(var(--border))',
-                color: 'hsl(var(--foreground))',
-              }}
-            >
-              <span
-                className="h-2 w-2 rounded-full shrink-0 sm:h-3 sm:w-3"
-                style={{ backgroundColor: cat.color }}
-              />
-              {(cat as any).shortLabel || cat.label}
-            </button>
-          );
-        })}
-      </div>
-
       {filtered.length === 0 ? (
         <div className="glass rounded-2xl p-12 text-center">
           <CalendarDays className="mx-auto mb-4 h-12 w-12 text-muted-foreground/50" />
@@ -407,12 +430,15 @@ export default function EventosPage() {
 
       {/* Modal "Novo evento" (o mesmo formulário da página) */}
       <Dialog open={novoOpen} onOpenChange={setNovoOpen}>
-        <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent className="glass-strong overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Novo evento</DialogTitle>
           </DialogHeader>
+          {/* Sem `-mt` aqui: o cabeçalho do diálogo é fixo (sticky) e pintado,
+              então margem negativa empurra este texto para DEBAIXO dele — era
+              o que cortava a frase pela metade. */}
           {isAdmin && adminUserId && (
-            <p className="-mt-2 text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground">
               O evento será criado no calendário de{' '}
               <strong>{owners.find((o) => o.user_id === adminUserId)?.name || 'usuário selecionado'}</strong>.
             </p>

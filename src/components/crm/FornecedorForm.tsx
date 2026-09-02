@@ -1,22 +1,32 @@
 // Cadastro/edição de fornecedor e de parceiro (mesma base, `tipo` diferente).
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Building2, Briefcase, FileText, Star, Wallet } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Abas, AreaTexto, Campo, CampoCep, Grade, Secao, Selecao, Texto } from './Campos';
+import TelefoneInput from '@/components/TelefoneInput';
+import DocumentoInput from '@/components/DocumentoInput';
+import { cnpjValidoOuVazio, cpfValidoOuVazio } from '@/lib/documento';
+import InfoDica from '@/components/InfoDica';
 import Documentos from './Documentos';
 import { useCrm } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarFornecedor } from '@/lib/crm-store';
 import {
   CATEGORIAS_FORNECEDOR, DIAS_SEMANA, FORMAS_PAGAMENTO, TIPOS_FORNECEDOR,
-  UFS, mascaraDocumento, mascaraTelefone,
-  soDigitos, type Fornecedor, type TipoFornecedor,
+  UFS, mascaraDocumento,
+  soDigitos, telefoneValidoOuVazio, type Fornecedor, type TipoFornecedor,
 } from '@/lib/crm';
+import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 
 type AbaForm = 'dados' | 'comercial' | 'pagamento' | 'avaliacao' | 'documentos';
+
+const DICA_NOTAS =
+  'Notas de 1 a 5. Quando o módulo de Compras entrar, elas passam a ser ' +
+  'calculadas pelo histórico real de recebimento.';
 
 type FormState = Partial<Fornecedor> & { nome: string; tipo: TipoFornecedor };
 
@@ -50,12 +60,12 @@ export default function FornecedorForm({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
 
-  const abas: { value: AbaForm; label: string }[] = [
-    { value: 'dados',     label: 'Dados' },
-    { value: 'comercial', label: 'Comercial' },
-    { value: 'pagamento', label: 'Pagamento' },
-    { value: 'avaliacao', label: 'Avaliação' },
-    { value: 'documentos', label: 'Documentos' },
+  const abas: { value: AbaForm; label: string; icone: React.ComponentType<{ className?: string }> }[] = [
+    { value: 'dados',      label: 'Dados',      icone: Building2 },
+    { value: 'comercial',  label: 'Comercial',  icone: Briefcase },
+    { value: 'pagamento',  label: 'Pagamento',  icone: Wallet },
+    { value: 'avaliacao',  label: 'Avaliação',  icone: Star },
+    { value: 'documentos', label: 'Documentos', icone: FileText },
   ];
 
   // Ao editar, grava na empresa DO REGISTRO — nunca na de quem está mexendo.
@@ -64,6 +74,27 @@ export default function FornecedorForm({
   async function salvar() {
     if (!empresaDoRegistro) return;
     if (!f.nome.trim()) { setAba('dados'); toast.error('Informe o nome.'); return; }
+    // Telefone incompleto não entra: é por ele que se cobra entrega atrasada.
+    const telRuim = ([
+      ['dados', 'Telefone da empresa', f.telefone],
+      ['comercial', 'WhatsApp do vendedor', f.contato_telefone],
+      ['pagamento', 'Telefone do financeiro', f.financeiro_telefone],
+    ] as const).find(([, , v]) => !telefoneValidoOuVazio(v));
+    if (!cnpjValidoOuVazio(f.cnpj)) {
+      setAba('dados');
+      toast.error('CNPJ inválido.', { description: 'Confira os números digitados.' });
+      return;
+    }
+    if (!cpfValidoOuVazio(f.cpf)) {
+      setAba('dados');
+      toast.error('CPF inválido.', { description: 'Confira os números digitados.' });
+      return;
+    }
+    if (telRuim) {
+      setAba(telRuim[0]);
+      toast.error(`${telRuim[1]} não é um número válido.`, { description: 'Confira o país e o número.' });
+      return;
+    }
 
     setSalvando(true);
     try {
@@ -73,9 +104,13 @@ export default function FornecedorForm({
         nome: f.nome.trim(),
         cnpj: f.cnpj ? soDigitos(f.cnpj) : null,
         cpf: f.cpf ? soDigitos(f.cpf) : null,
-        telefone: f.telefone ? soDigitos(f.telefone) : null,
-        contato_telefone: f.contato_telefone ? soDigitos(f.contato_telefone) : null,
-        financeiro_telefone: f.financeiro_telefone ? soDigitos(f.financeiro_telefone) : null,
+        // Texto livre só quando a categoria É "Outro": senão fica lixo de uma
+        // escolha que não existe mais.
+        categoria_outro: ehOutro(f.categoria) ? (f.categoria_outro?.trim() || null) : null,
+        // Telefones já chegam em E.164 do próprio campo: soDigitos comeria o "+".
+        telefone: f.telefone || null,
+        contato_telefone: f.contato_telefone || null,
+        financeiro_telefone: f.financeiro_telefone || null,
         // Parceiro sempre indica clientes (é o que ele é); quem não é parceiro
         // não carrega a marca do outro lado sem ter sido marcado.
         indica_clientes: f.tipo === 'parceiro' ? true : !!f.indica_clientes,
@@ -95,7 +130,8 @@ export default function FornecedorForm({
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
+      {/* Altura fixa e rolagem só no miolo — ver o porquê em ClienteForm. */}
+      <DialogContent className="grid h-[calc(100dvh-1.5rem)] max-w-3xl grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:h-[620px] sm:max-h-[calc(100dvh-3rem)]">
         <DialogHeader>
           <DialogTitle>
             {fornecedor ? 'Editar' : 'Novo'} {modo === 'parceiro' ? 'parceiro' : 'fornecedor'}
@@ -104,11 +140,12 @@ export default function FornecedorForm({
 
         <Abas abas={abas} ativa={aba} onChange={setAba} />
 
-        <div className="py-2">
+        {/* Folga lateral para o anel de foco não sair cortado — ver ClienteForm. */}
+        <div className="scroll-fino -mx-1.5 overflow-y-auto px-1.5 py-2">
           {aba === 'dados' && (
             <Secao>
               <Grade>
-                <Campo label="Nome / Nome fantasia *" className="sm:col-span-2">
+                <Campo label="Nome / Nome fantasia *" className="col-span-2">
                   <Texto value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus />
                 </Campo>
                 <Campo label="Tipo">
@@ -119,38 +156,50 @@ export default function FornecedorForm({
                   />
                 </Campo>
                 <Campo label="Categoria">
-                  <Selecao
+                  <SelecaoComOutro
                     value={f.categoria ?? ''}
                     onChange={(v) => set('categoria', v || null)}
+                    outro={f.categoria_outro ?? ''}
+                    onOutroChange={(v) => set('categoria_outro', v)}
                     vazio="—"
                     options={categorias.map((c) => ({ value: c, label: c }))}
+                    rotuloOutro="Qual é a categoria?"
                   />
                 </Campo>
-                <Campo label="Razão social" className="sm:col-span-2">
+                <Campo label="Razão social" className="col-span-2">
                   <Texto value={f.razao_social ?? ''} onChange={(e) => set('razao_social', e.target.value)} />
                 </Campo>
-                <Campo label="CNPJ">
-                  <Texto
-                    value={mascaraDocumento(f.cnpj ?? '', 'pj')}
-                    onChange={(e) => set('cnpj', e.target.value)}
-                    inputMode="numeric"
+                <Campo
+                  label="CNPJ"
+                  dica="Ao completar os 14 dígitos, razão social, endereço e contato vêm da Receita automaticamente."
+                >
+                  <DocumentoInput
+                    value={f.cnpj ?? ''}
+                    onChange={(v) => set('cnpj', v)}
+                    tipo="pj"
+                    // Preenche só o que está vazio — não sobrescreve o que o
+                    // usuário já digitou à mão.
+                    onDadosCnpj={(d) => setF((a) => ({
+                      ...a,
+                      razao_social: a.razao_social || d.razaoSocial,
+                      nome: a.nome || d.nomeFantasia || d.razaoSocial,
+                      email: a.email || d.email,
+                      cep: a.cep || d.cep,
+                      logradouro: a.logradouro || d.logradouro,
+                      numero: a.numero || d.numero,
+                      bairro: a.bairro || d.bairro,
+                      cidade: a.cidade || d.cidade,
+                      uf: a.uf || d.uf,
+                    }))}
                   />
                 </Campo>
                 <Campo label="CPF (MEI / autônomo)">
-                  <Texto
-                    value={mascaraDocumento(f.cpf ?? '', 'pf')}
-                    onChange={(e) => set('cpf', e.target.value)}
-                    inputMode="numeric"
-                  />
+                  <DocumentoInput value={f.cpf ?? ''} onChange={(v) => set('cpf', v)} tipo="pf" />
                 </Campo>
-                <Campo label="Telefone da empresa">
-                  <Texto
-                    value={mascaraTelefone(f.telefone ?? '')}
-                    onChange={(e) => set('telefone', e.target.value)}
-                    inputMode="tel"
-                  />
+                <Campo label="Telefone da empresa" className="col-span-2">
+                  <TelefoneInput value={f.telefone ?? ''} onChange={(v) => set('telefone', v)} />
                 </Campo>
-                <Campo label="E-mail">
+                <Campo label="E-mail" className="col-span-2">
                   <Texto type="email" value={f.email ?? ''} onChange={(e) => set('email', e.target.value)} />
                 </Campo>
 
@@ -184,7 +233,7 @@ export default function FornecedorForm({
                 <Campo label="Bairro">
                   <Texto value={f.bairro ?? ''} onChange={(e) => set('bairro', e.target.value)} />
                 </Campo>
-                <Campo label="Logradouro">
+                <Campo label="Logradouro" className="col-span-2">
                   <Texto value={f.logradouro ?? ''} onChange={(e) => set('logradouro', e.target.value)} />
                 </Campo>
                 <Campo label="Número">
@@ -202,11 +251,11 @@ export default function FornecedorForm({
                   como parceiro. O interruptor que aparece é o do outro lado. */}
               {f.tipo !== 'parceiro' ? (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-                  <span className="min-w-0 text-[13.5px] text-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-foreground">
                     Também é parceiro
-                    <span className="block text-[12px] text-muted-foreground">
+                    <InfoDica rotulo="Sobre: Também é parceiro">
                       Indica clientes para o buffet — passa a aparecer em Parceiros
-                    </span>
+                    </InfoDica>
                   </span>
                   <Switch
                     checked={!!f.indica_clientes}
@@ -215,11 +264,11 @@ export default function FornecedorForm({
                 </div>
               ) : (
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-                  <span className="min-w-0 text-[13.5px] text-foreground">
+                  <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-foreground">
                     Também é fornecedor
-                    <span className="block text-[12px] text-muted-foreground">
+                    <InfoDica rotulo="Sobre: Também é fornecedor">
                       O buffet compra dele — passa a aparecer em Fornecedores
-                    </span>
+                    </InfoDica>
                   </span>
                   <Switch
                     checked={!!f.tambem_fornecedor}
@@ -238,17 +287,13 @@ export default function FornecedorForm({
           {aba === 'comercial' && (
             <Secao>
               <Grade>
-                <Campo label="Vendedor que te atende" dica="É por aqui que o buffet compra de verdade">
+                <Campo label="Vendedor que te atende" dica="É por aqui que o buffet compra de verdade" className="col-span-2">
                   <Texto value={f.contato_nome ?? ''} onChange={(e) => set('contato_nome', e.target.value)} />
                 </Campo>
-                <Campo label="WhatsApp do vendedor">
-                  <Texto
-                    value={mascaraTelefone(f.contato_telefone ?? '')}
-                    onChange={(e) => set('contato_telefone', e.target.value)}
-                    inputMode="tel"
-                  />
+                <Campo label="WhatsApp do vendedor" className="col-span-2">
+                  <TelefoneInput value={f.contato_telefone ?? ''} onChange={(v) => set('contato_telefone', v)} />
                 </Campo>
-                <Campo label="E-mail do vendedor" className="sm:col-span-2">
+                <Campo label="E-mail do vendedor" className="col-span-2">
                   <Texto
                     type="email"
                     value={f.contato_email ?? ''}
@@ -339,7 +384,7 @@ export default function FornecedorForm({
                     onChange={(e) => set('prazo_pagamento_dias', e.target.value ? Number(e.target.value) : null)}
                   />
                 </Campo>
-                <Campo label="Chave Pix" className="sm:col-span-2" dica="Alimenta o contas a pagar depois">
+                <Campo label="Chave Pix" className="col-span-2" dica="Alimenta o contas a pagar depois">
                   <Texto value={f.pix_chave ?? ''} onChange={(e) => set('pix_chave', e.target.value)} />
                 </Campo>
                 <Campo label="Banco">
@@ -354,17 +399,13 @@ export default function FornecedorForm({
               </Grade>
 
               <Grade>
-                <Campo label="Contato do financeiro">
+                <Campo label="Contato do financeiro" className="col-span-2">
                   <Texto value={f.financeiro_nome ?? ''} onChange={(e) => set('financeiro_nome', e.target.value)} />
                 </Campo>
-                <Campo label="Telefone do financeiro">
-                  <Texto
-                    value={mascaraTelefone(f.financeiro_telefone ?? '')}
-                    onChange={(e) => set('financeiro_telefone', e.target.value)}
-                    inputMode="tel"
-                  />
+                <Campo label="Telefone do financeiro" className="col-span-2">
+                  <TelefoneInput value={f.financeiro_telefone ?? ''} onChange={(v) => set('financeiro_telefone', v)} />
                 </Campo>
-                <Campo label="E-mail do financeiro" className="sm:col-span-2">
+                <Campo label="E-mail do financeiro" className="col-span-2">
                   <Texto
                     type="email"
                     value={f.financeiro_email ?? ''}
@@ -377,17 +418,15 @@ export default function FornecedorForm({
 
           {aba === 'avaliacao' && (
             <Secao>
-              <p className="text-[12.5px] text-muted-foreground">
-                Notas de 1 a 5. Quando o módulo de Compras entrar, elas passam a ser
-                calculadas pelo histórico real de recebimento.
-              </p>
+              {/* A explicação das notas vale para os três campos e não tem um
+                  título de seção onde morar, então vira o "i" de cada rótulo. */}
               <Grade cols={3}>
                 {([
                   ['avaliacao_pontualidade', 'Pontualidade'],
                   ['avaliacao_qualidade', 'Qualidade'],
                   ['avaliacao_preco', 'Preço'],
                 ] as const).map(([campo, rotulo]) => (
-                  <Campo key={campo} label={rotulo}>
+                  <Campo key={campo} label={rotulo} dica={DICA_NOTAS}>
                     <Texto
                       type="number"
                       min={1}

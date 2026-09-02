@@ -6,28 +6,36 @@ import {
   getMyMembers, addMember, deleteMember, deleteMemberWithLogin,
   createMemberLogin, resetMemberPassword, revokeMemberAccess,
   editMember, sendRecoveryEmail, setMemberRole, DbMember, MemberRole,
+  getCargos, setMemberCargo, criarCargo,
 } from '@/lib/supabase-store';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail } from 'lucide-react';
+import { UserPlus, Trash2, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import Selecao from '@/components/Selecao';
+import CargosDialog from '@/components/CargosDialog';
+import InputDialog from '@/components/InputDialog';
 
-type CampoOrdem = 'name' | 'email' | 'acesso' | 'papel' | 'created_at';
+type CampoOrdem = 'name' | 'email' | 'acesso' | 'cargo' | 'papel' | 'created_at';
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
 const DICAS: Record<CampoOrdem, [string, string]> = {
   name:       ['A → Z', 'Z → A'],
   email:      ['A → Z', 'Z → A'],
   acesso:     ['Com acesso primeiro', 'Sem acesso primeiro'],
+  cargo:      ['A → Z', 'Z → A'],
   papel:      ['Leitura primeiro', 'Admin primeiro'],
   created_at: ['Mais antigo primeiro', 'Mais recente primeiro'],
 };
 
-// Ordem de poder crescente, para "Papel" ordenar por hierarquia e não pelo alfabeto.
+// PERMISSÃO (o que a pessoa pode mexer aqui dentro) em ordem de poder
+// crescente, para a coluna ordenar por hierarquia e não pelo alfabeto. Nada a
+// ver com o CARGO, que é o que ela faz no buffet (ver CargosDialog).
 const PAPEIS_ORDEM: MemberRole[] = ['leitura', 'editor', 'admin_equipe'];
 const papelDe = (m: DbMember): MemberRole =>
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,12 +65,26 @@ export default function TeamManager({
   const [editEmail, setEditEmail] = useState('');
   const [editBusy, setEditBusy] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState<string | null>(null);
+  const [cargosAberto, setCargosAberto] = useState(false);
+
 
   const { data: members = [], isLoading } = useQuery({
     queryKey: ['members', ownerId],
     enabled: !!ownerId,
     queryFn: () => getMyMembers(ownerId),
   });
+
+  // Cargos do buffet: a lista que alimenta o seletor de cada linha. Semeia os
+  // padrões na primeira vez (ver getCargos).
+  const { data: cargos = [] } = useQuery({
+    queryKey: ['cargos', ownerId],
+    enabled: !!ownerId,
+    queryFn: () => getCargos(ownerId),
+  });
+  const nomeDoCargo = (id: string | null | undefined) =>
+    cargos.find((c) => c.id === id)?.nome ?? '';
+
+
 
   // Filtra por nome/email e ordena pela coluna escolhida no cabeçalho.
   const visibleMembers = useMemo(() => {
@@ -76,11 +98,13 @@ export default function TeamManager({
       email:      (m) => m.email,
       // Com acesso primeiro na ordem crescente: é o estado "resolvido".
       acesso:     (m) => (m.member_user_id ? 0 : 1),
+      cargo:      (m) => nomeDoCargo(m.cargo_id) || null,
       papel:      (m) => PAPEIS_ORDEM.indexOf(papelDe(m)),
       created_at: (m) => m.created_at,
     };
     return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
-  }, [members, filter, ordem]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [members, filter, ordem, cargos]);
 
   const ordProps = {
     ordem,
@@ -126,6 +150,37 @@ export default function TeamManager({
     qc.setQueryData<DbMember[]>(['members', ownerId], (old) =>
       old ? old.map((m) => (m.id === id ? { ...m, ...patch } : m)) : old
     );
+  };
+
+  // "+ Novo cargo" na própria lista: cria e já classifica o membro. Guardo de
+  // QUEM é a linha, para aplicar o cargo assim que ele nascer.
+  const [novoCargoPara, setNovoCargoPara] = useState<DbMember | null>(null);
+
+  const criarECargar = async (nome: string) => {
+    if (!novoCargoPara) return;
+    try {
+      const cargo = await criarCargo(ownerId, nome.trim());
+      await setMemberCargo(novoCargoPara.id, cargo.id);
+      qc.invalidateQueries({ queryKey: ['cargos', ownerId] });
+      refresh();
+      toast.success(`Cargo "${cargo.nome}" criado e aplicado a ${novoCargoPara.name}.`);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao criar o cargo');
+    } finally {
+      setNovoCargoPara(null);
+    }
+  };
+
+  // Classifica o membro num cargo (null = sem cargo), com feedback otimista.
+  const handleCargoChange = async (m: DbMember, cargoId: string) => {
+    const valor = cargoId || null;
+    patchMember(m.id, { cargo_id: valor } as Partial<DbMember>);
+    try {
+      await setMemberCargo(m.id, valor);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar o cargo');
+      refresh();
+    }
   };
 
   // Troca o papel do membro (Fase 2), com feedback otimista.
@@ -237,9 +292,11 @@ export default function TeamManager({
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@exemplo.com"
             maxLength={200} onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }} />
         </div>
-        <Button onClick={handleAdd} disabled={saving || !name.trim()} className="shrink-0">
-          <UserPlus className="h-4 w-4" /> {saving ? 'Adicionando...' : 'Adicionar'}
+        <Button onClick={handleAdd} disabled={saving || !name.trim()} className="shrink-0" title="Adicionar membro">
+          <UserPlus className="h-4 w-4" />
+          <span className="hidden sm:inline">{saving ? 'Adicionando...' : 'Adicionar'}</span>
         </Button>
+
       </div>
 
       {/* Tabela de membros */}
@@ -251,16 +308,17 @@ export default function TeamManager({
               <ThOrd campo="name"       label="Nome"      cls="!px-3 !py-2" {...ordProps} />
               <ThOrd campo="email"      label="E-mail"    cls="!px-3 !py-2" {...ordProps} />
               <ThOrd campo="acesso"     label="Acesso"    cls="!px-3 !py-2" {...ordProps} />
-              <ThOrd campo="papel"      label="Papel"     cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="cargo"      label="Cargo"     cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="papel"      label="Permissão" cls="!px-3 !py-2" {...ordProps} />
               <ThOrd campo="created_at" label="Criado em" cls="!px-3 !py-2" {...ordProps} />
               <th className="px-3 py-2 text-right">Ações</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
+              <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
             ) : visibleMembers.length === 0 ? (
-              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
+              <tr><td colSpan={7} className="px-3 py-6 text-center text-muted-foreground">
                 {filter.trim() ? 'Nenhum membro encontrado.' : 'Nenhum membro cadastrado ainda.'}
               </td></tr>
             ) : (
@@ -290,18 +348,36 @@ export default function TeamManager({
                         {hasLogin ? 'com acesso' : 'sem acesso'}
                       </button>
                     </td>
+                    {/* CARGO: o que a pessoa faz no buffet. Vale para quem
+                        tem login e para quem não tem — é organograma, não
+                        permissão. */}
+                    <td className="px-3 py-2">
+                      <Selecao
+                        value={m.cargo_id ?? ''}
+                        onChange={(v) => handleCargoChange(m, v)}
+                        vazio="Sem cargo"
+                        title="O que esta pessoa faz no buffet"
+                        className="w-auto min-w-[140px] px-2 py-1 text-xs font-medium"
+                        options={cargos.map((c) => ({ value: c.id, label: c.nome }))}
+                        acoes={[
+                          { rotulo: 'Novo cargo', icone: Plus, onSelecionar: () => setNovoCargoPara(m) },
+                          { rotulo: 'Gerenciar cargos…', icone: Briefcase, onSelecionar: () => setCargosAberto(true) },
+                        ]}
+                      />
+                    </td>
                     <td className="px-3 py-2">
                       {hasLogin ? (
-                        <select
+                        <Selecao
                           value={((m.permissions as any)?.role as MemberRole) || 'leitura'}
-                          onChange={(e) => handleRoleChange(m, e.target.value as MemberRole)}
+                          onChange={(v) => handleRoleChange(m, v as MemberRole)}
                           title="O que este membro pode fazer no calendário do buffet"
-                          className="glass-input rounded-md px-2 py-1 text-xs font-medium text-foreground"
-                        >
-                          <option value="leitura">Somente leitura</option>
-                          <option value="editor">Editor</option>
-                          <option value="admin_equipe">Admin da equipe</option>
-                        </select>
+                          className="w-auto min-w-[152px] px-2 py-1 text-xs font-medium"
+                          options={[
+                            { value: 'leitura', label: 'Somente leitura' },
+                            { value: 'editor', label: 'Editor' },
+                            { value: 'admin_equipe', label: 'Admin da equipe' },
+                          ]}
+                        />
                       ) : (
                         <span className="text-xs text-muted-foreground">—</span>
                       )}
@@ -338,8 +414,7 @@ export default function TeamManager({
       <Dialog open={!!editTarget} onOpenChange={(o) => { if (!o) setEditTarget(null); }}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Editar membro</DialogTitle>
-            <DialogDescription>Atualize o nome e o e-mail do membro.</DialogDescription>
+            <TituloComDica dica="Atualize o nome e o e-mail do membro.">Editar membro</TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
@@ -347,14 +422,17 @@ export default function TeamManager({
               <Input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail</label>
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                E-mail
+                {/* Quem já tem login: a explicação vira "i" ao lado do rótulo. */}
+                {editTarget?.member_user_id && (
+                  <InfoDica rotulo="Sobre o e-mail do membro">
+                    Este membro tem acesso — o e-mail também é o login dele, e será atualizado.
+                  </InfoDica>
+                )}
+              </label>
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
                 placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />
-              {editTarget?.member_user_id && (
-                <p className="mt-1.5 text-xs text-muted-foreground">
-                  Este membro tem acesso — o e-mail também é o login dele, e será atualizado.
-                </p>
-              )}
             </div>
           </div>
           <DialogFooter>
@@ -374,8 +452,14 @@ export default function TeamManager({
             </DialogDescription>
           </DialogHeader>
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               {pwTarget?.mode === 'create' ? 'Senha inicial' : 'Nova senha'}
+              {pwTarget?.mode === 'create' && (
+                <InfoDica rotulo="Sobre a senha inicial">
+                  O membro entra com o e-mail acima e esta senha e passa a acessar o
+                  calendário do buffet. Começa como <strong>Editor</strong> — você ajusta o papel na tabela.
+                </InfoDica>
+              )}
             </label>
             <div className="relative">
               <Input type={showPw ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)}
@@ -387,12 +471,6 @@ export default function TeamManager({
                 {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            {pwTarget?.mode === 'create' && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                O membro entra com o e-mail acima e esta senha e passa a acessar o
-                calendário do buffet. Começa como <strong>Editor</strong> — você ajusta o papel na tabela.
-              </p>
-            )}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => { setPwTarget(null); setPw(''); }}>Cancelar</Button>
@@ -424,6 +502,16 @@ export default function TeamManager({
         onConfirm={handleDelete}
         confirmLabel="Remover"
       />
+
+      <InputDialog
+        open={!!novoCargoPara}
+        onOpenChange={(o) => { if (!o) setNovoCargoPara(null); }}
+        title="Novo cargo"
+        placeholder='Ex.: "Atendimento", "Logística"'
+        onConfirm={criarECargar}
+      />
+
+      <CargosDialog aberto={cargosAberto} onFechar={() => setCargosAberto(false)} ownerId={ownerId} />
     </div>
   );
 }

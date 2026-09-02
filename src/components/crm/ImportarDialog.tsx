@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import InfoDica from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import {
   baixarModelo, conferirArquivo, textoDoValor, type Coluna, type Conferencia,
@@ -46,10 +47,18 @@ export default function ImportarDialog({
     setConferindo(true);
     try {
       const r = await conferirArquivo(f, colunas);
-      // Marca repetições contra o que já está cadastrado.
+      // Duas repetições diferentes, ambas puladas na hora de gravar:
+      //  1. contra o que JÁ ESTÁ CADASTRADO;
+      //  2. contra outra linha DO PRÓPRIO ARQUIVO — a primeira entra, as
+      //     seguintes ficam de fora (antes as duas entravam e o cadastro
+      //     nascia duplicado).
+      const vistas = new Set<string>();
       r.linhas.forEach((l) => {
         const k = chaveDaLinha(l.dados);
-        if (k && chaveExistente.has(k)) l.duplicada = true;
+        if (!k) return;
+        if (chaveExistente.has(k)) { l.duplicada = true; return; }
+        if (vistas.has(k)) { l.duplicada = true; l.repetidaNoArquivo = true; return; }
+        vistas.add(k);
       });
       setConf(r);
     } finally {
@@ -60,6 +69,8 @@ export default function ImportarDialog({
   const validas = (conf?.linhas ?? []).filter((l) => l.erros.length === 0 && !l.duplicada);
   const comErro = (conf?.linhas ?? []).filter((l) => l.erros.length > 0);
   const repetidas = (conf?.linhas ?? []).filter((l) => l.duplicada && l.erros.length === 0);
+  const jaCadastradas = repetidas.filter((l) => !l.repetidaNoArquivo);
+  const repetidasNoArquivo = repetidas.filter((l) => l.repetidaNoArquivo);
 
   const importar = async () => {
     if (validas.length === 0) return;
@@ -77,15 +88,13 @@ export default function ImportarDialog({
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && fechar()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-w-2xl overflow-y-auto">
         <DialogHeader><DialogTitle>{titulo}</DialogTitle></DialogHeader>
 
         <div className="space-y-4">
-          {/* Modelo: começar pelo arquivo certo evita quase todo erro depois. */}
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-            <p className="text-[13px] text-muted-foreground">
-              Não sabe o formato? Baixe o modelo, preencha e suba de volta.
-            </p>
+          {/* Modelo: começar pelo arquivo certo evita quase todo erro depois.
+              O porquê do modelo é o "i" colado no botão (padrão do sistema). */}
+          <div className="flex flex-wrap items-center gap-1.5">
             <Button
               variant="outline"
               size="sm"
@@ -96,19 +105,22 @@ export default function ImportarDialog({
             >
               <Download className="mr-1.5 h-4 w-4" /> Baixar modelo
             </Button>
+            <InfoDica rotulo="Sobre o modelo">
+              Não sabe o formato? Baixe o modelo, preencha e suba de volta.
+            </InfoDica>
           </div>
 
-          <div>
+          <div className="flex items-center gap-1.5">
             <input
               ref={inputRef}
               type="file"
               accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => escolher(e.target.files?.[0] ?? null)}
-              className="w-full text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-[13px] file:font-medium file:text-primary hover:file:bg-primary/20"
+              className="min-w-0 flex-1 text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-[13px] file:font-medium file:text-primary hover:file:bg-primary/20"
             />
-            <p className="mt-1 text-[11.5px] text-muted-foreground">
+            <InfoDica rotulo="Sobre o arquivo">
               Aceita .csv e .xlsx. A primeira linha precisa ser o cabeçalho.
-            </p>
+            </InfoDica>
           </div>
 
           {conferindo && <p className="text-[13px] text-muted-foreground">Conferindo o arquivo…</p>}
@@ -132,8 +144,14 @@ export default function ImportarDialog({
               <div className="grid gap-2 sm:grid-cols-3">
                 <Resumo icone={CheckCircle2} cor="text-emerald-600" n={validas.length} rotulo="prontas para importar" />
                 <Resumo icone={AlertTriangle} cor="text-destructive" n={comErro.length} rotulo="com erro" />
-                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="já cadastradas" />
+                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="repetidas (serão puladas)" />
               </div>
+
+              {(conf.exemplosIgnorados ?? 0) > 0 && (
+                <p className="rounded-lg border border-border px-3 py-2 text-[12.5px] text-muted-foreground">
+                  A linha de exemplo do modelo foi reconhecida e <strong className="text-foreground">não será importada</strong>.
+                </p>
+              )}
 
               {conf.colunasIgnoradas.length > 0 && (
                 <p className="rounded-lg border border-border px-3 py-2 text-[12.5px] text-muted-foreground">
@@ -165,8 +183,14 @@ export default function ImportarDialog({
 
               {repetidas.length > 0 && (
                 <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-                  {repetidas.length} linha(s) batem com um cadastro que já existe (mesmo telefone ou documento)
-                  e serão puladas, para não duplicar.
+                  {repetidas.length} linha(s) serão puladas para não duplicar
+                  {jaCadastradas.length > 0 && (
+                    <> — <strong>{jaCadastradas.length}</strong> já {jaCadastradas.length === 1 ? 'está' : 'estão'} no cadastro</>
+                  )}
+                  {repetidasNoArquivo.length > 0 && (
+                    <> {jaCadastradas.length > 0 ? 'e' : '—'} <strong>{repetidasNoArquivo.length}</strong> {repetidasNoArquivo.length === 1 ? 'se repete' : 'se repetem'} dentro do próprio arquivo (a primeira entra)</>
+                  )}
+                  . O resto é importado normalmente.
                 </p>
               )}
 

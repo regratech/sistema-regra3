@@ -1,18 +1,17 @@
-// Casca do módulo CRM: título, seletor de buffet (admin), sub-abas e a sub-tela.
-import { NavLink, Outlet } from 'react-router-dom';
-import { KanbanSquare, Users, Truck, Handshake, Eye } from 'lucide-react';
+// Casca do módulo CRM: seletor de buffet (admin), filtros da tela e a sub-tela.
+//
+// As sub-abas (Funil, Clientes, Fornecedores, Parceiros) saíram daqui e viraram
+// submenu na barra lateral: aba dentro da página é navegação escondida — quem
+// estava em outro módulo não via que o funil existia.
+import { Outlet } from 'react-router-dom';
+import { Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCrm } from '@/hooks/use-crm-empresa';
 import { CrmEscopoProvider, useEscopo } from '@/contexts/CrmEscopoContext';
 import { CrmFiltrosProvider, useCrmFiltros } from '@/contexts/CrmFiltrosContext';
+import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import BuffetPicker from '@/components/crm/BuffetPicker';
-
-const ABAS = [
-  { to: '/crm/funil',        label: 'Funil',        icon: KanbanSquare },
-  { to: '/crm/clientes',     label: 'Clientes',     icon: Users },
-  { to: '/crm/fornecedores', label: 'Fornecedores', icon: Truck },
-  { to: '/crm/parceiros',    label: 'Parceiros',    icon: Handshake },
-];
+import BarraFixa from '@/components/BarraFixa';
 
 export default function CrmLayout() {
   return (
@@ -27,22 +26,32 @@ export default function CrmLayout() {
 function Conteudo() {
   const { loading, error } = useCrm();
   const { ehMeu, verTodos, isAdmin, nomeEscopo, escopoPronto } = useEscopo();
-  const filtros = useCrmFiltros();
+  const { filtros, busca, acao, compacto } = useCrmFiltros();
+
+  // O botão principal do CRM sobe para o cabeçalho do app no desktop, como já
+  // acontece em Calendário e Operações — mesmo lugar, mesmo tamanho, mesma cor.
+  // No celular não há cabeçalho com ações, então ele fica na barra de filtros.
+  useSetHeaderActions(acao ?? null, [acao]);
 
   return (
-    <div className="max-w-7xl animate-fade-in px-4 pb-4 md:px-8 md:pb-6">
-      {/* Cabeçalho fixo: abas e filtros continuam à mão ao rolar a lista.
-          `top-14` nos dois tamanhos — encosta embaixo do TopBar no desktop e
-          embaixo da barra da marca no celular, ambas fixas com h-14. */}
-      <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
+    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+      {/* A mesma faixa fixa das outras telas (Calendário, Operações): assim a
+          barra de filtros encosta embaixo do cabeçalho, sem a fresta que
+          sobrava quando o CRM tinha o próprio `top-14` no desktop. */}
+      <BarraFixa className="mb-4">
         {/* Aviso de leitura, seletor de buffet e os filtros da tela dividem a
             mesma linha no desktop. No celular os filtros caem para a linha
             de baixo (ordem `last`), sem duplicar os campos no DOM. */}
-        <div className="mb-2 flex flex-wrap items-center gap-2">
-          <h1 className="shrink-0 text-xl font-bold text-foreground lg:hidden">CRM</h1>
-
+        <div className="flex flex-wrap items-center gap-2">
           {filtros && (
-            <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1">
+            <div
+              className={
+                compacto
+                  // Cabe ao lado do seletor: uma linha só, inclusive no celular.
+                  ? 'min-w-0 flex-1'
+                  : 'order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1'
+              }
+            >
               {filtros}
             </div>
           )}
@@ -53,7 +62,10 @@ function Conteudo() {
           <div className="ml-auto flex min-w-0 items-center gap-2">
             {isAdmin && !ehMeu && escopoPronto && (
               <span
-                className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2 py-1 text-[12.5px] text-foreground"
+                // Some no celular: a linha é uma só e o aviso não é o que se
+                // usa ali. Quem diz de quem é o registro é a coluna "Buffet"
+                // da lista, que aparece exatamente nesta situação.
+                className="hidden min-w-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2 py-1 text-[12.5px] text-foreground sm:inline-flex"
                 title={
                   verTodos
                     ? 'Vendo todos os buffets. Escolha um buffet para cadastrar algo novo.'
@@ -71,39 +83,20 @@ function Conteudo() {
               </span>
             )}
             <BuffetPicker />
+            {/* Só no celular: no desktop estes mesmos botões estão no
+                cabeçalho do app, como em Calendário e Operações. */}
+            <span className="flex items-center gap-2 lg:hidden">{acao}</span>
           </div>
         </div>
 
-        {/* A linha de base é a borda do cabeçalho fixo; o `-mb-px` faz o traço
-            da aba ativa cair em cima dela. A faixa que rola tem o eixo Y
-            travado: com `overflow-x-auto` o CSS liga o Y junto, e aí esse
-            mesmo 1px viraria uma barra de rolagem vertical. */}
-        <nav className="no-scrollbar -mb-px flex gap-1 overflow-x-auto overflow-y-hidden">
-          {ABAS.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  // No celular as abas dividem a largura e o ícone sai: com
-                  // ícone as quatro não cabem em 390px e "Parceiros" ficava
-                  // cortado na borda.
-                  'flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2 py-2 text-[12.5px] font-medium transition-colors',
-                  'sm:flex-none sm:justify-start sm:px-3 sm:text-[13.5px]',
-                  isActive
-                    ? 'border-primary text-primary'
-                    : 'border-transparent text-muted-foreground hover:text-foreground'
-                )
-              }
-            >
-              <Icon className="hidden h-4 w-4 shrink-0 sm:block" />
-              {label}
-            </NavLink>
-          ))}
-        </nav>
-      </div>
+        {/* A BUSCA em linha própria, colada embaixo: é o campo mais usado da
+            tela e o único que precisa de largura de verdade. */}
+        {busca && <div className="pt-2">{busca}</div>}
+      </BarraFixa>
 
-      <div className="pt-4">
+      {/* A animação fica no conteúdo, nunca no wrapper: `transform` em um
+          ancestral quebra o `position: sticky` da faixa acima. */}
+      <div className="animate-fade-in">
       {error ? (
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[13px] text-destructive">
           Não foi possível abrir o CRM: {(error as Error).message}

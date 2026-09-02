@@ -16,6 +16,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { LifeBuoy } from 'lucide-react';
+import Selecao from '@/components/Selecao';
 
 const STATUS_LABEL: Record<StatusTicket, string> = {
   aberto: 'Aberto',
@@ -165,12 +166,16 @@ export default function ChamadosAdmin() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
-              <select value={status} onChange={(e) => setStatus(e.target.value as StatusTicket)}
-                className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30">
-                <option value="aberto">Aberto</option>
-                <option value="em_andamento">Em andamento</option>
-                <option value="resolvido">Resolvido</option>
-              </select>
+              <Selecao
+                value={status}
+                onChange={(v) => setStatus(v as StatusTicket)}
+                className="text-sm font-medium"
+                options={[
+                  { value: 'aberto', label: 'Aberto' },
+                  { value: 'em_andamento', label: 'Em andamento' },
+                  { value: 'resolvido', label: 'Resolvido' },
+                ]}
+              />
             </div>
           </div>
 

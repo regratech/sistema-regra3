@@ -6,7 +6,12 @@ import { ptBR } from 'date-fns/locale';
 import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, DbEvent, DbAction } from '@/lib/supabase-store';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
-import { ArrowUpDown, ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical } from 'lucide-react';
+import { ArrowUpDown, ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical, Columns3 } from 'lucide-react';
+import { colunasDaEtapa, listarColunas, type CamposExtras, type ColunaPersonalizada } from '@/lib/colunas-store';
+import { useOrdemColunas } from '@/hooks/use-ordem-colunas';
+import CampoExtra from '@/components/CampoExtra';
+import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
+import ThArrastavel from '@/components/ThArrastavel';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -14,6 +19,8 @@ import ResponsavelPicker from '@/components/ResponsavelPicker';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useAuth } from '@/contexts/AuthContext';
+import Selecao from '@/components/Selecao';
+import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 
 export default function EventoDetalhePage() {
   const { id } = useParams<{ id: string }>();
@@ -31,6 +38,18 @@ export default function EventoDetalhePage() {
   const [suggestionLocal, setSuggestionLocal] = useState('');
   const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAdmin } = useIsAdmin();
+
+  // ── Colunas personalizadas (definidas pelo admin, por etapa) ──
+  const [colunasAbertas, setColunasAbertas] = useState(false);
+  const { data: colunasCustom = [] } = useQuery({
+    queryKey: ['acao-colunas'], staleTime: 5 * 60_000, queryFn: () => listarColunas(),
+  });
+  const colunasDoBloco = (prog: string) => colunasDaEtapa(colunasCustom, 'campanha', prog);
+  const handleCampoExtra = (acao: DbAction, colunaId: string, valor: unknown) => {
+    const atual = ((acao as unknown as { campos_extras?: CamposExtras }).campos_extras ?? {});
+    handleAcaoUpdate(acao.id, 'campos_extras' as keyof DbAction,
+      { ...atual, [colunaId]: valor } as unknown as string);
+  };
   const [blocoArrastado, setBlocoArrastado] = useState<string | null>(null);
   const [blocoSobre, setBlocoSobre] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -62,7 +81,8 @@ export default function EventoDetalhePage() {
   const responsibleOptions = useMemo(() => {
     const ownerName =
       (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || '';
-    const nomes = membros.map((m) => m.name);
+    // Só membro COM ACESSO entra na lista de atribuir — ver ProximasAcoesPage.
+    const nomes = membros.filter((m) => m.member_user_id).map((m) => m.name);
     return Array.from(new Set([ownerName, ...nomes].filter(Boolean)));
   }, [membros, user]);
 
@@ -195,6 +215,16 @@ export default function EventoDetalhePage() {
 
     try {
       await updateAcao(acaoId, updates);
+      // Grava também no CACHE da tela: sem isto a alteração vivia só no estado
+      // local e, ao sair e voltar dentro do minuto de cache, a lista voltava
+      // como estava antes. Não usa `invalidate` para não atropelar o texto que
+      // ainda está sendo digitado.
+      queryClient.setQueryData<{ evento: DbEvent | null; acoes: DbAction[] }>(
+        ['evento', id],
+        (antigo) => antigo
+          ? { ...antigo, acoes: antigo.acoes.map((a) => (a.id === acaoId ? updatedAcao : a)) }
+          : antigo,
+      );
     } catch {
       // RLS negou (ex.: membro sem permissão) ou erro de rede: desfaz na tela.
       setAcoes((prev) => prev.map((a) => (a.id === acaoId ? acao : a)));
@@ -215,6 +245,11 @@ export default function EventoDetalhePage() {
       );
     }
   };
+
+  // O admin pode marcar a ação do método como obrigatória (hideable=false):
+  // aí nem o dono do buffet tira ela do checklist.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const podeOcultar = (a: DbAction) => isAdmin || (a as any).hideable !== false;
 
   const handleToggleAcaoOculta = async (acaoId: string, currentHidden: boolean) => {
     await updateAcao(acaoId, { hidden: !currentHidden });
@@ -300,6 +335,18 @@ export default function EventoDetalhePage() {
   // congeladas. O usuário consulta o cronograma sem poder alterar nada.
   const campanhaAtiva = evento?.has_actions !== false;
   const congelado = !campanhaAtiva;
+
+  // Arrastar o cabeçalho para reordenar as colunas: a ordem vale para todos os
+  // buffets, então só o admin mexe. Independe de a campanha estar congelada —
+  // congelar bloqueia editar AÇÃO, não a configuração da tabela.
+  const arrastarColuna = useOrdemColunas(colunasCustom, isAdmin);
+
+  /** Largura de cada coluna: "O que fazer" é a que respira, o resto é fixo. */
+  const larguraDaColuna = (c: ColunaPersonalizada) =>
+    c.chave === 'what_to_do' ? 'min-w-[200px]'
+      : c.chave === 'responsavel' || c.chave === 'status' ? 'w-32'
+        : c.chave === 'data' ? 'w-36'
+          : c.chave === 'dias' ? 'w-28' : 'w-36';
 
   const statusClass = (s: string) => {
     if (s === 'Concluído') return 'status-concluido';
@@ -427,10 +474,17 @@ export default function EventoDetalhePage() {
     />
   );
 
-  const renderActionRow = (acao: DbAction, isHidden: boolean) => (
-    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)}`}>
-      <td className="px-4 py-2">
-        {podeEditarConteudo(acao) ? (
+  /**
+   * O conteúdo de UMA célula, escolhido pela coluna.
+   *
+   * Antes cada `<td>` era fixo no JSX; agora a linha é montada percorrendo o
+   * catálogo, e é isto que permite ao admin arrastar "Status" para antes de
+   * "Responsável" — nativa e personalizada são só entradas da mesma lista.
+   */
+  const celulaDaColuna = (acao: DbAction, c: ColunaPersonalizada) => {
+    switch (c.chave) {
+      case 'what_to_do':
+        return podeEditarConteudo(acao) ? (
           <input
             type="text"
             value={acao.what_to_do}
@@ -443,13 +497,13 @@ export default function EventoDetalhePage() {
           <span className="flex items-center gap-1.5 text-sm font-medium text-foreground" title="Ação padrão do método — não editável">
             <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
           </span>
-        )}
-      </td>
-      <td className="px-4 py-2">
-        {responsibleSelect(acao)}
-      </td>
-      <td className="px-4 py-2 text-center">
-        {podeEditarConteudo(acao) ? (
+        );
+
+      case 'responsavel':
+        return responsibleSelect(acao);
+
+      case 'dias':
+        return podeEditarConteudo(acao) ? (
           <input
             type="number"
             value={acao.days_to_delivery ?? ''}
@@ -458,10 +512,10 @@ export default function EventoDetalhePage() {
           />
         ) : (
           <span className="text-sm font-medium text-foreground">{acao.days_to_delivery ?? '—'}</span>
-        )}
-      </td>
-      <td className="px-4 py-2">
-        {podeEditarConteudo(acao) ? (
+        );
+
+      case 'data':
+        return podeEditarConteudo(acao) ? (
           <input
             type="date"
             value={acao.delivery_date || ''}
@@ -473,26 +527,46 @@ export default function EventoDetalhePage() {
           <span className={`text-sm font-medium ${classeDaData(acao)}`} title={atrasada(acao) ? 'Entrega atrasada' : undefined}>
             {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
           </span>
-        )}
-      </td>
-      <td className="px-4 py-2">
-        <select
-          value={acao.status}
-          disabled={congelado}
-          onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
-          className={`rounded-full border-0 px-2.5 py-1 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-70 ${congelado ? '' : 'cursor-pointer'} ${statusClass(acao.status)}`}
-        >
-          <option value="Iniciado">Iniciado</option>
-          <option value="Pendente">Pendente</option>
-          <option value="Concluído">Concluído</option>
-        </select>
-      </td>
+        );
+
+      case 'status':
+        return (
+          <Selecao
+            variante="pilula"
+            value={acao.status}
+            disabled={congelado}
+            onChange={(v) => handleAcaoUpdate(acao.id, 'status', v)}
+            options={OPCOES_STATUS_ACAO}
+            className={`rounded-md border-0 px-2.5 py-1 text-xs font-bold ${statusClass(acao.status)}`}
+          />
+        );
+
+      default: // coluna criada pelo admin
+        return (
+          <CampoExtra
+            coluna={c}
+            valor={((acao as unknown as { campos_extras?: CamposExtras }).campos_extras ?? {})[c.id]}
+            disabled={congelado}
+            onChange={(v) => handleCampoExtra(acao, c.id, v)}
+          />
+        );
+    }
+  };
+
+  const renderActionRow = (acao: DbAction, isHidden: boolean) => (
+    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)}`}>
+      {colunasDoBloco(acao.category_key).map((c) => (
+        <td key={c.id} className={`px-4 py-2 ${c.chave === 'dias' ? 'text-center' : ''}`}>
+          {celulaDaColuna(acao, c)}
+        </td>
+      ))}
       <td className="px-4 py-2">
         <div className="flex items-center gap-1">
           <Switch
             checked={!isHidden}
-            disabled={congelado}
+            disabled={congelado || !podeOcultar(acao)}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
+            title={!podeOcultar(acao) ? 'Ação obrigatória do método — não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
             className="data-[state=checked]:bg-success scale-75"
           />
           <Popover>
@@ -530,31 +604,22 @@ export default function EventoDetalhePage() {
     </tr>
   );
 
+  // Rótulo dos campos no cartão do celular: uma linha só, sempre igual.
+  const rotuloMobile = 'block whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-muted-foreground';
+
   const renderMobileAction = (acao: DbAction, isHidden: boolean) => (
-    <div key={acao.id} className={`p-4 space-y-2 ${rowClass(acao)}`}>
-      <div className="flex justify-between items-start">
-        <div className="flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">O que fazer</span>
-          {podeEditarConteudo(acao) ? (
-            <input
-              type="text"
-              value={acao.what_to_do}
-              onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
-              placeholder="Insira sua ação…"
-              className="w-full bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
-              style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-            />
-          ) : (
-            <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-              <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
-            </p>
-          )}
-        </div>
-        <div className="flex items-center gap-1">
+    <div key={acao.id} className={`p-4 ${rowClass(acao)}`}>
+      {/* Cabeçalho do cartão: rótulo à esquerda, controles à direita, na MESMA
+          linha — antes os ícones flutuavam ao lado do campo e cada informação
+          quebrava numa altura diferente. */}
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className={rotuloMobile}>O que fazer</span>
+        <div className="flex shrink-0 items-center gap-1">
           <Switch
             checked={!isHidden}
-            disabled={congelado}
+            disabled={congelado || !podeOcultar(acao)}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
+            title={!podeOcultar(acao) ? 'Ação obrigatória do método — não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
             className="data-[state=checked]:bg-success scale-75"
           />
           <Popover>
@@ -589,55 +654,33 @@ export default function EventoDetalhePage() {
           )}
         </div>
       </div>
-      <div className="flex gap-3 items-center">
-        <div className="flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Responsável</span>
-          <div className="mt-0.5">{responsibleSelect(acao)}</div>
-        </div>
-      </div>
-      <div className="flex gap-3 items-center">
-        <div className="flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Dias p/ entrega</span>
-          {podeEditarConteudo(acao) ? (
-            <input
-              type="number"
-              value={acao.days_to_delivery ?? ''}
-              onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-              className="w-full bg-transparent text-sm text-foreground focus:outline-none focus:bg-primary/5 rounded px-1"
-            />
-          ) : (
-            <p className="px-1 text-sm text-foreground">{acao.days_to_delivery ?? '—'}</p>
-          )}
-        </div>
-        <div className="flex-1">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Data de entrega</span>
-          {podeEditarConteudo(acao) ? (
-            <input
-              type="date"
-              value={acao.delivery_date || ''}
-              title={atrasada(acao) ? 'Entrega atrasada' : undefined}
-              onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-              className={`w-full bg-transparent text-sm focus:outline-none focus:bg-primary/5 rounded px-1 ${classeDaData(acao)}`}
-            />
-          ) : (
-            <p className={`px-1 text-sm ${classeDaData(acao)}`} title={atrasada(acao) ? 'Entrega atrasada' : undefined}>
-              {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
-            </p>
-          )}
-        </div>
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Status</span>
-          <select
-            value={acao.status}
-            disabled={congelado}
-            onChange={(e) => handleAcaoUpdate(acao.id, 'status', e.target.value)}
-            className={`block rounded-full px-2 py-0.5 text-xs font-bold disabled:cursor-not-allowed disabled:opacity-70 ${statusClass(acao.status)}`}
-          >
-            <option value="Iniciado">Iniciado</option>
-            <option value="Pendente">Pendente</option>
-            <option value="Concluído">Concluído</option>
-          </select>
-        </div>
+
+      {podeEditarConteudo(acao) ? (
+        <input
+          type="text"
+          value={acao.what_to_do}
+          onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
+          placeholder="Insira sua ação…"
+          className="w-full bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
+          style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+        />
+      ) : (
+        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
+        </p>
+      )}
+
+      {/* Grade de 2 colunas, na MESMA ordem do desktop — reordenar no cabeçalho
+          vale aqui também. "O que fazer" fica de fora: já está acima. */}
+      <div className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+        {colunasDoBloco(acao.category_key)
+          .filter((c) => c.chave !== 'what_to_do')
+          .map((c) => (
+            <div key={c.id} className="min-w-0">
+              <span className={`${rotuloMobile} truncate`}>{c.label}</span>
+              <div className="mt-1">{celulaDaColuna(acao, c)}</div>
+            </div>
+          ))}
       </div>
     </div>
   );
@@ -652,13 +695,16 @@ export default function EventoDetalhePage() {
         className="glass-strong rounded-2xl p-4 mb-4"
         style={{ borderLeft: getCategoryColor((evento as any).event_category) ? `4px solid ${getCategoryColor((evento as any).event_category)}` : undefined }}
       >
-        <div className="flex flex-wrap items-start gap-3 justify-between mb-3">
-          <div>
+        {/* min-w-0 nas duas colunas: sem isso a coluna da esquerda não encolhe
+            e os selects de categoria empurram a página para fora da tela no
+            celular (rolagem horizontal). */}
+        <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
+          <div className="min-w-0 flex-1">
             <input
               type="date"
               value={evento.event_date}
               onChange={(e) => handleDateChange(e.target.value)}
-              className="bg-transparent text-xs font-semibold uppercase tracking-wider text-muted-foreground focus:outline-none focus:bg-primary/5 rounded px-1 py-0.5 cursor-pointer"
+              className="w-full max-w-[150px] cursor-pointer rounded bg-transparent px-1 py-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus:bg-primary/5 focus:outline-none"
             />
             {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
               <input
@@ -671,53 +717,53 @@ export default function EventoDetalhePage() {
               <h1 className="text-xl font-bold text-foreground">{evento.name}</h1>
             )}
             {isAdmin ? (
-              <div className="mt-1 flex items-center gap-2">
-                <select
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <Selecao
+                  variante="pilula"
                   value={(evento as any).event_category || ''}
-                  onChange={async (e) => {
-                    const newCat = e.target.value || null;
+                  onChange={async (v) => {
+                    const newCat = v || null;
                     await handleEventoFieldUpdate('event_category', newCat as any);
                     if (!newCat) await handleEventoFieldUpdate('event_subcategory', null as any);
                     await propagateCategory(evento.name, evento.event_date, newCat, !newCat ? null : (evento as any).event_subcategory || null);
                   }}
-                  className="rounded-full px-2.5 py-1 text-xs font-bold border-0 cursor-pointer"
+                  vazio="Sem categoria"
+                  options={Object.entries(eventCategories).map(([key, cat]) => ({
+                    value: key, label: cat.label, cor: cat.color,
+                  }))}
+                  className="min-w-0 max-w-full flex-1 rounded-md border-0 px-2.5 py-1 text-xs font-bold sm:flex-none"
                   style={{
                     backgroundColor: getCategoryColor((evento as any).event_category)
                       ? getCategoryColor((evento as any).event_category) + '30'
                       : 'hsl(var(--muted))',
                     color: 'hsl(var(--foreground))',
                   }}
-                >
-                  <option value="">Sem categoria</option>
-                  {Object.entries(eventCategories).map(([key, cat]) => (
-                    <option key={key} value={key}>{cat.label}</option>
-                  ))}
-                </select>
+                />
                 {(evento as any).event_category && eventCategories[(evento as any).event_category] && (
-                  <select
+                  <Selecao
+                    variante="pilula"
                     value={(evento as any).event_subcategory || ''}
-                    onChange={async (e) => {
-                      const newSub = e.target.value || null;
+                    onChange={async (v) => {
+                      const newSub = v || null;
                       await handleEventoFieldUpdate('event_subcategory', newSub as any);
                       await propagateCategory(evento.name, evento.event_date, (evento as any).event_category, newSub);
                     }}
-                    className="rounded-full px-2.5 py-1 text-xs font-bold border-0 cursor-pointer"
+                    vazio="Subcategoria…"
+                    options={(eventCategories[(evento as any).event_category]?.subcategories ?? []).map((sub) => ({
+                      value: sub, label: sub,
+                    }))}
+                    className="min-w-0 max-w-full flex-1 rounded-md border-0 px-2.5 py-1 text-xs font-bold sm:flex-none"
                     style={{
                       backgroundColor: getCategoryColor((evento as any).event_category) + '20',
                       color: 'hsl(var(--foreground))',
                     }}
-                  >
-                    <option value="">Subcategoria...</option>
-                    {(eventCategories[(evento as any).event_category]?.subcategories ?? []).map(sub => (
-                      <option key={sub} value={sub}>{sub}</option>
-                    ))}
-                  </select>
+                  />
                 )}
               </div>
             ) : (evento as any).event_category ? (
               <div className="mt-1 flex items-center gap-2">
                 <span
-                  className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold"
+                  className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-semibold"
                   style={{ backgroundColor: getCategoryColor((evento as any).event_category) + '30', color: 'hsl(var(--foreground))' }}
                 >
                   {getCategoryLabel((evento as any).event_category)}
@@ -726,19 +772,21 @@ export default function EventoDetalhePage() {
               </div>
             ) : null}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             {(isAdmin || ((evento as any).is_user_created && evento.user_id === user?.id)) ? (
-              <select
+              <Selecao
+                variante="pilula"
                 value={evento.sales_potential}
-                onChange={(e) => handleEventoFieldUpdate('sales_potential', e.target.value)}
-                className={`rounded-full px-3 py-1 text-sm font-bold border-0 cursor-pointer ${potencialClass(evento.sales_potential)}`}
-              >
-                <option value="Alto">Potencial: Alto</option>
-                <option value="Médio">Potencial: Médio</option>
-                <option value="Baixo">Potencial: Baixo</option>
-              </select>
+                onChange={(v) => handleEventoFieldUpdate('sales_potential', v)}
+                options={[
+                  { value: 'Alto', label: 'Potencial: Alto' },
+                  { value: 'Médio', label: 'Potencial: Médio' },
+                  { value: 'Baixo', label: 'Potencial: Baixo' },
+                ]}
+                className={`rounded-md border-0 px-3 py-1 text-sm font-bold ${potencialClass(evento.sales_potential)}`}
+              />
             ) : (
-              <span className={`rounded-full px-3 py-1 text-sm font-bold ${potencialClass(evento.sales_potential)}`}>
+              <span className={`rounded-md px-3 py-1 text-sm font-bold ${potencialClass(evento.sales_potential)}`}>
                 Potencial: {evento.sales_potential}
               </span>
             )}
@@ -749,7 +797,7 @@ export default function EventoDetalhePage() {
               title={campanhaAtiva
                 ? 'Campanha ativa — você pode editar as ações'
                 : 'Campanha inativa — as ações ficam visíveis, mas bloqueadas. Ative em "Farei campanha?" na lista de eventos.'}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
                 campanhaAtiva ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
               }`}
             >
@@ -808,21 +856,34 @@ export default function EventoDetalhePage() {
       {(
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
+            {/* No celular os botões ficam só com o ícone — o title diz o resto. */}
             <button
               onClick={() => setSortByDate((p) => !p)}
+              title={sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}
               className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
             >
               <ArrowUpDown className="h-4 w-4" />
-              {sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}
+              <span className="hidden sm:inline">{sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}</span>
             </button>
+            {isAdmin && (
+              <button
+                onClick={() => setColunasAbertas(true)}
+                title="Colunas personalizadas"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
+              >
+                <Columns3 className="h-4 w-4" />
+                <span className="hidden sm:inline">Colunas</span>
+              </button>
+            )}
             {isAdmin && !congelado && (
               <div className="relative">
                 <button
                   onClick={() => setShowNewCategoryDropdown(prev => !prev)}
+                  title="Nova Ação de Venda"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <Plus className="h-4 w-4" />
-                  Nova Ação de Venda
+                  <span className="hidden sm:inline">Novo</span>
                 </button>
                 {showNewCategoryDropdown && (
                   <>
@@ -929,11 +990,16 @@ export default function EventoDetalhePage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
-                      <th className="px-4 py-2.5 text-left w-32">Responsável</th>
-                      <th className="px-4 py-2.5 text-center w-28">Dias p/ entrega</th>
-                      <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
-                      <th className="px-4 py-2.5 text-left w-32">Status</th>
+                      {colunasDoBloco(prog).map((c) => (
+                        <ThArrastavel
+                          key={c.id}
+                          id={c.id}
+                          arrastar={arrastarColuna}
+                          className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
+                        >
+                          {c.label}
+                        </ThArrastavel>
+                      ))}
                       <th className="px-4 py-2.5 w-24">Visível</th>
                     </tr>
                   </thead>
@@ -1011,11 +1077,15 @@ export default function EventoDetalhePage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          <th className="px-4 py-2.5 text-left" style={{ minWidth: 200 }}>O que fazer</th>
-                          <th className="px-4 py-2.5 text-left w-32">Responsável</th>
-                          <th className="px-4 py-2.5 text-center w-28">Dias p/ entrega</th>
-                          <th className="px-4 py-2.5 text-left w-36">Data de entrega</th>
-                          <th className="px-4 py-2.5 text-left w-32">Status</th>
+                          {/* Ocultas: cabeçalho só informativo, sem arrastar. */}
+                          {colunasDoBloco(prog).map((c) => (
+                            <th
+                              key={c.id}
+                              className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
+                            >
+                              {c.label}
+                            </th>
+                          ))}
                           <th className="px-4 py-2.5 w-24">Visível</th>
                         </tr>
                       </thead>
@@ -1044,6 +1114,12 @@ export default function EventoDetalhePage() {
           )}
         </>
       )}
+
+      <ColunasPersonalizadasDialog
+        aberto={colunasAbertas}
+        onFechar={() => setColunasAbertas(false)}
+        escopoPadrao="campanha"
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

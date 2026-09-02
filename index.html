@@ -2,7 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!--
+      interactive-widget=resizes-content: quando o teclado do celular abre, a
+      ÁREA DA PÁGINA encolhe junto. No padrão do Android (resizes-visual) só a
+      parte visível encolhe e a página continua "achando" que tem a tela toda —
+      é por isso que um dropdown aberto ia parar embaixo do teclado e sumia.
+      Com isto, quem posiciona os menus (Radix) enxerga o espaço real e vira a
+      lista para cima do campo quando não cabe embaixo.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
     <title>Regra 3</title>
     <meta name="description" content="Sistema de gestão do método Regra 3 para buffets" />
 

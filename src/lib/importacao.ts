@@ -6,6 +6,7 @@
 import {
   ORIGENS, STATUS_CLIENTE, TIPOS_FORNECEDOR, UFS, soDigitos,
 } from './crm';
+import { montarTelefone, partesDoTelefone, telefoneValido } from './telefone';
 
 // A biblioteca de planilha pesa ~440 kB. Só quem for importar uma lista paga
 // esse download, então ela entra por import dinâmico na hora do uso.
@@ -54,6 +55,21 @@ export function textoDoValor(coluna: Coluna, valor: unknown): string {
 const soTexto = (v: string) => ({ valor: v.trim() || null });
 
 const digitos = (v: string) => ({ valor: soDigitos(v) || null });
+
+/**
+ * Telefone da planilha vira E.164, o mesmo formato dos campos da tela.
+ * Sem "+" na origem assume Brasil — é o que a planilha de um buffet traz; com
+ * "+" o país escrito na célula é respeitado. Número que não passa na regra do
+ * país entra como erro na conferência, e não como lixo no banco.
+ */
+const telefone: Conversor = (bruto: string) => {
+  const v = bruto.trim();
+  if (!v) return { valor: null };
+  const { pais, nacional } = partesDoTelefone(v.startsWith('+') ? v : soDigitos(v));
+  const montado = montarTelefone(pais, nacional);
+  if (!telefoneValido(montado)) return { erro: 'telefone inválido' };
+  return { valor: montado };
+};
 
 /** Aceita o rótulo ("Instagram") ou o próprio código ("instagram"). */
 const daLista = (lista: { value: string; label: string }[], nomeDoCampo: string): Conversor => {
@@ -122,7 +138,7 @@ export const COLUNAS_CLIENTE: Coluna[] = [
   { titulo: 'Nome',        campo: 'nome',       obrigatoria: true, exemplo: 'Ana Paula Ribeiro', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'Nome é obrigatório' }) },
   { titulo: 'Tipo',        campo: 'tipo_pessoa', exemplo: 'Pessoa física',
     converter: daLista([{ value: 'pf', label: 'Pessoa física' }, { value: 'pj', label: 'Pessoa jurídica' }], 'Tipo') },
-  { titulo: 'WhatsApp',    campo: 'telefone',   exemplo: '(11) 98765-4321', converter: digitos },
+  { titulo: 'WhatsApp',    campo: 'telefone',   exemplo: '(11) 98765-4321', converter: telefone },
   { titulo: 'E-mail',      campo: 'email',      exemplo: 'ana@email.com',   converter: soTexto },
   { titulo: 'CPF/CNPJ',    campo: 'documento',  exemplo: '312.456.789-01',  converter: digitos },
   { titulo: 'Nascimento',  campo: 'data_nascimento', exemplo: '12/03/1994', converter: dataISO },
@@ -138,10 +154,10 @@ export const COLUNAS_FORNECEDOR: Coluna[] = [
   { titulo: 'Tipo',       campo: 'tipo',    exemplo: 'Insumo', converter: daLista(TIPOS_FORNECEDOR, 'Tipo') },
   { titulo: 'Categoria',  campo: 'categoria', exemplo: 'Hortifrúti', converter: soTexto },
   { titulo: 'CNPJ',       campo: 'cnpj',    exemplo: '11.222.333/0001-44', converter: digitos },
-  { titulo: 'Telefone',   campo: 'telefone', exemplo: '(11) 4004-0001', converter: digitos },
+  { titulo: 'Telefone',   campo: 'telefone', exemplo: '(11) 4004-0001', converter: telefone },
   { titulo: 'E-mail',     campo: 'email',   exemplo: 'vendas@bompreco.com.br', converter: soTexto },
   { titulo: 'Vendedor',   campo: 'contato_nome', exemplo: 'Seu Jorge', converter: soTexto },
-  { titulo: 'WhatsApp do vendedor', campo: 'contato_telefone', exemplo: '(11) 99111-0001', converter: digitos },
+  { titulo: 'WhatsApp do vendedor', campo: 'contato_telefone', exemplo: '(11) 99111-0001', converter: telefone },
   { titulo: 'Prazo de pagamento (dias)', campo: 'prazo_pagamento_dias', exemplo: '14', converter: numero },
   { titulo: 'Prazo de entrega (dias)',   campo: 'prazo_entrega_dias',   exemplo: '1',  converter: numero },
   { titulo: 'Cidade',     campo: 'cidade', exemplo: 'São Paulo', converter: soTexto },
@@ -158,6 +174,10 @@ export async function baixarModelo(colunas: Coluna[], nomeArquivo: string) {
   const linhas = [
     colunas.map((c) => c.titulo),
     colunas.map((c) => c.exemplo),
+    // Aviso na própria planilha, para quem não lê a tela: a linha de cima é
+    // demonstração. Ela também é reconhecida e pulada na importação (ver
+    // `ehLinhaExemplo`), então esquecer de apagar não cria um cliente falso.
+    [AVISO_EXEMPLO],
   ];
   const ws = XLSX.utils.aoa_to_sheet(linhas);
   ws['!cols'] = colunas.map((c) => ({ wch: Math.max(c.titulo.length, c.exemplo.length) + 4 }));
@@ -168,6 +188,29 @@ export async function baixarModelo(colunas: Coluna[], nomeArquivo: string) {
 
 // ── Leitura e conferência ─────────────────────────────────────────────────
 
+/** Texto que o modelo escreve embaixo da linha de demonstração. */
+export const AVISO_EXEMPLO = '↑ Esta linha é só um exemplo — apague antes de importar (se esquecer, ela é ignorada).';
+
+/**
+ * A linha é a demonstração que veio no modelo? É quando TODA célula preenchida
+ * repete, palavra por palavra, o exemplo daquela coluna. Uma linha de verdade
+ * que por acaso tenha um campo igual ao exemplo continua entrando — só a cópia
+ * inteira é reconhecida.
+ */
+function ehLinhaExemplo(bruta: unknown[], colunas: Coluna[], posicao: Map<string, number>): boolean {
+  let iguais = 0;
+  for (const c of colunas) {
+    const idx = posicao.get(c.campo);
+    const valor = idx === undefined ? '' : textoDaCelula(bruta[idx]).trim();
+    if (valor === '') continue;
+    if (valor.toLocaleLowerCase('pt-BR') !== c.exemplo.trim().toLocaleLowerCase('pt-BR')) return false;
+    iguais++;
+  }
+  // Pelo menos dois campos batendo: uma linha com só o nome igual ao exemplo
+  // pode ser coincidência, a planilha inteira repetida não é.
+  return iguais >= 2;
+}
+
 export interface LinhaImportada {
   /** Número da linha na planilha, contando o cabeçalho (para o usuário achar). */
   linha: number;
@@ -175,9 +218,13 @@ export interface LinhaImportada {
   erros: string[];
   /** Já existe um cadastro com este telefone/documento. */
   duplicada?: boolean;
+  /** A repetição é com OUTRA LINHA do próprio arquivo, não com o cadastro. */
+  repetidaNoArquivo?: boolean;
 }
 
 export interface Conferencia {
+  /** Quantas linhas de demonstração do modelo foram reconhecidas e puladas. */
+  exemplosIgnorados?: number;
   colunasEncontradas: string[];
   colunasFaltando: string[];
   colunasIgnoradas: string[];
@@ -278,10 +325,16 @@ export async function conferirArquivo(file: File, colunas: Coluna[]): Promise<Co
   }
 
   const linhas: LinhaImportada[] = [];
+  let exemplosIgnorados = 0;
   for (let i = 1; i < matriz.length; i++) {
     const bruta = matriz[i] ?? [];
     // Linha totalmente vazia é ignorada em silêncio (rodapé de planilha).
     if (bruta.every((c) => textoDaCelula(c).trim() === '')) continue;
+    // O aviso que o próprio modelo escreve.
+    if (textoDaCelula(bruta[0]).trim().startsWith('↑ Esta linha')) continue;
+    // A linha de demonstração do modelo: quem baixa, preenche embaixo e esquece
+    // de apagar acabava importando "Ana Paula Ribeiro" como cliente.
+    if (ehLinhaExemplo(bruta, colunas, posicao)) { exemplosIgnorados++; continue; }
 
     const dados: Record<string, unknown> = {};
     const erros: string[] = [];
@@ -298,8 +351,13 @@ export async function conferirArquivo(file: File, colunas: Coluna[]): Promise<Co
   }
 
   if (linhas.length === 0) {
-    return { colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas: [], erroGeral: 'O arquivo não tem nenhuma linha de dados.' };
+    return {
+      colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas: [], exemplosIgnorados,
+      erroGeral: exemplosIgnorados > 0
+        ? 'O arquivo só tem a linha de exemplo do modelo. Preencha com os seus dados e suba de novo.'
+        : 'O arquivo não tem nenhuma linha de dados.',
+    };
   }
 
-  return { colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas };
+  return { colunasEncontradas, colunasFaltando, colunasIgnoradas, linhas, exemplosIgnorados };
 }

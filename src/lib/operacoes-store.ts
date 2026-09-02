@@ -5,13 +5,27 @@
 // instancia esse pacote em operacao_acoes, com prazos contados para trás a
 // partir da data do evento.
 //
-// Nada aqui toca o CRM: o cliente é texto livre com sugestões por buffet
-// (operacao_clientes). O responsável casa por NOME com a equipe (members),
-// igual às ações de campanha.
+// O CLIENTE é o mesmo do CRM (public.dim_cliente): `cliente_id` aponta para a
+// ficha única do buffet. `cliente_nome` continua sendo gravado junto, como
+// cópia, porque a lista e o detalhe ainda leem dele — sai quando as duas telas
+// passarem a ler pelo vínculo.
+//
+// O responsável ainda casa por NOME com a equipe (members), igual às ações de
+// campanha. Essa é a próxima duplicação a resolver.
 import { format, parseISO, subDays } from 'date-fns';
-import { cal } from '@/integrations/supabase/client';
+import { cal, db, supabase } from '@/integrations/supabase/client';
+import type { CamposExtras } from './colunas-store';
 
 export type StatusAcao = 'Pendente' | 'Iniciado' | 'Concluído';
+
+/** Os três status, no formato do dropdown do app. Uma lista só para todas as
+ *  telas: calendário, operações e próximas ações mostravam a mesma coisa
+ *  escrita em três lugares. */
+export const OPCOES_STATUS_ACAO: { value: StatusAcao; label: string }[] = [
+  { value: 'Pendente',  label: 'Pendente' },
+  { value: 'Iniciado',  label: 'Iniciado' },
+  { value: 'Concluído', label: 'Concluído' },
+];
 
 export interface OperacaoTipo {
   key: string;
@@ -49,11 +63,23 @@ export interface Operacao {
   name: string;
   event_date: string;
   tipo_key: string;
+  /** Ficha do cliente no CRM (public.dim_cliente). */
+  cliente_id: string | null;
+  /**
+   * Nome do cliente. NÃO é coluna: vem do vínculo a cada leitura. Guardar uma
+   * cópia aqui faria as duas versões divergirem no dia em que alguém corrigisse
+   * o nome na ficha.
+   */
   cliente_nome: string;
+  /** Negociação do funil que originou esta operação (public.fato_lead). */
+  lead_id: string | null;
   titulo_negocio: string;
   convidados: number | null;
   valor_proposta: number | null;
   local_evento: string;
+  /** Pessoa do buffet responsável (public.usuario). */
+  responsavel_usuario_id: string | null;
+  /** Nome dela. NÃO é coluna: vem do vínculo a cada leitura. */
   responsible: string;
   notes: string;
   created_at: string;
@@ -69,12 +95,19 @@ export interface OperacaoAcao {
   days_to_delivery: number | null;
   delivery_date: string | null;
   status: StatusAcao;
+  /** Pessoa do buffet responsável (public.usuario). */
+  responsavel_usuario_id: string | null;
+  /** Nome dela. NÃO é coluna: vem do vínculo a cada leitura. */
   responsible: string;
+  /** Valores das colunas personalizadas: { coluna_id: valor }. */
+  campos_extras: CamposExtras;
   notes: string;
   sort_order: number;
   is_user_created: boolean;
   /** false = ação do método travada pelo admin (texto não editável pelo buffet). */
   editable: boolean;
+  /** false = o admin não deixa o buffet tirar esta ação do checklist. */
+  hideable: boolean;
   /** Ação escondida pelo buffet: some da fila de Próximas Ações e do andamento. */
   hidden: boolean;
 }
@@ -87,6 +120,8 @@ export interface OperacaoTemplate {
   days_to_delivery: number | null;
   sort_order: number;
   editable: boolean;
+  /** O buffet pode ocultar esta ação? (irmã de `editable`, para o ocultar) */
+  hideable: boolean;
 }
 
 // Prazo da ação: N dias antes da data do evento.
@@ -167,23 +202,99 @@ export async function getOperacoes(userId?: string | null): Promise<Operacao[]> 
   if (userId) q = q.eq('user_id', userId);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as Operacao[];
+  return comNomeDoCliente((data ?? []) as Operacao[]);
 }
 
 export async function getOperacao(id: string): Promise<Operacao | null> {
   const { data, error } = await t('operacoes').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
-  return (data as Operacao) ?? null;
+  if (!data) return null;
+  return (await comNomeDoCliente([data as Operacao]))[0];
 }
 
-export type OperacaoInsert = Omit<Operacao, 'id' | 'created_at' | 'updated_at'>;
+/**
+ * Preenche `cliente_nome` a partir do vínculo.
+ *
+ * Numa segunda consulta porque o PostgREST não faz embedding entre schemas —
+ * `operacoes` vive em `calendario` e `dim_cliente` em `public`. É uma consulta
+ * só para a lista inteira, não uma por linha.
+ */
+async function comNomeDoCliente(ops: Operacao[]): Promise<Operacao[]> {
+  const clientes = await nomesDe('dim_cliente', ops.map((o) => o.cliente_id));
+  const pessoas = await nomesDe('usuario', ops.map((o) => o.responsavel_usuario_id));
+  return ops.map((o) => ({
+    ...o,
+    cliente_nome: (o.cliente_id && clientes.get(o.cliente_id)) || '',
+    responsible: (o.responsavel_usuario_id && pessoas.get(o.responsavel_usuario_id)) || '',
+  }));
+}
+
+/** Mesma ideia para as ações: o nome do responsável vem do vínculo. */
+async function comNomeDoResponsavel(acoes: OperacaoAcao[]): Promise<OperacaoAcao[]> {
+  const pessoas = await nomesDe('usuario', acoes.map((a) => a.responsavel_usuario_id));
+  return acoes.map((a) => ({
+    ...a,
+    responsible: (a.responsavel_usuario_id && pessoas.get(a.responsavel_usuario_id)) || '',
+  }));
+}
+
+/** id → nome, numa consulta só para a lista inteira. */
+async function nomesDe(
+  tabela: 'dim_cliente' | 'usuario',
+  ids: Array<string | null>,
+): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids.filter(Boolean))] as string[];
+  if (unicos.length === 0) return new Map();
+  const { data } = await db().from(tabela).select('id, nome').in('id', unicos);
+  return new Map(((data ?? []) as Array<{ id: string; nome: string }>).map((r) => [r.id, r.nome]));
+}
+
+// `cliente_nome` e `responsible` ficam de fora: são derivados dos vínculos,
+// não colunas graváveis.
+export type OperacaoInsert =
+  Omit<Operacao, 'id' | 'created_at' | 'updated_at' | 'cliente_nome' | 'responsible'>;
 
 export async function criarOperacao(payload: OperacaoInsert): Promise<Operacao> {
-  const { data, error } = await t('operacoes').insert(payload).select().single();
+  /*
+    TODA operação nasce de um negócio no funil — inclusive a criada direto no
+    "Novo". Sem vínculo, o negócio é registrado aqui, JÁ FECHADO, com os mesmos
+    dados do formulário (o funil pergunta as mesmas coisas): o funil continua
+    sendo a fonte única da história da venda, e o relatório de fechados bate
+    com a lista de eventos.
+
+    Só não acontece sem cliente: no funil o cliente é obrigatório, e inventar
+    uma ficha para satisfazer o vínculo seria pior que ficar sem ele. E se o
+    registro falhar, a operação segue sozinha — o vínculo é desejável, não
+    vital.
+  */
+  let leadId = payload.lead_id;
+  if (!leadId && payload.cliente_id) {
+    try {
+      const empresaId = await empresaDoDono(payload.user_id);
+      if (empresaId) {
+        const { data: lead } = await db()
+          .from('fato_lead')
+          .insert({
+            empresa_id: empresaId,
+            cliente_id: payload.cliente_id,
+            etapa_funil: 'fechado',
+            titulo: payload.titulo_negocio || payload.name,
+            valor_estimado: payload.valor_proposta,
+            pax_estimado: payload.convidados,
+            data_desejada: payload.event_date,
+            local_evento: payload.local_evento || null,
+          })
+          .select('id')
+          .single();
+        if (lead) leadId = (lead as { id: string }).id;
+      }
+    } catch { /* sem vínculo, mas com operação — melhor que o contrário */ }
+  }
+
+  const { data, error } = await t('operacoes').insert({ ...payload, lead_id: leadId }).select().single();
   if (error) throw error;
   const op = data as Operacao;
   await instanciarTemplates(op);
-  await registrarCliente(op.user_id, op.cliente_nome);
   return op;
 }
 
@@ -203,33 +314,155 @@ export async function updateOperacao(id: string, patch: Partial<OperacaoInsert>)
       if (e) throw e;
     }
   }
-  if (patch.cliente_nome) await registrarCliente(op.user_id, op.cliente_nome);
   return op;
 }
 
 export async function deleteOperacao(id: string): Promise<void> {
+  /*
+    O evento some DE TUDO: o faturamento vinculado vai junto (parcelas e
+    recebimentos caem em cascata no banco). Receita apontando para operação
+    que não existe mais era um link quebrado no Financeiro — e um número
+    contando dinheiro de um evento que ninguém vê.
+
+    O NEGÓCIO no funil fica: a venda aconteceu e é história. Sem operação,
+    ele reaparece na bandeja "Do funil" — dá para recriar a operação, ou
+    arrastar o cartão de volta no funil (o bloqueio de "fechado não volta"
+    solta junto com a exclusão).
+  */
+  const { error: eReceita } = await db().from('fin_receita').delete().eq('operacao_id', id);
+  if (eReceita) throw eReceita;
   const { error } = await t('operacoes').delete().eq('id', id);
   if (error) throw error;
 }
 
-// ── Clientes (sugestões; não é o CRM) ─────────────────────────────────────
-
-export async function getClientesSugestoes(ownerId?: string | null): Promise<string[]> {
-  let q = t('operacao_clientes').select('nome').order('nome');
-  // Admin enxerga todos os buffets: sem recorte, sugeriria cliente de outro.
-  if (ownerId) q = q.eq('owner_id', ownerId);
-  const { data, error } = await q;
+/**
+ * Este negócio já virou operação?
+ *
+ * É o que decide se o cartão FECHADO pode voltar de etapa no funil: enquanto
+ * ele está só na bandeja "Do funil", desfazer o fechamento é barato — ninguém
+ * começou nada. Com operação criada, já há checklist andando e faturamento
+ * pendurado; voltar deixaria um "negócio em negociação" com evento em execução.
+ */
+export async function leadTemOperacao(leadId: string): Promise<boolean> {
+  const { data, error } = await t('operacoes').select('id').eq('lead_id', leadId).limit(1);
   if (error) throw error;
-  return ((data ?? []) as Array<{ nome: string }>).map((c) => c.nome);
+  return (data ?? []).length > 0;
 }
 
-async function registrarCliente(ownerId: string, nome: string): Promise<void> {
-  const limpo = nome.trim();
-  if (!limpo) return;
-  // Conflito = o nome já existe para o buffet; não é erro.
-  const { error } = await t('operacao_clientes')
-    .upsert({ owner_id: ownerId, nome: limpo }, { onConflict: 'owner_id,nome', ignoreDuplicates: true });
+// ── Cliente: a ficha vem do CRM ───────────────────────────────────────────
+
+/**
+ * Empresa (buffet) dona da operação — é por ela que se sabe de quem são os
+ * clientes.
+ *
+ * A ponte existe porque os dois lados isolam de formas diferentes: `operacoes`
+ * por `user_id`, o cadastro de clientes por `empresa_id`. `crm_buffets()` dá o
+ * mapa completo para o ADMIN, que enxerga todos os buffets; para o usuário
+ * comum ela não devolve nada e caímos em `minha_empresa()`, que também cria
+ * empresa/usuario na primeira visita — inclusive para quem só tem Operações e
+ * nunca abriu o CRM.
+ *
+ * Se esta resolução errar, quem barra é o banco: o trigger
+ * `operacoes_confere_empresa` recusa cliente ou negociação de outro buffet na
+ * hora de gravar.
+ */
+export async function empresaDoDono(donoUserId: string): Promise<string | null> {
+  const { data: buffets } = await db().rpc('crm_buffets');
+  const achado = ((buffets ?? []) as Array<{ dono_user_id: string; empresa_id: string }>)
+    .find((b) => b.dono_user_id === donoUserId);
+  if (achado) return achado.empresa_id;
+
+  // Só vale para o próprio usuário: minha_empresa() resolve pela sessão.
+  const { data: sessao } = await supabase.auth.getUser();
+  if (!sessao?.user) return null;
+
+  const { data } = await db().rpc('minha_empresa');
+  return (data as string) ?? null;
+}
+
+/** Um negócio FECHADO no funil, na forma que a bandeja "Do funil" precisa. */
+export interface NegocioFechado {
+  id: string;
+  cliente_id: string | null;
+  titulo: string | null;
+  valor_estimado: number | null;
+  pax_estimado: number | null;
+  data_desejada: string | null;
+  local_evento: string | null;
+  /** Vem do vínculo a cada leitura, como em toda a base. */
+  cliente: { nome: string } | null;
+}
+
+/**
+ * Os negócios fechados da empresa — a matéria-prima da bandeja "Do funil".
+ *
+ * Quem decide o que ainda NÃO virou operação é a tela, cruzando com o
+ * `lead_id` das operações que ela já tem na mão: uma consulta a menos, e a
+ * bandeja esvazia na hora em que a operação é criada.
+ */
+export async function negociosFechados(empresaId: string): Promise<NegocioFechado[]> {
+  const { data, error } = await db()
+    .from('fato_lead')
+    .select('id, cliente_id, titulo, valor_estimado, pax_estimado, data_desejada, local_evento, cliente:dim_cliente(nome)')
+    .eq('empresa_id', empresaId)
+    .eq('etapa_funil', 'fechado');
   if (error) throw error;
+  return (data ?? []) as unknown as NegocioFechado[];
+}
+
+/** Pessoas do buffet (dono + equipe) para o campo de responsável. */
+export async function getEquipeDoBuffet(
+  empresaId: string,
+): Promise<Array<{ id: string; nome: string; member_id: string | null }>> {
+  // "member_id" liga a pessoa do CRM ao registro da equipe no calendário — é
+  // por ele que se descobre o CARGO de quem é responsável por uma ação.
+  //
+  // Só quem tem LOGIN (auth_user_id): pessoa cadastrada só no CRM não abre o
+  // sistema, então atribuir uma ação a ela criava trabalho que ninguém via.
+  const { data, error } = await db()
+    .from('usuario').select('id, nome, member_id')
+    .eq('empresa_id', empresaId)
+    .not('auth_user_id', 'is', null)
+    .order('nome');
+  if (error) throw error;
+  return (data ?? []) as Array<{ id: string; nome: string; member_id: string | null }>;
+}
+
+/**
+ * Quem sou eu dentro do buffet, como registro de pessoa.
+ *
+ * A permissão do editor ("só mexo no que é meu") comparava NOME com NOME. Isso
+ * quebra com dois homônimos e com qualquer renomeação. Agora compara este id
+ * com `responsavel_usuario_id`.
+ */
+export async function meuUsuarioId(): Promise<string | null> {
+  const { data: sessao } = await supabase.auth.getUser();
+  if (!sessao?.user) return null;
+  const { data } = await db()
+    .from('usuario').select('id').eq('auth_user_id', sessao.user.id).maybeSingle();
+  return (data as { id: string } | null)?.id ?? null;
+}
+
+/**
+ * Caminho inverso: da empresa do CRM para o dono do buffet.
+ *
+ * Necessário porque a operação é gravada com `user_id` (o dono), enquanto o
+ * funil trabalha com `empresa_id`. Para um membro da equipe devolve o dono do
+ * buffet dele, que é quem a operação deve ficar pendurada.
+ */
+export async function donoDaEmpresa(empresaId: string): Promise<string | null> {
+  const { data: buffets } = await db().rpc('crm_buffets');
+  const achado = ((buffets ?? []) as Array<{ dono_user_id: string; empresa_id: string }>)
+    .find((b) => b.empresa_id === empresaId);
+  return achado?.dono_user_id ?? null;
+}
+
+/** Operações de um cliente — alimenta a aba Operações na ficha do CRM. */
+export async function getOperacoesDoCliente(clienteId: string): Promise<Operacao[]> {
+  const { data, error } = await t('operacoes')
+    .select('*').eq('cliente_id', clienteId).order('event_date', { ascending: false });
+  if (error) throw error;
+  return (data ?? []) as Operacao[];
 }
 
 // ── Ações ─────────────────────────────────────────────────────────────────
@@ -241,7 +474,7 @@ export async function getAcoesDaOperacao(operacaoId: string): Promise<OperacaoAc
     .order('sort_order', { ascending: true })
     .order('created_at', { ascending: true });
   if (error) throw error;
-  return (data ?? []) as OperacaoAcao[];
+  return comNomeDoResponsavel((data ?? []) as OperacaoAcao[]);
 }
 
 /** Todas as ações visíveis (RLS escopa) — Próximas Ações e barras de andamento.
@@ -253,17 +486,19 @@ export async function getTodasAcoes(userId?: string | null): Promise<OperacaoAca
   if (userId) q = q.eq('user_id', userId);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as OperacaoAcao[];
+  return comNomeDoResponsavel((data ?? []) as OperacaoAcao[]);
 }
 
 export async function addAcao(
-  a: Omit<OperacaoAcao, 'id' | 'sort_order' | 'editable' | 'hidden'>
-    & { sort_order?: number; editable?: boolean; hidden?: boolean },
+  // `responsible` fora: é o nome derivado do vínculo, não coluna.
+  // `campos_extras` opcional: o banco já nasce com '{}'.
+  a: Omit<OperacaoAcao, 'id' | 'sort_order' | 'editable' | 'hideable' | 'hidden' | 'responsible' | 'campos_extras'>
+    & { sort_order?: number; editable?: boolean; hideable?: boolean; hidden?: boolean; campos_extras?: OperacaoAcao['campos_extras'] },
 ): Promise<OperacaoAcao> {
   // Ação criada pelo buffet é dele: nasce editável. Travar é decisão do admin,
   // e só vale para o que vem do padrão do tipo.
   const { data, error } = await t('operacao_acoes')
-    .insert({ editable: true, hidden: false, ...a })
+    .insert({ editable: true, hideable: true, hidden: false, ...a })
     .select().single();
   if (error) throw error;
   return data as OperacaoAcao;
@@ -311,8 +546,10 @@ export async function getTemplateCountsPorTipo(): Promise<Record<string, number>
   return mapa;
 }
 
-export async function addTemplate(tpl: Omit<OperacaoTemplate, 'id' | 'editable'> & { editable?: boolean }): Promise<void> {
-  const { error } = await t('operacao_templates').insert({ editable: true, ...tpl });
+export async function addTemplate(
+  tpl: Omit<OperacaoTemplate, 'id' | 'editable' | 'hideable'> & { editable?: boolean; hideable?: boolean },
+): Promise<void> {
+  const { error } = await t('operacao_templates').insert({ editable: true, hideable: true, ...tpl });
   if (error) throw error;
 }
 
@@ -388,6 +625,7 @@ export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
     delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
     status: 'Pendente',
     editable: p.editable,
+    hideable: p.hideable,
     hidden: false,
     sort_order: base + (i + 1) * 10,
     is_user_created: false,
@@ -409,6 +647,7 @@ async function instanciarTemplates(op: Operacao): Promise<number> {
     delivery_date: p.days_to_delivery !== null ? dataDaAcao(op.event_date, p.days_to_delivery) : null,
     status: 'Pendente',
     editable: p.editable,
+    hideable: p.hideable,
     sort_order: p.sort_order || (i + 1) * 10,
     is_user_created: false,
   }));

@@ -3,7 +3,7 @@
 // contrata ele E ele te manda cliente; separar em dois cadastros perderia o
 // rastro de quem trouxe quanto faturamento.
 import { useMemo, useState } from 'react';
-import { Plus, Search, Truck, Handshake, MessageCircle, Pencil, Trash2, AlertTriangle, Upload } from 'lucide-react';
+import { Plus, Search, Tag, Truck, Handshake, MessageCircle, Pencil, Trash2, AlertTriangle, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,8 @@ import {
   CATEGORIAS_FORNECEDOR, TIPOS_FORNECEDOR, labelDe, linkWhatsapp, mascaraTelefone,
   type Fornecedor,
 } from '@/lib/crm';
+import CampoBusca from '@/components/CampoBusca';
+import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 
 const normalizar = (s: string) =>
   s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
@@ -37,11 +39,14 @@ const DICAS: Record<CampoOrdem, [string, string]> = {
 
 export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parceiro' }) {
   const qc = useQueryClient();
-  const { podeEditar, podeCriar, verTodos, nomeDoBuffet, empresaAlvo } = useEscopo();
+  const { podeEditar, podeCriar, verTodos, ehMeu, nomeDoBuffet, empresaAlvo } = useEscopo();
+  const mostrarBuffet = !ehMeu;
   const { data: todos, isLoading } = useFornecedores();
-  const [busca, setBusca] = useState('');
-  const [categoria, setCategoria] = useState('');
-  const [ordem, setOrdem] = useState<Ordem<CampoOrdem>>({ campo: 'nome', asc: true });
+  const [busca, setBusca] = useEstadoPersistente('crm.fornecedores.busca', '');
+  const [categoria, setCategoria] = useEstadoPersistente('crm.fornecedores.categoria', '');
+  const [ordem, setOrdem] = useEstadoPersistente<Ordem<CampoOrdem>>(
+    'crm.fornecedores.ordem', { campo: 'nome', asc: true },
+  );
   const [importar, setImportar] = useState(false);
   const [form, setForm] = useState<{ aberto: boolean; item: Fornecedor | null }>({
     aberto: false, item: null,
@@ -71,54 +76,72 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
     return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
   }, [todos, busca, categoria, parceiro, ordem, nomeDoBuffet]);
 
+  // O filtro oferece só o que EXISTE nesta lista. O catálogo inteiro (com
+  // "Hortifrúti", "Congelados"…) é para CADASTRAR; num filtro ele só dava
+  // opções que não encontram nada — e a escolhida no momento fica na lista
+  // mesmo que o último registro dela acabe de sair.
   const categorias = useMemo(() => {
-    const base = parceiro
-      ? CATEGORIAS_FORNECEDOR.parceiro
-      : [...CATEGORIAS_FORNECEDOR.insumo, ...CATEGORIAS_FORNECEDOR.servico, ...CATEGORIAS_FORNECEDOR.terceiro_evento];
-    return base.map((c) => ({ value: c, label: c }));
-  }, [parceiro]);
+    const doBuffet = (todos ?? [])
+      .filter((f) => (parceiro
+        ? f.tipo === 'parceiro' || f.indica_clientes
+        : f.tipo !== 'parceiro' || f.tambem_fornecedor))
+      .map((f) => f.categoria)
+      .filter((c): c is string => !!c);
+    const usadas = [...new Set(categoria ? [...doBuffet, categoria] : doBuffet)];
+    return usadas.sort((a, b) => a.localeCompare(b, 'pt-BR')).map((c) => ({ value: c, label: c }));
+  }, [todos, parceiro, categoria]);
 
   // Busca, filtro e ação moram no cabeçalho fixo do módulo.
-  useSetCrmFiltros(
+  useSetCrmFiltros({
+    // Uma linha só, como nas outras sub-abas: com o seletor de buffet reduzido
+    // a ícone, busca + filtro + ações cabem ao lado dele.
+    compacto: true,
+    busca: (
+      <CampoBusca
+        value={busca}
+        onChange={setBusca}
+        placeholder="Buscar por nome, CNPJ ou vendedor"
+        className="w-full"
+      />
+    ),
+    filtros: (
     <div className="flex items-center gap-2">
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Texto
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar por nome, CNPJ ou vendedor"
-          className="pl-9"
-        />
-      </div>
       <Selecao
+        compacto
+        icone={Tag}
         value={categoria}
         onChange={setCategoria}
         vazio="Todas as categorias"
+        title="Filtrar por categoria"
         options={categorias}
-        className="w-auto max-w-[38%] shrink-0 sm:max-w-none"
+        className="w-auto shrink-0 sm:w-[190px]"
       />
-      {podeCriar && (
-        <>
-          <Button
-            variant="outline"
-            className="shrink-0 px-2.5 sm:px-4"
-            title="Importar lista (CSV ou Excel)"
-            onClick={() => setImportar(true)}
-          >
-            <Upload className="h-4 w-4 sm:mr-1.5" />
-            <span className="hidden sm:inline">Importar</span>
-          </Button>
-          <Button
-            className="shrink-0 px-2.5 sm:px-4"
-            title={`Novo ${parceiro ? 'parceiro' : 'fornecedor'}`}
-            onClick={() => setForm({ aberto: true, item: null })}
-          >
-            <Plus className="h-4 w-4 sm:mr-1.5" />
-            <span className="hidden sm:inline">Novo {parceiro ? 'parceiro' : 'fornecedor'}</span>
-          </Button>
-        </>
-      )}
-    </div>,
+    </div>
+  ),
+  // Os botões de ação vão para o SLOT PRÓPRIO: no desktop o CrmLayout os
+  // manda para o cabeçalho do app (mesmo lugar de Calendário e Operações);
+  // no celular eles ficam aqui na barra.
+  acao: podeCriar ? (
+    <>
+      <Button
+        variant="outline"
+        className="shrink-0 px-2.5 sm:px-4"
+        title="Importar lista (CSV ou Excel)"
+        onClick={() => setImportar(true)}
+      >
+        <Upload className="h-4 w-4" />
+        <span className="hidden sm:inline">Importar</span>
+      </Button>
+      <Button
+        className="shrink-0 px-2.5 sm:px-4"
+        title={`Novo ${parceiro ? 'parceiro' : 'fornecedor'}`}
+        onClick={() => setForm({ aberto: true, item: null })}
+      >
+        <Plus className="h-4 w-4" />
+        <span className="hidden sm:inline">Novo</span>
+      </Button>
+    </>
+  ) : null },
     [busca, categoria, categorias, podeCriar, parceiro]
   );
 
@@ -156,7 +179,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
           <table className="w-full min-w-[760px] text-[13.5px]">
             <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
               <tr>
-                {verTodos && <ThOrd campo="buffet" label="Buffet" {...ordProps} />}
+                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" {...ordProps} />}
                 <ThOrd campo="nome"      label="Nome"      {...ordProps} />
                 <ThOrd campo="categoria" label="Categoria" {...ordProps} />
                 <ThOrd campo="contato"   label="Vendedor / contato" {...ordProps} />
@@ -178,13 +201,13 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                 ].filter(Boolean).join(' · ');
                 return (
                   <tr key={f.id} className={f.ativo === false ? 'opacity-50' : undefined}>
-                    {verTodos && (
+                    {mostrarBuffet && (
                       <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground">
                         {nomeDoBuffet(f.empresa_id)}
                       </td>
                     )}
                     <td className="px-4 py-2.5">
-                      <span className="font-medium text-foreground">{f.nome}</span>
+                      <span className="block max-w-[220px] truncate font-medium text-foreground">{f.nome}</span>
                       {/* `flex-wrap` + `whitespace-nowrap` nos selos: sem isso a
                           coluna estreita quebrava "indica clientes" no meio e o
                           selo desalinhava do texto ao lado. */}
@@ -207,10 +230,10 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                         )}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{f.categoria || '—'}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{f.categoria || '—'}</td>
+                    <td className="whitespace-nowrap px-4 py-2.5">
                       {f.contato_nome || f.telefone ? (
-                        <span className="flex items-center gap-1.5">
+                        <span className="flex items-center gap-1.5 whitespace-nowrap">
                           <span>
                             {f.contato_nome}
                             {(f.contato_telefone || f.telefone) &&
@@ -225,7 +248,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                         </span>
                       ) : <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{condicoes || '—'}</td>
+                    <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground" title={condicoes || undefined}>{condicoes || '—'}</td>
                     {podeEditar && (
                       <td className="px-4 py-2.5">
                         <div className="flex justify-end gap-1">

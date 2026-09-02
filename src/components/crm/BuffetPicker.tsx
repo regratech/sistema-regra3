@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { MEU, TODOS, useEscopo } from '@/contexts/CrmEscopoContext';
 import { useCrm } from '@/hooks/use-crm-empresa';
 import type { Buffet } from '@/lib/crm';
+import { filtroCmdk } from '@/lib/texto';
 
 export default function BuffetPicker() {
   const [open, setOpen] = useState(false);
@@ -31,6 +32,12 @@ export default function BuffetPicker() {
       </span>
     );
 
+  /** Buffet em foco: o escolhido na lista, ou o próprio quando é "Meu buffet". */
+  const buffetEscolhido =
+    valor === TODOS
+      ? null
+      : buffets.find((b) => b.empresa_id === (valor === MEU ? empresaId : valor)) ?? null;
+
   const item = (chave: string, conteudo: React.ReactNode, busca: string) => (
     <CommandItem
       key={chave}
@@ -46,19 +53,30 @@ export default function BuffetPicker() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        {/* `min-w-0` + `truncate`: em tela estreita o rótulo encurta em vez de
-            estourar a linha do cabeçalho. */}
-        <button className="glass-input inline-flex min-w-0 items-center gap-1.5 rounded-lg px-2.5 py-2 text-[13px] font-medium text-foreground sm:gap-2 sm:px-3">
+        {/*
+          No celular sobra só o ícone. O nome do buffet ocupava metade da linha
+          do cabeçalho e empurrava a busca para uma segunda faixa — e ele não
+          se perde: quando o admin não está no próprio buffet, a lista ganha
+          uma coluna "Buffet" com o nome em cada registro.
+        */}
+        <button
+          title={`Buffet: ${rotulo}`}
+          className="glass-input inline-flex h-10 min-w-0 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-foreground sm:gap-2 sm:px-3"
+        >
+          {/* Com um buffet escolhido, quem identifica é a FOTO dele — no
+              celular o ícone genérico era igual para todos e não dizia nada. */}
           {valor === TODOS
             ? <Layers className="h-4 w-4 shrink-0 text-primary" />
-            : <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />}
-          <span className="min-w-0 flex-1 truncate text-left sm:max-w-[160px] sm:flex-none">{rotulo}</span>
+            : buffetEscolhido
+              ? avatar(buffetEscolhido, 'h-5 w-5')
+              : <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          <span className="hidden min-w-0 truncate text-left sm:inline sm:max-w-[160px]">{rotulo}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
 
       <PopoverContent align="end" className="w-72 p-0">
-        <Command filter={(v, s) => (v.toLowerCase().includes(s.toLowerCase()) ? 1 : 0)}>
+        <Command filter={filtroCmdk}>
           <CommandInput placeholder="Buscar buffet..." />
           <CommandList>
             <CommandEmpty>Nenhum buffet encontrado.</CommandEmpty>

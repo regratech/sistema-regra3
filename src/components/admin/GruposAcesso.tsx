@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
+import InfoDica from '@/components/InfoDica';
 import { ShieldCheck, Plus, Pencil, Trash2, Users, Lock } from 'lucide-react';
 
 export default function GruposAcesso() {
@@ -60,15 +61,21 @@ export default function GruposAcesso() {
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-sm text-muted-foreground">
-          Cada grupo define <strong>o que o cliente enxerga</strong> no sistema. O grupo é do buffet:
-          os membros da equipe herdam o grupo do dono e, dentro dele, o papel de cada um
-          (leitura, editor, admin da equipe) continua valendo. Quem ainda não foi classificado
-          entra no grupo padrão.
-        </p>
-        <Button onClick={abrirNovo} className="shrink-0">
-          <Plus className="mr-1.5 h-4 w-4" /> Novo grupo
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        {/* A explicação da tela virou o "i" colado no título (padrão do
+            sistema) — a aba não tem título próprio dentro deste componente. */}
+        <h2 className="flex items-center gap-1.5 text-base font-semibold text-foreground">
+          <ShieldCheck className="h-5 w-5 shrink-0 text-primary" />
+          Grupos de acesso
+          <InfoDica rotulo="Sobre os grupos de acesso">
+            Cada grupo define <strong>o que o cliente enxerga</strong> no sistema. O grupo é do buffet:
+            os membros da equipe herdam o grupo do dono e, dentro dele, o papel de cada um
+            (leitura, editor, admin da equipe) continua valendo. Quem ainda não foi classificado
+            entra no grupo padrão.
+          </InfoDica>
+        </h2>
+        <Button onClick={abrirNovo} title="Novo grupo de acesso" className="shrink-0">
+          <Plus className="h-4 w-4" /> Novo
         </Button>
       </div>
 

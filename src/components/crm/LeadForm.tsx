@@ -7,13 +7,16 @@ import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { AreaTexto, Campo, Grade, Secao, Selecao, Texto } from './Campos';
+import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 import { useClientes, useCrm, useTiposEvento, useUsuarios } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarCliente, salvarLead } from '@/lib/crm-store';
 import {
-  ETAPAS_FUNIL, MOTIVOS_PERDA, ORIGENS, mascaraTelefone, soDigitos,
+  ETAPAS_FUNIL, MOTIVOS_PERDA, ORIGENS, mascaraTelefone, telefoneValidoOuVazio,
   type EtapaFunil, type Lead,
 } from '@/lib/crm';
+import TelefoneInput from '@/components/TelefoneInput';
+import LocalInput from '@/components/LocalInput';
 
 type FormState = {
   id?: string;
@@ -28,12 +31,14 @@ type FormState = {
   responsavel_usuario_id: string;
   observacoes: string;
   motivo_perda: string;
+  /** Texto livre quando o motivo escolhido e "Outro" (coluna irma no banco). */
+  motivo_perda_outro: string;
 };
 
 const vazio = (): FormState => ({
   cliente_id: '', titulo: '', tipo_evento_id: '', etapa_funil: 'novo',
   data_desejada: '', pax_estimado: '', valor_estimado: '', local_evento: '',
-  responsavel_usuario_id: '', observacoes: '', motivo_perda: '',
+  responsavel_usuario_id: '', observacoes: '', motivo_perda: '', motivo_perda_outro: '',
 });
 
 export default function LeadForm({
@@ -46,9 +51,13 @@ export default function LeadForm({
   const qc = useQueryClient();
   const { empresaId } = useCrm();
   const { empresaAlvo } = useEscopo();
-  const { data: clientes } = useClientes();
+  // A empresa DO NEGÓCIO decide as listas: editar um negócio da Casa de Arte
+  // com o filtro em "Todos os buffets" oferecia clientes e equipe de TODAS as
+  // contas — dava para vincular um cliente de outro buffet sem perceber.
+  const empresaDoRegistro = lead?.empresa_id ?? empresaAlvo ?? empresaId;
+  const { data: clientes } = useClientes(empresaDoRegistro);
   const { data: tipos } = useTiposEvento();
-  const { data: usuarios } = useUsuarios();
+  const { data: usuarios } = useUsuarios(empresaDoRegistro);
 
   const [f, setF] = useState<FormState>(vazio());
   const [novoCliente, setNovoCliente] = useState(false);
@@ -72,14 +81,12 @@ export default function LeadForm({
       responsavel_usuario_id: lead.responsavel_usuario_id ?? '',
       observacoes: lead.observacoes ?? '',
       motivo_perda: lead.motivo_perda ?? '',
+      motivo_perda_outro: lead.motivo_perda_outro ?? '',
     } : vazio());
   }, [aberto, lead]);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
-
-  // Editando, a empresa é a do próprio negócio; criando, a do buffet em foco.
-  const empresaDoRegistro = lead?.empresa_id ?? empresaAlvo ?? empresaId;
 
   async function salvar() {
     if (!empresaDoRegistro) return;
@@ -88,6 +95,10 @@ export default function LeadForm({
 
     if (novoCliente) {
       if (!nc.nome.trim()) { toast.error('Informe o nome do cliente.'); return; }
+      if (!telefoneValidoOuVazio(nc.telefone)) {
+        toast.error('O WhatsApp não é um número válido.', { description: 'Confira o país e o número.' });
+        return;
+      }
     } else if (!clienteId) {
       toast.error('Escolha o cliente do negócio.');
       return;
@@ -99,7 +110,7 @@ export default function LeadForm({
         const criado = await salvarCliente({
           empresa_id: empresaDoRegistro,
           nome: nc.nome.trim(),
-          telefone: nc.telefone ? soDigitos(nc.telefone) : null,
+          telefone: nc.telefone || null,
           origem: nc.origem || null,
           status: 'lead',
         });
@@ -121,6 +132,12 @@ export default function LeadForm({
         responsavel_usuario_id: f.responsavel_usuario_id || null,
         observacoes: f.observacoes.trim() || null,
         motivo_perda: f.etapa_funil === 'perdido' ? (f.motivo_perda || null) : null,
+        // So grava o texto livre quando o motivo E "Outro": senao fica lixo de
+        // uma escolha que nao existe mais.
+        motivo_perda_outro:
+          f.etapa_funil === 'perdido' && ehOutro(f.motivo_perda)
+            ? (f.motivo_perda_outro.trim() || null)
+            : null,
       });
 
       qc.invalidateQueries({ queryKey: ['crm', 'leads'] });
@@ -135,17 +152,17 @@ export default function LeadForm({
 
   return (
     <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{lead ? 'Editar negócio' : 'Novo negócio no funil'}</DialogTitle>
+          <DialogTitle>{lead ? 'Editar negócio' : 'Novo negócio'}</DialogTitle>
         </DialogHeader>
 
         <Secao>
           {!lead && (
             <div className="flex gap-2">
               {[
-                { v: false, t: 'Cliente já cadastrado' },
-                { v: true, t: 'Cadastrar agora' },
+                { v: false, t: 'Cadastrado' },
+                { v: true, t: 'Cadastrar' },
               ].map(({ v, t }) => (
                 <button
                   key={String(v)}
@@ -166,15 +183,11 @@ export default function LeadForm({
 
           {novoCliente && !lead ? (
             <Grade cols={3}>
-              <Campo label="Nome do cliente *">
+              <Campo label="Nome do cliente *" className="col-span-2">
                 <Texto value={nc.nome} onChange={(e) => setNc({ ...nc, nome: e.target.value })} autoFocus />
               </Campo>
-              <Campo label="WhatsApp">
-                <Texto
-                  value={mascaraTelefone(nc.telefone)}
-                  onChange={(e) => setNc({ ...nc, telefone: e.target.value })}
-                  inputMode="tel"
-                />
+              <Campo label="WhatsApp" className="col-span-2">
+                <TelefoneInput value={nc.telefone} onChange={(v) => setNc({ ...nc, telefone: v })} />
               </Campo>
               <Campo label="Como conheceu">
                 <Selecao
@@ -191,14 +204,20 @@ export default function LeadForm({
                 value={f.cliente_id}
                 onChange={(v) => set('cliente_id', v)}
                 vazio="Escolha o cliente"
-                options={(clientes ?? []).map((c) => ({ value: c.id, label: c.nome }))}
+                options={(clientes ?? []).map((c) => ({
+                  value: c.id,
+                  label: c.nome,
+                  // Telefone na segunda linha: é o que separa dois clientes
+                  // com o mesmo nome.
+                  detalhe: c.telefone ? mascaraTelefone(c.telefone) : undefined,
+                }))}
                 disabled={!!lead}
               />
             </Campo>
           )}
 
           <Grade>
-            <Campo label="Título do negócio" dica="Ex.: Casamento Ana & João" className="sm:col-span-2">
+            <Campo label="Título do negócio" dica="Ex.: Casamento Ana & João" className="col-span-2">
               <Texto value={f.titulo} onChange={(e) => set('titulo', e.target.value)} />
             </Campo>
             <Campo label="Tipo de evento">
@@ -220,10 +239,16 @@ export default function LeadForm({
               <Texto type="date" value={f.data_desejada} onChange={(e) => set('data_desejada', e.target.value)} />
             </Campo>
             <Campo label="Convidados (estimativa)">
+              {/* Número de pessoas: inteiro, não negativo. O `type=number` puro
+                  aceitava "12,5" e "-3" — e meio convidado não existe. */}
               <Texto
                 type="number"
+                inputMode="numeric"
+                min={0}
+                step={1}
+                placeholder="Ex.: 150"
                 value={f.pax_estimado}
-                onChange={(e) => set('pax_estimado', e.target.value)}
+                onChange={(e) => set('pax_estimado', e.target.value.replace(/\D/g, ''))}
               />
             </Campo>
             <Campo label="Valor estimado (R$)">
@@ -234,10 +259,10 @@ export default function LeadForm({
                 onChange={(e) => set('valor_estimado', e.target.value)}
               />
             </Campo>
-            <Campo label="Local do evento">
-              <Texto value={f.local_evento} onChange={(e) => set('local_evento', e.target.value)} />
+            <Campo label="Local do evento" className="col-span-2">
+              <LocalInput value={f.local_evento} onChange={(v) => set('local_evento', v)} />
             </Campo>
-            <Campo label="Responsável" className="sm:col-span-2">
+            <Campo label="Responsável" className="col-span-2">
               <Selecao
                 value={f.responsavel_usuario_id}
                 onChange={(v) => set('responsavel_usuario_id', v)}
@@ -249,11 +274,17 @@ export default function LeadForm({
 
           {f.etapa_funil === 'perdido' && (
             <Campo label="Motivo da perda *" dica="Sem motivo padronizado não existe relatório de perda">
-              <Selecao
+              {/* "Outro" abre o campo do lado: é justamente no relatório de
+                  perda que "Outro" não diz nada — e é ele que deveria mudar o
+                  próximo orçamento. */}
+              <SelecaoComOutro
                 value={f.motivo_perda}
                 onChange={(v) => set('motivo_perda', v)}
+                outro={f.motivo_perda_outro}
+                onOutroChange={(v) => set('motivo_perda_outro', v)}
                 vazio="—"
                 options={MOTIVOS_PERDA.map((m) => ({ value: m, label: m }))}
+                rotuloOutro="Qual foi o motivo?"
               />
             </Campo>
           )}

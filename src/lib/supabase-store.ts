@@ -274,7 +274,8 @@ export async function instantiateTemplatesForEvent(
     .order('sort_order', { ascending: true });
   if (error) throw error;
   const list = (templates ?? []) as Array<{
-    category_key: string; what_to_do: string; days_to_delivery: number | null; editable?: boolean;
+    category_key: string; what_to_do: string; days_to_delivery: number | null;
+    editable?: boolean; hideable?: boolean;
   }>;
   if (list.length === 0) return 0;
   const acoes: ActionInsert[] = list.map((t) => ({
@@ -289,6 +290,9 @@ export async function instantiateTemplatesForEvent(
     is_user_created: false,
     // Ação padrão travada pelo admin: o usuário só muda o status.
     editable: t.editable ?? true,
+    // Mesma ideia do editable, para o ocultar: o admin marca no modelo se a
+    // ação é obrigatória e a ação criada já nasce sabendo.
+    hideable: t.hideable ?? true,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any));
   const { error: errIns } = await cal().from('actions').insert(acoes);
@@ -303,6 +307,8 @@ export type DbEventSubcategory = { id: string; category_key: string; name: strin
 export type DbActionTemplate = {
   id: string; event_category: string; event_subcategory: string; category_key: string;
   what_to_do: string; days_to_delivery: number | null; sort_order: number; editable: boolean;
+  /** O buffet pode ocultar esta ação do checklist? (irmã de `editable`) */
+  hideable: boolean;
 };
 
 export async function getEventCategoriesDb(): Promise<{ cats: DbEventCategory[]; subs: DbEventSubcategory[] }> {
@@ -549,7 +555,10 @@ export async function duplicateSuggestedEvent(s: DbSuggestedEvent): Promise<DbSu
 
 // Pacote efetivo de um evento sugerido: as ações PRÓPRIAS dele; se não tiver,
 // o pacote genérico da categoria/subcategoria.
-type PackItem = { category_key: string; what_to_do: string; days_to_delivery: number | null; editable: boolean };
+type PackItem = {
+  category_key: string; what_to_do: string; days_to_delivery: number | null;
+  editable: boolean; hideable?: boolean;
+};
 async function getPackForSuggestion(s: DbSuggestedEvent): Promise<PackItem[]> {
   const proprias = await getSuggestedEventActions(s.id);
   if (proprias.length > 0) return proprias;
@@ -570,6 +579,9 @@ async function insertPackForEvent(eventId: string, userId: string, eventDate: st
     hidden: false,
     is_user_created: false,
     editable: t.editable ?? true,
+    // Mesma ideia do editable, para o ocultar: o admin marca no modelo se a
+    // ação é obrigatória e a ação criada já nasce sabendo.
+    hideable: t.hideable ?? true,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
   } as any));
   const { error } = await cal().from('actions').insert(acoes);
@@ -624,6 +636,7 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
         hidden: false,
         is_user_created: false,
         editable: t.editable ?? true,
+        hideable: t.hideable ?? true,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any)),
     );
@@ -910,6 +923,79 @@ export const criarUsuario = (data: { name: string; email: string; groupId: strin
 export type MemberRole = 'leitura' | 'editor' | 'admin_equipe';
 export async function setMemberRole(memberId: string, role: MemberRole): Promise<void> {
   const { error } = await cal().from('members').update({ permissions: { role } }).eq('id', memberId);
+  if (error) throw error;
+}
+
+// ---------------------------------------------------------------------------
+// CARGOS da equipe — "o que a pessoa FAZ" (Comercial, Marketing, Cozinha…).
+//
+// Nada a ver com PERMISSÃO (leitura/editor/admin da equipe), que diz o que ela
+// pode mexer no sistema. Cada buffet monta a própria lista: os cinco cargos
+// abaixo são só o ponto de partida de quem nunca mexeu nisso.
+// ---------------------------------------------------------------------------
+export type Cargo = { id: string; owner_id: string; nome: string; ordem: number };
+
+export const CARGOS_PADRAO = ['Comercial', 'Marketing', 'Operações', 'Cozinha', 'Financeiro'];
+
+/**
+ * Lista os cargos do buffet. Na primeira vez semeia os padrões — o dono abre a
+ * tela e já encontra uma lista utilizável, em vez de um campo vazio.
+ */
+export async function getCargos(ownerId: string): Promise<Cargo[]> {
+  const ler = async () => {
+    const { data, error } = await cal()
+      .from('cargos')
+      .select('id, owner_id, nome, ordem')
+      .eq('owner_id', ownerId)
+      .order('ordem', { ascending: true })
+      .order('nome', { ascending: true });
+    if (error) throw error;
+    return (data ?? []) as Cargo[];
+  };
+
+  const atuais = await ler();
+  if (atuais.length > 0) return atuais;
+
+  // Semeia e relê. Se dois cliques chegarem juntos, o índice único derruba o
+  // segundo insert — por isso o erro aqui não interrompe: a leitura seguinte
+  // já traz o que o outro gravou.
+  const { error } = await cal().from('cargos').insert(
+    CARGOS_PADRAO.map((nome, i) => ({ owner_id: ownerId, nome, ordem: (i + 1) * 10 })),
+  );
+  if (error && !/duplicate key/i.test(error.message)) throw error;
+  return ler();
+}
+
+export async function criarCargo(ownerId: string, nome: string): Promise<Cargo> {
+  const { data, error } = await cal()
+    .from('cargos')
+    .insert({ owner_id: ownerId, nome: nome.trim(), ordem: 999 })
+    .select('id, owner_id, nome, ordem')
+    .single();
+  if (error) {
+    if (/duplicate key/i.test(error.message)) throw new Error('Já existe um cargo com esse nome.');
+    throw error;
+  }
+  return data as Cargo;
+}
+
+export async function renomearCargo(cargoId: string, nome: string): Promise<void> {
+  const { error } = await cal().from('cargos').update({ nome: nome.trim() }).eq('id', cargoId);
+  if (error) {
+    if (/duplicate key/i.test(error.message)) throw new Error('Já existe um cargo com esse nome.');
+    throw error;
+  }
+}
+
+/** Apagar o cargo NÃO apaga ninguém: quem estava nele fica sem cargo. */
+export async function excluirCargo(cargoId: string): Promise<void> {
+  const { error } = await cal().from('cargos').delete().eq('id', cargoId);
+  if (error) throw error;
+}
+
+/** Classifica o membro num cargo (null = sem cargo). */
+export async function setMemberCargo(memberId: string, cargoId: string | null): Promise<void> {
+  const { error } = await cal().from('members').update({ cargo_id: cargoId }).eq('id', memberId);
   if (error) throw error;
 }
 

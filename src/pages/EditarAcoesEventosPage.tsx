@@ -21,11 +21,12 @@ import BarraFixa from '@/components/BarraFixa';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import TipoPicker from '@/components/operacoes/TipoPicker';
+import InfoDica from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  FolderCog, Plus, Trash2, Lock, LockOpen, Eye, EyeOff, ChevronUp, ChevronDown, Search, X, Palette,
+  Plus, Trash2, Lock, LockOpen, Eye, EyeOff, ChevronUp, ChevronDown, Search, X, Palette,
 } from 'lucide-react';
 
 // Busca tolerante: ignora acento e caixa.
@@ -133,6 +134,13 @@ export default function EditarAcoesEventosPage() {
     rodar(async () => { await updateTemplate(t.id, { editable: valor }); recarregar(); });
   };
 
+  // "Pode ocultar?": com isto desligado, o buffet não tira esta ação do
+  // checklist — é ação que o método considera obrigatória.
+  const alternarOcultavel = (t: OperacaoTemplate, valor: boolean) => {
+    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, hideable: valor } : x)));
+    rodar(async () => { await updateTemplate(t.id, { hideable: valor }); recarregar(); });
+  };
+
   const adicionarAcao = async (bloco: string) => {
     const doBloco = templates.filter((x) => x.bloco === bloco);
     const maxOrder = Math.max(0, ...templates.map((x) => x.sort_order));
@@ -168,14 +176,20 @@ export default function EditarAcoesEventosPage() {
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
-        <h1 className="mb-3 flex items-center gap-2 text-2xl font-bold text-foreground lg:hidden">
-          <FolderCog className="h-6 w-6 text-primary" /> Editar ações de eventos
-        </h1>
-
         {/* Tipo de evento em foco + o que se pode fazer com ele */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="w-full sm:w-64">
-            <TipoPicker tipos={tipos} value={tipoAtivo} onChange={setTipoSel} podeCriar />
+          {/* O "i" fica colado no seletor do tipo: é ele que diz de qual pacote
+              a tela está falando. */}
+          <div className="flex w-full items-center gap-1.5 sm:w-auto">
+            <div className="w-full sm:w-64">
+              <TipoPicker tipos={tipos} value={tipoAtivo} onChange={setTipoSel} podeCriar />
+            </div>
+            <InfoDica rotulo="Sobre este pacote de ações">
+              <p>Este pacote é montado automaticamente quando alguém cria uma operação deste tipo.</p>
+              <p className="mt-2">
+                Mudanças no pacote valem para as <strong>próximas</strong> operações criadas — operações existentes não são alteradas.
+              </p>
+            </InfoDica>
           </div>
 
           {tipoObj && (
@@ -225,18 +239,15 @@ export default function EditarAcoesEventosPage() {
                 {tipoObj.active ? <><EyeOff className="h-3.5 w-3.5" /> Desativar</> : <><Eye className="h-3.5 w-3.5" /> Ativar</>}
               </button>
 
+              {/* Um botão só: antes havia a lixeira E o texto "Excluir tipo",
+                  a mesma ação duas vezes, gastando duas caixas da barra. */}
               <button
                 onClick={() => setExcluirTipoAberto(true)}
                 title={`Excluir o tipo "${tipoObj.label}" e todo o padrão dele`}
-                className="shrink-0 rounded-md p-2 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
               >
-                <Trash2 className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setExcluirTipoAberto(true)}
-                className="shrink-0 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-              >
-                Excluir tipo
+                <Trash2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Excluir tipo</span>
               </button>
 
               {!tipoObj.active && (
@@ -246,28 +257,27 @@ export default function EditarAcoesEventosPage() {
               )}
             </>
           )}
-
-          <p className="w-full text-xs text-muted-foreground">
-            Este pacote é montado automaticamente quando alguém cria uma operação deste tipo.
-          </p>
         </div>
       </BarraFixa>
 
       {tipoObj && (
         <div className="animate-fade-in space-y-4">
           <div className="flex flex-wrap items-center gap-3">
+            {/* `flex-1` no lugar de `w-full`: a busca divide a linha com o
+                botão em vez de empurrá-lo para uma faixa só dele. */}
             <CampoBusca
               value={busca} onChange={setBusca}
-              placeholder="Buscar por etapa ou ação..."
-              className="w-full sm:max-w-sm"
+              placeholder="Buscar etapa ou ação…"
+              className="min-w-0 flex-1 sm:max-w-sm"
             />
             {busca.trim() !== '' && (
-              <span className="text-xs text-muted-foreground">
+              <span className="hidden text-xs text-muted-foreground lg:inline">
                 {visiveis.length} de {templates.length} {templates.length === 1 ? 'ação' : 'ações'}
               </span>
             )}
-            <Button onClick={() => setNovaEtapaAberta(true)} className="ml-auto shrink-0">
-              <Plus className="h-4 w-4" /> Nova etapa
+            <Button onClick={() => setNovaEtapaAberta(true)} title="Nova etapa" className="shrink-0 px-2.5 sm:ml-auto sm:px-4">
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Novo</span>
             </Button>
           </div>
 
@@ -328,19 +338,22 @@ export default function EditarAcoesEventosPage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-sm">
+                <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-4 py-2 font-semibold">O que fazer</th>
-                      <th className="w-28 px-4 py-2 text-center font-semibold">Dias p/ entrega</th>
-                      <th className="w-44 px-4 py-2 font-semibold">Usuário pode editar?</th>
-                      <th className="w-14 px-4 py-2 text-right" />
+                      <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
+                      {/* Duas permissões do usuário sobre a ação do método:
+                          mexer no texto e tirar do checklist. */}
+                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Editar</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Ocultar</th>
+                      <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4" />
                     </tr>
                   </thead>
                   <tbody>
                     {itens.map((t) => (
                       <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                        <td className="px-4 py-1.5">
+                        <td className="px-2 py-1 sm:px-4 sm:py-1.5">
                           <input
                             value={t.what_to_do} maxLength={200}
                             onChange={(e) => mudar(t, 'what_to_do', e.target.value)}
@@ -348,22 +361,30 @@ export default function EditarAcoesEventosPage() {
                             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
                           />
                         </td>
-                        <td className="px-4 py-1.5 text-center">
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
                           <input
                             type="number" min={0} value={t.days_to_delivery ?? ''}
                             onChange={(e) => mudar(t, 'days_to_delivery', e.target.value === '' ? null : Number(e.target.value))}
-                            className="w-16 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+                            className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm"
                           />
                         </td>
-                        <td className="px-4 py-1.5">
-                          <label className="inline-flex cursor-pointer items-center gap-2">
-                            <Switch checked={t.editable} onCheckedChange={(v) => alternarEditavel(t, v)} className="scale-90 data-[state=checked]:bg-success" />
-                            <span className={`inline-flex items-center gap-1 text-xs font-medium ${t.editable ? 'text-success' : 'text-muted-foreground'}`}>
-                              {t.editable ? <><LockOpen className="h-3.5 w-3.5" /> Editável</> : <><Lock className="h-3.5 w-3.5" /> Travada</>}
-                            </span>
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.editable ? 'O buffet pode editar o texto desta ação' : 'Texto travado pelo método'}>
+                            <Switch checked={t.editable} onCheckedChange={(v) => alternarEditavel(t, v)} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.editable
+                              ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
+                              : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
                         </td>
-                        <td className="px-4 py-1.5 text-right">
+                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
+                            <Switch checked={t.hideable} onCheckedChange={(v) => alternarOcultavel(t, v)} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.hideable
+                              ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
+                              : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
+                          </label>
+                        </td>
+                        <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
                           <button onClick={() => setExcluirTpl(t)} title="Excluir ação padrão"
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                             <Trash2 className="h-4 w-4" />
@@ -376,10 +397,6 @@ export default function EditarAcoesEventosPage() {
               </div>
             </div>
           ))}
-
-          <p className="text-xs text-muted-foreground">
-            Mudanças no pacote valem para as <strong>próximas</strong> operações criadas — operações existentes não são alteradas.
-          </p>
         </div>
       )}
 

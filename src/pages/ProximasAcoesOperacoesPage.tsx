@@ -7,25 +7,33 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { format, parseISO, addDays } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
-import { getMyMembers } from '@/lib/supabase-store';
 import {
-  getOperacoes, getTodasAcoes, getTipos, updateAcao,
+  getOperacoes, getTodasAcoes, getTipos, updateAcao, empresaDoDono,
+  getEquipeDoBuffet, meuUsuarioId,
   COR_TIPO_PADRAO, type OperacaoAcao, type Operacao,
 } from '@/lib/operacoes-store';
-import type { DbAction, DbEvent } from '@/lib/supabase-store';
+import { getMyMembers, getCargos, type DbAction, type DbEvent } from '@/lib/supabase-store';
 import BarraFixa from '@/components/BarraFixa';
+import FiltroDropdown from '@/components/FiltroDropdown';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
 import ResponsavelPicker, { ResponsavelFilter, SEM_RESPONSAVEL } from '@/components/ResponsavelPicker';
+import Selecao from '@/components/Selecao';
+import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 import {
-  CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users,
+  Briefcase, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users,
 } from 'lucide-react';
+import CampoBusca from '@/components/CampoBusca';
+import { combinaAlgum } from '@/lib/texto';
+import { useArrastarToque } from '@/hooks/use-arrastar-toque';
+import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
 const KANBAN_COLS = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'] as const;
@@ -33,12 +41,20 @@ const KANBAN_COLS = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'] as const;
 export default function ProximasAcoesOperacoesPage() {
   // Preferências lembradas entre sessões, em chaves próprias — a visão daqui
   // não deve mexer na da tela de campanhas.
-  const [rangeFilter, setRangeFilterState] = useState<number>(() => {
-    try { return Number(localStorage.getItem('r3.op.rangeFilter')) || 0; } catch { return 0; }
+  // Período (data ENTRE duas datas). Vazio = todos.
+  const [periodo, setPeriodoState] = useState<Periodo>(() => {
+    try {
+      const bruto = localStorage.getItem('r3.op.periodoAcoes');
+      const p = bruto ? JSON.parse(bruto) : null;
+      return p && typeof p.de === 'string' ? p as Periodo : PERIODO_VAZIO;
+    } catch { return PERIODO_VAZIO; }
   });
-  const setRangeFilter = (n: number) => {
-    setRangeFilterState(n);
-    try { localStorage.setItem('r3.op.rangeFilter', String(n)); } catch { /* segue em memória */ }
+  const setPeriodo = (v: Periodo) => {
+    setPeriodoState(v);
+    try {
+      if (v.de) localStorage.setItem('r3.op.periodoAcoes', JSON.stringify(v));
+      else localStorage.removeItem('r3.op.periodoAcoes');
+    } catch { /* segue em memória */ }
   };
   const [viewMode, setViewModeState] = useState<ViewMode>(() => {
     try {
@@ -50,21 +66,31 @@ export default function ProximasAcoesOperacoesPage() {
     setViewModeState(m);
     try { localStorage.setItem('r3.op.viewMode', m); } catch { /* segue em memória */ }
   };
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({
-    Atrasado: true, Pendente: true, Iniciado: true, Concluído: false,
-  });
+  // Todas as seções começam FECHADAS — ver o porquê em ProximasAcoesPage.
+  const [openSections, setOpenSections] = useEstadoPersistente<Record<string, boolean>>(
+    'acoesOps.secoes', {},
+  );
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  // Trazer de volta as atrasadas que caíram fora do período escolhido.
+  const [mostrarAtrasadas, setMostrarAtrasadas] = useEstadoPersistente('acoesOps.atrasadas', false);
+  const [search, setSearch] = useEstadoPersistente('acoesOps.busca', '');
   const [soMinhas, setSoMinhas] = useState(true);
-  const [responsavelFilter, setResponsavelFilter] = useState('');
-  const [tipoFiltro, setTipoFiltro] = useState('');
+  const [responsavelFilter, setResponsavelFilter] = useEstadoPersistente('acoesOps.responsavel', '');
+  // Filtro por CARGO de quem é responsável ('' = todos).
+  const [cargoFiltro, setCargoFiltro] = useEstadoPersistente('acoesOps.cargo', '');
+  const [tipoFiltro, setTipoFiltro] = useEstadoPersistente('acoesOps.tipo', '');
 
   const { isAdmin } = useIsAdmin();
   const { isMember, isEditor, isTeamAdmin, name: myName } = useMembership();
   const isFullEditor = !isMember || isTeamAdmin;
   const canAssign = isFullEditor;
+  // Compara VÍNCULO, não nome: homônimo na equipe daria acesso ao trabalho do
+  // outro, e renomear um membro tirava o acesso dele ao que é dele.
+  const { data: meuUsuario = null } = useQuery({
+    queryKey: ['meu-usuario-crm'], queryFn: meuUsuarioId,
+  });
   const canEditAcao = (a: OperacaoAcao) =>
-    isFullEditor || (isEditor && (a.responsible ?? '') === (myName ?? ''));
+    isFullEditor || (isEditor && !!meuUsuario && a.responsavel_usuario_id === meuUsuario);
 
   const qc = useQueryClient();
   // Admin vê todos os buffets, então escolhe um; dono/membro já vêm escopados.
@@ -79,10 +105,65 @@ export default function ProximasAcoesOperacoesPage() {
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
 
-  const { data: membros = [] } = useQuery({
-    queryKey: ['membros', buffetId], enabled: !!buffetId, queryFn: () => getMyMembers(buffetId!),
+  const { data: empresaDoBuffet = null } = useQuery({
+    queryKey: ['empresa-do-dono', buffetId],
+    enabled: !!buffetId,
+    queryFn: () => empresaDoDono(buffetId!),
   });
-  const responsibleNames = useMemo(() => membros.map((m) => m.name), [membros]);
+  const { data: equipe = [] } = useQuery({
+    queryKey: ['equipe-do-buffet', empresaDoBuffet],
+    enabled: !!empresaDoBuffet,
+    queryFn: () => getEquipeDoBuffet(empresaDoBuffet!),
+  });
+  const responsibleNames = useMemo(() => equipe.map((p) => p.nome), [equipe]);
+
+  // CARGO de cada responsável. A ação guarda o vínculo (usuario.id); o cargo
+  // mora no registro da equipe do calendário — `usuario.member_id` é a ponte.
+  const { data: membrosDoBuffet = [] } = useQuery({
+    queryKey: ['members', buffetId],
+    enabled: !!buffetId,
+    queryFn: () => getMyMembers(buffetId!),
+  });
+  const { data: cargos = [] } = useQuery({
+    queryKey: ['cargos', buffetId],
+    enabled: !!buffetId,
+    queryFn: () => getCargos(buffetId!),
+  });
+  const cargoPorUsuario = useMemo(() => {
+    const porMember = new Map(membrosDoBuffet.map((m) => [m.id, m.cargo_id]));
+    const m = new Map<string, string>();
+    equipe.forEach((p) => {
+      const c = p.member_id ? porMember.get(p.member_id) : null;
+      if (c) m.set(p.id, c);
+    });
+    return m;
+  }, [equipe, membrosDoBuffet]);
+
+  // Só os cargos de quem tem ação nesta tela (mais o escolhido).
+  const cargosDisponiveis = useMemo(() => {
+    const presentes = new Set<string>();
+    acoes.forEach((a) => {
+      const c = a.responsavel_usuario_id ? cargoPorUsuario.get(a.responsavel_usuario_id) : null;
+      if (c) presentes.add(c);
+    });
+    if (cargoFiltro) presentes.add(cargoFiltro);
+    return cargos.filter((c) => presentes.has(c.id)).map((c) => ({ value: c.id, label: c.nome }));
+  }, [acoes, cargoPorUsuario, cargos, cargoFiltro]);
+
+  // Carga por responsável, para a bolinha do filtro: verde tem ação aberta,
+  // cinza não tem. Sai das ações já carregadas — nenhuma consulta a mais.
+  const workload = useMemo(() => {
+    const m: Record<string, { abertas: number; concluidas: number }> = {};
+    acoes.forEach((a) => {
+      if (a.hidden) return;
+      const nome = a.responsible ?? '';
+      if (!nome) return;
+      const alvo = (m[nome] ||= { abertas: 0, concluidas: 0 });
+      if (a.status === 'Concluído') alvo.concluidas++;
+      else alvo.abertas++;
+    });
+    return m;
+  }, [acoes]);
 
   const opPorId = useMemo(() => Object.fromEntries(operacoes.map((o) => [o.id, o])) as Record<string, Operacao>, [operacoes]);
   // Só os tipos que aparecem nas operações deste buffet — filtrar por um tipo
@@ -94,8 +175,15 @@ export default function ProximasAcoesOperacoesPage() {
   const corDoTipo = (key?: string) => tipos.find((t) => t.key === key)?.color ?? COR_TIPO_PADRAO;
   const rotuloDoTipo = (key?: string) => tipos.find((t) => t.key === key)?.label ?? '';
 
+  // O FILTRO mostra só quem tem ação aqui (mais o escolhido); atribuir
+  // continua oferecendo a equipe inteira.
+  const responsaveisComAcao = useMemo(() => {
+    const presentes = new Set(acoes.map((a) => a.responsible ?? '').filter(Boolean));
+    if (responsavelFilter && responsavelFilter !== SEM_RESPONSAVEL) presentes.add(responsavelFilter);
+    return responsibleNames.filter((n) => presentes.has(n));
+  }, [acoes, responsibleNames, responsavelFilter]);
+
   const todayStr = format(new Date(), 'yyyy-MM-dd');
-  const endStr = format(addDays(new Date(), rangeFilter || 0), 'yyyy-MM-dd');
   const isPast = (a: OperacaoAcao) => !!a.delivery_date && a.delivery_date < todayStr;
   // Atrasado: ainda pendente (não iniciado) e com a data já passada.
   const isAtrasado = (a: OperacaoAcao) => a.status === 'Pendente' && isPast(a);
@@ -107,8 +195,12 @@ export default function ProximasAcoesOperacoesPage() {
     if (!opPorId[a.operacao_id]) return false;
     // Ação oculta pelo buffet não entra na fila de trabalho.
     if (!a.delivery_date || a.hidden) return false;
+    // "Só minhas" por vínculo: com homônimo na equipe, comparar nome mostrava
+    // ao membro a fila do xará.
+    if (isMember && soMinhas && a.responsavel_usuario_id !== meuUsuario) return false;
     const resp = a.responsible ?? '';
-    if (isMember && soMinhas && resp !== myName) return false;
+    // Cargo: filtra pelo cargo de quem é responsável.
+    if (cargoFiltro && (!a.responsavel_usuario_id || cargoPorUsuario.get(a.responsavel_usuario_id) !== cargoFiltro)) return false;
     if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
     else if (responsavelFilter && resp !== responsavelFilter) return false;
     if (tipoFiltro && opPorId[a.operacao_id]?.tipo_key !== tipoFiltro) return false;
@@ -120,19 +212,35 @@ export default function ProximasAcoesOperacoesPage() {
     return acoes.filter((a) => {
       if (!noEscopo(a)) return false;
       const op = opPorId[a.operacao_id];
-      if (q && !`${a.what_to_do} ${a.bloco} ${op?.name ?? ''} ${op?.cliente_nome ?? ''} ${a.responsible ?? ''}`.toLowerCase().includes(q)) return false;
-      if (rangeFilter === 0) return true; // Todos
-      const inRange = a.delivery_date! >= todayStr && a.delivery_date! <= endStr;
-      const overduePending = a.delivery_date! < todayStr && a.status !== 'Concluído';
-      return inRange || overduePending;
+      // Busca sem acento nem caixa (ver lib/texto).
+      if (!combinaAlgum([a.what_to_do, a.bloco, op?.name, op?.cliente_nome, a.responsible], q)) return false;
+      if (!periodo.de) return true; // sem período escolhido = tudo
+      const dentro = a.delivery_date! >= periodo.de && a.delivery_date! <= (periodo.ate || periodo.de);
+      // O período FILTRA de verdade; as atrasadas em aberto voltam pelo botão
+      // "+N atrasadas" ao lado do filtro — ver o mesmo raciocínio na tela de
+      // próximas ações do calendário.
+      const atrasadoAberto = a.delivery_date! < todayStr && a.status !== 'Concluído';
+      return dentro || (mostrarAtrasadas && atrasadoAberto);
     }).sort((a, b) => (a.delivery_date ?? '').localeCompare(b.delivery_date ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, rangeFilter, todayStr, endStr, opPorId, search, isMember, soMinhas, myName, responsavelFilter, tipoFiltro]);
+  }, [acoes, periodo, todayStr, opPorId, search, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, mostrarAtrasadas]);
+
+  /** Quantas atrasadas em aberto o período está escondendo agora. */
+  const atrasadasFora = useMemo(() => {
+    if (!periodo.de || mostrarAtrasadas) return 0;
+    const ate = periodo.ate || periodo.de;
+    return acoes.filter((a) => {
+      if (!noEscopo(a)) return false;
+      if (a.delivery_date! >= periodo.de && a.delivery_date! <= ate) return false;
+      return a.delivery_date! < todayStr && a.status !== 'Concluído';
+    }).length;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [acoes, periodo, todayStr, mostrarAtrasadas, opPorId, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro]);
 
   // Calendário: só os filtros de escopo (o mês inteiro, sem período nem busca).
   const calendarAcoes = useMemo(() => acoes.filter(noEscopo),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [acoes, isMember, soMinhas, myName, responsavelFilter, tipoFiltro, opPorId]);
+    [acoes, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, opPorId]);
 
   // A grade do calendário é a mesma das campanhas: traduz operação → evento.
   const paraCalendario = (lista: OperacaoAcao[]) =>
@@ -180,11 +288,14 @@ export default function ProximasAcoesOperacoesPage() {
     qc.invalidateQueries({ queryKey: acoesKey });
   };
 
-  const atribuir = async (id: string, nome: string) => {
+  const atribuir = async (id: string, usuarioId: string) => {
+    const nome = equipe.find((p) => p.id === usuarioId)?.nome ?? '';
     qc.setQueryData<OperacaoAcao[]>(acoesKey, (old) =>
-      old ? old.map((a) => (a.id === id ? { ...a, responsible: nome } : a)) : old);
+      old ? old.map((a) => (a.id === id
+        ? { ...a, responsavel_usuario_id: usuarioId || null, responsible: nome }
+        : a)) : old);
     try {
-      await updateAcao(id, { responsible: nome });
+      await updateAcao(id, { responsavel_usuario_id: usuarioId || null });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao atribuir responsável.');
     }
@@ -193,23 +304,30 @@ export default function ProximasAcoesOperacoesPage() {
 
   const statusClass = (s: string) =>
     s === 'Concluído' ? 'status-concluido' : s === 'Iniciado' ? 'status-iniciado' : 'status-pendente';
+
+  // Arrastar com o DEDO (o `draggable` do HTML só responde a mouse). "Atrasado"
+  // não é status: soltar lá devolve a ação para Pendente, como no desktop.
+  const arrastoToque = useArrastarToque((id, coluna) =>
+    changeStatus(id, coluna === 'Atrasado' ? 'Pendente' : coluna));
   const rowClass = (a: OperacaoAcao) =>
     a.status === 'Concluído' ? 'row-concluido' : a.status === 'Pendente' ? 'row-pendente' : '';
   const classeDaData = (a: OperacaoAcao) => (isAtrasado(a) ? 'text-destructive font-semibold' : '');
 
   // A ação só chega aqui com a operação carregada (o filtro de escopo descarta
   // as órfãs), então não há caso de "operação removida" para tratar.
-  const operacaoBadge = (op: Operacao) => (
-    <span className="rounded-md bg-primary/12 px-2 py-0.5 text-xs font-bold text-primary">
+  // `mini`: no cartão do kanban de celular tudo encolhe um degrau — do `sm:`
+  // para cima volta ao tamanho normal, que é o usado na lista.
+  const operacaoBadge = (op: Operacao, mini = false) => (
+    <span className={`truncate rounded-md bg-primary/12 px-1.5 py-0.5 font-bold text-primary sm:px-2 sm:text-xs ${mini ? 'text-[10px]' : 'text-xs'}`}>
       {op.name}
     </span>
   );
 
-  const tipoBadge = (op?: Operacao) => {
+  const tipoBadge = (op?: Operacao, mini = false) => {
     if (!op) return null;
     const cor = corDoTipo(op.tipo_key);
     return (
-      <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+      <span className={`inline-flex items-center gap-1 truncate rounded-full px-1.5 py-0.5 font-semibold sm:px-2 sm:text-[11px] ${mini ? 'text-[9.5px]' : 'text-[11px]'}`}
         style={{ backgroundColor: `${cor}22`, color: cor }}>
         <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: cor }} />
         {rotuloDoTipo(op.tipo_key)}
@@ -219,24 +337,23 @@ export default function ProximasAcoesOperacoesPage() {
 
   const statusSelect = (a: OperacaoAcao) =>
     canEditAcao(a) ? (
-      <select
+      <Selecao
+        variante="pilula"
         value={a.status}
-        onChange={(e) => changeStatus(a.id, e.target.value)}
-        className={`shrink-0 cursor-pointer rounded-full border-0 px-3 py-1 text-xs font-bold ${statusClass(a.status)}`}
-      >
-        <option value="Pendente">Pendente</option>
-        <option value="Iniciado">Iniciado</option>
-        <option value="Concluído">Concluído</option>
-      </select>
+        onChange={(v) => changeStatus(a.id, v)}
+        options={OPCOES_STATUS_ACAO}
+        className={`shrink-0 rounded-full border-0 px-3 py-1 text-xs font-bold ${statusClass(a.status)}`}
+      />
     ) : (
       <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${statusClass(a.status)}`}>{a.status}</span>
     );
 
-  const responsavelControl = (a: OperacaoAcao) => (
+  const responsavelControl = (a: OperacaoAcao, mini = false) => (
     <ResponsavelPicker
-      value={a.responsible ?? ''}
-      options={responsibleNames}
+      value={a.responsavel_usuario_id ?? ''}
+      pessoas={equipe}
       canEdit={canAssign}
+      mini={mini}
       onChange={(nome) => atribuir(a.id, nome)}
       className="shrink-0"
     />
@@ -289,24 +406,31 @@ export default function ProximasAcoesOperacoesPage() {
         key={a.id}
         draggable={canEditAcao(a)}
         onDragStart={canEditAcao(a) ? (e) => e.dataTransfer.setData('text/plain', a.id) : undefined}
-        className={`glass rounded-lg p-3 shadow-sm transition-shadow hover:shadow-md ${canEditAcao(a) ? 'cursor-grab active:cursor-grabbing' : ''} ${rowClass(a)}`}
+        // Toque: segurar o cartão e arrastar para outra coluna.
+        {...(canEditAcao(a) ? arrastoToque.props(a.id) : {})}
+        // TODOS OS CARTÕES COM A MESMA ALTURA, no celular e no desktop:
+        // cada bloco ocupa um número FIXO de linhas (selo 1, título 2, etapa 1,
+        // rodapé 1) e nada quebra. Antes o título crescia de uma a três linhas
+        // e o quadro ficava com cartões de tamanhos diferentes.
+        className={`glass flex flex-col overflow-hidden rounded-lg p-2 shadow-sm transition-shadow hover:shadow-md sm:p-3 ${canEditAcao(a) ? 'cursor-grab active:cursor-grabbing' : ''} ${rowClass(a)}`}
         style={{ borderLeft: `3px solid ${cor}` }}
+        title={a.what_to_do || undefined}
       >
-        <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-          {operacaoBadge(op)}
-          {isAtrasado(a) && <AlertTriangle className="h-3.5 w-3.5 text-destructive" />}
+        <div className="mb-1 flex h-[17px] min-w-0 items-center gap-1 overflow-hidden sm:mb-1.5 sm:h-[20px] sm:gap-1.5">
+          {operacaoBadge(op, true)}
+          {isAtrasado(a) && <AlertTriangle className="h-3 w-3 shrink-0 text-destructive sm:h-3.5 sm:w-3.5" />}
         </div>
-        <p className="text-sm font-semibold text-foreground">{a.what_to_do || '(sem descrição)'}</p>
-        <p className="mt-0.5 truncate text-xs text-muted-foreground">{a.bloco}</p>
-        <div className="mt-2 flex items-center justify-between">
-          {tipoBadge(op)}
-          <span className={`text-[11px] font-semibold ${isPast(a) && a.status !== 'Concluído' ? 'text-destructive' : 'text-muted-foreground'}`}>
+        <p className="line-clamp-2 h-[30px] text-[11.5px] font-semibold leading-[15px] text-foreground sm:h-[36px] sm:text-sm sm:leading-[18px]">{a.what_to_do || '(sem descrição)'}</p>
+        <p className="mt-0.5 h-[13px] truncate text-[10px] leading-[13px] text-muted-foreground sm:h-[16px] sm:text-xs sm:leading-[16px]">{a.bloco}</p>
+        <div className="mt-1.5 flex h-[18px] items-center justify-between gap-1 sm:mt-2 sm:h-[20px]">
+          {tipoBadge(op, true)}
+          <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isPast(a) && a.status !== 'Concluído' ? 'text-destructive' : 'text-muted-foreground'}`}>
             {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM') : '—'}
           </span>
         </div>
-        {(canAssign || a.responsible) && (
-          <div className="mt-2 border-t border-border/60 pt-2">{responsavelControl(a)}</div>
-        )}
+        {/* Sempre presente, mesmo sem ninguém atribuído: é o que mantém todos
+            os cartões com a mesma altura. */}
+        <div className="mt-1.5 border-t border-border/60 pt-1.5 sm:mt-2 sm:pt-2">{responsavelControl(a, true)}</div>
       </div>
     );
   };
@@ -314,7 +438,9 @@ export default function ProximasAcoesOperacoesPage() {
   const viewBtn = (mode: ViewMode, Icon: typeof List, title: string) => (
     <button
       onClick={() => setViewMode(mode)}
-      className={`rounded-lg p-2 transition-colors ${viewMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
+      // h-10 w-10: a mesma altura dos filtros e da busca, que dividem a linha
+      // com estes botões. Com 32px aqui e 40px ao lado, a faixa parecia torta.
+      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg transition-colors ${viewMode === mode ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent'}`}
       title={title}
     >
       <Icon className="h-4 w-4" />
@@ -332,9 +458,9 @@ export default function ProximasAcoesOperacoesPage() {
   return (
     <div className="max-w-7xl animate-fade-in px-4 pb-6 md:px-8">
       <BarraFixa>
-        <h1 className="mb-3 text-2xl font-bold text-foreground lg:hidden">Próximas Ações</h1>
-
         <div className="flex flex-wrap items-center gap-3">
+          {/* Padrão único de cabeçalho: seletor e filtros em cima; busca e
+              botões de visão juntos na ÚLTIMA linha. */}
           {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
           {isMember && (
             <div className="inline-flex overflow-hidden rounded-lg border border-border">
@@ -348,42 +474,80 @@ export default function ProximasAcoesOperacoesPage() {
               </button>
             </div>
           )}
+          {/* Responsável primeiro, data depois — ver ProximasAcoesPage. */}
           {canAssign && responsibleNames.length > 0 && (
-            <ResponsavelFilter value={responsavelFilter} options={responsibleNames} onChange={setResponsavelFilter} />
+            <ResponsavelFilter
+              compacto
+              workload={workload}
+              className="sm:w-52"
+              value={responsavelFilter} options={responsaveisComAcao} onChange={setResponsavelFilter}
+            />
           )}
-          {/* Tipo de evento: mesma linguagem do filtro da lista de Operações. */}
-          <div className="w-full sm:w-44">
-            <TipoPicker tipos={tiposVisiveis} value={tipoFiltro} onChange={setTipoFiltro} permiteTodos />
-          </div>
+          {/* Cargo de quem é responsável — "o que é do Comercial". */}
+          {canAssign && cargosDisponiveis.length > 0 && (
+            <Selecao
+              className="w-auto shrink-0 sm:w-44"
+              compacto
+              icone={Briefcase}
+              value={cargoFiltro}
+              onChange={setCargoFiltro}
+              vazio="Todos os cargos"
+              title="Filtrar por cargo do responsável"
+              options={cargosDisponiveis}
+            />
+          )}
+          {/* Período com DATA ENTRE, com os atalhos de 7/15/30 dias dentro. */}
           {viewMode !== 'calendar' && (
-            <select
-              value={rangeFilter}
-              onChange={(e) => setRangeFilter(Number(e.target.value))}
-              className="glass-input rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            <FiltroPeriodo valor={periodo} onChange={setPeriodo} atalhos className="sm:w-44" />
+          )}
+          {/* Aviso de que existe coisa vencida que o período está escondendo. */}
+          {viewMode !== 'calendar' && (atrasadasFora > 0 || mostrarAtrasadas) && (
+            <button
+              type="button"
+              onClick={() => setMostrarAtrasadas((v) => !v)}
+              title={mostrarAtrasadas
+                ? 'Mostrando também as atrasadas de fora do período'
+                : `${atrasadasFora} ação(ões) atrasada(s) fora do período`}
+              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[12.5px] font-semibold transition-colors ${
+                mostrarAtrasadas
+                  ? 'border-destructive/60 bg-destructive/10 text-destructive'
+                  : 'border-border text-muted-foreground hover:bg-accent'
+              }`}
             >
-              <option value={0}>Todos os períodos</option>
-              <option value={7}>Próximos 7 dias</option>
-              <option value={15}>Próximos 15 dias</option>
-              <option value={30}>Próximos 30 dias</option>
-            </select>
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline">{mostrarAtrasadas ? 'Atrasadas' : `+${atrasadasFora} atrasadas`}</span>
+            </button>
           )}
-          {viewMode !== 'calendar' && (
-            <div className="relative min-w-[170px] flex-1 sm:max-w-xs">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <input
+          {/* Tipo de evento em ícone, como na lista de Operações. */}
+          <TipoPicker
+            tipos={tiposVisiveis} value={tipoFiltro} onChange={setTipoFiltro}
+            permiteTodos compacto className="sm:w-44"
+          />
+          {/* Na visão calendário, a navegação de mês entra na MESMA linha dos
+              filtros — ela é um filtro (que mês estou vendo). */}
+          {viewMode === 'calendar' && (
+            <div className="flex min-w-0 flex-1 sm:flex-none"><CalendarNav /></div>
+          )}
+
+          {/* ÚLTIMA LINHA: busca (ou o resumo do mês) e os botões de visão
+              juntos. `w-full` quebra a linha no celular; no desktop
+              `sm:contents` devolve tudo à faixa única. */}
+          <div className="flex w-full min-w-0 items-center gap-3 sm:contents">
+            {viewMode === 'calendar' ? (
+              <CalendarSummary acoes={paraCalendario(calendarAcoes)} />
+            ) : (
+              <CampoBusca
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar ação..."
-                className="glass-input w-full rounded-lg py-2.5 pl-9 pr-3 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                onChange={setSearch}
+                placeholder="Buscar ação…"
+                className="min-w-0 flex-1 sm:max-w-xs"
               />
+            )}
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {viewBtn('kanban', LayoutGrid, 'Kanban')}
+              {viewBtn('list', List, 'Lista')}
+              {viewBtn('calendar', CalendarDays, 'Calendário')}
             </div>
-          )}
-          {viewMode === 'calendar' && <CalendarNav />}
-          {viewMode === 'calendar' && <CalendarSummary acoes={paraCalendario(calendarAcoes)} />}
-          <div className="ml-auto flex items-center gap-1">
-            {viewBtn('kanban', LayoutGrid, 'Kanban')}
-            {viewBtn('list', List, 'Lista')}
-            {viewBtn('calendar', CalendarDays, 'Calendário')}
           </div>
         </div>
       </BarraFixa>
@@ -411,10 +575,15 @@ export default function ProximasAcoesOperacoesPage() {
             <p className="text-lg font-semibold text-muted-foreground">Nenhuma ação encontrada</p>
           </div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          // MINI KANBAN no celular: colunas lado a lado numa faixa que rola,
+          // com encaixe por coluna — ver ProximasAcoesPage.
+          <div data-faixa-kanban className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-4 sm:overflow-visible sm:px-0 sm:pb-0 xl:grid-cols-4">
             {KANBAN_COLS.map((col) => (
               <div
                 key={col}
+                // `data-coluna`: é por ele que o arrasto com o DEDO descobre
+                // onde o cartão foi solto (ver use-arrastar-toque).
+                data-coluna={col}
                 onDragOver={(e) => { e.preventDefault(); if (dragOverCol !== col) setDragOverCol(col); }}
                 onDrop={(e) => {
                   e.preventDefault();
@@ -422,15 +591,17 @@ export default function ProximasAcoesOperacoesPage() {
                   const id = e.dataTransfer.getData('text/plain');
                   if (id) changeStatus(id, col === 'Atrasado' ? 'Pendente' : col);
                 }}
-                className={`rounded-xl border p-3 transition-colors ${dragOverCol === col ? 'border-primary bg-primary/[0.05]' : 'border-border bg-muted/20'}`}
+                // 152px no celular: cabem duas colunas inteiras e o começo da
+                // terceira, que é o que faz o quadro parecer um quadro.
+                className={`w-[152px] shrink-0 snap-start rounded-xl border p-2 transition-colors sm:w-auto sm:shrink sm:p-3 ${dragOverCol === col ? 'border-primary bg-primary/[0.05]' : 'border-border bg-muted/20'}`}
               >
-                <div className="mb-3 flex items-center justify-between">
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${col === 'Atrasado' ? 'bg-destructive/15 text-destructive' : statusClass(col)}`}>{col}</span>
-                  <span className="text-xs font-semibold text-muted-foreground">{byStatus[col].length}</span>
+                <div className="mb-2 flex items-center justify-between gap-1 sm:mb-3 sm:gap-2">
+                  <span className={`truncate rounded-full px-1.5 py-0.5 text-[10px] font-bold sm:px-2.5 sm:py-1 sm:text-xs ${col === 'Atrasado' ? 'bg-destructive/15 text-destructive' : statusClass(col)}`}>{col}</span>
+                  <span className="shrink-0 text-[10px] font-semibold text-muted-foreground sm:text-xs">{byStatus[col].length}</span>
                 </div>
-                <div className="space-y-2">
+                <div className="space-y-1.5 sm:space-y-2">
                   {byStatus[col].length === 0 ? (
-                    <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
+                    <p className="rounded-lg border border-dashed border-border px-2 py-4 text-center text-[10px] text-muted-foreground sm:px-3 sm:py-6 sm:text-xs">
                       Arraste ações para cá
                     </p>
                   ) : (

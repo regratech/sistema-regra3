@@ -128,8 +128,6 @@ export default function MeusDadosPage() {
 
   return (
     <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
-      <h1 className="text-2xl md:text-3xl font-bold text-foreground mb-4 lg:hidden">Meus Dados</h1>
-
       <div className="grid gap-6 lg:grid-cols-2">
       <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">

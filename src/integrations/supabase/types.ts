@@ -97,6 +97,30 @@ export type Database = {
           },
         ]
       }
+      cargos: {
+        Row: {
+          created_at: string
+          id: string
+          nome: string
+          ordem: number
+          owner_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          nome: string
+          ordem?: number
+          owner_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          nome?: string
+          ordem?: number
+          owner_id?: string
+        }
+        Relationships: []
+      }
       events: {
         Row: {
           created_at: string
@@ -147,6 +171,7 @@ export type Database = {
       }
       members: {
         Row: {
+          cargo_id: string | null
           created_at: string
           email: string | null
           id: string
@@ -157,6 +182,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          cargo_id?: string | null
           created_at?: string
           email?: string | null
           id?: string
@@ -167,6 +193,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          cargo_id?: string | null
           created_at?: string
           email?: string | null
           id?: string

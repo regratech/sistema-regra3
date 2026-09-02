@@ -10,11 +10,12 @@ import {
   FUNCIONALIDADES_VISIVEIS, criarGrupo, atualizarGrupo,
   type FuncionalidadeKey, type GrupoAcesso,
 } from '@/lib/permissoes';
+import { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 
 interface Props {
@@ -77,12 +78,11 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Coluna com miolo rolável: o rodapé com "Salvar" fica sempre à vista,
           por mais que a lista de funcionalidades cresça. */}
-      <DialogContent className="glass-strong flex max-h-[90vh] flex-col sm:max-w-lg">
+      <DialogContent className="glass-strong flex flex-col sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{grupo ? 'Editar grupo' : 'Novo grupo de acesso'}</DialogTitle>
-          <DialogDescription>
-            Marque as funcionalidades que os buffets deste grupo poderão usar.
-          </DialogDescription>
+          <TituloComDica dica="Marque as funcionalidades que os buffets deste grupo poderão usar.">
+            {grupo ? 'Editar grupo' : 'Novo grupo de acesso'}
+          </TituloComDica>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">

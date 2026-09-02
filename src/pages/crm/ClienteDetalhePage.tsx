@@ -3,11 +3,11 @@
 // telefônica — cliente sem próxima ação marcada aparece como esquecido.
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowLeft, MessageCircle, Pencil, Plus, Trash2, UserPlus, Clock, AlertTriangle,
-  ChevronDown, Handshake,
+  ChevronDown, Handshake, CalendarCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -22,13 +22,16 @@ import { useEscopo } from '@/contexts/CrmEscopoContext';
 import {
   criarInteracao, excluirContato, excluirInteracao, salvarContato,
 } from '@/lib/crm-store';
+import { getOperacoesDoCliente } from '@/lib/operacoes-store';
 import {
   ETAPAS_FUNIL, ORIGENS, PAPEIS_CONTATO, STATUS_CLIENTE, TIPOS_INTERACAO, formatBRL,
-  formatData, labelDe, linkWhatsapp, mascaraDocumento, mascaraTelefone,
+  formatData, labelDe, linkWhatsapp, mascaraDocumento, mascaraTelefone, telefoneValidoOuVazio,
   type ClienteContato, type TipoInteracao,
 } from '@/lib/crm';
+import TelefoneInput from '@/components/TelefoneInput';
+import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 
-type AbaFicha = 'dados' | 'contatos' | 'negocios' | 'historico';
+type AbaFicha = 'dados' | 'contatos' | 'negocios' | 'operacoes' | 'historico';
 
 /** Quantos dias o negócio passou nesta etapa (até a próxima, ou até hoje). */
 function diasNaEtapa(desde: string, ate: string | undefined) {
@@ -85,14 +88,16 @@ export default function ClienteDetalhePage() {
         <div className="flex gap-2">
           {wa && (
             <Button asChild variant="outline">
-              <a href={wa} target="_blank" rel="noreferrer">
-                <MessageCircle className="mr-1.5 h-4 w-4" /> WhatsApp
+              <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp">
+                <MessageCircle className="h-4 w-4" />
+                <span className="hidden sm:inline">WhatsApp</span>
               </a>
             </Button>
           )}
           {podeEditar && (
-            <Button onClick={() => setEditando(true)}>
-              <Pencil className="mr-1.5 h-4 w-4" /> Editar
+            <Button onClick={() => setEditando(true)} title="Editar cliente">
+              <Pencil className="h-4 w-4" />
+              <span className="hidden sm:inline">Editar</span>
             </Button>
           )}
         </div>
@@ -121,6 +126,7 @@ export default function ClienteDetalhePage() {
           { value: 'dados' as const,     label: 'Dados' },
           { value: 'contatos' as const,  label: 'Contatos' },
           { value: 'negocios' as const,  label: 'Negócios' },
+          { value: 'operacoes' as const, label: 'Operações' },
           { value: 'historico' as const, label: 'Histórico' },
         ]}
         ativa={aba}
@@ -129,6 +135,7 @@ export default function ClienteDetalhePage() {
 
       {aba === 'dados' && <AbaDados cliente={cliente} />}
       {aba === 'negocios' && <AbaNegocios clienteId={cliente.id} />}
+      {aba === 'operacoes' && <AbaOperacoes clienteId={cliente.id} />}
       {aba === 'contatos' && <AbaContatos clienteId={cliente.id} empresaId={cliente.empresa_id} podeEditar={podeEditar} />}
       {aba === 'historico' && <AbaHistorico clienteId={cliente.id} empresaId={cliente.empresa_id} podeEditar={podeEditar} />}
 
@@ -192,6 +199,72 @@ function AbaDados({ cliente }: { cliente: NonNullable<ReturnType<typeof useClien
 // ── Negócios ────────────────────────────────────────────────────────────────
 
 /** Todas as negociações do cliente; cada uma abre a trilha de etapas. */
+/**
+ * Operações deste cliente — os eventos que saíram do papel e foram executados.
+ *
+ * É o outro lado da história que a aba Negócios conta: lá está o que foi
+ * negociado, aqui o que virou evento de verdade. As duas juntas respondem
+ * "quanto esse cliente já rendeu" sem ninguém cruzar planilha.
+ */
+function AbaOperacoes({ clienteId }: { clienteId: string }) {
+  const { data: operacoes, isLoading } = useQuery({
+    queryKey: ['operacoes-do-cliente', clienteId],
+    queryFn: () => getOperacoesDoCliente(clienteId),
+  });
+
+  if (isLoading) {
+    return <p className="text-[13px] text-muted-foreground">Carregando…</p>;
+  }
+
+  if (!operacoes?.length) {
+    return (
+      <Vazio
+        icone={CalendarCheck}
+        titulo="Nenhuma operação"
+        descricao="Quando um evento deste cliente for executado, ele aparece aqui com data, valor e local."
+      />
+    );
+  }
+
+  const total = operacoes.reduce((s, o) => s + (o.valor_proposta ?? 0), 0);
+  const convidados = operacoes.reduce((s, o) => s + (o.convidados ?? 0), 0);
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-xl border border-border px-4 py-2.5 text-[12.5px] text-muted-foreground">
+        <span><strong className="text-foreground">{operacoes.length}</strong> operação(ões)</span>
+        {convidados > 0 && <span><strong className="text-foreground">{convidados}</strong> convidados no total</span>}
+        <span>Valor somado: <strong className="text-foreground">{formatBRL(total)}</strong></span>
+      </div>
+
+      <ol className="space-y-2">
+        {operacoes.map((o) => (
+          <li key={o.id} className="rounded-xl border border-border">
+            <Link to={`/operacoes/${o.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/30">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-semibold text-foreground">
+                  {o.name}
+                </span>
+                <span className="block truncate text-[12px] text-muted-foreground">
+                  {[
+                    formatData(o.event_date),
+                    o.titulo_negocio,
+                    o.local_evento,
+                    o.convidados != null && `${o.convidados} convidados`,
+                  ].filter(Boolean).join(' · ')}
+                </span>
+              </span>
+              <span className="shrink-0 text-[13px] font-semibold text-foreground">
+                {o.valor_proposta != null ? formatBRL(o.valor_proposta) : ''}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function AbaNegocios({ clienteId }: { clienteId: string }) {
   const { data: negocios, isLoading } = useLeadsDoCliente(clienteId);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -326,6 +399,10 @@ function AbaContatos({
 
   async function salvar() {
     if (!form?.nome?.trim()) { toast.error('Informe o nome do contato.'); return; }
+    if (!telefoneValidoOuVazio(form.telefone)) {
+      toast.error('O telefone não é um número válido.', { description: 'Confira o país e o número.' });
+      return;
+    }
     try {
       await salvarContato({
         ...form,
@@ -333,6 +410,9 @@ function AbaContatos({
         cliente_id: clienteId,
         nome: form.nome.trim(),
         telefone: form.telefone ?? null,
+        // Texto livre só quando o papel É "Outro": senão fica lixo de uma
+        // escolha que não existe mais.
+        papel_outro: ehOutro(form.papel) ? (form.papel_outro?.trim() || null) : null,
       });
       recarregar();
       setForm(null);
@@ -345,8 +425,9 @@ function AbaContatos({
   return (
     <div className="space-y-3">
       {podeEditar && (
-        <Button variant="outline" onClick={() => setForm({ principal: false })}>
-          <UserPlus className="mr-1.5 h-4 w-4" /> Adicionar contato
+        <Button variant="outline" onClick={() => setForm({ principal: false })} title="Adicionar contato">
+          <UserPlus className="h-4 w-4" />
+          <span className="hidden sm:inline">Adicionar contato</span>
         </Button>
       )}
 
@@ -390,7 +471,7 @@ function AbaContatos({
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{form?.id ? 'Editar contato' : 'Novo contato'}</DialogTitle></DialogHeader>
           <Grade>
-            <Campo label="Nome *" className="sm:col-span-2">
+            <Campo label="Nome *" className="col-span-2">
               <Texto
                 value={form?.nome ?? ''}
                 onChange={(e) => setForm((f) => ({ ...(f ?? {}), nome: e.target.value }))}
@@ -398,21 +479,23 @@ function AbaContatos({
               />
             </Campo>
             <Campo label="Papel">
-              <Selecao
+              <SelecaoComOutro
                 value={form?.papel ?? ''}
                 onChange={(v) => setForm((f) => ({ ...(f ?? {}), papel: v || null }))}
+                outro={form?.papel_outro ?? ''}
+                onOutroChange={(v) => setForm((f) => ({ ...(f ?? {}), papel_outro: v }))}
                 vazio="—"
                 options={PAPEIS_CONTATO.map((p) => ({ value: p, label: p }))}
+                rotuloOutro="Qual é o papel?"
               />
             </Campo>
-            <Campo label="Telefone">
-              <Texto
-                value={mascaraTelefone(form?.telefone ?? '')}
-                onChange={(e) => setForm((f) => ({ ...(f ?? {}), telefone: e.target.value.replace(/\D/g, '') }))}
-                inputMode="tel"
+            <Campo label="Telefone" className="col-span-2">
+              <TelefoneInput
+                value={form?.telefone ?? ''}
+                onChange={(v) => setForm((f) => ({ ...(f ?? {}), telefone: v }))}
               />
             </Campo>
-            <Campo label="E-mail" className="sm:col-span-2">
+            <Campo label="E-mail" className="col-span-2">
               <Texto
                 type="email"
                 value={form?.email ?? ''}
@@ -499,7 +582,7 @@ function AbaHistorico({
             <Campo label="Tipo">
               <Selecao value={tipo} onChange={(v) => setTipo(v as TipoInteracao)} options={TIPOS_INTERACAO} />
             </Campo>
-            <Campo label="Próxima ação" className="sm:col-span-2">
+            <Campo label="Próxima ação" className="col-span-2">
               <Texto
                 value={proximaAcao}
                 onChange={(e) => setProximaAcao(e.target.value)}
@@ -514,8 +597,9 @@ function AbaHistorico({
             <Campo label="Fazer até">
               <Texto type="date" value={proximaEm} onChange={(e) => setProximaEm(e.target.value)} />
             </Campo>
-            <Button onClick={registrar} disabled={salvando} className="ml-auto">
-              <Plus className="mr-1.5 h-4 w-4" /> Registrar
+            <Button onClick={registrar} disabled={salvando} className="ml-auto" title="Registrar interação">
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Registrar</span>
             </Button>
           </div>
         </div>

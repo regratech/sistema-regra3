@@ -48,6 +48,21 @@
     --petrol: 189 37% 38%;           /* #3E7C86 */
     --terracota: 20 43% 51%;         /* #B26E4A */
 
+    /*
+      O VERDE do dinheiro que sobra.
+
+      A paleta da marca não tem verde: o `success` dela é DOURADO (a cor de
+      "concluído"), e num painel financeiro dourado ao lado de âmbar e terracota
+      não distingue a boa notícia de mais um aviso. Este é o mesmo verde que o
+      módulo já usava solto em "Pago" e "Recebido"; virou token para parar de
+      ser reescrito à mão em cada tela.
+
+      Fica próximo do petróleo em matiz de propósito — é a família fria da
+      paleta —, mas bem mais saturado, para nunca serem confundidos lado a lado
+      na mesma barra.
+    */
+    --lucro: 160 72% 34%;            /* #189462 — verde do resultado */
+
     --success: 36 72% 47%;           /* dourado — concluído / ativo */
     --success-foreground: 40 60% 12%;
 
@@ -103,6 +118,43 @@
   }
   .no-scrollbar::-webkit-scrollbar {
     display: none;
+  }
+
+  /* Barra de rolagem discreta para as listas dos dropdowns. A barra padrão do
+     Windows é larga e cinza-clara: dentro de um menu pequeno ela rouba a
+     atenção do conteúdo. Aqui ela é fina, do tom da borda, e só ganha contraste
+     quando o ponteiro está em cima. */
+  .scroll-fino {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(220 13% 82%) transparent;
+  }
+  .scroll-fino::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .scroll-fino::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-fino::-webkit-scrollbar-thumb {
+    background-color: hsl(220 13% 84%);
+    border: 2px solid transparent;
+    background-clip: content-box;
+    border-radius: 999px;
+  }
+  .scroll-fino:hover::-webkit-scrollbar-thumb {
+    background-color: hsl(220 10% 72%);
+  }
+
+  /* Superfície comum de TODO menu suspenso do app (popover, dropdown, combos).
+     Fica num só lugar para que lista de filtro, seletor de cliente e menu de
+     ações tenham a mesma cara — dropdown com sombra diferente em cada tela é o
+     que faz um sistema parecer remendado. */
+  .superficie-menu {
+    background: hsl(var(--popover));
+    border: 1px solid hsl(220 13% 88%);
+    box-shadow:
+      0 1px 2px hsl(220 20% 40% / 0.06),
+      0 12px 28px -10px hsl(220 20% 30% / 0.22);
   }
 
   .glass {
@@ -164,4 +216,20 @@
      Iniciado: branco (normal); Pendente: vermelho R3 */
   .row-concluido { background: hsl(210 20% 96%) !important; border-left: 3px solid hsl(210 14% 84%); }
   .row-pendente  { background: hsl(45 93% 47% / 0.09) !important; border-left: 3px solid hsl(45 93% 47% / 0.8); }
+}
+
+/* ---------------------------------------------------------------------------
+   Kanban no celular: arrastar cartão com o dedo (ver use-arrastar-toque.ts).
+   Fora de @layer de propósito — precisa vencer as utilitárias de borda/fundo
+   que a coluna já usa.
+   -------------------------------------------------------------------------- */
+[data-cartao-kanban] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.coluna-alvo {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--primary) / 0.07);
 }

@@ -13,6 +13,8 @@ import type { Buffet } from '@/lib/crm';
 export const MEU = 'meu';
 export const TODOS = 'todos';
 const KEY = 'r3.crmEscopo';
+/** Mesma escolha, com o id do dono — é o que as outras abas leem. */
+const KEY_USUARIO = 'r3.adminSelectedUser';
 
 interface EscopoCrm {
   valor: string;                 // 'meu' | 'todos' | <empresa_id>
@@ -64,12 +66,21 @@ export function CrmEscopoProvider({ children }: { children: ReactNode }) {
     queryFn: listarBuffets,
   });
 
+  const lista = useMemo(() => buffets ?? [], [buffets]);
+
   const setValor = (v: string) => {
     setSalvo(v);
     try { localStorage.setItem(KEY, v); } catch { /* segue só em memória */ }
-  };
 
-  const lista = useMemo(() => buffets ?? [], [buffets]);
+    // Espelha no seletor de USUÁRIO das outras abas (Operações, Próximas
+    // Ações, Calendário): é a mesma pessoa com outro nome, e sem isto o admin
+    // reescolhia o buffet toda vez que trocava de módulo.
+    const alvo = v === TODOS ? null : lista.find((b) => b.empresa_id === (v === MEU ? empresaId : v));
+    try {
+      if (alvo?.dono_user_id) localStorage.setItem(KEY_USUARIO, alvo.dono_user_id);
+      else if (v === TODOS) localStorage.removeItem(KEY_USUARIO);
+    } catch { /* segue só em memória */ }
+  };
 
   const bruto = !isAdmin ? MEU : (salvo ?? TODOS);   // admin começa vendo o todo
   const ehEspecifico = bruto !== MEU && bruto !== TODOS;

@@ -4,7 +4,7 @@
 import { db, supabase } from '@/integrations/supabase/client';
 import { v4 } from './uuid';
 import type {
-  Cliente, ClienteContato, Fornecedor, FornecedorDocumento,
+  Cliente, ClienteContato, Fornecedor,
   Interacao, Lead, TipoEvento, TipoFornecedor, EtapaFunil, UsuarioCrm, Buffet,
   DocumentoCrm, DonoDocumento, EtapaDoLead,
 } from './crm';
@@ -97,7 +97,11 @@ export async function buscarDuplicado(
   ignorarId?: string
 ): Promise<Cliente | null> {
   const alvos: string[] = [];
-  if (telefone) alvos.push(`telefone.eq.${telefone}`);
+  // Telefone casa pelo FINAL do número, não pela string inteira: o cadastro
+  // antigo está gravado como número nacional ("11987650001") e o novo em E.164
+  // ("+5511987650001"). Comparar tudo faria o mesmo telefone parecer dois.
+  const fim = (telefone ?? '').replace(/\D/g, '').slice(-8);
+  if (fim.length === 8) alvos.push(`telefone.like.%${fim}`);
   if (documento) alvos.push(`documento.eq.${documento}`);
   if (!alvos.length) return null;
 
@@ -327,14 +331,34 @@ export async function excluirLead(id: string): Promise<void> {
 
 // ── Apoio ─────────────────────────────────────────────────────────────────
 
-export async function listarTiposEvento(): Promise<TipoEvento[]> {
-  const { data, error } = await db().from('dim_tipo_evento').select('id, nome').order('nome');
+/**
+ * Tipos de evento do buffet. O filtro por empresa não é enfeite: cada buffet
+ * tem o seu catálogo com os mesmos 8 nomes, então sem ele o admin via
+ * "Casamento" três vezes no dropdown, uma por buffet.
+ */
+export async function listarTiposEvento(empresaFiltro?: string | null): Promise<TipoEvento[]> {
+  const { data, error } = await porEmpresa(
+    db().from('dim_tipo_evento').select('id, nome'), empresaFiltro
+  ).order('nome');
   if (error) throw error;
   return (data ?? []) as TipoEvento[];
 }
 
-export async function listarUsuarios(): Promise<UsuarioCrm[]> {
-  const { data, error } = await db().from('usuario').select('id, nome, perfil').order('nome');
+/**
+ * Pessoas do buffet: o dono mais toda a equipe (calendario.members, espelhada
+ * aqui pelo gatilho `membro_espelha_no_crm`). É a lista de quem pode ser
+ * responsável por um cliente ou por um negócio.
+ *
+ * O filtro por empresa importa para o ADMIN: sem ele, o dropdown misturaria a
+ * equipe de todos os buffets.
+ */
+export async function listarUsuarios(empresaFiltro?: string | null): Promise<UsuarioCrm[]> {
+  // Só quem tem LOGIN (auth_user_id): esta lista alimenta os seletores de
+  // responsável (negócio, cliente) — atribuir a alguém que não abre o sistema
+  // criava trabalho que ninguém via. Mesma regra de getEquipeDoBuffet.
+  const { data, error } = await porEmpresa(
+    db().from('usuario').select('id, nome, perfil'), empresaFiltro
+  ).not('auth_user_id', 'is', null).order('nome');
   if (error) throw error;
   return (data ?? []) as UsuarioCrm[];
 }

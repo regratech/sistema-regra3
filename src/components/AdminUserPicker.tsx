@@ -5,6 +5,7 @@ import {
   Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
 import { Users, ChevronDown } from 'lucide-react';
+import { filtroCmdk } from '@/lib/texto';
 
 // Seletor de usuário (admin): combobox com busca por nome/e-mail e foto.
 export default function AdminUserPicker({
@@ -29,20 +30,29 @@ export default function AdminUserPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <button className="glass-input inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-foreground">
+        {/* No celular sobra o avatar: o nome ocupava metade da barra e empurrava
+            busca e filtros para linhas extras. Mesmo padrão do seletor de
+            buffet do CRM — o nome volta a partir de `sm`. */}
+        <button
+          title={selected ? `Usuário: ${selected.name || selected.email}` : 'Selecionar usuário'}
+          className="glass-input inline-flex h-10 shrink-0 items-center gap-2 rounded-lg px-2.5 text-sm font-medium text-foreground sm:px-3"
+        >
           {selected ? (
             <>
               {avatar(selected, 'h-6 w-6')}
-              <span className="max-w-[150px] truncate">{selected.name || selected.email}</span>
+              <span className="hidden max-w-[150px] truncate sm:inline">{selected.name || selected.email}</span>
             </>
           ) : (
-            <><Users className="h-4 w-4 text-muted-foreground" /> Selecionar usuário</>
+            <>
+              <Users className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="hidden sm:inline">Selecionar usuário</span>
+            </>
           )}
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
-        <Command filter={(v, s) => (v.toLowerCase().includes(s.toLowerCase()) ? 1 : 0)}>
+        <Command filter={filtroCmdk}>
           <CommandInput placeholder="Buscar por nome ou e-mail..." />
           <CommandList>
             <CommandEmpty>Nenhum usuário encontrado.</CommandEmpty>

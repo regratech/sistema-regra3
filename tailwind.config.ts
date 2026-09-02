@@ -58,6 +58,13 @@ export default {
           DEFAULT: "hsl(var(--warning))",
           foreground: "hsl(var(--warning-foreground))",
         },
+        // Os dois acentos da paleta R3. Já existiam como variável no
+        // index.css, mas sem entrada aqui só dava para usá-los por
+        // `bg-[hsl(var(--petrol))]` — o que espalha a definição da marca por
+        // arquivos de tela em vez de mantê-la num lugar só.
+        petrol: "hsl(var(--petrol))",
+        terracota: "hsl(var(--terracota))",
+        lucro: "hsl(var(--lucro))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

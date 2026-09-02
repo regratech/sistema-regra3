@@ -25,6 +25,9 @@ const OperacoesPage = lazy(() => import("./pages/OperacoesPage"));
 const OperacaoDetalhePage = lazy(() => import("./pages/OperacaoDetalhePage"));
 const ProximasAcoesOperacoesPage = lazy(() => import("./pages/ProximasAcoesOperacoesPage"));
 const EditarAcoesEventosPage = lazy(() => import("./pages/EditarAcoesEventosPage"));
+const PainelFinanceiroPage = lazy(() => import("./pages/financeiro/PainelPage"));
+const CustosFixosPage = lazy(() => import("./pages/financeiro/CustosFixosPage"));
+const FaturamentoPage = lazy(() => import("./pages/financeiro/FaturamentoPage"));
 const CrmLayout = lazy(() => import("./pages/crm/CrmLayout"));
 const FunilPage = lazy(() => import("./pages/crm/FunilPage"));
 const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
@@ -128,7 +131,7 @@ function AppRoutes() {
       {comApp && <TopBar />}
       {/* `pt-14` em todos os tamanhos: no desktop reserva o TopBar, no celular
           a barra da marca/menu — as duas são fixas e têm a mesma altura. */}
-      <main className={comApp ? "min-h-screen pt-14 lg:pl-[56px]" : ""}>
+      <main className={comApp ? "min-h-screen pt-14 lg:pl-[48px] lg:pt-11" : ""}>
         <Suspense fallback={<PageSpinner />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
@@ -147,6 +150,13 @@ function AppRoutes() {
           <Route path="/operacoes/:id" element={<ProtectedRoute feature="operacoes"><OperacaoDetalhePage /></ProtectedRoute>} />
           <Route path="/operacoes-acoes" element={<ProtectedRoute feature="operacoes_acoes"><ProximasAcoesOperacoesPage /></ProtectedRoute>} />
           <Route path="/editar-acoes-eventos" element={<ProtectedRoute><EditarAcoesEventosPage /></ProtectedRoute>} />
+          {/* Módulo Financeiro. Cada tela é uma rota própria (aparecem no
+              submenu da barra lateral); a raiz cai no painel, que é a leitura
+              que o dono abre primeiro. */}
+          <Route path="/financeiro" element={<Navigate to="/financeiro/painel" replace />} />
+          <Route path="/financeiro/painel" element={<ProtectedRoute feature="financeiro"><PainelFinanceiroPage /></ProtectedRoute>} />
+          <Route path="/financeiro/custos" element={<ProtectedRoute feature="financeiro"><CustosFixosPage /></ProtectedRoute>} />
+          <Route path="/financeiro/faturamento" element={<ProtectedRoute feature="financeiro"><FaturamentoPage /></ProtectedRoute>} />
           <Route path="/crm" element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>
             <Route index element={<Navigate to="/crm/funil" replace />} />
             <Route path="funil" element={<FunilPage />} />

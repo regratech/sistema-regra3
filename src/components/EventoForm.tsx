@@ -3,11 +3,14 @@ import {
   saveEvento, getEvento, updateEvento, propagateNewEvent, instantiateTemplatesForEvent,
 } from '@/lib/supabase-store';
 import { useAuth } from '@/contexts/AuthContext';
-import { CalendarIcon, ToggleLeft, ToggleRight, Eye, EyeOff } from 'lucide-react';
+import { CalendarIcon, ToggleLeft, ToggleRight, Eye, EyeOff, Check, X, Loader2 } from 'lucide-react';
+import { Switch } from '@/components/ui/switch';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useEventCategories } from '@/hooks/use-event-categories';
+import InfoDica from '@/components/InfoDica';
 import { toast } from 'sonner';
+import Selecao from '@/components/Selecao';
 
 // Formulário de evento reutilizável — usado na página (/eventos/novo, edição)
 // e no modal "Novo evento" do calendário. Não inclui título nem container:
@@ -146,50 +149,51 @@ export default function EventoForm({
       {isAdmin && (
         <div>
           <label className="mb-1.5 block text-sm font-semibold text-foreground">Potencial de venda</label>
-          <select
+          <Selecao
             value={potencial}
-            onChange={e => setPotencial(e.target.value)}
-            className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-          >
-            <option value="">Médio (padrão)</option>
-            <option value="Alto">Alto</option>
-            <option value="Médio">Médio</option>
-            <option value="Baixo">Baixo</option>
-          </select>
+            onChange={setPotencial}
+            vazio="Médio (padrão)"
+            className="w-full px-4 py-2.5 text-sm font-medium"
+            options={[
+              { value: 'Alto', label: 'Alto' },
+              { value: 'Médio', label: 'Médio' },
+              { value: 'Baixo', label: 'Baixo' },
+            ]}
+          />
         </div>
       )}
 
       <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Categoria do evento</label>
-        <select
+        <label className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-foreground">
+          Categoria do evento
+          {!isEdit && (
+            <InfoDica rotulo="Sobre a categoria do evento">
+              O evento receberá o pacote de ações recomendado para esta categoria/subcategoria.
+            </InfoDica>
+          )}
+        </label>
+        <Selecao
           value={categoria}
-          onChange={e => { setCategoria(e.target.value); setSubcategoria(''); }}
-          className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-        >
-          <option value="">Selecione...</option>
-          {Object.entries(eventCategories).map(([key, cat]) => (
-            <option key={key} value={key}>{cat.label}</option>
-          ))}
-        </select>
-        {!isEdit && (
-          <p className="mt-1 text-xs text-muted-foreground">
-            O evento receberá o pacote de ações recomendado para esta categoria/subcategoria.
-          </p>
-        )}
+          onChange={(v) => { setCategoria(v); setSubcategoria(''); }}
+          placeholder="Selecione…"
+          className="w-full px-4 py-2.5 text-sm font-medium"
+          options={Object.entries(eventCategories).map(([key, cat]) => ({
+            value: key, label: cat.label, cor: cat.color,
+          }))}
+        />
       </div>
       {categoria && (
         <div>
           <label className="mb-1.5 block text-sm font-semibold text-foreground">Subcategoria</label>
-          <select
+          <Selecao
             value={subcategoria}
-            onChange={e => setSubcategoria(e.target.value)}
-            className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-          >
-            <option value="">Selecione...</option>
-            {(eventCategories[categoria]?.subcategories ?? []).map(sub => (
-              <option key={sub} value={sub}>{sub}</option>
-            ))}
-          </select>
+            onChange={setSubcategoria}
+            placeholder="Selecione…"
+            className="w-full px-4 py-2.5 text-sm font-medium"
+            options={(eventCategories[categoria]?.subcategories ?? []).map((sub) => ({
+              value: sub, label: sub,
+            }))}
+          />
         </div>
       )}
 
@@ -207,55 +211,56 @@ export default function EventoForm({
         </div>
       )}
 
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Ações ativadas</label>
-        <button
-          type="button"
-          onClick={() => setAcoesAtivas(!acoesAtivas)}
-          className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${
-            acoesAtivas ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
-          }`}
-        >
-          {acoesAtivas ? (
-            <><ToggleRight className="h-4 w-4" /> Ações ativadas</>
-          ) : (
-            <><ToggleLeft className="h-4 w-4" /> Ações desativadas</>
-          )}
-        </button>
-        <p className="mt-1 text-xs text-muted-foreground">Desativar oculta as ações sem excluí-las.</p>
+      {/*
+        Liga/desliga de verdade (Switch), não etiqueta clicável: a etiqueta
+        mostrava o estado ATUAL e ninguém sabia dizer se clicar ligava ou
+        desligava. O switch mostra o estado e o gesto ao mesmo tempo.
+      */}
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
+          {acoesAtivas
+            ? <ToggleRight className="h-4 w-4 shrink-0 text-success" />
+            : <ToggleLeft className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          <span className="truncate">Ações ativadas</span>
+          <InfoDica rotulo="Sobre as ações ativadas">
+            Desativar oculta as ações sem excluí-las.
+          </InfoDica>
+        </span>
+        <Switch checked={acoesAtivas} onCheckedChange={setAcoesAtivas} className="shrink-0 data-[state=checked]:bg-success" />
       </div>
 
-      <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Visibilidade na listagem</label>
-        <button
-          type="button"
-          onClick={() => setOculta(!oculta)}
-          className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold transition-colors ${
-            !oculta ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
-          }`}
-        >
-          {!oculta ? (
-            <><Eye className="h-4 w-4" /> Visível</>
-          ) : (
-            <><EyeOff className="h-4 w-4" /> Oculta</>
-          )}
-        </button>
-        <p className="mt-1 text-xs text-muted-foreground">Datas ocultas não aparecem na listagem principal.</p>
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
+        <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
+          {!oculta
+            ? <Eye className="h-4 w-4 shrink-0 text-success" />
+            : <EyeOff className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          <span className="truncate">Visível na listagem</span>
+          <InfoDica rotulo="Sobre a visibilidade na listagem">
+            Datas ocultas não aparecem na listagem principal.
+          </InfoDica>
+        </span>
+        {/* O estado guardado é `oculta`; o switch fala em "visível", que é como
+            a pessoa pensa. Daí a inversão nos dois sentidos. */}
+        <Switch checked={!oculta} onCheckedChange={(v) => setOculta(!v)} className="shrink-0 data-[state=checked]:bg-success" />
       </div>
 
       <div className="flex gap-3 pt-2">
         <button
           type="submit"
           disabled={saving}
-          className="rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110 disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110 disabled:opacity-60"
         >
+          {saving
+            ? <Loader2 className="h-4 w-4 animate-spin" />
+            : <Check className="h-4 w-4" />}
           {saving ? 'Salvando...' : 'Salvar evento'}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg bg-muted px-6 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
+          className="inline-flex items-center gap-1.5 rounded-md bg-muted px-6 py-2.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
         >
+          <X className="h-4 w-4" />
           Cancelar
         </button>
       </div>

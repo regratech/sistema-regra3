@@ -4,7 +4,7 @@
 // uma lista fechada é ruim. Além da busca, oferece "criar novo grupo" ali
 // mesmo — o admin classifica um cliente novo sem sair da tela.
 import { useState } from 'react';
-import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import { Check, ChevronDown, Plus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
@@ -49,7 +49,7 @@ export default function GrupoPicker({
           <span className={cn('truncate text-left', !atual && 'text-muted-foreground')}>
             {atual?.name ?? placeholder}
           </span>
-          <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
       {/*

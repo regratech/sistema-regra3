@@ -1,25 +1,26 @@
 // Formulário de operação em POPUP — criar e editar sem sair da lista.
 // Em telas baixas o conteúdo rola dentro do diálogo (max-h + overflow), então
 // o formulário inteiro continua alcançável no celular.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
-import { getMyMembers } from '@/lib/supabase-store';
 import {
-  getTipos, getClientesSugestoes, criarOperacao, updateOperacao,
+  getTipos, empresaDoDono, getEquipeDoBuffet, criarOperacao, updateOperacao,
   COR_TIPO_PADRAO, type Operacao,
 } from '@/lib/operacoes-store';
-import ComboboxBusca from '@/components/ComboboxBusca';
+import ClientePicker from '@/components/crm/ClientePicker';
+import LocalInput from '@/components/LocalInput';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
+import { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
-import { Lock } from 'lucide-react';
+import { Check, Loader2, Lock, X } from 'lucide-react';
 
 interface Props {
   open: boolean;
@@ -32,11 +33,27 @@ interface Props {
    * componente monta junto com a página e não é remontado a cada troca.
    */
   buffetId?: string | null;
+  /**
+   * Operação NOVA já preenchida. Usado quando um negócio é fechado no funil:
+   * o que foi vendido (cliente, valor, data, local, convidados) vira o ponto de
+   * partida da execução, em vez de ser redigitado.
+   */
+  inicial?: {
+    lead_id: string;
+    cliente_id: string | null;
+    cliente_nome: string;
+    name?: string;
+    titulo_negocio?: string;
+    event_date?: string;
+    convidados?: number | null;
+    valor_proposta?: number | null;
+    local_evento?: string;
+  } | null;
   /** Chamado após salvar (na criação recebe a operação nova). */
   onSalvo?: (op: Operacao) => void;
 }
 
-export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffetId, onSalvo }: Props) {
+export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffetId, inicial, onSalvo }: Props) {
   const editando = !!operacao;
   const qc = useQueryClient();
   const { isAdmin } = useOperacoesEscopo();
@@ -46,7 +63,12 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
   const [eventDate, setEventDate] = useState('');
   const [name, setName] = useState('');
   const [tipoKey, setTipoKey] = useState('');
-  const [cliente, setCliente] = useState('');
+  // Cliente agora é vínculo com o CRM. O nome anda junto só como cópia, para as
+  // telas que ainda leem `cliente_nome`.
+  const [clienteId, setClienteId] = useState<string | null>(null);
+  const [clienteNome, setClienteNome] = useState('');
+  /** Negociação que originou esta operação. Nunca editável na tela: é história. */
+  const [leadId, setLeadId] = useState<string | null>(null);
   const [titulo, setTitulo] = useState('');
   const [convidados, setConvidados] = useState('');
   const [valor, setValor] = useState('');
@@ -56,34 +78,47 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
   const [salvando, setSalvando] = useState(false);
 
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos-ativos'], enabled: open, queryFn: () => getTipos(true) });
-  const { data: clientes = [] } = useQuery({
-    queryKey: ['operacao-clientes', donoId], enabled: open && !!donoId, queryFn: () => getClientesSugestoes(donoId),
+  // Buffet dono → empresa do CRM: é ela que diz de quem são os clientes.
+  const { data: empresaId = null } = useQuery({
+    queryKey: ['empresa-do-dono', donoId], enabled: open && !!donoId, queryFn: () => empresaDoDono(donoId),
   });
-  const { data: membros = [] } = useQuery({
-    queryKey: ['membros', donoId], enabled: open && !!donoId, queryFn: () => getMyMembers(donoId),
+  // Equipe como PESSOAS do buffet (id + nome), não como lista de nomes: o
+  // responsável agora é vínculo.
+  const { data: equipe = [] } = useQuery({
+    queryKey: ['equipe-do-buffet', empresaId],
+    enabled: open && !!empresaId,
+    queryFn: () => getEquipeDoBuffet(empresaId!),
   });
-  const nomesEquipe = useMemo(() => membros.map((m) => m.name), [membros]);
 
   // Recarrega os campos a cada abertura (nova operação ou edição de outra).
+  // Ao criar, `inicial` (negócio fechado no funil) entra como ponto de partida.
   useEffect(() => {
     if (!open) return;
-    setEventDate(operacao?.event_date ?? '');
-    setName(operacao?.name ?? '');
+    const base = operacao ?? inicial ?? null;
+    setEventDate(base?.event_date ?? '');
+    setName(base?.name ?? '');
+    // Tipo não vem do funil: o tipo do negócio (dim_tipo_evento) e o da operação
+    // (operacao_tipos) são catálogos diferentes, e é ele que define o checklist.
     setTipoKey(operacao?.tipo_key ?? '');
-    setCliente(operacao?.cliente_nome ?? '');
-    setTitulo(operacao?.titulo_negocio ?? '');
-    setConvidados(operacao?.convidados != null ? String(operacao.convidados) : '');
-    setValor(operacao?.valor_proposta != null ? String(operacao.valor_proposta) : '');
-    setLocal(operacao?.local_evento ?? '');
-    setResponsavel(operacao?.responsible ?? '');
+    setClienteId(base?.cliente_id ?? null);
+    setClienteNome(base?.cliente_nome ?? '');
+    setLeadId(operacao?.lead_id ?? inicial?.lead_id ?? null);
+    setTitulo(base?.titulo_negocio ?? '');
+    setConvidados(base?.convidados != null ? String(base.convidados) : '');
+    setValor(base?.valor_proposta != null ? String(base.valor_proposta) : '');
+    setLocal(base?.local_evento ?? '');
+    setResponsavel(operacao?.responsavel_usuario_id ?? '');
     setNotes(operacao?.notes ?? '');
-  }, [open, operacao]);
+  }, [open, operacao, inicial]);
 
   const salvar = async () => {
     if (!donoId) { toast.error('Escolha o buffet no seletor antes de criar a operação'); return; }
     if (!eventDate) { toast.error('Informe a data do evento'); return; }
     if (!name.trim()) { toast.error('Dê um nome ao evento'); return; }
     if (!tipoKey) { toast.error('Escolha o tipo de evento'); return; }
+    // Evento sem cliente não existe: é ele que liga a operação ao funil e ao
+    // financeiro — sem cliente, o negócio não teria como nascer fechado no CRM.
+    if (!clienteId) { toast.error('Escolha o cliente do evento'); return; }
     setSalvando(true);
     try {
       // `user_id` fica FORA daqui: ele é do cadastro, não da edição. Mandá-lo
@@ -92,12 +127,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         name: name.trim(),
         event_date: eventDate,
         tipo_key: tipoKey,
-        cliente_nome: cliente.trim(),
+        cliente_id: clienteId,
+        lead_id: leadId,
         titulo_negocio: titulo.trim(),
         convidados: convidados.trim() ? Number(convidados) : null,
         valor_proposta: valor.trim() ? Number(valor.replace(',', '.')) : null,
         local_evento: local.trim(),
-        responsible: responsavel,
+        responsavel_usuario_id: responsavel || null,
         notes: notes.trim(),
       };
       let salva: Operacao;
@@ -113,9 +149,15 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
       }
       qc.invalidateQueries({ queryKey: ['operacoes'] });
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
-      qc.invalidateQueries({ queryKey: ['operacao-clientes'] });
+      qc.invalidateQueries({ queryKey: ['crm', 'clientes'] });
+      // Criar direto também registra o negócio FECHADO no funil (ver
+      // criarOperacao) — o kanban e a bandeja "Do funil" precisam recarregar.
+      qc.invalidateQueries({ queryKey: ['crm', 'leads'] });
+      qc.invalidateQueries({ queryKey: ['negocios-fechados'] });
       onOpenChange(false);
-      onSalvo?.(salva);
+      // `cliente_nome` é derivado do vínculo e não volta no insert/update — vai
+      // daqui, onde já está em tela. Quem encadeia o faturamento depende dele.
+      onSalvo?.({ ...salva, cliente_nome: clienteNome });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao salvar a operação');
     } finally {
@@ -132,19 +174,31 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* Coluna com miolo rolável: o popup nunca passa da tela e o rodapé com
           os botões fica sempre à vista, mesmo em tela baixa. */}
-      <DialogContent className="glass-strong flex max-h-[92vh] w-[calc(100vw-1.5rem)] flex-col gap-3 p-4 sm:max-w-2xl sm:p-5">
+      {/*
+        Sem `max-h` próprio: o padrão do DialogContent usa `dvh`, que é a altura
+        que existe DE VERDADE no celular. Com `92vh` o diálogo ficava mais alto
+        que a área visível (a barra do navegador não entra na conta de `vh`), o
+        miolo não tinha onde rolar e o rodapé — que é fixo — subia para o meio
+        da tela, por cima dos campos.
+      */}
+      <DialogContent className="glass-strong flex w-[calc(100vw-1.5rem)] flex-col gap-3 p-4 sm:max-w-2xl sm:p-5">
         <DialogHeader>
-          <DialogTitle>{editando ? 'Editar operação' : 'Nova operação'}</DialogTitle>
-          <DialogDescription>
-            {editando
-              ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
-              : 'O checklist do tipo escolhido é criado junto com a operação.'}
-          </DialogDescription>
+          <TituloComDica
+            dica={
+              editando
+                ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
+                : inicial
+                  ? 'Dados trazidos do negócio fechado. Confira a data e escolha o tipo — é ele que define o checklist.'
+                  : 'O checklist do tipo escolhido é criado junto com a operação.'
+            }
+          >
+            {editando ? 'Editar evento' : 'Novo evento'}
+          </TituloComDica>
         </DialogHeader>
 
         {/* gap menor e scrollbar fina: com 10 campos, cada pixel de altura
             economizado é uma rolagem a menos. */}
-        <div className="-mr-1 grid min-h-0 flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto pr-2 [scrollbar-width:thin] sm:grid-cols-2">
+        <div className="-mx-1 -my-1 grid min-h-0 flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto p-1 pr-2 [scrollbar-width:thin] sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
             <Input className={campo} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
@@ -181,15 +235,12 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
               placeholder="Ex.: Casamento Ana & Pedro" maxLength={120} />
           </div>
           <div>
-            <label className={label}>Nome do cliente</label>
-            <ComboboxBusca
-              value={cliente}
-              onChange={setCliente}
-              options={clientes}
-              placeholder="Escolher ou digitar…"
-              searchPlaceholder="Buscar cliente ou digitar um novo…"
-              emptyLabel="Digite o nome do cliente."
-              maxLength={120}
+            <label className={label}>Cliente *</label>
+            <ClientePicker
+              empresaId={empresaId}
+              value={clienteId}
+              nomeAtual={clienteNome}
+              onChange={(id, nome) => { setClienteId(id); setClienteNome(nome); }}
               className="h-9"
             />
           </div>
@@ -200,7 +251,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </div>
           <div>
             <label className={label}>Quantidade de convidados</label>
-            <Input className={campo} type="number" min={0} value={convidados} onChange={(e) => setConvidados(e.target.value)} placeholder="Ex.: 150" />
+            {/* Inteiro não negativo: meio convidado não existe. */}
+            <Input
+              className={campo} type="number" inputMode="numeric" min={0} step={1}
+              value={convidados}
+              onChange={(e) => setConvidados(e.target.value.replace(/\D/g, ''))}
+              placeholder="Ex.: 150"
+            />
           </div>
           <div>
             <label className={label}>Valor da proposta (R$)</label>
@@ -208,11 +265,11 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </div>
           <div>
             <label className={label}>Local do evento</label>
-            <Input className={campo} value={local} onChange={(e) => setLocal(e.target.value)} placeholder="Salão, endereço…" maxLength={160} />
+            <LocalInput value={local} onChange={setLocal} maxLength={160} />
           </div>
           <div>
             <label className={label}>Responsável</label>
-            <ResponsavelPicker value={responsavel} options={nomesEquipe} onChange={setResponsavel} className="h-9 w-full justify-between" />
+            <ResponsavelPicker value={responsavel} pessoas={equipe} onChange={setResponsavel} className="h-9 w-full justify-between" />
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Observações importantes</label>
@@ -221,10 +278,16 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </div>
         </div>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={salvar} disabled={salvando}>
-            {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Criar operação'}
+        {/* Mesmo rodapé do formulário do Calendário: ação principal PRIMEIRO,
+            à esquerda, com ícone — e "Cancelar" ao lado, discreto. Os dois
+            popups de "Novo evento" precisam ser a mesma coisa. */}
+        <DialogFooter className="justify-start sm:justify-start">
+          <Button onClick={salvar} disabled={salvando} className="gap-1.5">
+            {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+            {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Salvar evento'}
+          </Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)} className="gap-1.5">
+            <X className="h-4 w-4" /> Cancelar
           </Button>
         </DialogFooter>
       </DialogContent>

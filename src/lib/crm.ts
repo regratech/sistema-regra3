@@ -1,6 +1,9 @@
 // Tipos, listas e formatadores do módulo CRM.
 // As listas fechadas existem para alimentar BI depois (origem que mais converte,
 // motivo de perda por tipo de evento etc.) — texto livre não vira indicador.
+import { formatarTelefone, linkWhatsapp as linkWa } from './telefone';
+
+export { formatarTelefone, telefoneValido, telefoneValidoOuVazio } from './telefone';
 
 export type TipoPessoa = 'pf' | 'pj';
 export type StatusCliente = 'lead' | 'negociacao' | 'ativo' | 'ex_cliente' | 'perdido';
@@ -38,6 +41,8 @@ export interface Cliente {
   cidade: string | null;
   uf: string | null;
   origem: string | null;
+  /** Texto livre quando `origem` é 'outro' — ver components/SelecaoComOutro. */
+  origem_outro: string | null;
   indicado_por_cliente_id: string | null;
   indicado_por_parceiro_id: string | null;
   responsavel_usuario_id: string | null;
@@ -50,7 +55,10 @@ export interface Cliente {
   preferencias: string | null;
   observacoes: string | null;
   consentimento_contato: boolean;
+  /** Quando o consentimento foi dado — é o que a LGPD pede provar. */
+  consentimento_contato_em: string | null;
   consentimento_imagem: boolean;
+  consentimento_imagem_em: string | null;
   ativo: boolean;
   criado_em: string;
   atualizado_em: string;
@@ -62,6 +70,8 @@ export interface ClienteContato {
   cliente_id: string;
   nome: string;
   papel: string | null;
+  /** Texto livre quando `papel` é 'Outro'. */
+  papel_outro: string | null;
   telefone: string | null;
   email: string | null;
   principal: boolean;
@@ -75,6 +85,8 @@ export interface Fornecedor {
   nome: string;
   tipo: TipoFornecedor;
   categoria: string | null;
+  /** Texto livre quando `categoria` é 'Outro'. */
+  categoria_outro: string | null;
   /** Fornecedor que também é parceiro (indica clientes). */
   indica_clientes: boolean;
   /** Parceiro do qual o buffet também compra. */
@@ -148,6 +160,10 @@ export interface Lead {
   local_evento: string | null;
   observacoes: string | null;
   motivo_perda: string | null;
+  /** Texto livre quando `motivo_perda` é 'Outro'. */
+  motivo_perda_outro: string | null;
+  /** Texto livre quando o tipo de evento escolhido se chama "Outro". */
+  tipo_evento_outro: string | null;
   ordem: number;
   etapa_alterada_em: string;
   criado_em: string;
@@ -325,13 +341,12 @@ export const labelDe = (lista: { value: string; label: string }[], v: string | n
 
 export const soDigitos = (v: string) => v.replace(/\D/g, '');
 
-export function mascaraTelefone(v: string) {
-  const d = soDigitos(v).slice(0, 11);
-  if (d.length <= 2) return d;
-  if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
-  if (d.length <= 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
-  return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
-}
+/**
+ * Telefone como ele aparece na tela. Brasileiro sai `(11) 98765-0001`; de fora,
+ * com o país na frente. A regra de cada país mora em `lib/telefone.ts` — aqui é
+ * só o atalho que as listas e fichas já usavam.
+ */
+export const mascaraTelefone = (v: string) => formatarTelefone(v);
 
 export function mascaraDocumento(v: string, tipo: TipoPessoa) {
   const d = soDigitos(v);
@@ -377,9 +392,5 @@ export function formatTamanho(bytes: number | null | undefined) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** Link direto pro WhatsApp a partir de um telefone brasileiro. */
-export function linkWhatsapp(telefone: string | null | undefined) {
-  const d = soDigitos(telefone ?? '');
-  if (d.length < 10) return null;
-  return `https://wa.me/55${d}`;
-}
+/** Link direto pro WhatsApp. O DDI sai do próprio número gravado. */
+export const linkWhatsapp = linkWa;

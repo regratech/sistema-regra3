@@ -1,0 +1,175 @@
+{
+  "name": "Regra 3 — Notificações diárias WhatsApp",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Notificações diárias\n\nTodo dia às 07h30 (America/Sao_Paulo) a Edge Function `whatsapp-notificacoes` monta um digest por empresa (agenda de hoje/amanhã, contas a vencer, leads parados) e devolve a lista pronta de envios. Este workflow só despacha.\n\n**Antes de ativar, troque os placeholders** (Ctrl+F por `SUBSTITUA_`):\n\n- `gfdabsaqhsupikvpcbge` — ref do projeto Supabase (em Gerar digest)\n- `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZGFic2FxaHN1cGlrdnBjYmdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMzYwMDMsImV4cCI6MjA5OTcxMjAwM30.KsMEJIDJexOhA5_hRjX0aSX6d0HDDzFm2GwVtpcCthA` — anon key do Supabase (em Gerar digest)\n- `SUBSTITUA_AGENTE_WHATSAPP_SECRET` — o mesmo valor do secret `AGENTE_WHATSAPP_SECRET` (em Gerar digest)\n- `SUBSTITUA_EVOLUTION_URL` — URL da Evolution API, sem barra final (em Enviar notificação)\n- `SUBSTITUA_EVOLUTION_API_KEY` — apikey global da Evolution (em Enviar notificação)\n\nSe a instância não se chamar `regra3`, ajuste o nome no body de Gerar digest E na URL de Enviar notificação.\n\nGuia completo: `docs/AGENTE-WHATSAPP.md` no repositório.",
+        "height": 520,
+        "width": 420
+      },
+      "id": "1f8a2b3c-4d5e-4f60-8a9b-d0e1f2a3b501",
+      "name": "Leia-me",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [-720, -200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * *"
+            }
+          ]
+        }
+      },
+      "id": "1f8a2b3c-4d5e-4f60-8a9b-d0e1f2a3b502",
+      "name": "Todo dia às 07h30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-240, 0],
+      "notes": "O horário respeita a timezone America/Sao_Paulo definida nas configurações do workflow."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://gfdabsaqhsupikvpcbge.supabase.co/functions/v1/whatsapp-notificacoes",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdmZGFic2FxaHN1cGlrdnBjYmdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMzYwMDMsImV4cCI6MjA5OTcxMjAwM30.KsMEJIDJexOhA5_hRjX0aSX6d0HDDzFm2GwVtpcCthA"
+            },
+            {
+              "name": "x-agente-secret",
+              "value": "SUBSTITUA_AGENTE_WHATSAPP_SECRET"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "instancia",
+              "value": "regra3"
+            },
+            {
+              "name": "tipo",
+              "value": "diario"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "1f8a2b3c-4d5e-4f60-8a9b-d0e1f2a3b503",
+      "name": "Gerar digest (Edge Function)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-20, 0],
+      "notes": "Retorna { envios: [{ telefone, mensagem }] } — um item por vínculo que recebe notificações. Com o agente desligado ou nada relevante no dia, envios vem vazio e o workflow termina em paz."
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "envios",
+        "options": {}
+      },
+      "id": "1f8a2b3c-4d5e-4f60-8a9b-d0e1f2a3b504",
+      "name": "Separar envios",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [200, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "SUBSTITUA_EVOLUTION_URL/message/sendText/regra3",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "SUBSTITUA_EVOLUTION_API_KEY"
+            }
+          ]
+        },
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "number",
+              "value": "={{ $json.telefone }}"
+            },
+            {
+              "name": "text",
+              "value": "={{ $json.mensagem }}"
+            },
+            {
+              "name": "delay",
+              "value": "={{ 1200 }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 2000
+            }
+          }
+        }
+      },
+      "id": "1f8a2b3c-4d5e-4f60-8a9b-d0e1f2a3b505",
+      "name": "Enviar notificação",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 0],
+      "notes": "Envios espaçados de 2s (batching batchSize 1 / batchInterval 2000) — o intervalo entre mensagens que a spec pede, sem precisar de node Wait. O delay 1200 é a simulação de digitação da Evolution."
+    }
+  ],
+  "connections": {
+    "Todo dia às 07h30": {
+      "main": [
+        [
+          {
+            "node": "Gerar digest (Edge Function)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gerar digest (Edge Function)": {
+      "main": [
+        [
+          {
+            "node": "Separar envios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar envios": {
+      "main": [
+        [
+          {
+            "node": "Enviar notificação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Sao_Paulo"
+  },
+  "active": false,
+  "pinData": {}
+}

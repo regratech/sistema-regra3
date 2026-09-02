@@ -10,14 +10,13 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useUltimaConversa, useMensagens, useMeusTickets } from '@/hooks/use-assistente';
 import { perguntar, abrirTicket, corpoDoChamado, type Mensagem } from '@/lib/assistente';
+import { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { Sheet, SheetContent, SheetHeader } from '@/components/ui/sheet';
 import {
-  Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription,
-} from '@/components/ui/sheet';
-import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MessageCircleQuestion, Send, LifeBuoy } from 'lucide-react';
@@ -164,12 +163,12 @@ export default function AssistenteWidget() {
       <Sheet open={aberto} onOpenChange={setAberto}>
         <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-md">
           <SheetHeader className="border-b border-border px-5 py-4 text-left">
-            <SheetTitle className="flex items-center gap-2 text-base">
+            <TituloComDica
+              className="gap-2 text-base text-foreground"
+              dica="Tire dúvidas sobre o sistema e o método. Se ele não souber, você abre um chamado."
+            >
               <MessageCircleQuestion className="h-5 w-5 text-primary" /> Assistente Regra 3
-            </SheetTitle>
-            <SheetDescription className="text-xs">
-              Tire dúvidas sobre o sistema e o método. Se ele não souber, você abre um chamado.
-            </SheetDescription>
+            </TituloComDica>
           </SheetHeader>
 
           <Tabs defaultValue="conversa" className="flex min-h-0 flex-1 flex-col">
@@ -301,10 +300,9 @@ export default function AssistenteWidget() {
       <Dialog open={chamadoAberto} onOpenChange={setChamadoAberto}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Falar com o suporte</DialogTitle>
-            <DialogDescription>
-              A equipe da Regra 3 responde pelo painel do assistente, na aba "Meus chamados".
-            </DialogDescription>
+            <TituloComDica dica={'A equipe da Regra 3 responde pelo painel do assistente, na aba "Meus chamados".'}>
+              Falar com o suporte
+            </TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
