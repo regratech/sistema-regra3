@@ -14,7 +14,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, ShieldCheck, Eye, EyeOff, Pencil, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
+import { UserPlus, ShieldCheck, Eye, EyeOff, SquarePen, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
@@ -320,10 +320,6 @@ export default function TeamManager({
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1">
-                        <button type="button" onClick={() => openEdit(m)} title="Editar dados"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
-                          <Pencil className="h-4 w-4" />
-                        </button>
                         {/* Cada ação tem a SUA coluna: quem não tem login ganha
                             um espaço vazio no lugar do envelope, senão os ícones
                             escorregam e nenhuma linha alinha com a outra. */}
@@ -336,16 +332,23 @@ export default function TeamManager({
                         ) : (
                           <span className="inline-block h-7 w-7" aria-hidden />
                         )}
-                        {/* O ACESSO por último, como indicador: verde tem login,
-                            cinza não tem. Liga/desliga é na ficha (lápis) — e a
-                            LIXEIRA também mora só lá ("Remover usuário"): apagar
-                            gente não merece atalho de um clique na lista. */}
+                        {/* O ACESSO como indicador: verde tem login, cinza não
+                            tem. Liga/desliga é na ficha — e a LIXEIRA também
+                            mora só lá ("Remover usuário"): apagar gente não
+                            merece atalho de um clique na lista. */}
                         <span
                           className="inline-flex h-7 w-7 items-center justify-center"
-                          title={hasLogin ? 'Com acesso ao sistema' : 'Sem acesso — ligue na ficha (lápis)'}
+                          title={hasLogin ? 'Com acesso ao sistema' : 'Sem acesso — ligue na ficha (editar)'}
                         >
                           <ShieldCheck className={`h-4 w-4 ${hasLogin ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground/40'}`} />
                         </span>
+                        {/* EDITAR por último, no quadradinho com lápis — é a
+                            porta da ficha, e no canto ela fica sempre no mesmo
+                            lugar em toda linha. */}
+                        <button type="button" onClick={() => openEdit(m)} title="Editar usuário"
+                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+                          <SquarePen className="h-4 w-4" />
+                        </button>
                       </div>
                     </td>
                   </tr>
