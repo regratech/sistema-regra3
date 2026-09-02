@@ -389,12 +389,18 @@ export default function TeamManager({
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
                           <Pencil className="h-4 w-4" />
                         </button>
-                        {hasLogin && (
+                        {/* Cada ação tem a SUA coluna: quem não tem login ganha
+                            um espaço vazio no lugar do envelope, senão o lápis e
+                            a lixeira escorregam e nenhuma linha alinha com a
+                            outra. */}
+                        {hasLogin ? (
                           <button type="button" onClick={() => handleSendRecovery(m)} disabled={recoveryBusy === m.id}
                             title="Enviar e-mail de recuperação de senha"
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50">
                             <Mail className="h-4 w-4" />
                           </button>
+                        ) : (
+                          <span className="inline-block h-7 w-7" aria-hidden />
                         )}
                         <button type="button" onClick={() => setDeleteTarget(m)} title="Remover membro"
                           className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">

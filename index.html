@@ -36,7 +36,11 @@
     -->
     <script>
       if (location.pathname === '/login') {
+        // color-scheme decide a cor da barra de navegação; o background cobre
+        // as versões do Chrome que derivam a cor do fundo da página — e de
+        // quebra o carregamento não pisca branco antes de o app montar.
         document.documentElement.style.colorScheme = 'dark';
+        document.documentElement.style.background = '#0c0c0c';
         var metaBarras = document.createElement('meta');
         metaBarras.name = 'theme-color';
         metaBarras.content = '#0c0c0c';

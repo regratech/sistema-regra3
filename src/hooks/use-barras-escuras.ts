@@ -17,6 +17,9 @@ export function useBarrasEscuras() {
   useEffect(() => {
     const raiz = document.documentElement;
     raiz.style.colorScheme = 'dark';
+    // O fundo da raiz acompanha: há versões do Chrome que tiram a cor da
+    // barra de navegação dele (e o overscroll fica no tom da tela).
+    raiz.style.background = COR_ESCURA;
 
     // Num F5 direto no /login o index.html já criou esta meta durante o
     // parse (a cor precisa existir ANTES de o React montar) — reusa.
@@ -33,6 +36,7 @@ export function useBarrasEscuras() {
     // e as telas claras herdariam a barra preta.
     return () => {
       raiz.style.colorScheme = '';
+      raiz.style.background = '';
       meta.remove();
     };
   }, []);
