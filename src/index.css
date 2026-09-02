@@ -110,6 +110,32 @@
     font-family: 'Archivo', 'Inter', sans-serif;
     letter-spacing: -0.01em;
   }
+
+  /*
+    AUTOFILL sem a cor do navegador — o app INTEIRO (o login tem a própria
+    cópia, no creme dele). Quando o Chrome/Safari preenche senha ou e-mail
+    salvos, pinta o fundo do campo com um azul-acinzentado que ignora o
+    background; a única forma de cobrir é a sombra interna opaca da cor do
+    cartão. As variáveis --tw-ring-* entram na frente para o ANEL DE FOCO do
+    Tailwind continuar aparecendo por cima da correção.
+  */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  input:-webkit-autofill:active,
+  textarea:-webkit-autofill {
+    -webkit-box-shadow:
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      0 0 0 1000px hsl(var(--card)) inset;
+    box-shadow:
+      var(--tw-ring-offset-shadow, 0 0 #0000),
+      var(--tw-ring-shadow, 0 0 #0000),
+      0 0 0 1000px hsl(var(--card)) inset;
+    -webkit-text-fill-color: hsl(var(--foreground));
+    caret-color: hsl(var(--foreground));
+    transition: background-color 99999s ease-out;
+  }
 }
 
 @layer utilities {
