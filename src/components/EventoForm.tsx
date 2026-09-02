@@ -3,7 +3,7 @@ import {
   saveEvento, getEvento, updateEvento, propagateNewEvent, instantiateTemplatesForEvent,
 } from '@/lib/supabase-store';
 import { useAuth } from '@/contexts/AuthContext';
-import { CalendarIcon, ToggleLeft, ToggleRight, Eye, EyeOff, Check, X, Loader2 } from 'lucide-react';
+import { CalendarIcon, Eye, EyeOff, Check, X, Loader2 } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
@@ -32,8 +32,13 @@ export default function EventoForm({
   const [nome, setNome] = useState('');
   const [potencial, setPotencial] = useState('');
   const [sug1, setSug1] = useState('');
-  // Novo evento nasce desabilitado (opt-in) mas visível; ao editar, o useEffect restaura o valor real.
-  const [acoesAtivas, setAcoesAtivas] = useState(false);
+  /*
+    O liga/desliga de ações SAIU do formulário (02/09/2026): com categoria e
+    subcategoria obrigatórias, todo evento novo nasce com o pacote de ações — e
+    nasce ATIVO. Ao editar, o useEffect restaura o valor gravado e ele passa
+    reto pelo salvar, sem aparecer na tela.
+  */
+  const [acoesAtivas, setAcoesAtivas] = useState(true);
   const [oculta, setOculta] = useState(false);
   const [categoria, setCategoria] = useState('');
   const [subcategoria, setSubcategoria] = useState('');
@@ -225,24 +230,6 @@ export default function EventoForm({
           />
         </div>
       )}
-
-      {/*
-        Liga/desliga de verdade (Switch), não etiqueta clicável: a etiqueta
-        mostrava o estado ATUAL e ninguém sabia dizer se clicar ligava ou
-        desligava. O switch mostra o estado e o gesto ao mesmo tempo.
-      */}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
-        <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
-          {acoesAtivas
-            ? <ToggleRight className="h-4 w-4 shrink-0 text-success" />
-            : <ToggleLeft className="h-4 w-4 shrink-0 text-muted-foreground" />}
-          <span className="truncate">Ações ativadas</span>
-          <InfoDica rotulo="Sobre as ações ativadas">
-            Desativar oculta as ações sem excluí-las.
-          </InfoDica>
-        </span>
-        <Switch checked={acoesAtivas} onCheckedChange={setAcoesAtivas} className="shrink-0 data-[state=checked]:bg-success" />
-      </div>
 
       <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
         <span className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-foreground">
