@@ -489,7 +489,13 @@ export default function TeamManager({
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
                   Permissão
                   <InfoDica compacto rotulo="Sobre a permissão">
-                    O que este membro pode fazer no sistema do buffet. Só vale para quem tem acesso.
+                    <span className="block"><strong>Somente leitura</strong> — vê tudo o que o buffet
+                    tem liberado, mas não cria, não edita e não exclui nada.</span>
+                    <span className="mt-1.5 block"><strong>Editor</strong> — vê tudo e mexe só no que
+                    é dele: marca andamento e edita as ações em que é o responsável.</span>
+                    <span className="mt-1.5 block"><strong>Admin da equipe</strong> — vê e mexe em
+                    tudo do buffet, como o dono: eventos, operações, financeiro e a própria equipe.</span>
+                    <span className="mt-1.5 block">Só vale para quem tem acesso ao sistema.</span>
                   </InfoDica>
                 </span>
                 {fichaTemLogin ? (
