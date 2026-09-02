@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/
 import { TituloComDica } from '@/components/InfoDica';
 import { Campo, Grade, inputCls } from '@/components/crm/Campos';
 import CampoDinheiro from '@/components/CampoDinheiro';
+import TrazerTicketReal from '@/components/financeiro/TrazerTicketReal';
 import { CONFIG_PADRAO, brl, type ConfigFinanceiro } from '@/lib/financeiro';
 import { salvarConfig } from '@/lib/financeiro-store';
 
@@ -138,18 +139,10 @@ export default function ParametrosDialog({
           >
             <div className="flex flex-wrap items-center gap-2">
               <CampoDinheiro valor={ticket} onChange={setTicket} disabled={!podeEditar} className="min-w-[140px] flex-1" />
-              {/* Ninguém sabe o próprio ticket de cabeça — o botão traz o REAL
-                  calculado do faturamento, e dali a pessoa ajusta se quiser. */}
-              {podeEditar && ticketReal != null && ticketReal > 0 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setTicket(ticketReal)}
-                  title={`Preenche o campo com o ticket médio real do período faturado: ${brl(ticketReal)}`}
-                >
-                  Usar o real · {brl(ticketReal)}
-                </Button>
-              )}
+              {/* Ninguém sabe o próprio ticket de cabeça — a seta traz o REAL
+                  calculado do faturamento para o campo, e dali a pessoa ajusta
+                  se quiser. */}
+              {podeEditar && <TrazerTicketReal valor={ticketReal} onTrazer={setTicket} />}
             </div>
           </Campo>
         </Grade>

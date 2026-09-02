@@ -42,6 +42,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Vazio } from '@/components/crm/Campos';
 import CartaoIndicador from '@/components/financeiro/CartaoIndicador';
 import ParametrosDialog from '@/components/financeiro/ParametrosDialog';
+import TrazerTicketReal from '@/components/financeiro/TrazerTicketReal';
 import { estadoDoBuffet } from '@/components/financeiro/EstadoDoBuffet';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
@@ -710,6 +711,7 @@ export default function PainelPage() {
               margemContribuicaoPct={Number(config.margem_contribuicao_pct)}
               aliquotaPct={Number(config.aliquota_imposto_pct)}
               ticketSugerido={painel.valorMedioEvento ?? 0}
+              ticketReal={ticketReal}
               jaFaturadoNoMes={faturadoNoMes}
               rotuloMes={`${MESES_CURTOS[mes - 1]}/${ano}`}
             />
@@ -1192,12 +1194,15 @@ function GraficoMeses({
 
 /** "E se…?" — nada aqui é gravado. */
 function Simulador({
-  despesaFixaMensal, margemContribuicaoPct, aliquotaPct, ticketSugerido, jaFaturadoNoMes, rotuloMes,
+  despesaFixaMensal, margemContribuicaoPct, aliquotaPct, ticketSugerido, ticketReal,
+  jaFaturadoNoMes, rotuloMes,
 }: {
   despesaFixaMensal: number;
   margemContribuicaoPct: number;
   aliquotaPct: number;
   ticketSugerido: number;
+  /** O ticket REAL do período — a seta ao lado do campo traz este valor. */
+  ticketReal: number | null;
   jaFaturadoNoMes: number;
   rotuloMes: string;
 }) {
@@ -1253,7 +1258,12 @@ function Simulador({
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-[12.5px] font-medium text-muted-foreground">Ticket médio do evento</span>
-          <CampoDinheiro valor={ticket} onChange={setTicket} />
+          <div className="flex items-center gap-2">
+            <CampoDinheiro valor={ticket} onChange={setTicket} className="min-w-0 flex-1" />
+            {/* A seta traz o ticket REAL do período para o campo — o mesmo
+                atalho do diálogo de parâmetros. */}
+            <TrazerTicketReal valor={ticketReal} onTrazer={setTicket} />
+          </div>
         </label>
         <label className="flex flex-col gap-1">
           <span className="text-[12.5px] font-medium text-muted-foreground">Eventos que consigo fazer</span>
