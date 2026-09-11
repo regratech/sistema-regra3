@@ -43,7 +43,7 @@ export default function AppHeader() {
       >
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 md:px-8 md:py-4">
           <Link to="/eventos" className="flex items-center gap-2.5">
-            <img src={logoRegra3} alt="Regra 3 - Escola de Buffet" className="h-8 md:h-9 brightness-0 opacity-70" />
+            <img src={logoRegra3} alt="Regra 3 · Soluções para buffet" className="h-8 md:h-9 brightness-0 opacity-70" />
           </Link>
 
           <nav className="hidden items-center gap-1 md:flex">

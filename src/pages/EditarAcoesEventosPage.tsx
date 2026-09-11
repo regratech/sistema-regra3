@@ -5,7 +5,9 @@
 // dias p/ entrega e se o usuário pode editar aquele texto. É este pacote que
 // toda operação nova daquele tipo recebe pronto.
 //
-// Mudanças valem para operações NOVAS; as já criadas não são tocadas.
+// Texto e prazo valem para operações NOVAS; as já criadas não são tocadas. A
+// TRAVA é a exceção: virar o cadeado alcança também as operações já abertas —
+// trava que não vale para o que já existe não protege o método.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -14,6 +16,7 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
   getTipos, updateTipo, deleteTipo,
   getTemplates, getTemplateCountsPorTipo, addTemplate, updateTemplate, deleteTemplate,
+  propagarTravaDaOperacao,
   renameBloco, deleteBloco, moverBloco, CORES_SUGERIDAS, COR_TIPO_PADRAO,
   type OperacaoTemplate,
 } from '@/lib/operacoes-store';
@@ -22,11 +25,16 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import InfoDica from '@/components/InfoDica';
+import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
+import {
+  colunasDaEtapa, colunaDeUmEvento, listarColunas, renomearEtapaNasColunasDoEvento,
+  type ColunaPersonalizada, type EventoDaColuna,
+} from '@/lib/colunas-store';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
-  Plus, Trash2, Lock, LockOpen, Eye, EyeOff, ChevronUp, ChevronDown, Search, X, Palette,
+  Plus, Trash2, Lock, LockOpen, Eye, EyeOff, ChevronUp, ChevronDown, Search, X, Palette, Columns3,
 } from 'lucide-react';
 
 // Busca tolerante: ignora acento e caixa.
@@ -53,6 +61,16 @@ function CampoBusca({ value, onChange, placeholder, className = '' }: {
   );
 }
 
+/**
+ * Fora do componente para ter identidade ESTÁVEL entre renders. O valor padrão
+ * do `useQuery` é avaliado a cada render: com `[]` ali, enquanto a consulta
+ * estava desligada (tipos ainda carregando) cada render criava uma lista nova,
+ * o efeito que copia para o estado local disparava, gravava, renderizava de
+ * novo, e o React acusava "Maximum update depth exceeded". Mesma correção do
+ * `SEM_ACOES` em OperacaoDetalhePage.
+ */
+const SEM_TEMPLATES: OperacaoTemplate[] = [];
+
 export default function EditarAcoesEventosPage() {
   const { isAdmin, loading } = useIsAdmin();
   const qc = useQueryClient();
@@ -63,11 +81,16 @@ export default function EditarAcoesEventosPage() {
   const [novaEtapaAberta, setNovaEtapaAberta] = useState(false);
   const [excluirEtapa, setExcluirEtapa] = useState<string | null>(null);
   const [excluirTpl, setExcluirTpl] = useState<OperacaoTemplate | null>(null);
+  // Colunas personalizadas DESTE tipo de evento (ver o editor de campanhas).
+  const [colunaDlg, setColunaDlg] = useState<{ bloco: string | null; coluna: ColunaPersonalizada | null } | null>(null);
+  const { data: colunasCatalogo = [] } = useQuery({
+    queryKey: ['acao-colunas'], enabled: isAdmin, staleTime: 5 * 60_000, queryFn: () => listarColunas(),
+  });
 
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: isAdmin, queryFn: () => getTipos(false) });
   const { data: counts = {} } = useQuery({ queryKey: ['operacao-tpl-counts'], enabled: isAdmin, queryFn: getTemplateCountsPorTipo });
   const tipoAtivo = tipoSel || tipos[0]?.key || '';
-  const { data: templatesServidor = [] } = useQuery({
+  const { data: templatesServidor = SEM_TEMPLATES } = useQuery({
     queryKey: ['operacao-templates', tipoAtivo],
     enabled: isAdmin && !!tipoAtivo,
     queryFn: () => getTemplates(tipoAtivo),
@@ -129,17 +152,41 @@ export default function EditarAcoesEventosPage() {
     }, 600);
   };
 
-  const alternarEditavel = (t: OperacaoTemplate, valor: boolean) => {
-    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, editable: valor } : x)));
-    rodar(async () => { await updateTemplate(t.id, { editable: valor }); recarregar(); });
+  /**
+   * O cadeado vale também para as operações que JÁ existem.
+   *
+   * Antes só a operação nova nascia travada; nas abertas, a ação seguia solta
+   * com o valor antigo. Trava que não alcança o que já existe é intenção, não
+   * trava.
+   */
+  const alternarTrava = (t: OperacaoTemplate, patch: { editable?: boolean; hideable?: boolean }) => {
+    const editable = patch.editable ?? t.editable;
+    const hideable = patch.hideable ?? t.hideable;
+    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, editable, hideable } : x)));
+    rodar(async () => {
+      await updateTemplate(t.id, { editable, hideable });
+      recarregar();
+      const n = await propagarTravaDaOperacao(tipoAtivo, t.bloco, t.what_to_do, editable, hideable);
+      if (n > 0) {
+        qc.invalidateQueries({ queryKey: ['operacao-acoes'] });
+        qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+        // Nomeia a AÇÃO e conta OPERAÇÕES: é a mesma ação, uma em cada
+        // operação aberta — não são N ações diferentes sendo travadas.
+        const oQue = patch.editable !== undefined
+          ? (editable ? 'liberada para edição' : 'travada')
+          : (hideable ? 'liberada para ocultar' : 'marcada como obrigatória');
+        toast.success(
+          `"${t.what_to_do}" ficou ${oQue} também nas ${n} ${n === 1 ? 'operação' : 'operações'} que já existem.`,
+        );
+      }
+    });
   };
+
+  const alternarEditavel = (t: OperacaoTemplate, valor: boolean) => alternarTrava(t, { editable: valor });
 
   // "Pode ocultar?": com isto desligado, o buffet não tira esta ação do
   // checklist — é ação que o método considera obrigatória.
-  const alternarOcultavel = (t: OperacaoTemplate, valor: boolean) => {
-    setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, hideable: valor } : x)));
-    rodar(async () => { await updateTemplate(t.id, { hideable: valor }); recarregar(); });
-  };
+  const alternarOcultavel = (t: OperacaoTemplate, valor: boolean) => alternarTrava(t, { hideable: valor });
 
   const adicionarAcao = async (bloco: string) => {
     const doBloco = templates.filter((x) => x.bloco === bloco);
@@ -172,9 +219,19 @@ export default function EditarAcoesEventosPage() {
   if (!isAdmin) return <Navigate to="/operacoes" replace />;
 
   const tipoObj = tipos.find((x) => x.key === tipoAtivo) ?? null;
+  // O "evento" das operações é o TIPO: a coluna criada aqui vale para toda
+  // operação desse tipo, nos blocos escolhidos.
+  const eventoDaColuna: EventoDaColuna = {
+    // `ordemBlocos`, e não `blocos`: este último passa pela BUSCA da tela, e o
+    // diálogo acharia que os blocos escondidos por ela não existem mais.
+    modulo: 'operacao', tipoKey: tipoAtivo, nome: tipoObj?.label ?? tipoAtivo, blocos: ordemBlocos,
+  };
+  const colunasNoBloco = (bloco: string) =>
+    colunasDaEtapa(colunasCatalogo, 'operacao', bloco, { tipoKey: tipoAtivo })
+      .filter((c) => !c.sistema && colunaDeUmEvento(c));
 
   return (
-    <div className="max-w-7xl px-4 pb-6 md:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         {/* Tipo de evento em foco + o que se pode fazer com ele */}
         <div className="flex flex-wrap items-center gap-2">
@@ -297,7 +354,13 @@ export default function EditarAcoesEventosPage() {
                   defaultValue={bloco} maxLength={80}
                   onBlur={(e) => {
                     const novo = e.target.value.trim();
-                    if (novo && novo !== bloco) rodar(async () => { await renameBloco(tipoAtivo, bloco, novo); recarregar(); });
+                    if (novo && novo !== bloco) rodar(async () => {
+                      await renameBloco(tipoAtivo, bloco, novo);
+                      // As colunas deste tipo marcadas no bloco passam a valer no nome novo.
+                      await renomearEtapaNasColunasDoEvento({ tipoKey: tipoAtivo }, bloco, novo);
+                      qc.invalidateQueries({ queryKey: ['acao-colunas'] });
+                      recarregar();
+                    });
                   }}
                   title="Renomear etapa"
                   className="min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm font-bold text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
@@ -323,9 +386,16 @@ export default function EditarAcoesEventosPage() {
                   </div>
                   <button
                     onClick={() => adicionarAcao(bloco)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+                    className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                    <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
+                  </button>
+                  <button
+                    onClick={() => setColunaDlg({ bloco, coluna: null })}
+                    title="Nova coluna personalizada neste tipo de evento"
+                    className="inline-flex items-center gap-1 rounded p-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80 sm:p-0"
+                  >
+                    <Columns3 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Nova coluna</span>
                   </button>
                   <button
                     onClick={() => setExcluirEtapa(bloco)}
@@ -336,6 +406,22 @@ export default function EditarAcoesEventosPage() {
                   </button>
                 </div>
               </div>
+
+              {colunasNoBloco(bloco).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/20 px-4 py-2">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Colunas:</span>
+                  {colunasNoBloco(bloco).map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => setColunaDlg({ bloco, coluna: c })}
+                      title={c.todas_etapas ? 'Vale em todos os blocos deste tipo. Clique para editar.' : 'Clique para editar'}
+                      className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary transition-colors hover:bg-primary/15"
+                    >
+                      <Columns3 className="h-3 w-3" />{c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
@@ -376,10 +462,15 @@ export default function EditarAcoesEventosPage() {
                               : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
                         </td>
+                        {/* "Ocultar" é SUBORDINADO a "Editar": ação travada não
+                            sai do checklist, então o interruptor fica desligado
+                            e sem clique. */}
                         <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
-                            <Switch checked={t.hideable} onCheckedChange={(v) => alternarOcultavel(t, v)} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
-                            {t.hideable
+                          <label className={`inline-flex items-center gap-1.5 ${t.editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                            title={!t.editable ? 'Ação travada: o buffet não pode ocultar' : t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
+                            <Switch checked={t.editable && t.hideable} disabled={!t.editable}
+                              onCheckedChange={(v) => alternarOcultavel(t, v)} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.editable && t.hideable
                               ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
                               : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
@@ -406,6 +497,15 @@ export default function EditarAcoesEventosPage() {
         placeholder='Ex.: "Comercial", "Pré-produção", "Dia do evento"'
         onConfirm={criarEtapa}
       />
+      {tipoAtivo && (
+        <ColunasPersonalizadasDialog
+          aberto={!!colunaDlg}
+          onFechar={() => setColunaDlg(null)}
+          evento={eventoDaColuna}
+          blocoInicial={colunaDlg?.bloco ?? null}
+          colunaInicial={colunaDlg?.coluna ?? null}
+        />
+      )}
       <ConfirmDialog
         open={excluirTipoAberto} onOpenChange={setExcluirTipoAberto}
         title="Excluir tipo de evento"

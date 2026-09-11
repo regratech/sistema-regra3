@@ -91,7 +91,7 @@ Deno.serve(async (req) => {
     // desenvolvimento isso seria `http://localhost:...` — e um cliente real
     // receberia um link que não abre na máquina dele. Só aceitamos https;
     // fora isso vale APP_URL (segredo da função).
-    const appUrl = (Deno.env.get("APP_URL") ?? "https://rmais.regra3.com.br").replace(/\/+$/, "");
+    const appUrl = (Deno.env.get("APP_URL") ?? "https://regramais.regra3.com.br").replace(/\/+$/, "");
     const pedido = String(body.redirect_to ?? "").trim();
     const redirectTo = pedido.startsWith("https://") ? pedido : `${appUrl}/redefinir-senha`;
 
@@ -123,9 +123,17 @@ Deno.serve(async (req) => {
 
     // Vínculo com o grupo. Se falhar, desfaz a conta: melhor não existir do que
     // existir com acesso indefinido.
+    //
+    // INSERT puro, não upsert: a conta acabou de ser criada nesta requisição,
+    // então nunca existe vínculo anterior — o `onConflict: "user_id"` nunca
+    // teve o que resolver aqui. E ele passaria a ser um problema: quando
+    // `user_access_groups` virar muitos-para-muitos (um usuário com vários
+    // grupos que se somam), some o índice único em `user_id` sozinho e o
+    // upsert falha com 42P10, derrubando a criação de conta na linha de baixo.
+    // Assim esta função atravessa a migração sem janela de quebra.
     const { error: vincErr } = await admin
       .schema("calendario").from("user_access_groups")
-      .upsert({ user_id: novoId, group_id: grupoId }, { onConflict: "user_id" });
+      .insert({ user_id: novoId, group_id: grupoId });
     if (vincErr) {
       await admin.auth.admin.deleteUser(novoId);
       return json({ error: `Conta não criada: ${vincErr.message}` }, 500);

@@ -176,16 +176,22 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[760px] text-[13.5px]">
+          {/* No celular ficam Nome e Contato; o resto sai da tabela. A largura
+              mínima só vale do `sm` para cima — no celular era ela que fazia a
+              tabela vazar pela direita e a tela parecer torta. */}
+          <table className="w-full text-[13.5px] sm:min-w-[760px]">
             <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
               <tr>
-                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" {...ordProps} />}
+                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" cls="hidden sm:table-cell" {...ordProps} />}
                 <ThOrd campo="nome"      label="Nome"      {...ordProps} />
-                <ThOrd campo="categoria" label="Categoria" {...ordProps} />
-                <ThOrd campo="contato"   label="Vendedor / contato" {...ordProps} />
+                <ThOrd campo="categoria" label="Categoria" cls="hidden sm:table-cell" {...ordProps} />
+                {/* "Contato" e nao "Vendedor / contato": o cabecalho comprido
+                    sozinho custava 186px e empurrava a tabela para fora da tela
+                    no celular. A coluna mostra o vendedor do mesmo jeito. */}
+                <ThOrd campo="contato"   label="Contato" {...ordProps} />
                 {/* Condições é texto montado de vários campos: ordenar por ele
                     não diria nada útil. */}
-                <th className="px-4 py-2.5 font-semibold">Condições</th>
+                <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">Condições</th>
                 {podeEditar && <th className="px-4 py-2.5" />}
               </tr>
             </thead>
@@ -202,16 +208,16 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                 return (
                   <tr key={f.id} className={f.ativo === false ? 'opacity-50' : undefined}>
                     {mostrarBuffet && (
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground">
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground sm:table-cell">
                         {nomeDoBuffet(f.empresa_id)}
                       </td>
                     )}
-                    <td className="px-4 py-2.5">
-                      <span className="block max-w-[220px] truncate font-medium text-foreground">{f.nome}</span>
+                    <td className="px-2 py-2.5 sm:px-4">
+                      <span className="block max-w-[110px] truncate font-medium text-foreground sm:max-w-[220px]">{f.nome}</span>
                       {/* `flex-wrap` + `whitespace-nowrap` nos selos: sem isso a
                           coluna estreita quebrava "indica clientes" no meio e o
                           selo desalinhava do texto ao lado. */}
-                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground">
+                      <div className="flex max-w-[110px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground sm:max-w-none">
                         {labelDe(TIPOS_FORNECEDOR, f.tipo)}
                         {f.indica_clientes && f.tipo !== 'parceiro' && (
                           <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/10 px-1.5 py-0.5 leading-none text-primary">
@@ -230,11 +236,13 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{f.categoria || '—'}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{f.categoria || '—'}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4">
                       {f.contato_nome || f.telefone ? (
                         <span className="flex items-center gap-1.5 whitespace-nowrap">
-                          <span>
+                          {/* No celular o nome do vendedor trunca: com ele por
+                              extenso, a linha empurrava a tabela para fora. */}
+                          <span className="block max-w-[95px] truncate sm:max-w-none">
                             {f.contato_nome}
                             {(f.contato_telefone || f.telefone) &&
                               ` ${mascaraTelefone(f.contato_telefone || f.telefone || '')}`}
@@ -248,14 +256,16 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                         </span>
                       ) : <span className="text-muted-foreground">—</span>}
                     </td>
-                    <td className="max-w-[240px] truncate px-4 py-2.5 text-muted-foreground" title={condicoes || undefined}>{condicoes || '—'}</td>
+                    <td className="hidden max-w-[240px] truncate px-4 py-2.5 text-muted-foreground sm:table-cell" title={condicoes || undefined}>{condicoes || '—'}</td>
                     {podeEditar && (
-                      <td className="px-4 py-2.5">
-                        <div className="flex justify-end gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => setForm({ aberto: true, item: f })}>
+                      <td className="px-1 py-2.5 sm:px-4">
+                        <div className="flex justify-end gap-0.5 sm:gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                            onClick={() => setForm({ aberto: true, item: f })}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" onClick={() => setExcluir(f)}>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                            onClick={() => setExcluir(f)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>

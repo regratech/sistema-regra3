@@ -5,10 +5,12 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useAcesso } from "@/hooks/use-acesso";
+import { useAcoesAoVivo } from "@/hooks/use-acoes-ao-vivo";
 import type { FuncionalidadeKey } from "@/lib/permissoes";
 import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
+import AvisoDeVencimento from "./components/AvisoDeVencimento";
 import { HeaderActionsProvider } from "./contexts/HeaderActionsContext";
 
 // Cada tela vira um chunk separado (carregado sob demanda) -> load inicial menor.
@@ -125,6 +127,10 @@ function AppRoutes() {
   const telaDeAuth = ROTAS_DE_AUTH.some((p) => location.pathname.startsWith(p));
   const comApp = !!user && !telaDeAuth;
 
+  // Um ouvinte de ações para o app inteiro: mudou numa aba, aparece na outra
+  // (e no navegador do colega) sem ninguém recarregar a página.
+  useAcoesAoVivo(!!user);
+
   return (
     <HeaderActionsProvider>
       {comApp && <Sidebar />}
@@ -132,6 +138,7 @@ function AppRoutes() {
       {/* `pt-14` em todos os tamanhos: no desktop reserva o TopBar, no celular
           a barra da marca/menu — as duas são fixas e têm a mesma altura. */}
       <main className={comApp ? "min-h-screen pt-14 lg:pl-[48px] lg:pt-11" : ""}>
+        {comApp && <AvisoDeVencimento />}
         <Suspense fallback={<PageSpinner />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
@@ -169,7 +176,14 @@ function AppRoutes() {
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />
           <Route path="/configuracoes" element={<ProtectedRoute feature="equipe"><ConfiguracoesPage /></ProtectedRoute>} />
-          <Route path="/admin" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
+          {/* As três telas de Configurações viraram submenu, como as do CRM.
+              `/admin` cai na primeira delas para que a rota atual sempre case
+              com um item do menu — sem isso, entrar por `/admin` deixaria o
+              menu sem nada aceso. */}
+          <Route path="/admin" element={<Navigate to="/admin/usuarios" replace />} />
+          <Route path="/admin/guru" element={<Navigate to="/admin/guru/produtos" replace />} />
+          <Route path="/admin/:aba" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
+          <Route path="/admin/:aba/:secao" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="/gerenciar-eventos" element={<ProtectedRoute><GerenciarEventosPage /></ProtectedRoute>} />
           <Route path="*" element={<NotFound />} />
         </Routes>

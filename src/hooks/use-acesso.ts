@@ -12,8 +12,14 @@ import {
 export interface AcessoAtual {
   /** Admin do sistema: passa por cima do grupo. */
   isAdmin: boolean;
-  /** Nome do grupo, para mostrar na tela ("Organização 2026"). */
+  /** Nome do grupo que abre mais, para rótulo ("Organização 2026"). */
   grupo: string | null;
+  /** Todos os grupos vigentes. Com produto = grupo, costumam ser vários. */
+  grupos: Array<{ id: string; nome: string; slug: string; expira_em: string | null }>;
+  /** O vencimento mais próximo, ou null se nada expira. */
+  expiraEm: string | null;
+  /** Dias até o vencimento mais próximo. null = nada a vencer. */
+  diasParaVencer: number | null;
   funcionalidades: Set<FuncionalidadeKey>;
   /** Se a funcionalidade está liberada. Enquanto carrega, responde false. */
   pode: (key: FuncionalidadeKey) => boolean;
@@ -44,9 +50,18 @@ export function useAcesso(): AcessoAtual {
     isAdmin ? TODAS_AS_FUNCIONALIDADES : (data?.funcionalidades ?? [])
   ));
 
+  const expiraEm = data?.expira_em ?? null;
+  // Arredondado para cima: faltando 6h e meia, ainda é "vence amanhã", não hoje.
+  const diasParaVencer = expiraEm
+    ? Math.ceil((new Date(expiraEm).getTime() - Date.now()) / 86_400_000)
+    : null;
+
   return {
     isAdmin,
     grupo: data?.grupo ?? null,
+    grupos: data?.grupos ?? [],
+    expiraEm,
+    diasParaVencer,
     funcionalidades,
     pode: (key) => funcionalidades.has(key),
     rotaInicial: rotaInicial(funcionalidades),

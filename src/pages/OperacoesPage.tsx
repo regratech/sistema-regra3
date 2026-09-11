@@ -167,7 +167,7 @@ export default function OperacoesPage() {
   };
 
   return (
-    <div className="max-w-7xl px-4 pb-6 md:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         {/* Mesma barra do Calendário, na mesma ordem: usuário, os filtros em
             ícone e o "novo" em cima; a busca sozinha na linha de baixo. */}

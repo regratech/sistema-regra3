@@ -2,11 +2,13 @@ import { useState, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
-import { getAcoes, getAcoesByUser, getEvento, updateAcao, getAllOwners, getMyMembers, getCargos, seedIfEmpty, DbAction, DbEvent } from '@/lib/supabase-store';
+import { getAcoes, getAcoesByUser, getEventosPorIds, updateAcao, getAllOwners, getMyMembers, getCargos, seedIfEmpty, DbAction, DbEvent } from '@/lib/supabase-store';
 import { getAllCategories, getCategoryColor } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
-import { Briefcase, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users } from 'lucide-react';
+import { Briefcase, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users, Megaphone } from 'lucide-react';
 import { toast } from 'sonner';
+import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
+import { classeDaLinha, acaoAtrasada, colunaDoQuadro, statusDaColuna, COLUNAS_DO_QUADRO, type ColunaDoQuadro } from '@/lib/acoes-prazo';
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
@@ -18,13 +20,14 @@ import { useAdminSelectedUser } from '@/hooks/use-admin-selected-user';
 import Selecao from '@/components/Selecao';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 import CampoBusca from '@/components/CampoBusca';
+import FiltroDropdown from '@/components/FiltroDropdown';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { combinaAlgum } from '@/lib/texto';
 import { useArrastarToque } from '@/hooks/use-arrastar-toque';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
-const KANBAN_COLS = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'] as const;
+const KANBAN_COLS = COLUNAS_DO_QUADRO;
 
 function catInfo(key?: string | null) {
   if (!key) return null;
@@ -88,6 +91,10 @@ export default function ProximasAcoesPage() {
   const [responsavelFilter, setResponsavelFilter] = useEstadoPersistente('acoes.responsavel', '');
   // Filtro por CARGO de quem é responsável ('' = todos).
   const [cargoFiltro, setCargoFiltro] = useEstadoPersistente('acoes.cargo', '');
+  // Filtro por CAMPANHA (lista vazia = todas). Guarda o id, não o nome: há
+  // campanha repetida de um ano para o outro, e filtrar por nome misturaria a
+  // Páscoa deste ano com a do ano passado.
+  const [eventosFiltro, setEventosFiltro] = useEstadoPersistente<string[]>('acoes.eventos', []);
   // Persistido: o admin não perde o usuário ao trocar de aba.
   const [adminUserId, setAdminUserId] = useAdminSelectedUser();
   const queryClient = useQueryClient();
@@ -138,10 +145,11 @@ export default function ProximasAcoesPage() {
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       await updateAcao(id, { responsible: name } as any);
+      invalidarAcoesDeCampanha(queryClient, { responsavelMudou: true });
     } catch (e) {
+      queryClient.invalidateQueries({ queryKey: acoesKey });
       toast.error((e as Error).message || 'Erro ao atribuir responsável.');
     }
-    queryClient.invalidateQueries({ queryKey: acoesKey });
   };
 
   const acoesKey = ['proximas-acoes', isAdmin ? (adminUserId ?? 'none') : (isMember ? ownerId : 'self')];
@@ -159,19 +167,21 @@ export default function ProximasAcoesPage() {
         : isMember && ownerId
           ? await getAcoesByUser(ownerId)
           : await getAcoes();
+      // UMA consulta para todos os eventos das ações. Era uma por evento
+      // (11 requisições nos buffets maiores), e elas caíam no fim do
+      // carregamento — a parte da espera que a pessoa sente.
       const eventIds = [...new Set(allAcoes.map((a) => a.event_id))];
       const map: Record<string, DbEvent> = {};
-      await Promise.all(
-        eventIds.map(async (eid) => {
-          const ev = await getEvento(eid);
-          if (ev) map[eid] = ev;
-        })
-      );
+      (await getEventosPorIds(eventIds)).forEach((ev) => { map[ev.id] = ev; });
       return { acoes: allAcoes, eventosMap: map };
     },
   });
-  const acoes = data?.acoes ?? [];
-  const eventosMap = data?.eventosMap ?? {};
+  // `useMemo` e não `?? []` solto: o valor padrão é criado DE NOVO a cada
+  // render, e esses dois entram nas dependências de meia dúzia de useMemo
+  // pesados (a fila filtrada, o agrupamento das colunas, a lista de campanhas).
+  // Sem isto, todos recalculavam a cada render, com centenas de ações na mão.
+  const acoes = useMemo(() => data?.acoes ?? [], [data]);
+  const eventosMap = useMemo(() => data?.eventosMap ?? {}, [data]);
 
   // Carga de trabalho por responsável (semáforo no seletor), calculada das ações
   // já carregadas: verde = tem aberta, cinza = só concluídas, vermelho = nada.
@@ -216,8 +226,49 @@ export default function ProximasAcoesPage() {
   const todayStr = format(new Date(), 'yyyy-MM-dd');
 
   const isPast = (a: DbAction) => !!a.delivery_date && a.delivery_date < todayStr;
-  // Atrasado: ainda pendente (não iniciado) e com a data já passada.
-  const isAtrasado = (a: DbAction) => a.status === 'Pendente' && isPast(a);
+  // ATRASADO COMO AVISO: não concluída e vencida. Uma regra só para o app
+  // inteiro (ver `acoes-prazo.ts`). É o que pinta a linha, a data e o selo.
+  //
+  // Não confundir com a COLUNA 'Atrasado', que usa `colunaDoQuadro` e é mais
+  // estrita. São perguntas diferentes: esta é "está devendo alguma coisa?";
+  // a de lá é "onde o cartão mora?".
+  const isAtrasado = (a: DbAction) => acaoAtrasada(a.status, a.delivery_date, todayStr);
+
+  /**
+   * As campanhas que TÊM ação nesta tela — são essas que entram no filtro.
+   *
+   * Listar o catálogo inteiro encheria o menu de campanha sem ação nenhuma, e
+   * escolher uma delas devolveria a tela vazia sem explicar por quê. A escolhida
+   * fica na lista mesmo que deixe de ter ação (senão o filtro sumiria com ele
+   * mesmo ligado, e não haveria como desligar).
+   *
+   * Nome REPETIDO ganha a data ao lado: "Páscoa" de 2026 e de 2027 viram duas
+   * linhas idênticas, e aí não dá para escolher. Quando o nome já é único, a
+   * data só faria barulho.
+   */
+  const eventosDisponiveis = useMemo(() => {
+    const presentes = new Map<string, DbEvent>();
+    acoes.forEach((a) => {
+      if (a.hidden) return;
+      const ev = eventosMap[a.event_id];
+      if (ev && ev.has_actions !== false) presentes.set(ev.id, ev);
+    });
+    eventosFiltro.forEach((id) => {
+      const ev = eventosMap[id];
+      if (ev && !presentes.has(id)) presentes.set(id, ev);
+    });
+    const lista = [...presentes.values()];
+    const vezesPorNome = new Map<string, number>();
+    lista.forEach((e) => vezesPorNome.set(e.name, (vezesPorNome.get(e.name) ?? 0) + 1));
+    return lista
+      .map((e) => ({
+        value: e.id,
+        label: (vezesPorNome.get(e.name) ?? 0) > 1 && e.event_date
+          ? `${e.name} · ${format(parseISO(e.event_date), 'dd/MM/yyyy')}`
+          : e.name,
+      }))
+      .sort((x, y) => x.label.localeCompare(y.label, 'pt-BR'));
+  }, [acoes, eventosMap, eventosFiltro]);
 
   const relevantAcoes = useMemo(() => {
     const q = search;
@@ -225,6 +276,8 @@ export default function ProximasAcoesPage() {
       if (!a.delivery_date || a.hidden) return false;
       const evento = eventosMap[a.event_id];
       if (evento && !evento.has_actions) return false;
+      // Campanha: lista vazia quer dizer "todas" (padrão do FiltroDropdown).
+      if (eventosFiltro.length > 0 && !eventosFiltro.includes(a.event_id)) return false;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const resp = ((a as any).responsible as string) || '';
       // Membro em "minhas": só ações onde ele é o responsável.
@@ -246,7 +299,7 @@ export default function ProximasAcoesPage() {
       const atrasadoAberto = a.delivery_date < todayStr && a.status !== 'Concluído';
       return dentro || (mostrarAtrasadas && atrasadoAberto);
     }).sort((a, b) => (a.delivery_date || '').localeCompare(b.delivery_date || '')); // data mais antiga primeiro
-  }, [acoes, periodo, todayStr, eventosMap, search, isMember, soMinhas, myName, responsavelFilter, cargoFiltro, cargoPorNome, mostrarAtrasadas]);
+  }, [acoes, periodo, todayStr, eventosMap, search, isMember, soMinhas, myName, responsavelFilter, cargoFiltro, cargoPorNome, mostrarAtrasadas, eventosFiltro]);
 
   /** Quantas atrasadas em aberto o período está escondendo agora. */
   const atrasadasFora = useMemo(() => {
@@ -271,19 +324,24 @@ export default function ProximasAcoesPage() {
       if (isMember && soMinhas && resp !== myName) return false;
       if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
       else if (responsavelFilter && resp !== responsavelFilter) return false;
+      // A campanha escolhida vale no calendário também: é filtro de escopo
+      // ("o que estou olhando"), não recorte de período.
+      if (eventosFiltro.length > 0 && !eventosFiltro.includes(a.event_id)) return false;
       return true;
     }),
-    [acoes, eventosMap, isMember, soMinhas, myName, responsavelFilter],
+    [acoes, eventosMap, isMember, soMinhas, myName, responsavelFilter, eventosFiltro],
   );
 
-  // Kanban: Atrasado (pendente + vencido) vem antes de Pendente.
+  // ONDE CADA AÇÃO MORA — serve ao quadro E aos grupos da lista.
+  //
+  // A conta é a de `colunaDoQuadro`, não a de `isAtrasado`: a coluna 'Atrasado'
+  // empresta cartões só de 'Pendente'. Foi assim que o arrastar voltou a
+  // funcionar — com a conta ampla, soltar em 'Iniciado' gravava o status novo e
+  // o cartão voltava na hora para 'Atrasado', porque a data seguia vencida.
   const byStatus = useMemo(() => {
     const m: Record<string, DbAction[]> = { Atrasado: [], Pendente: [], Iniciado: [], Concluído: [] };
     relevantAcoes.forEach(a => {
-      if (isAtrasado(a)) m.Atrasado.push(a);
-      else if (a.status === 'Concluído') m.Concluído.push(a);
-      else if (a.status === 'Iniciado') m.Iniciado.push(a);
-      else m.Pendente.push(a);
+      m[colunaDoQuadro(a.status, a.delivery_date, todayStr)].push(a);
     });
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -292,6 +350,12 @@ export default function ProximasAcoesPage() {
   const changeStatus = async (id: string, newStatus: string) => {
     const alvo = (data?.acoes ?? []).find((a) => a.id === id);
     if (alvo && !canEditAcao(alvo)) return; // sem permissão para esta ação
+    // Corta buscas EM VOO antes de escrever o otimista. Desde que o app passou
+    // a ouvir o Realtime, uma busca disparada por um aviso de segundos atrás
+    // pode pousar DEPOIS deste arrasto e trazer o status velho por cima dele —
+    // o cartão andaria e voltaria sozinho. Cancelar é o remédio padrão do React
+    // Query para essa corrida.
+    await queryClient.cancelQueries({ queryKey: acoesKey });
     queryClient.setQueryData<{ acoes: DbAction[]; eventosMap: Record<string, DbEvent> }>(
       acoesKey,
       (old) =>
@@ -302,10 +366,21 @@ export default function ProximasAcoesPage() {
     try {
       await updateAcao(id, { status: newStatus });
       if (newStatus === 'Concluído') toast.success('Tarefa concluída! 🎉');
+      // Avisa as outras telas (o evento, o andamento, o semáforo). NÃO invalida
+      // a própria chave: o otimista acima já deixou esta tela certa, e refazer
+      // só traria o mesmo dado de volta com uma piscada no meio.
+      invalidarAcoesDeCampanha(queryClient);
     } catch (e) {
+      // Desfaz o otimista: sem isto, uma gravação recusada (membro só leitura)
+      // deixava o status errado na tela até sair e voltar.
+      queryClient.setQueryData<{ acoes: DbAction[]; eventosMap: Record<string, DbEvent> }>(
+        acoesKey,
+        (old) => old && alvo
+          ? { ...old, acoes: old.acoes.map((a) => (a.id === id ? alvo : a)) }
+          : old,
+      );
       toast.error((e as Error).message || 'Erro ao atualizar o status.');
     }
-    queryClient.invalidateQueries({ queryKey: acoesKey });
   };
 
   const statusClass = (s: string) => {
@@ -317,15 +392,21 @@ export default function ProximasAcoesPage() {
   // Arrastar com o DEDO (o `draggable` do HTML só responde a mouse). "Atrasado"
   // não é status: soltar lá devolve a ação para Pendente, como no desktop.
   const arrastoToque = useArrastarToque((id, coluna) =>
-    changeStatus(id, coluna === 'Atrasado' ? 'Pendente' : coluna));
-  // Uma cor por status: concluído cinza, pendente amarelo, iniciado branco.
-  // O atraso é prazo, não status — antes ele repintava o cartão e duas ações
-  // "Pendente" ficavam de cores diferentes. Agora sai marcado na data.
-  const rowClass = (acao: DbAction) => {
-    if (acao.status === 'Concluído') return 'row-concluido';
-    if (acao.status === 'Pendente') return 'row-pendente';
-    return '';
-  };
+    changeStatus(id, statusDaColuna(coluna as ColunaDoQuadro)));
+  // Cor do retângulo: concluído cinza, vencido tijolo, pendente no prazo
+  // amarelo, iniciado sem cor. A regra mora em `acoes-prazo.ts`, a mesma das
+  // telas de detalhe.
+  //
+  // A cor NÃO usa o `isAtrasado` daqui de propósito. Aquele é o critério da
+  // COLUNA do quadro, que só aceita Pendente; a cor segue o critério do prazo
+  // ("não concluída e vencida"), que é o das telas de detalhe. Sem isso, a
+  // mesma ação Iniciada e vencida sairia tijolo no evento e sem cor aqui — e
+  // discordar em vermelho é bem mais visível do que discordar em texto.
+  const rowClass = (acao: DbAction) =>
+    classeDaLinha(acao.status, isAtrasado(acao));
+  // No QUADRO a cor sai só por status: a coluna já se chama "Atrasado" e
+  // pintar o cartão de vermelho lá dentro é dizer a mesma coisa duas vezes.
+  const classeDoCartao = (acao: DbAction) => classeDaLinha(acao.status, false);
 
   const classeDaData = (acao: DbAction) =>
     isAtrasado(acao) ? 'text-destructive font-semibold' : '';
@@ -440,7 +521,7 @@ export default function ProximasAcoesPage() {
         // cada bloco ocupa um número FIXO de linhas (selo 1, título 2, etapa 1,
         // rodapé 1) e nada quebra. Antes o título crescia de uma a três linhas
         // e o quadro ficava com cartões de tamanhos diferentes.
-        className={`glass flex flex-col overflow-hidden rounded-lg p-2 shadow-sm transition-shadow hover:shadow-md sm:p-3 ${canEditAcao(acao) ? 'cursor-grab active:cursor-grabbing' : ''} ${rowClass(acao)}`}
+        className={`glass flex flex-col overflow-hidden rounded-lg p-2 shadow-sm transition-shadow hover:shadow-md sm:p-3 ${canEditAcao(acao) ? 'cursor-grab active:cursor-grabbing' : ''} ${classeDoCartao(acao)}`}
         style={{ borderLeft: color ? `3px solid ${color}` : undefined }}
         title={acao.what_to_do || undefined}
       >
@@ -452,7 +533,7 @@ export default function ProximasAcoesPage() {
         <p className="mt-0.5 h-[13px] truncate text-[10px] leading-[13px] text-muted-foreground sm:h-[16px] sm:text-xs sm:leading-[16px]">{acao.category_key}</p>
         <div className="mt-1.5 flex h-[18px] items-center justify-between gap-1 sm:mt-2 sm:h-[20px]">
           {catBadge(evento, true)}
-          <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isPast(acao) && acao.status !== 'Concluído' ? 'text-destructive' : 'text-muted-foreground'}`}>
+          <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isAtrasado(acao) ? 'text-destructive' : 'text-muted-foreground'}`}>
             {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM') : '—'}
           </span>
         </div>
@@ -486,7 +567,7 @@ export default function ProximasAcoesPage() {
   );
 
   return (
-    <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
       <BarraFixa>
       {/*
         Padrão único de cabeçalho do app (o mesmo do CRM): primeira linha com
@@ -537,6 +618,27 @@ export default function ProximasAcoesPage() {
             vazio="Todos os cargos"
             title="Filtrar por cargo do responsável"
             options={cargosDisponiveis}
+          />
+        )}
+        {/* CAMPANHA — "de qual campanha é esta fila". Entra entre "de quem" e
+            "de quando", que é a ordem em que a pergunta costuma vir.
+            O menu abre com busca (a lupa lá dentro): são dezenas de campanhas,
+            quase todas começando pelo mesmo tipo de nome, e rolar a lista para
+            achar "Páscoa" é mais lento que digitar três letras. */}
+        {eventosDisponiveis.length > 1 && (
+          <FiltroDropdown
+            multi
+            compacto
+            icone={Megaphone}
+            className="sm:w-52"
+            classeMenu="w-72"
+            envolverTexto
+            opcoes={eventosDisponiveis}
+            valores={eventosFiltro}
+            onChange={setEventosFiltro}
+            rotuloTodos="Todas as campanhas"
+            rotuloTodosCurto="Campanhas"
+            title="Filtrar por campanha"
           />
         )}
         {viewMode !== 'calendar' && (
@@ -627,7 +729,7 @@ export default function ProximasAcoesPage() {
                   e.preventDefault();
                   setDragOverCol(null);
                   const id = e.dataTransfer.getData('text/plain');
-                  if (id) changeStatus(id, col === 'Atrasado' ? 'Pendente' : col);
+                  if (id) changeStatus(id, statusDaColuna(col));
                 }}
                 // 152px no celular: cabem duas colunas inteiras e o começo da
                 // terceira, que é o que faz o quadro parecer um quadro.

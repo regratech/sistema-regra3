@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils';
 import { getDay, getDaysInMonth, isSameDay, parseISO, format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ChevronLeft, ChevronRight, ChevronDown, ExternalLink, CalendarDays, UserCircle2 } from 'lucide-react';
+import { colunaDoQuadro } from '@/lib/acoes-prazo';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { create } from 'zustand';
 import type { DbAction, DbEvent } from '@/lib/supabase-store';
@@ -45,13 +46,21 @@ const SIT: Record<Situacao, { color: string; label: string }> = {
   Concluído: { color: 'hsl(142 45% 42%)', label: 'Concluído' },
 };
 const ORDEM: Situacao[] = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'];
-const todayStr = format(new Date(), 'yyyy-MM-dd');
-const situacaoDe = (a: DbAction): Situacao => {
-  if (a.status === 'Concluído') return 'Concluído';
-  if (a.status === 'Iniciado') return 'Iniciado';
-  if (a.delivery_date && a.delivery_date < todayStr) return 'Atrasado';
-  return 'Pendente';
-};
+// Calculado a cada chamada, e não uma vez no carregamento: com a aba aberta
+// virando a meia-noite, o calendário ficava com o 'hoje' de ontem enquanto as
+// outras telas já tinham virado.
+const hojeStr = () => format(new Date(), 'yyyy-MM-dd');
+// Em qual das quatro situações a ação ENTRA — as mesmas quatro do quadro e dos
+// grupos da lista, e a conta é a mesma (`colunaDoQuadro`, em acoes-prazo.ts).
+// É isso que faz as pílulas do resumo do mês baterem com o número da coluna do
+// quadro ao lado: antes cada tela tinha a sua conta e os dois números
+// discordavam na mesma janela.
+//
+// 'Atrasado' aqui é moradia, não aviso: quem já COMEÇOU aparece como Iniciado,
+// ainda que fora do prazo. O aviso de prazo estourado é outra conta
+// (`acaoAtrasada`), e é ela que pinta a linha e a data nas listas.
+const situacaoDe = (a: DbAction): Situacao =>
+  colunaDoQuadro(a.status, a.delivery_date, hojeStr());
 const monthName = (m: number) => format(new Date(2021, m, 1), 'MMMM', { locale: ptBR });
 const anoAtual = new Date().getFullYear();
 const WEEKDAYS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];

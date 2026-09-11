@@ -175,15 +175,19 @@ export default function ClientesPage() {
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[720px] text-[13.5px]">
+          {/* No celular só Cliente e Contato: o resto sai da tabela em vez de
+              empurrar a linha para fora da tela. A largura mínima de 720px
+              passa a valer só a partir do `sm` — no celular era ela que fazia a
+              tabela vazar pela direita e a tela parecer torta. */}
+          <table className="w-full text-[13.5px] sm:min-w-[720px]">
             <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
               <tr>
-                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" {...ordProps} />}
+                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" cls="hidden sm:table-cell" {...ordProps} />}
                 <ThOrd campo="nome"      label="Cliente"  {...ordProps} />
                 <ThOrd campo="contato"   label="Contato"  {...ordProps} />
-                <ThOrd campo="status"    label="Status"   {...ordProps} />
-                <ThOrd campo="origem"    label="Origem"   {...ordProps} />
-                <ThOrd campo="criado_em" label="Cadastro" {...ordProps} />
+                <ThOrd campo="status"    label="Status"   cls="hidden sm:table-cell" {...ordProps} />
+                <ThOrd campo="origem"    label="Origem"   cls="hidden sm:table-cell" {...ordProps} />
+                <ThOrd campo="criado_em" label="Cadastro" cls="hidden sm:table-cell" {...ordProps} />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -192,12 +196,12 @@ export default function ClientesPage() {
                 return (
                   <tr key={c.id} className="hover:bg-muted/30">
                     {mostrarBuffet && (
-                      <td className="whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground">
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground sm:table-cell">
                         {nomeDoBuffet(c.empresa_id)}
                       </td>
                     )}
                     <td className="px-4 py-2.5">
-                      <Link to={`/crm/clientes/${c.id}`} className="block max-w-[220px] truncate font-medium text-foreground hover:text-primary">
+                      <Link to={`/crm/clientes/${c.id}`} className="block max-w-[150px] truncate font-medium text-foreground hover:text-primary sm:max-w-[220px]">
                         {c.nome}
                       </Link>
                       <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted-foreground">
@@ -233,15 +237,15 @@ export default function ClientesPage() {
                         <span className="text-muted-foreground">—</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 sm:table-cell">
                       <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[11.5px] font-medium ${CORES_STATUS[c.status]}`}>
                         {labelDe(STATUS_CLIENTE, c.status)}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
                       {labelDe(ORIGENS, c.origem) || '—'}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{formatData(c.criado_em)}</td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{formatData(c.criado_em)}</td>
                   </tr>
                 );
               })}

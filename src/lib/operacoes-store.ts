@@ -505,8 +505,17 @@ export async function addAcao(
 }
 
 export async function updateAcao(id: string, patch: Partial<OperacaoAcao>): Promise<void> {
-  const { error } = await t('operacao_acoes').update(patch).eq('id', id);
+  // `.select()` não é enfeite: UPDATE recusado pela RLS NÃO devolve erro, devolve
+  // ZERO LINHAS. Sem conferir isso, a tela ficava mostrando a edição otimista de
+  // algo que o banco nunca gravou — o cartão "andava" e voltava ao recarregar,
+  // sem nenhum aviso. A gêmea das campanhas já fazia esta conferência
+  // (`updateAcao` em supabase-store.ts); aqui faltava.
+  const { data, error } = await t('operacao_acoes')
+    .update(patch).eq('id', id).select().maybeSingle();
   if (error) throw error;
+  // Zero linhas = a RLS barrou, ou a ação foi apagada por outra pessoa. Levantar
+  // erro é o que deixa quem chamou desfazer o otimista e avisar.
+  if (!data) throw new Error('Não foi possível alterar esta ação (sem permissão, ou ela já não existe).');
 }
 
 export async function deleteAcao(id: string): Promise<void> {
@@ -514,12 +523,22 @@ export async function deleteAcao(id: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Esconde (ou mostra) o bloco inteiro de uma operação, de uma vez. */
-export async function ocultarBloco(operacaoId: string, bloco: string, oculto: boolean): Promise<void> {
-  const { error } = await t('operacao_acoes')
+/**
+ * Esconde (ou mostra) o bloco inteiro de uma operação, de uma vez.
+ *
+ * `ids` limita o alcance às ações que quem clicou pode realmente ocultar. Sem
+ * isso o update pegava tudo por (operação, bloco) — inclusive a ação que o
+ * admin travou, que é justamente a que não pode sumir do checklist.
+ */
+export async function ocultarBloco(
+  operacaoId: string, bloco: string, oculto: boolean, ids?: string[],
+): Promise<void> {
+  let q = t('operacao_acoes')
     .update({ hidden: oculto })
     .eq('operacao_id', operacaoId)
     .eq('bloco', bloco);
+  if (ids) q = q.in('id', ids);
+  const { error } = await q;
   if (error) throw error;
 }
 
@@ -584,6 +603,28 @@ export async function moverBloco(
 export async function updateTemplate(id: string, patch: Partial<OperacaoTemplate>): Promise<void> {
   const { error } = await t('operacao_templates').update(patch).eq('id', id);
   if (error) throw error;
+}
+
+/**
+ * Leva o cadeado do modelo para as ações JÁ criadas nas operações.
+ *
+ * Irmã de `propagarTravaDaAcao` (calendário). Sem ela, virar o interruptor
+ * valia só para operação nova, e as 60 ações de método que já existem ficavam
+ * com o valor antigo.
+ */
+export async function propagarTravaDaOperacao(
+  tipoKey: string, bloco: string, oQueFazer: string,
+  editable: boolean, hideable: boolean,
+): Promise<number> {
+  const cliente = cal() as ReturnType<typeof cal> & {
+    rpc: (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>;
+  };
+  const { data, error } = await cliente.rpc('propagate_trava_operacao', {
+    _tipo_key: tipoKey, _bloco: bloco, _what_to_do: oQueFazer,
+    _editable: editable, _hideable: hideable,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
 }
 
 export async function deleteTemplate(id: string): Promise<void> {

@@ -1,4 +1,4 @@
-# Deploy — Sistema Regra 3 (GitHub + Vercel + rmais.regra3.com.br)
+# Deploy — Sistema Regra 3 (GitHub + Vercel + regramais.regra3.com.br)
 
 Guia completo, do zero ao ar. Marque cada passo conforme concluir.
 
@@ -100,9 +100,9 @@ git status
 
 ---
 
-## Parte 3 — Domínio rmais.regra3.com.br
+## Parte 3 — Domínio regramais.regra3.com.br
 
-1. Na Vercel: **Project → Settings → Domains → Add** → `rmais.regra3.com.br`.
+1. Na Vercel: **Project → Settings → Domains → Add** → `regramais.regra3.com.br`.
 2. A Vercel mostra o registro DNS. No painel onde o domínio **regra3.com.br**
    está hospedado (Registro.br, Cloudflare, HostGator…), crie:
 
@@ -126,8 +126,8 @@ endereço errado.
 
 No painel do Supabase → **Authentication → URL Configuration**:
 
-- **Site URL:** `https://rmais.regra3.com.br`
-- **Redirect URLs:** adicione `https://rmais.regra3.com.br/**`
+- **Site URL:** `https://regramais.regra3.com.br`
+- **Redirect URLs:** adicione `https://regramais.regra3.com.br/**`
   (mantenha `http://localhost:8080/**` para continuar desenvolvendo)
 
 Ainda no Supabase, dois ajustes recomendados:
@@ -141,7 +141,7 @@ Ainda no Supabase, dois ajustes recomendados:
 
 ## Parte 5 — Conferência final (faça no domínio novo)
 
-- [ ] Abre em `https://rmais.regra3.com.br` com cadeado (HTTPS)
+- [ ] Abre em `https://regramais.regra3.com.br` com cadeado (HTTPS)
 - [ ] **Não** aparecem os botões "👑 Admin / 🧑‍🍳 Comum" no login (só existem em dev)
 - [ ] Login com um usuário real funciona
 - [ ] Recarregar direto numa rota interna (ex.: `/proximas-acoes`) não dá 404

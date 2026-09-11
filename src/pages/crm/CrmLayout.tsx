@@ -34,7 +34,7 @@ function Conteudo() {
   useSetHeaderActions(acao ?? null, [acao]);
 
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
       {/* A mesma faixa fixa das outras telas (Calendário, Operações): assim a
           barra de filtros encosta embaixo do cabeçalho, sem a fresta que
           sobrava quando o CRM tinha o próprio `top-14` no desktop. */}

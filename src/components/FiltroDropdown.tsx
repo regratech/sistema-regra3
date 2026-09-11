@@ -19,7 +19,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
  */
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
-  compacto = false, icone: Icone = Filter,
+  compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -37,6 +37,22 @@ export default function FiltroDropdown({
    */
   compacto?: boolean;
   icone?: React.ComponentType<{ className?: string }>;
+  /**
+   * Largura do MENU, quando ela não pode ser a do botão. Nomes longos e
+   * parecidos ("Congresso de Ge…" oito vezes) viram a mesma linha cortada, e
+   * aí não dá para escolher. O `cn` resolve o conflito: a largura passada aqui
+   * vence a do gatilho.
+   */
+  classeMenu?: string;
+  /**
+   * Deixa o nome da opção QUEBRAR em várias linhas em vez de cortar.
+   *
+   * Serve para listas em que a parte que diferencia está no fim: as ofertas do
+   * Guru começam todas com o mesmo produto ("A Escalada - Treinamento de…") e,
+   * cortadas, viravam nove linhas idênticas — o que distingue é o "[LOTE 1]",
+   * o "GOLD", o "2 INSC" lá no final.
+   */
+  envolverTexto?: boolean;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -123,7 +139,7 @@ export default function FiltroDropdown({
           em vez de um 60vh fixo que ignorava o teclado. */}
       <DropdownMenuContent
         align="start"
-        className="w-[var(--radix-dropdown-menu-trigger-width)] min-w-[190px]"
+        className={cn('w-[var(--radix-dropdown-menu-trigger-width)] min-w-[190px]', classeMenu)}
       >
         {/* Busca no topo, como nos outros dropdowns do app. O stopPropagation
             impede o menu de "pular" para a opção da letra digitada. */}
@@ -153,12 +169,18 @@ export default function FiltroDropdown({
             checked={valores.includes(o.value)}
             onSelect={(e) => multi && e.preventDefault()}
             onCheckedChange={(marcado) => alternar(o.value, marcado)}
+            className={cn(envolverTexto && 'items-start')}
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span className={cn('flex min-w-0 gap-2', envolverTexto ? 'items-start' : 'items-center')}>
               {o.color && (
-                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />
+                <span className={cn(
+                  'h-2.5 w-2.5 shrink-0 rounded-full',
+                  envolverTexto && 'mt-1',
+                )} style={{ backgroundColor: o.color }} />
               )}
-              <span className="truncate">{o.label}</span>
+              <span className={cn(envolverTexto ? 'whitespace-normal break-words leading-snug' : 'truncate')}>
+                {o.label}
+              </span>
             </span>
           </DropdownMenuCheckboxItem>
         ))}

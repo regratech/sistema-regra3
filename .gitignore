@@ -9,6 +9,8 @@
 app/config/config.js
 # configs locais de máquina (permissões do Claude Code)
 .claude/settings.local.json
+# cópias de trabalho temporárias do Claude Code (cada uma é um repositório)
+.claude/worktrees/
 
 # ============================================================
 # Node / build

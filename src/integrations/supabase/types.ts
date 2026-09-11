@@ -133,6 +133,7 @@ export type Database = {
           is_user_created: boolean
           name: string
           sales_potential: string
+          suggested_event_id: string | null
           suggestion: string | null
           updated_at: string
           user_id: string
@@ -148,6 +149,7 @@ export type Database = {
           is_user_created?: boolean
           name: string
           sales_potential?: string
+          suggested_event_id?: string | null
           suggestion?: string | null
           updated_at?: string
           user_id: string
@@ -163,6 +165,7 @@ export type Database = {
           is_user_created?: boolean
           name?: string
           sales_potential?: string
+          suggested_event_id?: string | null
           suggestion?: string | null
           updated_at?: string
           user_id?: string

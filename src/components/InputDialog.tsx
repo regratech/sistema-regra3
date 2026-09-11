@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -45,6 +45,21 @@ export default function InputDialog({
 }: InputDialogProps) {
   const [value, setValue] = useState(defaultValue);
   const [desc, setDesc] = useState(descricao?.valor ?? '');
+
+  /**
+   * Ao ABRIR, o campo passa a valer o `defaultValue`.
+   *
+   * Sem isto, o valor inicializado na montagem (vazio, porque o diálogo nasce
+   * fechado) valia para sempre: "Renomear" e "Duplicar" abriam em branco e
+   * obrigavam a redigitar o nome inteiro, mesmo passando `defaultValue`.
+   */
+  useEffect(() => {
+    if (!open) return;
+    setValue(defaultValue);
+    setDesc(descricao?.valor ?? '');
+    // Só na abertura: enquanto está aberto, quem manda no campo é quem digita.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const handleConfirm = () => {
     if (!permitirVazio && !value.trim()) return;

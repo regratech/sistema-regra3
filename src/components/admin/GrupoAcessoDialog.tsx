@@ -4,12 +4,14 @@
 // de acesso" e o seletor de grupo da lista de usuários (que oferece "criar novo"
 // sem tirar o admin do meio da classificação).
 import { useEffect, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   FUNCIONALIDADES_VISIVEIS, criarGrupo, atualizarGrupo,
   type FuncionalidadeKey, type GrupoAcesso,
 } from '@/lib/permissoes';
+import { listarOfertasDoCatalogo, definirOfertasDoGrupo } from '@/lib/guru-admin';
+import FiltroDropdown from '@/components/FiltroDropdown';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -32,7 +34,25 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [features, setFeatures] = useState<Set<FuncionalidadeKey>>(new Set());
+  const [ofertas, setOfertas] = useState<string[]>([]);
   const [salvando, setSalvando] = useState(false);
+  /**
+   * O nome foi preenchido pela oferta, não digitado.
+   *
+   * Na prática o grupo É a oferta ("quem comprou Receitas vê Receitas"), então
+   * escolher a oferta já batiza o grupo. A marca existe para saber quando pode
+   * reescrever: nome digitado à mão nunca é sobrescrito.
+   */
+  const [nomeVeioDaOferta, setNomeVeioDaOferta] = useState(false);
+
+  // O catálogo de ofertas só é buscado com o diálogo aberto: são 349 e a tela
+  // de grupos não precisa delas para nada.
+  const { data: catalogo = [] } = useQuery({
+    queryKey: ['guru-ofertas-catalogo'],
+    queryFn: listarOfertasDoCatalogo,
+    enabled: open,
+    staleTime: 5 * 60 * 1000,
+  });
 
   // Recarrega os campos toda vez que o diálogo abre (grupo diferente ou novo).
   useEffect(() => {
@@ -48,6 +68,39 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
     */
     setFeatures(new Set(grupo?.features ?? ['meus_dados', 'equipe']));
   }, [open, grupo]);
+
+  // As ofertas já mapeadas para este grupo entram marcadas. Depende do
+  // catálogo, então é um efeito à parte — o de cima roda antes de ele chegar.
+  useEffect(() => {
+    if (!open) return;
+    setNomeVeioDaOferta(false);
+    setOfertas(grupo ? catalogo.filter((o) => o.group_id === grupo.id).map((o) => o.oferta_id) : []);
+  }, [open, grupo, catalogo]);
+
+  /**
+   * A oferta batiza o grupo.
+   *
+   * Só ao CRIAR, e só enquanto o nome não foi digitado: quem escolhe a oferta
+   * "Receitas" quer um grupo "Receitas", e digitar de novo o mesmo nome é
+   * trabalho à toa. Para um grupo que junta várias ofertas com nome próprio,
+   * basta escrever por cima — a partir daí o campo não é mais tocado.
+   */
+  useEffect(() => {
+    if (!open || grupo) return;
+    if (!nomeVeioDaOferta && name.trim()) return;
+
+    const primeira = catalogo.find((o) => ofertas.includes(o.oferta_id));
+    if (!primeira) {
+      // Tirou a última oferta: o nome que veio dela sai junto.
+      if (nomeVeioDaOferta) { setName(''); setNomeVeioDaOferta(false); }
+      return;
+    }
+    setName((primeira.nome ?? '').slice(0, 60));
+    setNomeVeioDaOferta(true);
+    // `name` fora das dependências de propósito: ele é o que este efeito
+    // escreve, e entrar aqui faria o laço se reescrever a cada tecla.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, grupo, ofertas, catalogo]);
 
   const alternar = (key: FuncionalidadeKey) =>
     setFeatures((atual) => {
@@ -69,6 +122,19 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
         salvo = await criarGrupo(payload);
         toast.success('Grupo criado');
       }
+
+      // As ofertas vão DEPOIS, porque o grupo novo só tem id agora. É uma
+      // substituição: o que saiu da lista perde o vínculo.
+      const alvo = grupo?.id ?? salvo?.id;
+      if (alvo) {
+        const escolhidas = catalogo
+          .filter((o) => ofertas.includes(o.oferta_id))
+          .map((o) => ({ id: o.oferta_id, produto_id: o.produto_id, nome: o.nome }));
+        await definirOfertasDoGrupo(alvo, escolhidas);
+        qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] });
+        qc.invalidateQueries({ queryKey: ['guru-produtos'] });
+      }
+
       await qc.invalidateQueries({ queryKey: ['access-groups'] });
       // Quem já está no grupo passa a ver o novo conjunto no próximo carregamento.
       qc.invalidateQueries({ queryKey: ['acesso'] });
@@ -97,10 +163,75 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
             o alinhamento e o padding dá o respiro por onde o anel aparece —
             mesmo remédio do formulário de operação. */}
         <div className="-mx-1 -my-1 min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
+          {/* Quem entra neste grupo. A oferta manda no produto na hora de
+              liberar (`of?.group_id ?? prod?.group_id` no processador), então
+              marcar aqui ganha do que estiver no de-para de produtos.
+
+              Em ordem decrescente de última venda: a oferta que acabou de
+              vender é a que se está mapeando; a de 2023, raramente. São 349,
+              por isso o menu tem busca e é largo — o nome delas é comprido e
+              começa igual. */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">
+                Ofertas que dão este grupo{' '}
+                <span className="text-muted-foreground/70">({ofertas.length})</span>
+              </p>
+              {ofertas.length > 0 && (
+                <button type="button" onClick={() => setOfertas([])}
+                  className="rounded-md px-2 py-1 text-[11.5px] font-medium text-muted-foreground transition-colors hover:bg-muted">
+                  Limpar
+                </button>
+              )}
+            </div>
+            <FiltroDropdown
+              multi
+              opcoes={catalogo.map((o) => ({
+                value: o.oferta_id,
+                label: o.nome || o.produto_nome || o.oferta_id,
+              }))}
+              valores={ofertas}
+              onChange={setOfertas}
+              rotuloTodos="Nenhuma oferta"
+              title="Escolher as ofertas que liberam este grupo"
+              className="w-full"
+              classeMenu="w-[min(520px,88vw)]"
+              // Sem cortar em uma linha: as ofertas de um mesmo produto começam
+              // todas iguais ("A Escalada - Treinamento de…") e, truncadas,
+              // viravam nove linhas idênticas. O que distingue — [LOTE 1],
+              // GOLD, 2 INSC — só aparece com o nome inteiro.
+              envolverTexto
+            />
+            {/* Oferta que já aponta para OUTRO grupo: marcar aqui muda o dono
+                dela, e isso precisa estar na cara antes de salvar. */}
+            {(() => {
+              const roubadas = catalogo.filter(
+                (o) => ofertas.includes(o.oferta_id) && o.group_id && o.group_id !== grupo?.id,
+              );
+              if (!roubadas.length) return null;
+              return (
+                <p className="mt-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
+                  {roubadas.length === 1
+                    ? '1 oferta escolhida já libera outro grupo e passará a liberar este.'
+                    : `${roubadas.length} ofertas escolhidas já liberam outro grupo e passarão a liberar este.`}
+                </p>
+              );
+            })()}
+          </div>
+
+          {/* O nome vem DEPOIS da oferta de propósito: na prática o grupo É a
+              oferta, então escolher a oferta já batiza o grupo e este campo só
+              precisa de atenção quando o nome for outro. */}
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome</label>
-            <Input value={name} onChange={(e) => setName(e.target.value)}
+            <Input value={name}
+              onChange={(e) => { setName(e.target.value); setNomeVeioDaOferta(false); }}
               placeholder="Ex.: Organização 2026" maxLength={60} autoFocus />
+            {nomeVeioDaOferta && (
+              <p className="mt-1 text-[11.5px] text-muted-foreground">
+                Nome veio da oferta escolhida. Escreva por cima se este grupo tiver nome próprio.
+              </p>
+            )}
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Descrição (opcional)</label>

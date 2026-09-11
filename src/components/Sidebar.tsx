@@ -10,7 +10,8 @@ import { cn } from '@/lib/utils';
 import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, FolderCog, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp } from 'lucide-react';
+import { DocumentosComEngrenagem } from '@/components/icones';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, ShoppingBag, Package, Inbox, Mail } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -32,7 +33,7 @@ const NAV: Entrada[] = [
     filhos: [
       { label: 'Calendário', href: '/eventos', icon: CalendarDays, feature: 'eventos' },
       { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
-      { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: FolderCog, soAdmin: true },
+      { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
   // O ciclo do evento FECHADO: cadastrar a operação, executar o checklist, e
@@ -43,7 +44,7 @@ const NAV: Entrada[] = [
     filhos: [
       { label: 'Operações', href: '/operacoes', icon: ClipboardList, feature: 'operacoes' },
       { label: 'Próximas Ações', href: '/operacoes-acoes', icon: ListChecks, feature: 'operacoes_acoes' },
-      { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: FolderCog, soAdmin: true },
+      { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
   // As quatro telas do CRM viraram submenu. Elas eram abas dentro da página, e
@@ -130,10 +131,38 @@ export default function Sidebar() {
   const navItems: Entrada[] = [
     ...NAV.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
       .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
+    // As cinco telas do Guru são um módulo, não uma tela: por isso viraram
+    // grupo próprio, como CRM e Financeiro, em vez de um terceiro nível dentro
+    // de Configurações — o rail é estreito e não comporta submenu de submenu.
+    ...(isAdmin
+      ? [{
+          label: 'Guru',
+          icon: ShoppingBag,
+          filhos: [
+            { label: 'Produtos', href: '/admin/guru/produtos', icon: Package, soAdmin: true },
+            { label: 'Clientes', href: '/admin/guru/clientes', icon: Users, soAdmin: true },
+            { label: 'Vendas', href: '/admin/guru/vendas', icon: Receipt, soAdmin: true },
+            { label: 'Eventos', href: '/admin/guru/eventos', icon: Inbox, soAdmin: true },
+            { label: 'Pendências', href: '/admin/guru/pendencias', icon: ListChecks, soAdmin: true },
+          ],
+        }]
+      : []),
     ...(isMember || (!isAdmin && !pode('equipe'))
       ? []
       : [isAdmin
-          ? { label: 'Configurações', href: '/admin', icon: Settings }
+          // As telas do admin eram abas dentro de /admin. Viraram submenu pelo
+          // mesmo motivo das do CRM: aba é navegação escondida — quem estava
+          // em Usuários não via que existia a tela do Guru.
+          ? {
+              label: 'Configurações',
+              icon: Settings,
+              filhos: [
+                { label: 'Usuários', href: '/admin/usuarios', icon: Users, soAdmin: true },
+                { label: 'Grupos de acesso', href: '/admin/grupos', icon: ShieldCheck, soAdmin: true },
+                { label: 'Clientes', href: '/admin/clientes', icon: Contact, soAdmin: true },
+                { label: 'E-mails', href: '/admin/emails', icon: Mail, soAdmin: true },
+              ],
+            }
           : { label: 'Configurações', href: '/configuracoes', icon: Settings }]),
   ];
 
@@ -324,7 +353,7 @@ export default function Sidebar() {
           </div>
           <img
             src={logoRegra3}
-            alt="Regra 3 — Escola de Buffet"
+            alt="Regra 3 · Soluções para buffet"
             className="logo-dark absolute left-1/2 h-9 w-auto max-w-[168px] -translate-x-1/2 opacity-0 transition-opacity duration-150 group-hover:opacity-100"
           />
         </div>

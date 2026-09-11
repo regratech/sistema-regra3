@@ -4,33 +4,66 @@
 // ("Organização 2026" e quantas variações quiser) e marca as funcionalidades
 // liberadas em cada um. "Todos" e "Nenhum" são de sistema — servem de extremos
 // e não podem ser editados nem apagados.
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  FUNCIONALIDADES_VISIVEIS, listarGrupos, excluirGrupo,
-  getGruposDosUsuarios, type GrupoAcesso,
+  FUNCIONALIDADES_VISIVEIS, listarGrupos, excluirGrupo, atualizarGrupo,
+  getVinculosDosUsuarios, vinculoVigente, type GrupoAcesso, type FuncionalidadeKey,
 } from '@/lib/permissoes';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import InfoDica from '@/components/InfoDica';
-import { ShieldCheck, Plus, Pencil, Trash2, Users, Lock } from 'lucide-react';
+import { ShieldCheck, Plus, Pencil, Trash2, Users, Lock, ChevronRight } from 'lucide-react';
 
 export default function GruposAcesso() {
   const qc = useQueryClient();
   const { data: grupos = [], isLoading } = useQuery({ queryKey: ['access-groups'], queryFn: listarGrupos });
-  const { data: vinculos = {} } = useQuery({ queryKey: ['user-access-groups'], queryFn: getGruposDosUsuarios });
+  const { data: vinculos = {} } = useQuery({ queryKey: ['user-access-groups'], queryFn: getVinculosDosUsuarios });
 
   const [dialogAberto, setDialogAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<GrupoAcesso | null>(null);
   const [excluir, setExcluir] = useState<GrupoAcesso | null>(null);
+  // Um grupo aberto por vez: com as etiquetas de funcionalidade abertas em
+  // todos, a lista volta a ser o paredão que era antes da tabela.
+  const [aberto, setAberto] = useState<string | null>(null);
+  /** Id do grupo com uma chave sendo gravada — trava a lista dele enquanto vai. */
+  const [salvando, setSalvando] = useState<string | null>(null);
 
-  // Quantos buffets estão em cada grupo (o grupo padrão recebe também quem
-  // nunca foi classificado, mas esse total não dá para contar por aqui).
+  /**
+   * Liga ou desliga uma funcionalidade e GRAVA na hora.
+   *
+   * Sem botão de salvar de propósito: é uma chave, e chave que não vale até
+   * confirmar em outro lugar é chave que engana. O diálogo de editar continua
+   * existindo para nome e descrição.
+   */
+  const alternarFuncionalidade = async (g: GrupoAcesso, f: { key: FuncionalidadeKey; label: string }) => {
+    const ligada = g.features.includes(f.key);
+    const novas = ligada ? g.features.filter((k) => k !== f.key) : [...g.features, f.key];
+    setSalvando(g.id);
+    try {
+      await atualizarGrupo(g.id, { features: novas });
+      await qc.invalidateQueries({ queryKey: ['access-groups'] });
+      // O acesso de quem está logado agora vem deste grupo: sem invalidar, a
+      // pessoa continuaria vendo (ou não vendo) a tela até recarregar.
+      qc.invalidateQueries({ queryKey: ['acesso'] });
+      toast.success(`${f.label} ${ligada ? 'desligada' : 'ligada'} em "${g.name}".`);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar');
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  // Quantos buffets estão em cada grupo. Um buffet pode estar em vários, então
+  // a soma das contagens é maior que o número de buffets — e vínculo vencido
+  // não conta, porque ele já não libera nada.
   const usoPorGrupo = useMemo(() => {
     const mapa: Record<string, number> = {};
-    Object.values(vinculos).forEach((gid) => { mapa[gid] = (mapa[gid] ?? 0) + 1; });
+    Object.values(vinculos).flat().filter(vinculoVigente).forEach((v) => {
+      mapa[v.group_id] = (mapa[v.group_id] ?? 0) + 1;
+    });
     return mapa;
   }, [vinculos]);
 
@@ -79,91 +112,139 @@ export default function GruposAcesso() {
         </Button>
       </div>
 
-      {/* Mesma lista da aba "Usuários": tabela no desktop, com a descrição do
-          grupo logo abaixo do nome. */}
+      {/* Uma linha por grupo, curta. As etiquetas de funcionalidade e a
+          descrição saíram da linha e foram para o expandir: eram elas que
+          faziam cada grupo ocupar quatro linhas de altura e a tabela virar um
+          paredão de etiquetas. Na linha fica o que se compara de relance —
+          nome, quantas funcionalidades, quantos buffets. */}
       <div className="overflow-x-auto rounded-xl border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <th className="px-4 py-2.5">Grupo</th>
-              <th className="hidden px-4 py-2.5 sm:table-cell">Funcionalidades liberadas</th>
+              <th className="hidden px-4 py-2.5 sm:table-cell">Funcionalidades</th>
               <th className="hidden whitespace-nowrap px-4 py-2.5 text-center md:table-cell">Usuários</th>
               <th className="px-4 py-2.5 text-right">Ações</th>
             </tr>
           </thead>
           <tbody>
-            {grupos.map((g) => (
-              <tr key={g.id} className="border-b border-border/60 align-top last:border-0">
-                <td className="px-4 py-3">
-                  <div className="flex items-center gap-1.5">
-                    {g.is_system
-                      ? <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                      : <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />}
-                    <span className="font-medium text-foreground">{g.name}</span>
-                    {g.is_default && (
-                      <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
-                        padrão
-                      </span>
-                    )}
-                  </div>
-                  {g.description && (
-                    <p className="mt-0.5 max-w-md text-xs text-muted-foreground">{g.description}</p>
-                  )}
-                  {/* Em tela estreita a coluna de funcionalidades sai; as
-                      etiquetas descem para cá, embaixo do nome do grupo. */}
-                  <div className="mt-1.5 flex flex-wrap gap-1.5 sm:hidden">
-                    {g.features.length === 0 ? (
-                      <span className="text-xs italic text-muted-foreground">Nenhuma funcionalidade liberada</span>
-                    ) : (
-                      FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key)).map((f) => (
-                        <span key={f.key} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          {f.label}
-                        </span>
-                      ))
-                    )}
-                  </div>
-                </td>
-                <td className="hidden px-4 py-3 sm:table-cell">
-                  {g.features.length === 0 ? (
-                    <span className="text-xs italic text-muted-foreground">Nenhuma funcionalidade liberada</span>
-                  ) : (
-                    <div className="flex flex-wrap gap-1.5">
-                      {FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key)).map((f) => (
-                        <span key={f.key} className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-                          {f.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </td>
-                <td className="hidden px-4 py-3 text-center md:table-cell">
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"
-                    title={g.is_default ? 'Mais os buffets que ainda não foram classificados' : undefined}
+            {grupos.map((g) => {
+              const liberadas = FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key));
+              const estaAberto = aberto === g.id;
+              return (
+                <Fragment key={g.id}>
+                  <tr
+                    onClick={() => setAberto((a) => (a === g.id ? null : g.id))}
+                    className={`cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-primary/[0.03] ${
+                      estaAberto ? 'bg-primary/[0.04]' : ''
+                    }`}
                   >
-                    <Users className="h-3 w-3" /> {usoPorGrupo[g.id] ?? 0}{g.is_default ? '+' : ''}
-                  </span>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex items-center justify-end gap-1">
-                    {g.is_system ? (
-                      <span className="text-[11px] text-muted-foreground">grupo fixo</span>
-                    ) : (
-                      <>
-                        <button type="button" onClick={() => abrirEdicao(g)} title="Editar grupo"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button type="button" onClick={() => setExcluir(g)} title="Excluir grupo"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        {/* A linha inteira abre; a seta é só o sinal de que dá
+                            para clicar. */}
+                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform ${
+                          estaAberto ? 'rotate-90' : ''
+                        }`} />
+                        {g.is_system
+                          ? <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          : <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-primary" />}
+                        <span className="font-medium text-foreground">{g.name}</span>
+                        {g.is_default && (
+                          <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
+                            padrão
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
+                      {liberadas.length === 0
+                        ? <span className="italic">nenhuma</span>
+                        : `${liberadas.length} de ${FUNCIONALIDADES_VISIVEIS.length}`}
+                    </td>
+                    <td className="hidden px-4 py-2.5 text-center md:table-cell">
+                      <span
+                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"
+                        title={g.is_default ? 'Mais os buffets que ainda não foram classificados' : undefined}
+                      >
+                        <Users className="h-3 w-3" /> {usoPorGrupo[g.id] ?? 0}{g.is_default ? '+' : ''}
+                      </span>
+                    </td>
+                    {/* stopPropagation: editar e excluir são cliques na linha
+                        também, e sem isso abririam o expandir junto. */}
+                    <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        {g.is_system ? (
+                          <span className="text-[11px] text-muted-foreground">grupo fixo</span>
+                        ) : (
+                          <>
+                            <button type="button" onClick={() => abrirEdicao(g)} title="Editar grupo"
+                              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+                              <Pencil className="h-4 w-4" />
+                            </button>
+                            <button type="button" onClick={() => setExcluir(g)} title="Excluir grupo"
+                              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+
+                  {estaAberto && (
+                    <tr className="border-b border-border/60 bg-muted/30">
+                      <td colSpan={4} className="px-4 pb-3 pt-2">
+                        {g.description && (
+                          <p className="mb-2 max-w-2xl text-xs text-muted-foreground">{g.description}</p>
+                        )}
+                        {g.is_system && (
+                          <p className="mb-2 text-xs italic text-muted-foreground">
+                            Grupo fixo do sistema: serve de extremo (tudo e nada) e não muda.
+                          </p>
+                        )}
+                        {/* A lista INTEIRA, ligada e desligada, com a chave em
+                            cada uma. Só as ligadas não deixaria mexer no que
+                            falta — que é justamente o que se vem fazer aqui. */}
+                        {/* Uma por linha, e não em colunas: a lista é curta e
+                            em três colunas o olho tinha de varrer em zigue-zague
+                            para conferir o que está ligado. */}
+                        <div className="flex flex-col gap-0.5">
+                          {FUNCIONALIDADES_VISIVEIS.map((f) => (
+                            <label
+                              key={f.key}
+                              className={`flex items-center gap-2.5 rounded-md p-1.5 ${
+                                g.is_system || salvando === g.id
+                                  ? 'cursor-not-allowed opacity-70'
+                                  : 'cursor-pointer hover:bg-muted/60'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="h-4 w-4 shrink-0 accent-[hsl(var(--primary))]"
+                                checked={g.features.includes(f.key)}
+                                disabled={g.is_system || salvando === g.id}
+                                onChange={() => alternarFuncionalidade(g, f)}
+                              />
+                              <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
+                                {f.label}
+                                <InfoDica compacto rotulo={`Sobre: ${f.label}`}>{f.descricao}</InfoDica>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                        {!g.is_system && liberadas.length === 0 && (
+                          <p className="mt-2 text-xs italic text-muted-foreground">
+                            Sem nenhuma marcada, quem está neste grupo entra no sistema e não
+                            enxerga tela nenhuma.
+                          </p>
+                        )}
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
           </tbody>
         </table>
       </div>

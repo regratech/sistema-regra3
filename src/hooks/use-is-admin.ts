@@ -1,25 +1,17 @@
-// Papel (admin/comum) via calendario.user_roles — com cache (React Query).
-import { useQuery } from '@tanstack/react-query';
-import { useAuth } from '@/contexts/AuthContext';
-import { cal } from '@/integrations/supabase/client';
+// Papel (admin/comum) do usuário logado.
+//
+// NÃO faz consulta própria: lê do mesmo cache de `useAcesso`, que já chama a
+// RPC `meu_acesso()` — e essa RPC já devolve o campo `admin` (é o mesmo
+// `has_role(auth.uid(),'admin')` que a tabela `user_roles` responderia).
+//
+// Antes eram duas requisições dizendo a mesma coisa, e a de `user_roles`
+// saía em TODA tela do app (o hook é usado em 18 arquivos). Pior: várias
+// telas têm consultas com `enabled: isAdmin`, então elas ficavam presas atrás
+// desse round-trip — a tela em branco esperando uma resposta que já estava
+// vindo por outro caminho.
+import { useAcesso } from '@/hooks/use-acesso';
 
 export function useIsAdmin(): { isAdmin: boolean; loading: boolean } {
-  const { user } = useAuth();
-
-  const { data, isLoading } = useQuery({
-    queryKey: ['is-admin', user?.id],
-    enabled: !!user,
-    staleTime: 5 * 60_000, // papel muda raramente
-    queryFn: async () => {
-      const { data, error } = await cal()
-        .from('user_roles')
-        .select('role')
-        .eq('user_id', user!.id)
-        .eq('role', 'admin');
-      if (error) throw error;
-      return (data?.length ?? 0) > 0;
-    },
-  });
-
-  return { isAdmin: !!data, loading: isLoading };
+  const { isAdmin, loading } = useAcesso();
+  return { isAdmin, loading };
 }

@@ -4,6 +4,16 @@
 // vale para todos os buffets. O VALOR de cada ação vive no jsonb
 // `campos_extras` da própria ação — herda o RLS da linha, então quem pode
 // editar a ação pode editar o valor.
+//
+// Dois alcances:
+//   GLOBAL — criada no botão "Colunas" das telas de evento/operação. Prende-se
+//     ao NOME do bloco: marcar "Posts" põe a coluna no bloco Posts de todas as
+//     campanhas, porque todas têm um bloco Posts.
+//   DE UM EVENTO — criada dentro de "Editar ações de vendas" (numa campanha do
+//     catálogo) ou de "Editar ações de eventos" (num tipo de evento). Só aparece
+//     nas tabelas daquele evento, nos blocos escolhidos ou em todos.
+//   DE UM PACOTE — criada na aba "Ações padrão" (categoria + subcategoria).
+//     Aparece em todo evento dessa categoria e subcategoria.
 import { cal } from '@/integrations/supabase/client';
 
 export type TipoColuna = 'texto' | 'numero' | 'data' | 'sim_nao' | 'dropdown' | 'sistema';
@@ -40,10 +50,47 @@ export interface ColunaPersonalizada {
   sistema: boolean;
   /** Qual controle nativo renderizar. Nulo nas criadas pelo admin. */
   chave: ChaveSistema | null;
+  /** Coluna de UMA campanha do catálogo. Nulo = não é de um evento só. */
+  suggested_event_id: string | null;
+  /** Coluna de UM tipo de evento das operações. Nulo = não é de um tipo só. */
+  operacao_tipo_key: string | null;
+  /** Coluna de UM pacote de Ações padrão: categoria + subcategoria (sempre as duas). */
+  pacote_categoria: string | null;
+  pacote_subcategoria: string | null;
+  /**
+   * Vale em TODOS os blocos do evento — inclusive nos criados depois. Por isso
+   * é uma marca, e não a lista dos blocos de hoje copiada em `etapas`.
+   */
+  todas_etapas: boolean;
 }
 
 /** Valor gravado por ação: { coluna_id: valor }. */
 export type CamposExtras = Record<string, string | number | boolean | null>;
+
+/**
+ * O evento em cuja tabela a coluna está sendo desenhada. É o que separa a
+ * coluna "de um evento só" das outras: sem contexto, ela não aparece — antes
+ * esconder do que vazar para o evento errado.
+ */
+export type ContextoDoEvento = {
+  sugestaoId?: string | null;
+  tipoKey?: string | null;
+  /** Categoria e subcategoria do evento: decidem as colunas de pacote. */
+  categoria?: string | null;
+  subcategoria?: string | null;
+};
+
+/** O evento dono de uma coluna criada dentro de "Editar ações". */
+export type EventoDaColuna =
+  | { modulo: 'campanha'; sugestaoId: string; nome: string; blocos: string[] }
+  | { modulo: 'operacao'; tipoKey: string; nome: string; blocos: string[] }
+  | { modulo: 'pacote'; categoria: string; subcategoria: string; nome: string; blocos: string[] };
+
+/** O que se escolhe ao criar — o resto (ordem, ativa, sistema) é do banco. */
+export type NovaColuna =
+  Pick<ColunaPersonalizada, 'label' | 'tipo' | 'opcoes' | 'escopo' | 'etapas'>
+  & Partial<Pick<ColunaPersonalizada,
+    'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'pacote_subcategoria' | 'todas_etapas'>>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const t = () => cal().from('acao_colunas' as never) as any;
@@ -56,9 +103,7 @@ export async function listarColunas(incluirInativas = false): Promise<ColunaPers
   return (data ?? []) as ColunaPersonalizada[];
 }
 
-export async function criarColuna(
-  c: Omit<ColunaPersonalizada, 'id' | 'sort_order' | 'active' | 'sistema' | 'chave'>,
-): Promise<ColunaPersonalizada> {
+export async function criarColuna(c: NovaColuna): Promise<ColunaPersonalizada> {
   const existentes = await listarColunas(true);
   const ultima = Math.max(0, ...existentes.map((x) => x.sort_order));
   const { data, error } = await t()
@@ -142,26 +187,93 @@ export async function listarEtapas(escopo: 'campanha' | 'operacao'): Promise<str
 const normalizar = (s: string) =>
   s.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
+/** A coluna tem dono (campanha do catálogo, tipo de operação ou pacote)? */
+export const colunaDeUmEvento = (
+  c: Pick<ColunaPersonalizada, 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria'>,
+) => !!c.suggested_event_id || !!c.operacao_tipo_key || !!c.pacote_categoria;
+
 /**
  * As colunas da tabela de uma etapa, JÁ NA ORDEM — nativas e personalizadas
  * misturadas, porque a ordem é do catálogo inteiro.
  *
  * Coluna do sistema aparece em toda etapa; personalizada só onde o admin
- * marcou. `listarColunas` já devolve ordenado por sort_order, então aqui basta
- * filtrar sem reordenar.
+ * marcou. Coluna DE UM EVENTO só na tabela daquele evento: um bloco "Posts" em
+ * outra campanha não a recebe, por mais que o nome bata — era exatamente isso
+ * que a coluna global fazia e que a coluna por evento veio evitar.
+ *
+ * `listarColunas` já devolve ordenado por sort_order, então aqui basta filtrar.
  */
 export function colunasDaEtapa(
   colunas: ColunaPersonalizada[],
   escopo: 'campanha' | 'operacao',
   etapa: string,
+  contexto: ContextoDoEvento = {},
 ): ColunaPersonalizada[] {
   const alvo = normalizar(etapa);
   return colunas.filter((c) => {
     if (!c.active) return false;
     if (c.sistema) return true;
     if (c.escopo !== 'ambos' && c.escopo !== escopo) return false;
+    // Sem o contexto do evento a coluna de um evento só não aparece: é melhor
+    // faltar numa tela esquecida do que aparecer na campanha errada.
+    if (c.suggested_event_id && c.suggested_event_id !== (contexto.sugestaoId ?? null)) return false;
+    if (c.operacao_tipo_key && c.operacao_tipo_key !== (contexto.tipoKey ?? null)) return false;
+    if (c.pacote_categoria && (c.pacote_categoria !== (contexto.categoria ?? null)
+      || c.pacote_subcategoria !== (contexto.subcategoria ?? null))) return false;
+    if (c.todas_etapas) return true;
     return c.etapas.some((e) => normalizar(e) === alvo);
   });
+}
+
+/** As colunas criadas dentro de um evento (ativas ou não), para gerenciá-las ali. */
+export function colunasDoEvento(colunas: ColunaPersonalizada[], ev: EventoDaColuna): ColunaPersonalizada[] {
+  return colunas.filter((c) => {
+    if (c.sistema) return false;
+    if (ev.modulo === 'campanha') return c.suggested_event_id === ev.sugestaoId;
+    if (ev.modulo === 'operacao') return c.operacao_tipo_key === ev.tipoKey;
+    return c.pacote_categoria === ev.categoria && c.pacote_subcategoria === ev.subcategoria;
+  });
+}
+
+/**
+ * Bloco renomeado dentro de um evento: quais colunas DESTE evento estavam
+ * marcadas nele (e ainda não conhecem o nome novo). Decisão pura, testável.
+ *
+ * Colunas em "todos os blocos" não entram: já valem em qualquer nome.
+ */
+export function colunasParaRenomear(
+  colunas: ColunaPersonalizada[],
+  dono: ContextoDoEvento,
+  antigo: string,
+  novo: string,
+): ColunaPersonalizada[] {
+  const de = normalizar(antigo), para = normalizar(novo);
+  return colunas.filter((c) =>
+    !c.sistema && !c.todas_etapas
+    && ((!!dono.sugestaoId && c.suggested_event_id === dono.sugestaoId)
+      || (!!dono.tipoKey && c.operacao_tipo_key === dono.tipoKey)
+      || (!!dono.categoria && c.pacote_categoria === dono.categoria
+        && c.pacote_subcategoria === (dono.subcategoria ?? null)))
+    && c.etapas.some((e) => normalizar(e) === de)
+    && !c.etapas.some((e) => normalizar(e) === para));
+}
+
+/**
+ * Grava o nome novo nas colunas do evento marcadas no bloco renomeado.
+ *
+ * O nome ANTIGO FICA: renomear no catálogo não mexe nas cópias que os buffets
+ * já receberam, e nelas o bloco segue com o nome antigo — a coluna tem de
+ * continuar aparecendo lá também. Sem isto, a coluna sumia do bloco renomeado
+ * e de tudo que fosse publicado depois.
+ */
+export async function renomearEtapaNasColunasDoEvento(
+  dono: ContextoDoEvento,
+  antigo: string,
+  novo: string,
+): Promise<number> {
+  const alvos = colunasParaRenomear(await listarColunas(true), dono, antigo, novo);
+  await Promise.all(alvos.map((c) => atualizarColuna(c.id, { etapas: [...c.etapas, novo] })));
+  return alvos.length;
 }
 
 /** Só as personalizadas — para telas que ainda tratam as nativas à parte. */

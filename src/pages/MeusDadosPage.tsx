@@ -6,12 +6,15 @@ import { sendRecoveryEmail } from '@/lib/supabase-store';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { User, Mail, Lock, CalendarDays, Eye, EyeOff, Camera } from 'lucide-react';
+import { User, Mail, Lock, CalendarDays, Eye, EyeOff, Camera, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
+import InfoDica from '@/components/InfoDica';
+import { useAcesso } from '@/hooks/use-acesso';
 
 export default function MeusDadosPage() {
   const { user } = useAuth();
+  const acesso = useAcesso();
 
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
@@ -127,7 +130,7 @@ export default function MeusDadosPage() {
   const memberSince = user?.created_at ? format(parseISO(user.created_at), 'dd/MM/yyyy') : null;
 
   return (
-    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <div className="grid gap-6 lg:grid-cols-2">
       <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">
@@ -180,6 +183,56 @@ export default function MeusDadosPage() {
                 <CalendarDays className="h-4 w-4" /> Membro desde
               </Label>
               <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-foreground">{memberSince}</div>
+            </div>
+          )}
+
+          {/* Até quando o acesso vale. Dentro do card da conta, logo abaixo de
+              "Membro desde", porque é a mesma pergunta: o que é a minha conta e
+              até quando ela vale. Como seção própria, quebrava o grid de duas
+              colunas e deixava "Alterar senha" desalinhada. */}
+          {!acesso.isAdmin && !acesso.loading && (
+            <div>
+              <Label className="mb-2 flex items-center gap-2 text-muted-foreground">
+                <KeyRound className="h-4 w-4" /> Meu acesso
+                <InfoDica rotulo="Sobre: Meu acesso">
+                  Cada produto que você contrata libera um conjunto de telas. O
+                  que você enxerga é a soma de todos eles. Um produto com prazo
+                  deixa de valer no dia seguinte ao vencimento — os outros
+                  continuam.
+                </InfoDica>
+              </Label>
+
+              {acesso.grupos.length === 0 ? (
+                <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                  Nenhum produto liberado. Fale com a Regra 3.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {acesso.grupos.map((g) => {
+                    const dias = g.expira_em
+                      ? Math.ceil((new Date(g.expira_em).getTime() - Date.now()) / 86_400_000)
+                      : null;
+                    const perto = dias !== null && dias <= 7;
+                    return (
+                      <div key={g.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-input bg-muted/40 px-3 py-2">
+                        <span className="text-sm text-foreground">{g.nome}</span>
+                        {g.expira_em ? (
+                          <span className={`inline-flex items-center gap-1.5 text-[13px] ${
+                            perto ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
+                          }`}>
+                            <CalendarDays className="h-3.5 w-3.5" />
+                            vale até {format(parseISO(g.expira_em), 'dd/MM/yyyy')}
+                            {perto && dias !== null && ` · ${dias <= 0 ? 'vence hoje' : dias === 1 ? 'amanhã' : `faltam ${dias} dias`}`}
+                          </span>
+                        ) : (
+                          <span className="text-[13px] text-muted-foreground">sem prazo</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -309,7 +309,7 @@ export default function PainelPage() {
   const semNada = !carregando && ativos.length === 0 && receitas.length === 0;
 
   return (
-    <div className="max-w-7xl px-4 pb-8 md:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-8 md:px-8">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-3">
           {isAdmin && (

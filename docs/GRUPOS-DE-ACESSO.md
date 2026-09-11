@@ -93,11 +93,11 @@ Configuração necessária no Supabase (uma vez):
   [`supabase/emails/convite-boas-vindas.html`](../supabase/emails/convite-boas-vindas.html).
   Sem isso sai o texto padrão em inglês do Supabase ("You've been invited").
 - **Authentication → URL Configuration → Redirect URLs**: precisa conter
-  `https://rmais.regra3.com.br/**` (a mesma da recuperação de senha).
+  `https://regramais.regra3.com.br/**` (a mesma da recuperação de senha).
   A função nunca manda um cliente para `localhost`: só aceita `redirect_to`
   em `https://`, senão usa `APP_URL` (segredo da função, default
-  `https://rmais.regra3.com.br`) + `/redefinir-senha`.
-- A logo dos e-mails é carregada de `https://rmais.regra3.com.br/logo-regra3.png`
+  `https://regramais.regra3.com.br`) + `/redefinir-senha`.
+- A logo dos e-mails é carregada de `https://regramais.regra3.com.br/logo-regra3.png`
   — o arquivo é `public/logo-regra3.png` e só existe nessa URL **depois do
   deploy**. Antes disso o e-mail chega sem a imagem (mostra o texto alternativo).
 - **SMTP próprio ligado** (ver [EMAIL-ACTIVECAMPAIGN.md](./EMAIL-ACTIVECAMPAIGN.md)).

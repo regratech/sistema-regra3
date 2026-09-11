@@ -1,0 +1,416 @@
+// Aba Guru do /admin — o de-para produto → grupo de acesso.
+//
+// É a peça que faz a integração existir. O sistema traz os produtos do Guru
+// sozinho, mas eles nascem DESLIGADOS e sem grupo: nenhuma venda libera nada
+// até alguém decidir aqui o que cada produto abre. Provisionar sem essa decisão
+// seria dar a chave sem saber de qual porta — a mesma regra que a tela de criar
+// usuário já aplica ao exigir grupo.
+//
+// Cinco telas, na ordem em que o trabalho acontece. Elas vivem no submenu
+// "Guru" do menu lateral (`/admin/guru/...`), não em abas dentro da página:
+//   Produtos    o de-para. É aqui que se desbloqueia uma venda parada
+//   Clientes    quem comprou, com a ficha de compras de cada um
+//   Vendas      transação a transação, com filtros
+//   Eventos     o que o Guru mandou, e o que aconteceu com cada coisa
+//   Pendências  o que parou esperando uma decisão humana
+import { useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { format, parseISO } from 'date-fns';
+import { toast } from 'sonner';
+import {
+  AlertTriangle, CheckCircle2, CircleSlash, RefreshCw, Ban,
+} from 'lucide-react';
+import CampoBusca from '@/components/CampoBusca';
+import FiltroDropdown from '@/components/FiltroDropdown';
+import InfoDica from '@/components/InfoDica';
+import GrupoPicker from '@/components/admin/GrupoPicker';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Button } from '@/components/ui/button';
+import { Clientes, Vendas } from '@/components/admin/GuruListas';
+import { listarGrupos } from '@/lib/permissoes';
+import {
+  ignorarEvento, listarEventos, listarPendencias, listarProdutos, produtoPronto,
+  nomeDoStatus, numerosDoGuru, reprocessarEvento, resolverPendencia, resumoDosProdutos, salvarProduto,
+  type GuruProduto,
+} from '@/lib/guru-admin';
+
+type Sub = 'produtos' | 'clientes' | 'vendas' | 'eventos' | 'pendencias';
+
+const SUBS: Sub[] = ['produtos', 'clientes', 'vendas', 'eventos', 'pendencias'];
+
+const dataHora = (iso: string) => {
+  try { return format(parseISO(iso), 'dd/MM/yy HH:mm'); } catch { return '—'; }
+};
+
+export default function GuruAba() {
+  const qc = useQueryClient();
+  // Qual tela mostrar vem da ROTA (/admin/guru/vendas). A faixa de botões que
+  // ficava aqui virou o submenu "Guru" do menu lateral, pelo mesmo motivo das
+  // telas do CRM: aba é navegação escondida.
+  const { secao } = useParams();
+  const sub: Sub = SUBS.includes(secao as Sub) ? (secao as Sub) : 'produtos';
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Numeros />
+
+      {sub === 'produtos' && <Produtos />}
+      {sub === 'clientes' && <Clientes />}
+      {sub === 'vendas' && <Vendas />}
+      {sub === 'eventos' && <Eventos />}
+      {sub === 'pendencias' && <Pendencias onResolver={() => qc.invalidateQueries({ queryKey: ['guru-pendencias'] })} />}
+    </div>
+  );
+}
+
+// ── Os números da base ────────────────────────────────────────────────────
+
+/**
+ * O retrato do que foi importado do Guru, numa linha.
+ *
+ * Mostra as vendas PAGAS separadas do total de propósito: contar tentativas
+ * como venda infla o número e esconde o que importa. E "recorrentes" é quem
+ * pagou mais de uma vez — é a métrica que separa base crescendo de base
+ * girando.
+ */
+function Numeros() {
+  const { data: n } = useQuery({ queryKey: ['guru-numeros'], queryFn: numerosDoGuru });
+  if (!n || !n.vendas) return null;
+
+  const reais = (v: number) =>
+    v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+  const itens = [
+    { rotulo: 'clientes', valor: n.clientes.toLocaleString('pt-BR'),
+      nota: `${n.clientes_recorrentes.toLocaleString('pt-BR')} compraram mais de uma vez` },
+    { rotulo: 'vendas pagas', valor: n.pagas.toLocaleString('pt-BR'),
+      nota: `de ${n.vendas.toLocaleString('pt-BR')} tentativas` },
+    { rotulo: 'faturamento', valor: reais(n.faturamento),
+      nota: `ticket médio ${reais(n.ticket)}` },
+    { rotulo: 'período', valor: n.primeira_venda ? format(parseISO(n.primeira_venda), 'MM/yy') : '—',
+      nota: n.ultima_venda ? `até ${format(parseISO(n.ultima_venda), 'dd/MM/yy')}` : '' },
+  ];
+
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {itens.map((i) => (
+        <div key={i.rotulo} className="rounded-lg border border-border/70 bg-card px-3 py-2.5">
+          <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {i.rotulo}
+          </span>
+          <span className="block text-[19px] font-semibold tabular-nums text-foreground">{i.valor}</span>
+          {i.nota && <span className="block text-[11.5px] text-muted-foreground">{i.nota}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Produtos ──────────────────────────────────────────────────────────────
+
+function Produtos() {
+  const qc = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const [filtro, setFiltro] = useState<string[]>([]);
+  const [salvando, setSalvando] = useState<string | null>(null);
+
+  const { data: produtos = [], isLoading } = useQuery({ queryKey: ['guru-produtos'], queryFn: listarProdutos });
+  const { data: grupos = [] } = useQuery({ queryKey: ['access-groups'], queryFn: listarGrupos });
+  const { data: resumo = {} } = useQuery({ queryKey: ['guru-resumo-produtos'], queryFn: resumoDosProdutos });
+
+  const salvar = async (p: GuruProduto, campos: Parameters<typeof salvarProduto>[1], recado: string) => {
+    setSalvando(p.produto_id);
+    try {
+      await salvarProduto(p.produto_id, campos);
+      qc.invalidateQueries({ queryKey: ['guru-produtos'] });
+      toast.success(recado);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar');
+    } finally {
+      setSalvando(null);
+    }
+  };
+
+  const visiveis = useMemo(() => {
+    const termo = busca.trim().toLowerCase();
+    return produtos.filter((p) => {
+      if (termo && !p.nome.toLowerCase().includes(termo) && !p.produto_id.includes(termo)) return false;
+      if (!filtro.length) return true;
+      const pronto = produtoPronto(p);
+      if (filtro.includes('liberando') && pronto) return true;
+      if (filtro.includes('sem_grupo') && !p.group_id) return true;
+      if (filtro.includes('desligado') && p.group_id && !p.ativo) return true;
+      if (filtro.includes('esperando') && (resumo[p.produto_id]?.esperando ?? 0) > 0) return true;
+      if (filtro.includes('vendeu_90d') && resumo[p.produto_id]?.recente) return true;
+      if (filtro.includes('nunca_vendeu') && !resumo[p.produto_id]) return true;
+      return false;
+    });
+  }, [produtos, busca, filtro, resumo]);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* Celular: dois filtros por linha, como no resto do sistema. */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <CampoBusca
+          value={busca} onChange={setBusca}
+          placeholder="Buscar produto..." className="col-span-2 sm:w-72"
+        />
+        <FiltroDropdown
+          opcoes={[
+            { value: 'liberando', label: 'Liberando acesso' },
+            { value: 'sem_grupo', label: 'Sem grupo definido' },
+            { value: 'desligado', label: 'Com grupo, mas desligado' },
+            { value: 'esperando', label: 'Com venda esperando' },
+            { value: 'vendeu_90d', label: 'Vendeu nos últimos 90 dias' },
+            { value: 'nunca_vendeu', label: 'Nunca vendeu' },
+          ]}
+          valores={filtro} onChange={setFiltro} multi
+          rotuloTodos="Todos os produtos" rotuloTodosCurto="Todos"
+          title="Filtrar por situação"
+          className="sm:w-56"
+        />
+        <span className="self-center text-[12px] text-muted-foreground">
+          {visiveis.length} de {produtos.length}
+        </span>
+      </div>
+
+      {isLoading && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
+      {!isLoading && !visiveis.length && (
+        <p className="py-6 text-sm text-muted-foreground">Nenhum produto com esse filtro.</p>
+      )}
+
+      <div className="flex flex-col gap-2">
+        {visiveis.map((p) => {
+          const pronto = produtoPronto(p);
+          const esperando = resumo[p.produto_id]?.esperando ?? 0;
+          return (
+            <div key={p.produto_id}
+              className={`rounded-lg border px-3 py-2.5 ${
+                esperando ? 'border-amber-300/70 bg-amber-50/50 dark:bg-amber-950/20' : 'border-border/70 bg-card'
+              }`}>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {pronto
+                  ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  : <CircleSlash className="h-4 w-4 shrink-0 text-muted-foreground" />}
+                <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground" title={p.nome}>
+                  {p.nome || p.produto_id}
+                </span>
+                {/* O que este produto vendeu DE VERDADE. É o que separa os
+                    poucos que a Regra 3 vende hoje dos lotes antigos, cópias e
+                    testes que enchem o catálogo. */}
+                {resumo[p.produto_id] ? (
+                  <span className={`text-[11px] ${resumo[p.produto_id].recente ? 'font-medium text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`}>
+                    {resumo[p.produto_id].pagas} paga{resumo[p.produto_id].pagas === 1 ? '' : 's'}
+                    {resumo[p.produto_id].ultima_venda && ` · última ${format(parseISO(resumo[p.produto_id].ultima_venda!), 'MM/yy')}`}
+                    {resumo[p.produto_id].recente && ' · vende hoje'}
+                  </span>
+                ) : (
+                  <span className="text-[11px] text-muted-foreground/70">nunca vendeu</span>
+                )}
+                {!!esperando && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    <AlertTriangle className="h-3 w-3" />
+                    {esperando} venda{esperando === 1 ? '' : 's'} esperando
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:items-center">
+                <GrupoPicker
+                  grupos={grupos}
+                  value={p.group_id ?? ''}
+                  onChange={(id) => salvar(p, { group_id: id }, 'Grupo definido')}
+                  placeholder="Escolha o grupo…"
+                  className="col-span-2 sm:w-[220px]"
+                  disabled={salvando === p.produto_id}
+                />
+
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type="number" min={1} inputMode="numeric"
+                    defaultValue={p.duracao_dias ?? ''}
+                    placeholder="sem prazo"
+                    title="Dias de acesso a partir da compra. Vazio = vitalício."
+                    className="h-9 w-[110px] text-[13px]"
+                    disabled={salvando === p.produto_id}
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      const dias = v ? Math.max(1, Number(v)) : null;
+                      if (dias === (p.duracao_dias ?? null)) return;
+                      salvar(p, { duracao_dias: dias },
+                        dias ? `Acesso por ${dias} dias` : 'Acesso sem prazo');
+                    }}
+                  />
+                  <span className="text-[12px] text-muted-foreground">dias</span>
+                </div>
+
+                <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+                  <Switch
+                    checked={p.ativo}
+                    disabled={salvando === p.produto_id || !p.group_id}
+                    onCheckedChange={(v) => salvar(p, { ativo: v },
+                      v ? 'Produto liberando acesso' : 'Produto desligado')}
+                  />
+                  {p.ativo ? 'liberando' : 'desligado'}
+                </label>
+              </div>
+
+              {/* Só aparece quando é a informação que falta: o admin ligou a
+                  chave sem escolher o grupo, e nada aconteceria. */}
+              {!p.group_id && p.ativo && (
+                <p className="mt-1.5 text-[12px] text-amber-700 dark:text-amber-400">
+                  Ligado, mas sem grupo: continua sem liberar nada.
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ── Eventos ───────────────────────────────────────────────────────────────
+
+const CORES: Record<string, string> = {
+  concluido: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+  pendente: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+  processando: 'bg-sky-500/15 text-sky-700 dark:text-sky-400',
+  revisao: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
+  erro: 'bg-destructive/15 text-destructive',
+  ignorado: 'bg-muted text-muted-foreground',
+  cancelado: 'bg-muted text-muted-foreground',
+};
+
+function Eventos() {
+  const qc = useQueryClient();
+  const [busca, setBusca] = useState('');
+  const { data: eventos = [], isLoading } = useQuery({
+    queryKey: ['guru-eventos', busca], queryFn: () => listarEventos(busca),
+  });
+
+  const agir = async (fn: () => Promise<void>, recado: string) => {
+    try {
+      await fn();
+      qc.invalidateQueries({ queryKey: ['guru-eventos'] });
+      toast.success(recado);
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {/* A primeira pergunta do suporte é sempre o e-mail do cliente. */}
+      <CampoBusca
+        value={busca} onChange={setBusca}
+        placeholder="Buscar por e-mail do cliente ou id da transação..."
+        className="sm:w-96"
+      />
+
+      {isLoading && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
+      {!isLoading && !eventos.length && (
+        <p className="py-6 text-sm text-muted-foreground">
+          {busca ? 'Nada encontrado com esse termo.' : 'Nenhuma venda recebida do Guru ainda.'}
+        </p>
+      )}
+
+      <div className="flex flex-col gap-2">
+        {eventos.map((e) => (
+          <div key={e.id} className="rounded-lg border border-border/70 bg-card px-3 py-2.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CORES[e.situacao] ?? 'bg-muted text-muted-foreground'}`}>
+                {e.situacao}
+              </span>
+              <span className="text-[13px] font-medium text-foreground">{e.contato_email ?? '—'}</span>
+              <span className="text-[12px] text-muted-foreground">{e.produto_nome ?? e.produto_id ?? '—'}</span>
+              <span className="ml-auto text-[11.5px] tabular-nums text-muted-foreground">
+                {dataHora(e.recebido_em)}
+              </span>
+            </div>
+
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
+              <span>status do Guru: <strong className="font-medium text-foreground">{nomeDoStatus(e.status_guru)}</strong></span>
+              {e.transacao_id && <span className="font-mono">{e.transacao_id}</span>}
+              {e.tentativas > 1 && <span>{e.tentativas} tentativas</span>}
+            </div>
+
+            {e.erro && (
+              <p className={`mt-1.5 text-[12px] ${e.erro_tipo === 'permanente' ? 'text-destructive' : 'text-amber-700 dark:text-amber-400'}`}>
+                {e.erro_tipo === 'permanente' ? 'Erro que não se resolve sozinho: ' : 'Erro temporário: '}
+                {e.erro}
+              </p>
+            )}
+
+            {['erro', 'revisao'].includes(e.situacao) && (
+              <div className="mt-2 flex gap-1.5">
+                <Button size="sm" variant="outline"
+                  onClick={() => agir(() => reprocessarEvento(e.id), 'Devolvido para a fila')}>
+                  <RefreshCw className="mr-1 h-3.5 w-3.5" /> Reprocessar
+                </Button>
+                <Button size="sm" variant="ghost"
+                  onClick={() => agir(() => ignorarEvento(e.id), 'Evento ignorado')}>
+                  <Ban className="mr-1 h-3.5 w-3.5" /> Ignorar
+                </Button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Pendências ────────────────────────────────────────────────────────────
+
+function Pendencias({ onResolver }: { onResolver: () => void }) {
+  const { data: pendencias = [], isLoading } = useQuery({
+    queryKey: ['guru-pendencias'], queryFn: listarPendencias,
+  });
+
+  const resolver = async (id: string) => {
+    try {
+      await resolverPendencia(id);
+      onResolver();
+      toast.success('Pendência resolvida');
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro');
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-muted-foreground">
+        O que o sistema recusou a decidir sozinho.
+        <InfoDica rotulo="Sobre as pendências">
+          Produto sem grupo, status que o Guru mandou e não está no catálogo,
+          comprador que já é membro de equipe de outro buffet. Em todos esses
+          casos nada foi criado nem alterado: liberar por omissão seria acesso
+          de graça, e ignorar por omissão seria cliente pagando sem receber.
+        </InfoDica>
+      </p>
+
+      {isLoading && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
+      {!isLoading && !pendencias.length && (
+        <p className="py-6 text-sm text-muted-foreground">Nenhuma pendência. Tudo que chegou foi resolvido sozinho.</p>
+      )}
+
+      {pendencias.map((p) => (
+        <div key={p.id} className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 dark:border-amber-500/30 dark:bg-amber-950/20">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+              {p.tipo}
+            </span>
+            <span className="ml-auto text-[11.5px] tabular-nums text-muted-foreground">{dataHora(p.criado_em)}</span>
+          </div>
+          <p className="mt-1.5 text-[13px] text-foreground">{p.resumo}</p>
+          <Button size="sm" variant="outline" className="mt-2" onClick={() => resolver(p.id)}>
+            Marcar como resolvida
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}

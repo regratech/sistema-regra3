@@ -20,7 +20,7 @@ export default function ConfiguracoesPage() {
   if (isAdmin) return <Navigate to="/admin" replace />;
 
   return (
-    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <section className="glass-strong mb-6 rounded-2xl p-6 shadow-sm md:p-8">
         <h2 className="mb-5 flex items-center gap-2 text-lg font-semibold text-foreground">
           <Users className="h-5 w-5" /> Minha equipe

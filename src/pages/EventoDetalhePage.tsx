@@ -3,6 +3,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams, Link } from 'react-router-dom';
 import { format, parseISO, differenceInCalendarDays, subDays } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
+import {
+  podeEditarConteudo as podeEditarAcao,
+  podeOcultar as podeOcultarAcao,
+  podeExcluirAcao,
+  campoDaExecucao,
+} from '@/lib/acoes-trava';
+import { classeDaLinha, acaoAtrasada } from '@/lib/acoes-prazo';
+import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
+import { marcarDigitacao } from '@/lib/acoes-ao-vivo';
 import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, DbEvent, DbAction } from '@/lib/supabase-store';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
@@ -44,11 +53,43 @@ export default function EventoDetalhePage() {
   const { data: colunasCustom = [] } = useQuery({
     queryKey: ['acao-colunas'], staleTime: 5 * 60_000, queryFn: () => listarColunas(),
   });
-  const colunasDoBloco = (prog: string) => colunasDaEtapa(colunasCustom, 'campanha', prog);
-  const handleCampoExtra = (acao: DbAction, colunaId: string, valor: unknown) => {
+  // O que decide as colunas "de um dono só": a campanha do catálogo de onde este
+  // evento veio (colunas criadas dentro dela) e a categoria + subcategoria dele
+  // (colunas criadas no pacote de Ações padrão). Evento criado à mão não tem
+  // campanha de origem, mas tem categoria: recebe as colunas do pacote.
+  const colunasDoBloco = (prog: string) =>
+    colunasDaEtapa(colunasCustom, 'campanha', prog, {
+      sugestaoId: evento?.suggested_event_id ?? null,
+      categoria: evento?.event_category ?? null,
+      subcategoria: evento?.event_subcategory ?? null,
+    });
+  /**
+   * Coluna criada pelo admin.
+   *
+   * Quando o controle é DIGITADO (texto ou número), grava com folga, igual às
+   * notas: antes era uma ida ao servidor por tecla, e com o ouvinte do Realtime
+   * ligado passaria a ser também um aviso de volta por tecla. Os outros tipos
+   * (sim/não, lista, data) são um clique só — esses gravam na hora.
+   */
+  const handleCampoExtra = (acao: DbAction, coluna: ColunaPersonalizada, valor: unknown) => {
     const atual = ((acao as unknown as { campos_extras?: CamposExtras }).campos_extras ?? {});
-    handleAcaoUpdate(acao.id, 'campos_extras' as keyof DbAction,
-      { ...atual, [colunaId]: valor } as unknown as string);
+    const novo = { ...atual, [coluna.id]: valor } as unknown as string;
+    if (coluna.tipo !== 'texto' && coluna.tipo !== 'numero') {
+      handleAcaoUpdate(acao.id, 'campos_extras' as keyof DbAction, novo);
+      return;
+    }
+    marcarDigitacao();
+    // A folga só funciona se a tela mostrar a tecla na hora: com a gravação
+    // adiada, quem pinta o campo é este estado local.
+    setAcoes((prev) => prev.map((a) => (
+      a.id === acao.id ? ({ ...a, campos_extras: novo } as unknown as DbAction) : a
+    )));
+    const chave = chaveDoTexto(acao.id, `extra:${coluna.id}`);
+    clearTimeout(textoTimers.current[chave]);
+    textoTimers.current[chave] = setTimeout(() => {
+      delete textoTimers.current[chave];
+      handleAcaoUpdate(acao.id, 'campos_extras' as keyof DbAction, novo);
+    }, 600);
   };
   const [blocoArrastado, setBlocoArrastado] = useState<string | null>(null);
   const [blocoSobre, setBlocoSobre] = useState<string | null>(null);
@@ -63,7 +104,12 @@ export default function EventoDetalhePage() {
       return { evento: ev, acoes: ac };
     },
   });
-  const recarregar = () => queryClient.invalidateQueries({ queryKey: ['evento', id] });
+  // Recarrega ESTE evento e avisa as telas irmãs. Ocultar, criar e excluir ação
+  // mudam a fila de Próximas Ações e o andamento tanto quanto trocar o status.
+  const recarregar = () => {
+    invalidarAcoesDeCampanha(queryClient);
+    return queryClient.invalidateQueries({ queryKey: ['evento', id] });
+  };
 
   // Membros da equipe do dono → opções do dropdown de responsável.
   const { data: membros = [] } = useQuery({
@@ -177,6 +223,7 @@ export default function EventoDetalhePage() {
 
   const handleNameChange = (newName: string) => {
     if (!evento) return;
+    marcarDigitacao();
     setEditingName(newName);
     if (nameTimer.current) clearTimeout(nameTimer.current);
     nameTimer.current = setTimeout(async () => {
@@ -189,12 +236,68 @@ export default function EventoDetalhePage() {
     }, 600);
   };
 
+  /**
+   * TEXTO DIGITADO (notas e "o que fazer"): grava com folga, não a cada tecla.
+   *
+   * Antes cada tecla disparava um update próprio. Com o texto crescendo, as
+   * respostas voltavam FORA DE ORDEM e a última a chegar — que podia ser a de
+   * uma tecla anterior — reescrevia o estado e o cache. Na tela isso aparecia
+   * como texto sumindo enquanto se digita. (E eram ~20 idas ao servidor para
+   * escrever uma frase.)
+   *
+   * A folga já valia para as notas; "o que fazer" continuava gravando tecla a
+   * tecla — e ali é pior, porque quando quem edita é administrador cada tecla
+   * ainda propagava o texto para o mesmo evento de todos os outros buffets.
+   * Agora os dois campos usam o mesmo caminho: digitação local, gravação 600ms
+   * depois da última tecla.
+   */
+  const textoTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const chaveDoTexto = (acaoId: string, campo: string) => `${acaoId}:${campo}`;
+
+  const handleTextoChange = (acaoId: string, campo: 'notes' | 'what_to_do', valor: string) => {
+    // Avisa o ouvinte do Realtime que tem gente escrevendo: um aviso chegando
+    // agora buscaria o texto do servidor (ainda sem estas teclas) e o colocaria
+    // por cima do que está na tela.
+    marcarDigitacao();
+    setAcoes((prev) => prev.map((a) => (a.id === acaoId ? ({ ...a, [campo]: valor } as DbAction) : a)));
+    const chave = chaveDoTexto(acaoId, campo);
+    clearTimeout(textoTimers.current[chave]);
+    textoTimers.current[chave] = setTimeout(() => {
+      delete textoTimers.current[chave];
+      handleAcaoUpdate(acaoId, campo as keyof DbAction, valor);
+    }, 600);
+  };
+
+  /** Sair do campo grava na hora: fechar o balão não pode perder o que foi escrito. */
+  const handleTextoBlur = (acaoId: string, campo: 'notes' | 'what_to_do', valor: string) => {
+    const chave = chaveDoTexto(acaoId, campo);
+    if (!textoTimers.current[chave]) return;
+    clearTimeout(textoTimers.current[chave]);
+    delete textoTimers.current[chave];
+    handleAcaoUpdate(acaoId, campo as keyof DbAction, valor);
+  };
+
+  // Desmontou com timer pendente? Só descarta o timer — o que estava escrito já
+  // foi gravado pelo `onBlur`, que dispara antes da tela sair.
+  useEffect(() => () => {
+    Object.values(textoTimers.current).forEach(clearTimeout);
+  }, []);
+
   const handleAcaoUpdate = async (acaoId: string, field: keyof DbAction, value: string | number | null) => {
     const acao = acoes.find((a) => a.id === acaoId);
     if (!acao || !evento) return;
     // Trava de segurança: campanha inativa não grava nada, mesmo que algum
     // controle escape do bloqueio visual.
     if (evento.has_actions === false) return;
+    // Mesma ideia para a trava do admin. Antes, quem impedia a edição de uma
+    // ação travada era só o ternário do JSX — qualquer caminho que chamasse
+    // esta função sem passar por ele (campo extra, nota, uma tela futura)
+    // gravava no método sem reclamar. O banco também recusa; aqui o ganho é a
+    // tela não desfazer uma edição otimista que nunca deveria ter começado.
+    if (!podeEditarConteudo(acao) && !campoDaExecucao(field as string)) {
+      toast.error('Ação travada pelo administrador — só o status pode mudar.');
+      return;
+    }
     const oldWhatToDo = acao.what_to_do;
     const updates: Record<string, string | number | null> = { [field]: value };
 
@@ -225,6 +328,11 @@ export default function EventoDetalhePage() {
           ? { ...antigo, acoes: antigo.acoes.map((a) => (a.id === acaoId ? updatedAcao : a)) }
           : antigo,
       );
+      // E avisa as OUTRAS telas que mostram esta mesma ação (Próximas Ações nas
+      // três visões, andamento, semáforo). Elas ficam marcadas como velhas e
+      // buscam sozinhas ao serem abertas — nada é refeito agora, para não
+      // atropelar o texto que ainda está sendo digitado nesta tela.
+      invalidarAcoesDeCampanha(queryClient, { responsavelMudou: field === 'responsible' });
     } catch {
       // RLS negou (ex.: membro sem permissão) ou erro de rede: desfaz na tela.
       setAcoes((prev) => prev.map((a) => (a.id === acaoId ? acao : a)));
@@ -246,12 +354,19 @@ export default function EventoDetalhePage() {
     }
   };
 
-  // O admin pode marcar a ação do método como obrigatória (hideable=false):
-  // aí nem o dono do buffet tira ela do checklist.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const podeOcultar = (a: DbAction) => isAdmin || (a as any).hideable !== false;
+  // Ação travada pelo admin não se oculta: a regra mora em `acoes-trava.ts`,
+  // que as duas telas de checklist compartilham.
+  const podeOcultar = (a: DbAction) => podeOcultarAcao(a, isAdmin);
 
   const handleToggleAcaoOculta = async (acaoId: string, currentHidden: boolean) => {
+    const acao = acoes.find((a) => a.id === acaoId);
+    // Trava de segurança, no mesmo espírito da campanha congelada: se o
+    // controle escapar do bloqueio visual, aqui ele para. O banco recusa de
+    // qualquer jeito — isto é só para a tela não prometer o que não vai valer.
+    if (acao && !podeOcultar(acao)) {
+      toast.error('Ação obrigatória do método — não dá para ocultar.');
+      return;
+    }
     await updateAcao(acaoId, { hidden: !currentHidden });
     recarregar();
   };
@@ -354,22 +469,23 @@ export default function EventoDetalhePage() {
     return 'status-pendente';
   };
 
-  // Cor da linha (retângulo) por status: Concluído cinza, Iniciado branco, Pendente vermelho
-  // Ação "travada" pelo admin (editable=false): o usuário só muda status/visível/notas.
-  const podeEditarConteudo = (a: DbAction) =>
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    !congelado && (isAdmin || a.is_user_created || (a as any).editable !== false);
+  // Ação "travada" pelo admin: o usuário só preenche a execução (status,
+  // responsável, notas e as colunas personalizadas). Texto e prazo do método
+  // são dele, e nem ocultar nem excluir valem.
+  const podeEditarConteudo = (a: DbAction) => !congelado && podeEditarAcao(a, isAdmin);
 
-  // Cor do retângulo: vermelho SÓ quando Pendente e vencido; iniciado = branco,
-  // concluído = cinza, pendente (no prazo) = amarelo.
-  // Uma cor por status, e só. O atraso é informação de PRAZO, não de status —
-  // antes ele repintava a linha inteira e duas ações "Pendente" apareciam com
-  // cores diferentes. Agora o atraso é sinalizado na própria data.
-  const rowClass = (a: DbAction) => {
-    if (a.status === 'Concluído') return 'row-concluido';
-    if (a.status === 'Iniciado') return '';
-    return 'row-pendente';
-  };
+  // Cor do retângulo: concluído = cinza, vencido = tijolo, pendente no prazo =
+  // amarelo, iniciado = sem cor. A regra mora em `acoes-prazo.ts`, junto das
+  // outras telas — cor é linguagem, e a mesma ação não pode ter duas.
+  //
+  // O atraso usa a MESMA conta que pinta a data de vermelho logo ao lado
+  // (`atrasada`): linha e data discordarem na mesma tela é o que fazia parecer
+  // que a tela não tinha reagido à troca da data.
+  //
+  // Ação OCULTA não pinta de atraso: ela saiu da fila de trabalho por decisão
+  // do buffet, e gritar vermelho dentro de "Ações ocultas" é cobrar por algo
+  // que a pessoa já disse que não vai fazer.
+  const rowClass = (a: DbAction) => classeDaLinha(a.status, atrasada(a) && !a.hidden);
 
   /**
    * Arrastar e soltar os BLOCOS de etapa para montar a sequência do buffet.
@@ -431,8 +547,7 @@ export default function EventoDetalhePage() {
       blocoArrastado === prog ? 'opacity-50' : '',
     ].join(' ');
 
-  const atrasada = (a: DbAction) =>
-    a.status !== 'Concluído' && !!a.delivery_date && a.delivery_date < today;
+  const atrasada = (a: DbAction) => acaoAtrasada(a.status, a.delivery_date, today);
 
   const classeDaData = (a: DbAction) =>
     atrasada(a) ? 'text-destructive font-semibold' : 'text-foreground';
@@ -488,45 +603,78 @@ export default function EventoDetalhePage() {
           <input
             type="text"
             value={acao.what_to_do}
-            onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
+            onChange={(e) => handleTextoChange(acao.id, 'what_to_do', e.target.value)}
+            onBlur={(e) => handleTextoBlur(acao.id, 'what_to_do', e.target.value)}
             placeholder="Insira sua ação…"
             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors placeholder:text-muted-foreground/40 hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
             style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
           />
         ) : (
-          <span className="flex items-center gap-1.5 text-sm font-medium text-foreground" title="Ação padrão do método — não editável">
-            <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
+          // MESMAS classes de caixa do <input> acima (borda transparente, px-2,
+          // py-1): é isso que faz o texto travado começar no mesmo pixel do
+          // texto editável.
+          <span
+            className="relative block w-full rounded-md border border-transparent px-2 py-1 text-sm font-medium text-foreground"
+            title="Ação padrão do método — não editável"
+          >
+            {/* O cadeado mora na MARGEM da célula, fora do fluxo do texto.
+                Antes ele entrava na linha e empurrava a frase uns 10px para a
+                direita — só na linha travada, o que deixava a coluna torta. */}
+            <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
+            {acao.what_to_do || '—'}
           </span>
         );
 
       case 'responsavel':
         return responsibleSelect(acao);
 
+      // Prazo e data: a linha travada usa O MESMO <input>, só que somente
+      // leitura. Copiar as classes num <span> não bastava — o campo de número
+      // reserva espaço interno para as setinhas e o de data tem o recuo dos
+      // próprios segmentos, então o texto do <span> caía alguns pixels fora do
+      // texto do campo e a coluna ficava torta numa linha só. Mesmo elemento,
+      // mesma métrica.
       case 'dias':
-        return podeEditarConteudo(acao) ? (
+        return (
           <input
             type="number"
             value={acao.days_to_delivery ?? ''}
+            readOnly={!podeEditarConteudo(acao)}
+            tabIndex={podeEditarConteudo(acao) ? undefined : -1}
+            title={podeEditarConteudo(acao) ? undefined : 'Prazo do método — não editável'}
             onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
-            className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+            className={`w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
+              podeEditarConteudo(acao)
+                ? 'transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none'
+                : 'cursor-default'
+            }`}
           />
-        ) : (
-          <span className="text-sm font-medium text-foreground">{acao.days_to_delivery ?? '—'}</span>
         );
 
       case 'data':
-        return podeEditarConteudo(acao) ? (
+        // Sem data e travada: aí vale o travessão — não há texto para alinhar.
+        if (!podeEditarConteudo(acao) && !acao.delivery_date) {
+          return (
+            <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">—</span>
+          );
+        }
+        return (
           <input
             type="date"
             value={acao.delivery_date || ''}
-            title={atrasada(acao) ? 'Entrega atrasada' : undefined}
+            readOnly={!podeEditarConteudo(acao)}
+            tabIndex={podeEditarConteudo(acao) ? undefined : -1}
+            title={atrasada(acao) ? 'Entrega atrasada' : podeEditarConteudo(acao) ? undefined : 'Entrega definida pelo método'}
             onChange={(e) => handleAcaoUpdate(acao.id, 'delivery_date', e.target.value)}
-            className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none ${classeDaData(acao)}`}
+            className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium ${classeDaData(acao)} ${
+              podeEditarConteudo(acao)
+                ? 'transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none'
+                // O ícone do calendário some na linha travada: ele fica na
+                // ponta direita, não desloca o texto, mas convida a um clique
+                // que não vai levar a nada.
+                : 'cursor-default [&::-webkit-calendar-picker-indicator]:hidden'
+            }`}
           />
-        ) : (
-          <span className={`text-sm font-medium ${classeDaData(acao)}`} title={atrasada(acao) ? 'Entrega atrasada' : undefined}>
-            {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
-          </span>
         );
 
       case 'status':
@@ -547,7 +695,7 @@ export default function EventoDetalhePage() {
             coluna={c}
             valor={((acao as unknown as { campos_extras?: CamposExtras }).campos_extras ?? {})[c.id]}
             disabled={congelado}
-            onChange={(v) => handleCampoExtra(acao, c.id, v)}
+            onChange={(v) => handleCampoExtra(acao, c, v)}
           />
         );
     }
@@ -578,19 +726,22 @@ export default function EventoDetalhePage() {
                 <StickyNote className="h-5 w-5" fill={(acao as any).notes ? 'hsl(var(--primary))' : 'none'} />
               </button>
             </PopoverTrigger>
-            <PopoverContent className="w-72" align="end">
+            {/* Balao mais largo e campo mais alto: nota de acao costuma ser
+                frase, nao palavra. No celular ele nunca passa da tela. */}
+            <PopoverContent className="w-[min(24rem,calc(100vw-2rem))]" align="end">
               <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
               <textarea
                 value={(acao as any).notes || ''}
-                onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                onChange={(e) => handleTextoChange(acao.id, 'notes', e.target.value)}
+                onBlur={(e) => handleTextoBlur(acao.id, 'notes', e.target.value)}
                 readOnly={congelado}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
-                rows={4}
+                className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                rows={8}
                 placeholder="Adicionar notas..."
               />
             </PopoverContent>
           </Popover>
-          {(acao.is_user_created || isAdmin) && !congelado && (
+          {podeExcluirAcao(acao, isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
               className="p-1 text-destructive/60 hover:text-destructive transition-colors"
@@ -631,19 +782,22 @@ export default function EventoDetalhePage() {
                 <StickyNote className="h-5 w-5" fill={(acao as any).notes ? 'hsl(var(--primary))' : 'none'} />
               </button>
             </PopoverTrigger>
-            <PopoverContent className="w-72" align="end">
+            {/* Balao mais largo e campo mais alto: nota de acao costuma ser
+                frase, nao palavra. No celular ele nunca passa da tela. */}
+            <PopoverContent className="w-[min(24rem,calc(100vw-2rem))]" align="end">
               <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
               <textarea
                 value={(acao as any).notes || ''}
-                onChange={(e) => handleAcaoUpdate(acao.id, 'notes' as any, e.target.value)}
+                onChange={(e) => handleTextoChange(acao.id, 'notes', e.target.value)}
+                onBlur={(e) => handleTextoBlur(acao.id, 'notes', e.target.value)}
                 readOnly={congelado}
-                className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none"
-                rows={4}
+                className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+                rows={8}
                 placeholder="Adicionar notas..."
               />
             </PopoverContent>
           </Popover>
-          {(acao.is_user_created || isAdmin) && !congelado && (
+          {podeExcluirAcao(acao, isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
               className="p-1 text-destructive/60 hover:text-destructive transition-colors"
@@ -659,14 +813,19 @@ export default function EventoDetalhePage() {
         <input
           type="text"
           value={acao.what_to_do}
-          onChange={(e) => handleAcaoUpdate(acao.id, 'what_to_do', e.target.value)}
+          onChange={(e) => handleTextoChange(acao.id, 'what_to_do', e.target.value)}
+          onBlur={(e) => handleTextoBlur(acao.id, 'what_to_do', e.target.value)}
           placeholder="Insira sua ação…"
           className="w-full bg-transparent text-sm font-semibold text-foreground focus:outline-none focus:bg-primary/5 rounded px-1 placeholder:text-muted-foreground/40"
           style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
         />
       ) : (
-        <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-          <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {acao.what_to_do || '—'}
+        // Mesma caixa do <input> de cima e o cadeado na margem do cartão: no
+        // celular a diferença de alinhamento aparecia igual.
+        <p className="relative w-full rounded px-1 text-sm font-semibold text-foreground"
+          title="Ação padrão do método — não editável">
+          <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
+          {acao.what_to_do || '—'}
         </p>
       )}
 
@@ -686,7 +845,7 @@ export default function EventoDetalhePage() {
   );
 
   return (
-    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
       <Link to="/eventos" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft className="h-4 w-4" /> Voltar aos eventos
       </Link>
@@ -819,6 +978,7 @@ export default function EventoDetalhePage() {
               value={suggestionLocal}
               onChange={(e) => {
                 const val = e.target.value;
+                marcarDigitacao();
                 setSuggestionLocal(val);
                 if (suggestionTimer.current) clearTimeout(suggestionTimer.current);
                 suggestionTimer.current = setTimeout(async () => {
@@ -971,9 +1131,9 @@ export default function EventoDetalhePage() {
                     {!congelado && (
                       <button
                         onClick={() => handleAddAcao(prog)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                        className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
                       >
-                        <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                        <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
                       </button>
                     )}
                     {isAdmin && !congelado && (
@@ -1030,9 +1190,9 @@ export default function EventoDetalhePage() {
                     {!congelado && (
                       <button
                         onClick={() => handleAddAcao(prog)}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+                        className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
                       >
-                        <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                        <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
                       </button>
                     )}
                     {isAdmin && !congelado && (

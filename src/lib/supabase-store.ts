@@ -1,6 +1,7 @@
 // Store do Calendário — lê/escreve no schema `calendario` do Supabase (Regra 3).
 // Mantém a mesma API pública que as páginas já consomem.
 import { cal, supabase } from '@/integrations/supabase/client';
+import { atualizarColuna, criarColuna, listarColunas } from '@/lib/colunas-store';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
 
@@ -36,6 +37,22 @@ export async function getEvento(id: string): Promise<DbEvent | null> {
   const { data, error } = await cal().from('events').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   return (data as DbEvent) ?? null;
+}
+
+/**
+ * Os eventos de uma lista de ids, numa ida só.
+ *
+ * Existe para matar um N+1: Próximas Ações buscava evento por evento
+ * (`Promise.all(ids.map(getEvento))`) — nos buffets maiores são 11 requisições
+ * HTTP para montar o mesmo mapa que esta traz em uma. Elas até saíam em
+ * paralelo, mas disputavam a mesma conexão e apareciam no fim do carregamento,
+ * que é justamente onde a espera é sentida.
+ */
+export async function getEventosPorIds(ids: string[]): Promise<DbEvent[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await cal().from('events').select('*').in('id', ids);
+  if (error) throw error;
+  return (data ?? []) as DbEvent[];
 }
 
 export async function saveEvento(evento: EventInsert): Promise<DbEvent> {
@@ -207,12 +224,22 @@ export async function deleteAcao(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Apaga a etapa inteira de um evento — só o que o próprio buffet criou.
+ *
+ * O filtro `is_user_created` fica AQUI, e não na condição que mostra o botão:
+ * quem chama isto é o caminho do usuário comum, e ação do método não é dele
+ * para apagar. Com o filtro na tela, bastava alguém mudar quando o botão
+ * aparece para a função voltar a levar o método junto. (O banco também recusa,
+ * pelo trigger da trava; sem o filtro a exclusão inteira falharia.)
+ */
 export async function deleteAcoesByCategory(eventId: string, categoryKey: string): Promise<void> {
   const { error } = await cal()
     .from('actions')
     .delete()
     .eq('event_id', eventId)
-    .eq('category_key', categoryKey);
+    .eq('category_key', categoryKey)
+    .eq('is_user_created', true);
   if (error) throw error;
 }
 
@@ -339,6 +366,35 @@ export async function deleteEventSubcategory(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Renomeia uma subcategoria — e arrasta junto tudo que guarda o NOME dela.
+ *
+ * É uma RPC, e não quatro updates daqui, porque o nome da subcategoria é texto
+ * copiado em `action_templates`, `suggested_events` e `events`, sem FK nenhuma:
+ * renomear só a linha-fonte deixa o pacote de ações apontando para um nome que
+ * não existe mais, e o estrago é silencioso — evento novo nasce sem nenhuma
+ * ação e ninguém vê erro. Quatro chamadas do PostgREST não compartilham
+ * transação; uma falha no meio produz exatamente esse estado.
+ *
+ * Diferente das `propagate_*` (que são best-effort pelo `tryRpc`), aqui o erro
+ * SOBE: renomear pela metade não pode passar batido.
+ */
+export async function renameEventSubcategory(
+  categoryKey: string, oldName: string, newName: string,
+): Promise<{ templates: number; sugeridos: number; eventos: number }> {
+  // Mesmo desvio de tipagem do `tryRpc`: a RPC é nova e não está nos tipos
+  // gerados do Supabase. O `as any` é no CLIENTE, não no método: `const chamar =
+  // cal().rpc` solta a função do dono e ela quebra procurando `this.url`.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const cliente = cal() as any;
+  const { data, error } = await cliente.rpc('renomear_subcategoria', {
+    _category_key: categoryKey, _old_name: oldName, _new_name: newName,
+  });
+  if (error) throw error;
+  return (data ?? { templates: 0, sugeridos: 0, eventos: 0 }) as unknown as
+    { templates: number; sugeridos: number; eventos: number };
+}
+
 // Quantas ações-modelo existem por categoria/subcategoria ("cat|sub" -> n).
 // Mostra na aba Categorias quais subcategorias ainda estão sem pacote.
 export async function getTemplateCounts(): Promise<Record<string, number>> {
@@ -373,6 +429,29 @@ export async function deleteTemplate(id: string): Promise<void> {
   const { error } = await cal().from('action_templates').delete().eq('id', id);
   if (error) throw error;
 }
+/**
+ * Leva o cadeado do modelo para as ações JÁ criadas nos calendários.
+ *
+ * Sem isto, travar uma ação valia só para quem criasse evento dali para a
+ * frente — nos 3.697 checklists que já existem ela continuava solta. O erro
+ * SOBE (não é `tryRpc`): travar pela metade é pior do que não travar, porque
+ * a tela do admin diria que travou.
+ */
+export async function propagarTravaDaAcao(
+  categoria: string, subcategoria: string, etapa: string, oQueFazer: string,
+  editable: boolean, hideable: boolean,
+): Promise<number> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const cliente = cal() as any;
+  const { data, error } = await cliente.rpc('propagate_trava_acao', {
+    _event_category: categoria, _event_subcategory: subcategoria,
+    _category_key: etapa, _what_to_do: oQueFazer,
+    _editable: editable, _hideable: hideable,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
+
 // Renomeia uma etapa inteira do pacote (todas as ações daquele bloco).
 export async function renameTemplateBlock(category: string, subcategory: string, oldKey: string, newKey: string): Promise<void> {
   const { error } = await cal().from('action_templates')
@@ -550,6 +629,17 @@ export async function duplicateSuggestedEvent(s: DbSuggestedEvent): Promise<DbSu
     const { error } = await cal().from('suggested_event_actions' as never).insert(rows as never);
     if (error) throw error;
   }
+  // As colunas criadas dentro da campanha vão junto: duplicar é partir de uma
+  // campanha pronta, e sem elas a cópia nascia faltando pedaço. Uma por vez,
+  // para a ordem entre elas se manter.
+  const colunas = (await listarColunas(true)).filter((c) => c.suggested_event_id === s.id);
+  for (const c of colunas) {
+    const nova = await criarColuna({
+      label: c.label, tipo: c.tipo, opcoes: c.opcoes, escopo: c.escopo, etapas: c.etapas,
+      todas_etapas: c.todas_etapas, suggested_event_id: copia!.id,
+    });
+    if (!c.active) await atualizarColuna(nova.id, { active: false });
+  }
   return copia;
 }
 
@@ -594,13 +684,20 @@ async function insertPackForEvent(eventId: string, userId: string, eventDate: st
 export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number> {
   const owners = await getAllOwners();
   const pack = await getPackForSuggestion(s);
-  const { data: existentes, error } = await cal().from('events')
-    .select('user_id, is_user_created')
-    .eq('name', s.name)
-    .eq('event_date', s.event_date);
-  if (error) throw error;
+  // Quem JÁ TEM a campanha: pela ligação (sobrevive a renome e a troca de
+  // data no catálogo) e também por nome + data. Só por nome + data, republicar
+  // uma campanha renomeada DUPLICAVA o evento em todo calendário. Duas
+  // consultas, e não um `.or()`: nome com vírgula ou parêntese quebra o filtro
+  // `or` do PostgREST.
+  const [porLigacao, porNome] = await Promise.all([
+    cal().from('events').select('user_id, is_user_created').eq('suggested_event_id', s.id),
+    cal().from('events').select('user_id, is_user_created').eq('name', s.name).eq('event_date', s.event_date),
+  ]);
+  if (porLigacao.error) throw porLigacao.error;
+  if (porNome.error) throw porNome.error;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const jaTem = new Set(((existentes ?? []) as any[]).filter(e => e.is_user_created !== true).map(e => e.user_id as string));
+  const existentes = [...((porLigacao.data ?? []) as any[]), ...((porNome.data ?? []) as any[])];
+  const jaTem = new Set(existentes.filter(e => e.is_user_created !== true).map(e => e.user_id as string));
   const alvos = owners.filter((o) => !jaTem.has(o.user_id));
   if (alvos.length === 0) return 0;
 
@@ -614,6 +711,9 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
       event_category: s.event_category,
       event_subcategory: s.event_subcategory,
       suggestion: s.suggestion ?? null,
+      // De qual campanha do catálogo veio: é o que liga as colunas criadas
+      // dentro daquela campanha (Editar ações de vendas) a esta cópia.
+      suggested_event_id: s.id,
       has_actions: false,
       hidden: false,
       is_user_created: false,
@@ -650,10 +750,11 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
 // iniciou nenhuma ação (regra do admin). Quem ligou ou iniciou mantém o evento.
 // Retorna de quantos usuários foi removido.
 export async function hideSuggestedEventEverywhere(s: DbSuggestedEvent): Promise<number> {
+  // Pela LIGAÇÃO: renomear ou mudar a data no catálogo não mexe nas cópias, e
+  // por nome + data elas deixavam de ser achadas (ocultar não tirava nada).
   const { data: evs, error } = await cal().from('events')
     .select('id, has_actions, is_user_created')
-    .eq('name', s.name)
-    .eq('event_date', s.event_date);
+    .eq('suggested_event_id', s.id);
   if (error) throw error;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const oficiais = ((evs ?? []) as any[]).filter(e => e.is_user_created !== true);
@@ -690,10 +791,12 @@ export async function limparSugestoesOcultas(userId?: string | null): Promise<nu
 // EXCLUI um evento sugerido de verdade: sai do catálogo e é REMOVIDO do
 // calendário de TODOS os usuários (inclusive de quem já mexeu).
 export async function deleteSuggestedEventEverywhere(s: DbSuggestedEvent): Promise<number> {
+  // Pela LIGAÇÃO, como em hideSuggestedEventEverywhere. A ordem importa: as
+  // cópias saem ANTES da campanha, senão o SET NULL da FK apaga a ligação
+  // primeiro e elas viram órfãs.
   const { data: evs, error } = await cal().from('events')
     .select('id, is_user_created')
-    .eq('name', s.name)
-    .eq('event_date', s.event_date);
+    .eq('suggested_event_id', s.id);
   if (error) throw error;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ids = ((evs ?? []) as any[]).filter(e => e.is_user_created !== true).map(e => e.id as string);
@@ -762,6 +865,9 @@ export async function seedIfEmpty(userId: string): Promise<boolean> {
     event_category: s.event_category,
     event_subcategory: s.event_subcategory,
     suggestion: s.suggestion ?? null,
+    // De qual campanha do catálogo veio: é o que liga as colunas criadas
+    // dentro daquela campanha (Editar ações de vendas) a esta cópia.
+    suggested_event_id: s.id,
     // Desabilitado por padrão, porém visível na lista: o usuário opta por
     // habilitar cada campanha (o botão "Farei campanha?" liga as ações).
     has_actions: false,

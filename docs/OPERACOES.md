@@ -72,7 +72,7 @@ O padrão é o método da Regra 3 — o buffet trabalha nele, não o reescreve:
 |---|---|---|
 | Texto/prazo de ação **padrão** | não (salvo se o admin marcar "Usuário pode editar?") | sim |
 | Renomear/excluir **bloco padrão** | não | sim, em Editar ações de eventos |
-| **Ocultar** ação ou bloco inteiro | **sim** | sim |
+| **Ocultar** ação ou bloco inteiro | **sim** — menos o que o admin travou | sim |
 | Criar bloco novo | **sim** | sim |
 | Acrescentar ação (em bloco novo **ou** padrão) | **sim** | sim |
 | Editar/excluir o que ele mesmo criou | **sim** | sim |
@@ -80,6 +80,32 @@ O padrão é o método da Regra 3 — o buffet trabalha nele, não o reescreve:
 Ocultar é o caminho para o que não se aplica àquele evento: a ação sai da fila
 de Próximas Ações e do cálculo de andamento, mas continua registrada. Por isso
 `operacao_acoes.hidden`, e por isso o padrão nasce com `editable = false`.
+
+### A trava do administrador
+
+Numa ação **travada** (`editable = false`) o buffet só troca o **status** — e
+preenche o que é da execução: responsável, notas e as colunas personalizadas.
+Não edita o texto, não mexe no prazo do método, **não oculta e não exclui**. O
+"Ocultar" é subordinado ao "Editar": travou, não sai do checklist (nem pelo
+botão de ocultar o bloco inteiro).
+
+A regra está escrita uma vez em `src/lib/acoes-trava.ts` e vale para as duas
+telas de checklist (evento e operação). Quem impede de verdade é o banco: o
+trigger `calendario.acao_trava_do_admin`, em `calendario.actions` e
+`calendario.operacao_acoes`, recusa a alteração do texto, do prazo e do
+`hidden`, recusa o DELETE e devolve `editable`/`hideable` ao valor antigo se
+alguém tentar se destravar. Escondido no CSS nunca foi trava.
+
+O trigger também guarda a **identidade** da ação do método: dono, evento/operação
+e etapa. Sem isso, bastava um UPDATE trocando `operacao_id` para a ação
+obrigatória mudar de checklist e sumir da tela — o mesmo efeito de ocultar, por
+uma porta que ninguém estava olhando.
+
+Duas exceções deliberadas: a ação que o **próprio buffet criou**
+(`is_user_created = true`) é dele em qualquer caso, e a `delivery_date` passa
+porque é derivada da data do evento — mudar a data recalcula a entrega de todas
+as ações, travadas inclusive. O número do método (`days_to_delivery`) esse fica
+protegido.
 
 ## Mudar o padrão depois
 

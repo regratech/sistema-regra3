@@ -12,9 +12,9 @@ export default function TopBar() {
 
   return (
     <header className="fixed right-0 top-0 z-30 hidden h-11 items-center border-b border-border bg-background/85 backdrop-blur lg:flex lg:left-[48px]">
-      {/* Conteúdo limitado à mesma largura/alinhamento dos cards (max-w-7xl à
+      {/* Conteúdo limitado à mesma largura/alinhamento dos cards (mx-auto max-w-7xl à
           esquerda), para o botão de ação não grudar no canto em telas largas. */}
-      <div className="flex h-full w-full max-w-7xl items-center justify-between gap-3 px-4 md:px-8">
+      <div className="flex h-full w-full mx-auto max-w-7xl items-center justify-between gap-3 px-4 md:px-8">
         <h1 className="truncate text-xl font-bold text-foreground">{pageTitle}</h1>
         {/*
           Os botões de ação vêm prontos de cada tela, no tamanho que usam também

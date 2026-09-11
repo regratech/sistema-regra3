@@ -3,16 +3,17 @@ import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { useIsAdmin } from '@/hooks/use-is-admin';
-import { useEventCategories } from '@/hooks/use-event-categories';
+import { useEventCategories, useEventCategoriesDb } from '@/hooks/use-event-categories';
+import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
 import {
-  getEventCategoriesDb, upsertEventCategory, deleteEventCategory,
-  addEventSubcategory, deleteEventSubcategory,
-  getTemplates, addTemplate, updateTemplate, deleteTemplate,
+  upsertEventCategory, deleteEventCategory,
+  addEventSubcategory, deleteEventSubcategory, renameEventSubcategory,
+  getTemplates, addTemplate, updateTemplate, deleteTemplate, propagarTravaDaAcao,
   getSuggestedEventsAdmin, addSuggestedEvent, updateSuggestedEvent, deleteSuggestedEvent,
   publishSuggestedEvent, hideSuggestedEventEverywhere, deleteSuggestedEventEverywhere,
   getSuggestedEventActions, addSuggestedEventAction, updateSuggestedEventAction, deleteSuggestedEventAction,
   importCategoryPackToSuggestion, duplicateSuggestedEvent, renameSuggestedBlock, deleteSuggestedBlock,
-  getActionCatalog, getTemplateCounts, renameTemplateBlock, deleteTemplateBlock,
+  getActionCatalog, renameTemplateBlock, deleteTemplateBlock,
   updateTemplateOrder, updateSuggestedActionOrder,
   DbActionTemplate, DbSuggestedEvent, DbSuggestedEventAction,
 } from '@/lib/supabase-store';
@@ -27,10 +28,16 @@ import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
 import InputSugestoes from '@/components/InputSugestoes';
+import InputDialog from '@/components/InputDialog';
+import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
+import {
+  colunasDaEtapa, colunaDeUmEvento, listarColunas, renomearEtapaNasColunasDoEvento,
+  type ColunaPersonalizada, type EventoDaColuna,
+} from '@/lib/colunas-store';
 import CampoData from '@/components/CampoData';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { toast } from 'sonner';
-import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X } from 'lucide-react';
+import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X, Columns3, Eye, EyeOff } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes';
 
@@ -94,7 +101,7 @@ function ThOrd<C extends string>({ campo, label, cls = '', ordem, onOrdenar, dic
   const ativo = ordem.campo === campo;
   const Icon = !ativo ? ArrowUpDown : ordem.asc ? ArrowUp : ArrowDown;
   return (
-    <th className={`px-4 py-2.5 ${cls}`}>
+    <th className={`px-2 py-2.5 sm:px-4 ${cls}`}>
       <button
         onClick={() => onOrdenar(campo)}
         title={`Ordenar: ${dicas[campo][ativo && ordem.asc ? 1 : 0]}`}
@@ -141,7 +148,12 @@ export default function GerenciarEventosPage() {
   const [aba, setAba] = useState<Aba>('sugeridos');
 
   // ── Eventos sugeridos ──
-  const { data: sugeridos = [] } = useQuery({ queryKey: ['suggested-events'], enabled: isAdmin, queryFn: getSuggestedEventsAdmin });
+  // Sem `enabled: isAdmin`: esta é a consulta que a tela mostra primeiro, e
+  // esperar o papel do usuário voltar do servidor punha um round-trip inteiro
+  // de tela em branco antes dela sair. Quem não é admin nem chega aqui — a
+  // própria tela redireciona — e o RLS de `suggested_events` já decide o que
+  // cada um enxerga.
+  const { data: sugeridos = [] } = useQuery({ queryKey: ['suggested-events'], queryFn: getSuggestedEventsAdmin });
   const [novoNome, setNovoNome] = useState('');
   const [novaData, setNovaData] = useState('');
   const [novoPotencial, setNovoPotencial] = useState('Alto');
@@ -209,9 +221,11 @@ export default function GerenciarEventosPage() {
   // Publicar/ocultar/excluir muda o calendário dos usuários: derruba o cache das
   // telas de calendário para não exibir uma lista desatualizada.
   const invalidarCalendarios = () => {
+    // A LISTA de eventos é só daqui (publicar/ocultar cria e some com eventos);
+    // o resto — fila de ações, andamento, semáforo — é a mesma família que todo
+    // handler de ação derruba, e mora em `acoes-sync.ts`.
     qc.invalidateQueries({ queryKey: ['eventos'] });
-    qc.invalidateQueries({ queryKey: ['eventos-progresso'] });
-    qc.invalidateQueries({ queryKey: ['proximas-acoes'] });
+    invalidarAcoesDeCampanha(qc);
   };
 
   const handleCriarSugestao = async () => {
@@ -304,14 +318,16 @@ export default function GerenciarEventosPage() {
   const subsDaCat = categorias[catSel]?.subcategories ?? [];
   const subSel = pacoteSub && subsDaCat.includes(pacoteSub) ? pacoteSub : (subsDaCat[0] ?? '');
 
+  // So busca quando a aba de pacotes esta ABERTA (ou quando um dialogo dela
+  // precisa do dado): a tela abre em "Eventos sugeridos", e carregar o pacote
+  // junto punha 1 requisicao no caminho critico de quem nem ia olhar.
   const { data: templates = [] } = useQuery({
     queryKey: ['templates', catSel, subSel],
-    enabled: isAdmin && !!catSel && !!subSel,
+    enabled: aba === 'pacotes' && !!catSel && !!subSel,
     queryFn: () => getTemplates(catSel, subSel),
   });
   const recarregarTemplates = () => {
     qc.invalidateQueries({ queryKey: ['templates', catSel, subSel] });
-    qc.invalidateQueries({ queryKey: ['template-counts'] });
   };
 
   // Abre a aba "Ações padrão" já posicionada na categoria/subcategoria — é o
@@ -324,12 +340,21 @@ export default function GerenciarEventosPage() {
   };
 
   // Catálogo que alimenta os dropdowns de etapa/ação.
-  const { data: catalogo } = useQuery({ queryKey: ['action-catalog'], enabled: isAdmin, queryFn: getActionCatalog });
+  // Idem: o catalogo alimenta os dropdowns da aba de pacotes.
+  const { data: catalogo } = useQuery({
+    queryKey: ['action-catalog'], enabled: aba === 'pacotes', queryFn: getActionCatalog,
+  });
   const etapasOpcoes = useMemo(() => montarEtapas(catalogo?.etapas), [catalogo]);
 
   const [deleteTplTarget, setDeleteTplTarget] = useState<DbActionTemplate | null>(null);
   const [deleteTplBlockTarget, setDeleteTplBlockTarget] = useState<string | null>(null);
   const [buscaTpl, setBuscaTpl] = useState('');
+  // Colunas personalizadas do PACOTE aberto (mesmo esquema do editor de
+  // campanha): o diálogo abre direto no formulário ou na edição da etiqueta.
+  const [colunaDlgTpl, setColunaDlgTpl] = useState<{ bloco: string | null; coluna: ColunaPersonalizada | null } | null>(null);
+  const { data: colunasTpl = [] } = useQuery({
+    queryKey: ['acao-colunas'], staleTime: 5 * 60_000, queryFn: () => listarColunas(),
+  });
 
   // Diálogo de adicionar ação/etapa ao pacote. etapaFixa preenchida = veio do
   // "Adicionar ação" de um bloco; null = "Nova etapa" (escolhe no diálogo).
@@ -408,6 +433,9 @@ export default function GerenciarEventosPage() {
     if (!n || n === antigo) return;
     try {
       await renameTemplateBlock(catSel, subSel, antigo, n);
+      // As colunas deste pacote marcadas no bloco passam a valer no nome novo.
+      await renomearEtapaNasColunasDoEvento({ categoria: catSel, subcategoria: subSel }, antigo, n);
+      qc.invalidateQueries({ queryKey: ['acao-colunas'] });
       recarregarTemplates();
       qc.invalidateQueries({ queryKey: ['action-catalog'] });
     } catch (e) {
@@ -435,6 +463,10 @@ export default function GerenciarEventosPage() {
       .forEach((t) => { if (!nomes.includes(t.category_key)) nomes.push(t.category_key); });
     return nomes;
   }, [templates]);
+  // As colunas do pacote aberto que já valem em cada bloco (etiquetas).
+  const colunasNoBlocoTpl = (bloco: string) =>
+    colunasDaEtapa(colunasTpl, 'campanha', bloco, { categoria: catSel, subcategoria: subSel })
+      .filter((c) => !c.sistema && colunaDeUmEvento(c));
 
   const moverBlocoTpl = async (bloco: string, dir: -1 | 1) => {
     const calc = moverBlocoCalc(templates, bloco, dir);
@@ -448,6 +480,40 @@ export default function GerenciarEventosPage() {
     } catch (e) {
       recarregarTemplates();
       toast.error((e as Error).message || 'Erro ao mover a etapa.');
+    }
+  };
+
+  /**
+   * Virar o cadeado ("Editar" / "Ocultar") mexe no modelo E nas ações que já
+   * estão nos calendários.
+   *
+   * Antes valia só para evento NOVO: o admin travava a ação e, nos 3.697
+   * checklists que já existiam, ela continuava solta. A trava que não alcança
+   * o que já existe não é trava — é intenção.
+   */
+  const alternarTrava = async (t: DbActionTemplate, patch: { editable?: boolean; hideable?: boolean }) => {
+    const editable = patch.editable ?? t.editable;
+    const hideable = patch.hideable ?? t.hideable;
+    try {
+      await updateTemplate(t.id, { editable, hideable });
+      recarregarTemplates();
+      const n = await propagarTravaDaAcao(catSel, subSel, t.category_key, t.what_to_do, editable, hideable);
+      if (n > 0) {
+        invalidarCalendarios();
+        // O aviso nomeia a AÇÃO e conta EVENTOS, não "ações": a primeira versão
+        // dizia "vale para 104 ações já criadas" e dava a impressão de que o
+        // clique tinha travado 104 ações diferentes. É a mesma ação, uma em
+        // cada evento que já existe.
+        const oQue = patch.editable !== undefined
+          ? (editable ? 'liberada para edição' : 'travada')
+          : (hideable ? 'liberada para ocultar' : 'marcada como obrigatória');
+        toast.success(
+          `"${t.what_to_do}" ficou ${oQue} também nos ${n} ${n === 1 ? 'evento' : 'eventos'} que já existem.`,
+        );
+      }
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao salvar.');
+      recarregarTemplates();
     }
   };
 
@@ -465,15 +531,29 @@ export default function GerenciarEventosPage() {
   const [novaCatCor, setNovaCatCor] = useState('#C8912E');
   const [deleteCatTarget, setDeleteCatTarget] = useState<string | null>(null);
 
-  const { data: catsDb } = useQuery({ queryKey: ['event-categories-admin'], enabled: isAdmin, queryFn: getEventCategoriesDb });
-  const { data: tplCounts } = useQuery({ queryKey: ['template-counts'], enabled: isAdmin, queryFn: getTemplateCounts });
+  // Mesma consulta que alimenta `categorias` (mesma chave de cache): uma
+  // requisicao, dois consumidores. Aqui vem o dado CRU, com o id da linha, que
+  // criar/renomear/apagar categoria precisa.
+  const { data: catsDb } = useEventCategoriesDb();
   // Devolve a promessa: quem cria uma subcategoria e já vai abrir o pacote dela
   // precisa esperar a lista chegar, senão cai na subcategoria errada.
   const recarregarCategorias = () =>
     Promise.all([
-      qc.invalidateQueries({ queryKey: ['event-categories-admin'] }),
       qc.invalidateQueries({ queryKey: ['event-categories'] }),
+      // As colunas de pacote seguem a subcategoria pela chave estrangeira:
+      // renomear muda o nome delas no banco sem passar por aqui, e a etiqueta
+      // sumia até recarregar a página.
+      qc.invalidateQueries({ queryKey: ['acao-colunas'] }),
     ]);
+  // O banco barra excluir pacote que tem coluna personalizada (migração
+  // colunas_pacote_bloqueia_exclusao). A mensagem crua do Postgres não diz
+  // nada ao admin.
+  const erroAoExcluir = (e: unknown, alvo: 'categoria' | 'subcategoria', padrao: string) => {
+    const msg = (e as Error)?.message ?? '';
+    if (!msg.includes('acao_colunas_pacote_fkey')) return msg || padrao;
+    return (alvo === 'categoria' ? 'Algum pacote desta categoria' : 'O pacote desta subcategoria') +
+      ' tem colunas personalizadas. Exclua essas colunas antes (no bloco do pacote, botão de colunas e depois "Ver colunas do pacote") ou renomeie em vez de excluir.';
+  };
 
   const slugify = (s: string) =>
     s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -488,6 +568,15 @@ export default function GerenciarEventosPage() {
   const [catEscolhida, setCatEscolhida] = useState('');
   const [subNovaNome, setSubNovaNome] = useState('');
   const [criandoCat, setCriandoCat] = useState(false);
+  /**
+   * Rascunho da categoria que está sendo editada — guardado COM a chave.
+   *
+   * Assim, trocar de categoria no seletor não carrega o texto digitado para a
+   * outra: o rascunho só vale enquanto a chave bate com a escolhida. É o mesmo
+   * jeito dos modelos de e-mail, e dispensa um efeito de sincronia.
+   */
+  const [rascunhoCat, setRascunhoCat] = useState<{ key: string; label: string; cor: string } | null>(null);
+  const [salvandoCat, setSalvandoCat] = useState(false);
 
   /**
    * `modo`: 'nova' cria uma categoria (com a primeira subcategoria dentro dela);
@@ -498,6 +587,7 @@ export default function GerenciarEventosPage() {
     setModoCat(catKeys.length ? (modo ?? 'existente') : 'nova');
     setCatEscolhida(catSel || catKeys[0] || '');
     setNovaCatLabel(''); setNovaCatCor('#C8912E');
+    setRascunhoCat(null);
     setSubNovaNome('');
     setDlgNovaCat(true);
   };
@@ -522,6 +612,11 @@ export default function GerenciarEventosPage() {
       }
       if (!catKey) { toast.error('Escolha a categoria.'); return; }
 
+      // O admin pode ter mexido no nome/cor da categoria e clicado direto em
+      // "Criar" — o botão grande do rodapé — sem passar pelo "Salvar" pequeno
+      // ao lado do campo. Antes, essa edição ia para o lixo em silêncio.
+      if (modoCat === 'existente' && podeSalvarCat) await salvarCategoria();
+
       const qtd = catsDb?.subs.filter((s) => s.category_key === catKey).length ?? 0;
       await addEventSubcategory(catKey, sub, qtd + 1);
 
@@ -536,6 +631,90 @@ export default function GerenciarEventosPage() {
     }
   };
 
+  // ── Editar a categoria escolhida (nome e cor) ─────────────────────────────
+  // A CHAVE não muda nunca: é ela que liga eventos, ações e modelos à
+  // categoria. Renomear troca só o que aparece na tela — mexer na chave
+  // desligaria tudo que já foi criado com ela.
+  const catAtual = catEscolhida ? categorias[catEscolhida] : undefined;
+  const edicaoCat = rascunhoCat?.key === catEscolhida
+    ? rascunhoCat
+    : { key: catEscolhida, label: catAtual?.label ?? '', cor: catAtual?.color ?? '#C8912E' };
+  // Cor comparada sem caixa: o seletor de cor do navegador devolve sempre em
+  // minúsculas, e o banco guarda como foi escrito. Sem isso, abrir o seletor e
+  // escolher a MESMA cor já acendia o botão de salvar.
+  const catMudou = !!catAtual
+    && (edicaoCat.label.trim() !== catAtual.label
+      || edicaoCat.cor.toLowerCase() !== catAtual.color.toLowerCase());
+  const podeSalvarCat = catMudou && !!edicaoCat.label.trim();
+
+  const salvarCategoria = async () => {
+    const label = edicaoCat.label.trim();
+    if (!catAtual || !label) return;
+    const linha = catsDb?.cats.find((c) => c.key === catEscolhida);
+    setSalvandoCat(true);
+    try {
+      await upsertEventCategory({
+        key: catEscolhida,
+        label,
+        // O "nome curto" não tem campo próprio na tela: quando o nome muda ele
+        // acompanha (mesma regra de quando a categoria é criada); quando só a
+        // cor muda, o que já está gravado continua valendo.
+        short_label: label !== catAtual.label ? label : (linha?.short_label || label),
+        color: edicaoCat.cor,
+        sort_order: linha?.sort_order ?? (catsDb?.cats.length ?? 0) + 1,
+      });
+      await recarregarCategorias();
+      setRascunhoCat(null);
+      toast.success('Categoria atualizada.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Não foi possível salvar a categoria.');
+    } finally {
+      setSalvandoCat(false);
+    }
+  };
+
+  // ── Renomear a subcategoria escolhida ─────────────────────────────────────
+  // Diálogo, e não edição no lugar como a etapa: o nome da subcategoria é
+  // chave-texto em três tabelas (pacote de ações, eventos sugeridos e os
+  // eventos já criados de TODOS os buffets). Um blur com o texto pela metade
+  // não pode disparar isso — a confirmação é a diferença.
+  const [renomearSub, setRenomearSub] = useState<string | null>(null);
+
+  const aplicarRenomearSub = async (novoNome: string) => {
+    const alvo = renomearSub;
+    setRenomearSub(null);
+    const novo = novoNome.trim();
+    if (!alvo || !novo || novo === alvo) return;
+    try {
+      const r = await renameEventSubcategory(catSel, alvo, novo);
+      // ANTES de recarregar: `subSel` só aceita um nome que ainda exista na
+      // lista, então sem isto a barra pula para a primeira subcategoria e o
+      // admin acha que perdeu o pacote.
+      setPacoteSub(novo);
+      await recarregarCategorias();
+      await Promise.all([
+        // Por PREFIXO: invalidar ['templates', cat, nomeNovo] não limparia a
+        // entrada que ficou guardada com o nome antigo.
+        qc.invalidateQueries({ queryKey: ['templates'] }),
+        qc.invalidateQueries({ queryKey: ['suggested-events'] }),
+        // ['evento'] por prefixo, e não só as listas: a tela de detalhe guarda
+        // o evento inteiro em cache com a subcategoria dentro. Sem derrubar
+        // isso, voltar nela dentro do minuto de cache mostra o nome morto — e
+        // o primeiro clique no seletor de categoria manda `propagate_category`
+        // gravar esse nome de volta no evento de TODOS os buffets.
+        qc.invalidateQueries({ queryKey: ['evento'] }),
+      ]);
+      invalidarCalendarios();
+      toast.success(
+        `Subcategoria renomeada — ${r.templates} ${r.templates === 1 ? 'ação-modelo' : 'ações-modelo'}, ` +
+        `${r.sugeridos} ${r.sugeridos === 1 ? 'evento sugerido' : 'eventos sugeridos'} e ` +
+        `${r.eventos} ${r.eventos === 1 ? 'evento' : 'eventos'} atualizados.`,
+      );
+    } catch (e) {
+      toast.error((e as Error).message || 'Não foi possível renomear a subcategoria.');
+    }
+  };
+
   const handleDeleteCategoria = async () => {
     if (!deleteCatTarget) return;
     try {
@@ -544,7 +723,7 @@ export default function GerenciarEventosPage() {
       toast.success('Categoria excluída.');
       recarregarCategorias();
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao excluir.');
+      toast.error(erroAoExcluir(e, 'categoria', 'Erro ao excluir.'));
     }
   };
 
@@ -575,7 +754,7 @@ export default function GerenciarEventosPage() {
   const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
+    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       <BarraFixa>
         <div className="flex justify-center">
           <div className="inline-flex w-full max-w-md items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">
@@ -760,6 +939,18 @@ export default function GerenciarEventosPage() {
             >
               <Plus className="h-4 w-4" />
             </button>
+            {/* O trio do seletor: "+" cria, o lápis renomeia, a lixeira apaga.
+                O nome da categoria se edita no diálogo do "+"; o da
+                subcategoria fica aqui, ao lado dela. */}
+            {subSel && (
+              <button
+                onClick={() => setRenomearSub(subSel)}
+                title={`Renomear a subcategoria "${subSel}"`}
+                className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+            )}
             {subSel && (
               <button
                 onClick={() => setDeleteSubTarget({ cat: catSel, sub: subSel })}
@@ -782,6 +973,7 @@ export default function GerenciarEventosPage() {
           key={editando.id}
           s={editando}
           categorias={categorias}
+          onAlternarVisivel={handleToggleVisivel}
           onBack={() => { setEditando(null); recarregarSugeridos(); }}
         />
       )}
@@ -831,18 +1023,27 @@ export default function GerenciarEventosPage() {
           </div>
 
           <section className="overflow-x-auto rounded-2xl border border-border">
-            <table className="w-full min-w-[720px] text-sm">
+            {/* No celular ficam Evento, Data, Visível e Ações; categoria e
+                potencial só do `sm` para cima. A largura mínima de 720px também
+                passa a valer só a partir dali — no celular era ela que fazia a
+                tabela vazar pela direita e a tela parecer torta. */}
+            <table className="w-full text-sm sm:min-w-[720px]">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {(['name', 'event_date', 'event_category', 'sales_potential', 'visible'] as const).map((campo, i) => (
+                  {([
+                    { campo: 'name', label: 'Evento', cls: '' },
+                    { campo: 'event_date', label: 'Data', cls: '' },
+                    { campo: 'event_category', label: 'Categoria', cls: 'hidden sm:table-cell' },
+                    { campo: 'sales_potential', label: 'Potencial', cls: 'hidden sm:table-cell' },
+                    { campo: 'visible', label: 'Visível', cls: '' },
+                  ] as const).map(({ campo, label, cls }) => (
                     <ThOrd
-                      key={campo} campo={campo}
-                      label={['Evento', 'Data', 'Categoria', 'Potencial', 'Visível'][i]}
+                      key={campo} campo={campo} label={label} cls={cls}
                       ordem={ordem} onOrdenar={ordenarPor} dicas={DICA_ORDEM}
                     />
                   ))}
                   {/* font-semibold explícito: o <th> puro herda o bold do navegador */}
-                  <th className="w-32 px-4 py-2.5 text-right font-semibold">Ações</th>
+                  <th className="px-1 py-2.5 text-right font-semibold sm:w-32 sm:px-4">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -852,9 +1053,9 @@ export default function GerenciarEventosPage() {
                   </td></tr>
                 ) : sugeridosVisiveis.map((s) => (
                   <tr key={s.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                    <td className="px-4 py-2.5 font-medium text-foreground">{s.name}</td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">{format(parseISO(s.event_date), 'dd/MM/yyyy')}</td>
-                    <td className="px-4 py-2.5 text-muted-foreground">
+                    <td className="px-2 py-2.5 font-medium text-foreground sm:px-4">{s.name}</td>
+                    <td className="whitespace-nowrap px-2 py-2.5 text-muted-foreground sm:px-4">{format(parseISO(s.event_date), 'dd/MM/yyyy')}</td>
+                    <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
                       {s.event_category ? (
                         <span className="inline-flex items-center gap-1.5">
                           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categorias[s.event_category]?.color }} />
@@ -862,8 +1063,8 @@ export default function GerenciarEventosPage() {
                         </span>
                       ) : '—'}
                     </td>
-                    <td className="px-4 py-2.5 text-muted-foreground">{s.sales_potential}</td>
-                    <td className="px-4 py-2.5">
+                    <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{s.sales_potential}</td>
+                    <td className="px-2 py-2.5 sm:px-4">
                       {/* Só o interruptor: o olho e a palavra "Visível/Oculto"
                           repetiam em cada linha o que a chave já diz, e a
                           coluna já se chama "Visível". O estado por extenso
@@ -875,18 +1076,18 @@ export default function GerenciarEventosPage() {
                         <Switch checked={s.visible} disabled={busyId === s.id} onCheckedChange={() => handleToggleVisivel(s)} className="data-[state=checked]:bg-success" />
                       </label>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="flex items-center justify-end gap-1">
+                    <td className="px-1 py-2.5 text-right sm:px-4">
+                      <div className="flex items-center justify-end gap-0 sm:gap-1">
                         <button onClick={() => setEditando(s)} title="Editar evento e ações padrão"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
+                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary sm:p-1.5">
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button onClick={() => handleDuplicarSugestao(s)} disabled={busyId === s.id} title="Duplicar com as ações"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50">
+                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50 sm:p-1.5">
                           <Copy className="h-4 w-4" />
                         </button>
                         <button onClick={() => setDeleteSuggTarget(s)} title="Excluir do catálogo"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive sm:p-1.5">
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -959,9 +1160,17 @@ export default function GerenciarEventosPage() {
                   </div>
                   <button
                     onClick={() => abrirDlgTpl(bloco)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+                    className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                    <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
+                  </button>
+                  {/* Coluna personalizada DESTE pacote (categoria + subcategoria). */}
+                  <button
+                    onClick={() => setColunaDlgTpl({ bloco, coluna: null })}
+                    title="Nova coluna personalizada neste pacote"
+                    className="inline-flex items-center gap-1 rounded p-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80 sm:p-0"
+                  >
+                    <Columns3 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Nova coluna</span>
                   </button>
                   <button
                     onClick={() => setDeleteTplBlockTarget(bloco)}
@@ -973,6 +1182,21 @@ export default function GerenciarEventosPage() {
                 </div>
               </div>
 
+              {colunasNoBlocoTpl(bloco).length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/20 px-4 py-2">
+                  <span className="text-[11px] font-semibold text-muted-foreground">Colunas:</span>
+                  {colunasNoBlocoTpl(bloco).map((c) => (
+                    <button
+                      key={c.id}
+                      onClick={() => setColunaDlgTpl({ bloco, coluna: c })}
+                      title={c.todas_etapas ? 'Vale em todos os blocos deste pacote. Clique para editar.' : 'Clique para editar'}
+                      className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary transition-colors hover:bg-primary/15"
+                    >
+                      <Columns3 className="h-3 w-3" />{c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                   <thead>
@@ -1001,16 +1225,24 @@ export default function GerenciarEventosPage() {
                         </td>
                         <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
                           <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.editable ? 'O buffet pode editar o texto desta ação' : 'Texto travado pelo método'}>
-                            <Switch checked={t.editable} onCheckedChange={(v) => patchTemplate(t.id, { editable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            <Switch checked={t.editable} onCheckedChange={(v) => alternarTrava(t, { editable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
                             {t.editable
                               ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
                               : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
                         </td>
+                        {/* "Ocultar" é SUBORDINADO a "Editar": o que está
+                            travado não pode ser tirado do checklist, então o
+                            interruptor aparece desligado e sem clique. Antes os
+                            dois eram soltos, e travar o texto deixando o ocultar
+                            ligado (o estado normal) permitia ao buffet sumir com
+                            a ação obrigatória — o mesmo efeito de excluir. */}
                         <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
-                          <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
-                            <Switch checked={t.hideable} onCheckedChange={(v) => patchTemplate(t.id, { hideable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
-                            {t.hideable
+                          <label className={`inline-flex items-center gap-1.5 ${t.editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
+                            title={!t.editable ? 'Ação travada: o buffet não pode ocultar' : t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
+                            <Switch checked={t.editable && t.hideable} disabled={!t.editable}
+                              onCheckedChange={(v) => alternarTrava(t, { hideable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
+                            {t.editable && t.hideable
                               ? <LockOpen className="hidden h-3.5 w-3.5 text-success sm:block" />
                               : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
@@ -1061,6 +1293,22 @@ export default function GerenciarEventosPage() {
         onConfirm={excluirBlocoTpl}
         confirmLabel="Excluir"
       />
+
+      {/* Colunas do PACOTE aberto: valem em todo evento desta categoria e
+          subcategoria. Os blocos vêm de `ordemBlocosTpl`, que ignora a busca: com a
+          lista filtrada o diálogo acharia que os blocos escondidos não existem. */}
+      {catSel && subSel && (
+        <ColunasPersonalizadasDialog
+          aberto={!!colunaDlgTpl}
+          onFechar={() => setColunaDlgTpl(null)}
+          evento={{
+            modulo: 'pacote', categoria: catSel, subcategoria: subSel,
+            nome: `${categorias[catSel]?.label ?? catSel} · ${subSel}`, blocos: ordemBlocosTpl,
+          }}
+          blocoInicial={colunaDlgTpl?.bloco ?? null}
+          colunaInicial={colunaDlgTpl?.coluna ?? null}
+        />
+      )}
 
       {/* Adicionar ação ao pacote (etapa fixa) ou criar etapa nova (escolhe no diálogo) */}
       <Dialog open={tplDlgOpen} onOpenChange={(o) => { if (!o) setTplDlgOpen(false); }}>
@@ -1128,9 +1376,18 @@ export default function GerenciarEventosPage() {
             await recarregarCategorias();
             toast.success('Subcategoria excluída.');
           } catch (e) {
-            toast.error((e as Error).message || 'Não foi possível excluir.');
+            toast.error(erroAoExcluir(e, 'subcategoria', 'Não foi possível excluir.'));
           }
         }}
+      />
+
+      <InputDialog
+        open={!!renomearSub}
+        onOpenChange={(o) => { if (!o) setRenomearSub(null); }}
+        title="Renomear subcategoria"
+        defaultValue={renomearSub ?? ''}
+        placeholder="Ex.: Principais"
+        onConfirm={aplicarRenomearSub}
       />
 
       {/* Criar categoria e/ou subcategoria sem sair da aba. A subcategoria é
@@ -1163,11 +1420,43 @@ export default function GerenciarEventosPage() {
               </div>
 
               {modoCat === 'existente' ? (
-                <Selecao
-                  value={catEscolhida}
-                  onChange={setCatEscolhida}
-                  options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
-                />
+                <div className="space-y-2">
+                  <Selecao
+                    value={catEscolhida}
+                    onChange={setCatEscolhida}
+                    options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+                  />
+                  {/* Nome e cor da categoria escolhida, editáveis aqui mesmo —
+                      é onde o admin já está olhando para ela. Salvar é um botão
+                      à parte porque isto vale sozinho: não depende de criar a
+                      subcategoria logo abaixo. */}
+                  {catAtual && (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={edicaoCat.label}
+                        onChange={(e) => setRascunhoCat({ key: catEscolhida, label: e.target.value, cor: edicaoCat.cor })}
+                        placeholder="Nome da categoria" maxLength={60} className="min-w-0 flex-1"
+                      />
+                      <label
+                        title="Cor da categoria"
+                        className="relative h-8 w-8 shrink-0 cursor-pointer rounded-full border border-border shadow-sm transition-transform hover:scale-105"
+                        style={{ backgroundColor: edicaoCat.cor }}
+                      >
+                        <input
+                          type="color" value={edicaoCat.cor}
+                          onChange={(e) => setRascunhoCat({ key: catEscolhida, label: edicaoCat.label, cor: e.target.value })}
+                          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                        />
+                      </label>
+                      <Button
+                        type="button" variant="outline" size="sm" className="shrink-0"
+                        disabled={!podeSalvarCat || salvandoCat} onClick={salvarCategoria}
+                      >
+                        {salvandoCat ? 'Salvando…' : 'Salvar'}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 // Só nome e cor. O "nome curto" saiu: era mais um campo para
                 // preencher e, vazio, já virava o nome completo — que é o que
@@ -1219,14 +1508,22 @@ export default function GerenciarEventosPage() {
   );
 }
 
+// O nome curto do banco muitas vezes é igual ao inteiro ("Ações Datas
+// Comemorativas"). Tira o "Ações", "Ações de" ou "Ações Datas" do começo, que se
+// repete em toda categoria; se não sobrar nada, fica o original.
+const encurtarCategoria = (nome: string) =>
+  nome.replace(/^Ações\s+(?:de\s+|Datas\s+)?/i, '').trim() || nome;
+
 // ═════════════════════════════════════════════════════════════════════════
 // Editor de um evento sugerido: dados + ações padrão PRÓPRIAS do evento.
 // ═════════════════════════════════════════════════════════════════════════
 function SuggestionEditor({
-  s, categorias, onBack,
+  s, categorias, onAlternarVisivel, onBack,
 }: {
   s: DbSuggestedEvent;
   categorias: Record<string, EventCategoryDef>;
+  /** Publica ou tira o evento dos calendários — a mesma ação da lista. */
+  onAlternarVisivel: (s: DbSuggestedEvent) => Promise<void>;
   onBack: () => void;
 }) {
   const qc = useQueryClient();
@@ -1239,6 +1536,31 @@ function SuggestionEditor({
   const [salvando, setSalvando] = useState(false);
   const [importando, setImportando] = useState(false);
 
+  /**
+   * Visível para os usuários — a mesma chave da lista, aqui dentro.
+   *
+   * Estado próprio porque isto NÃO espera o "Salvar dados": ligar já publica o
+   * evento nos calendários e desligar já tira. Guardar junto com o resto do
+   * formulário faria a pessoa achar que só marcou uma caixinha.
+   */
+  const [visivel, setVisivel] = useState(s.visible);
+  const [mudandoVisivel, setMudandoVisivel] = useState(false);
+
+  const alternarVisivel = async () => {
+    setMudandoVisivel(true);
+    const antes = visivel;
+    setVisivel(!antes);
+    try {
+      // O handler decide o destino a partir do valor ATUAL, então ele recebe o
+      // estado de antes do clique.
+      await onAlternarVisivel({ ...s, visible: antes });
+    } catch {
+      setVisivel(antes);
+    } finally {
+      setMudandoVisivel(false);
+    }
+  };
+
   const [novaEtapaOpen, setNovaEtapaOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState('');
   const [deleteBlockTarget, setDeleteBlockTarget] = useState<string | null>(null);
@@ -1248,6 +1570,14 @@ function SuggestionEditor({
   const [acaoBlocoLabel, setAcaoBlocoLabel] = useState('');
   const [novaAcao, setNovaAcao] = useState('');
   const [novaAcaoDias, setNovaAcaoDias] = useState('30');
+
+  // Colunas personalizadas DESTE evento. O diálogo abre direto no formulário
+  // (já marcando o bloco onde o botão foi clicado) ou na edição de uma coluna
+  // (clique na etiqueta dela).
+  const [colunaDlg, setColunaDlg] = useState<{ bloco: string | null; coluna: ColunaPersonalizada | null } | null>(null);
+  const { data: colunasCatalogo = [] } = useQuery({
+    queryKey: ['acao-colunas'], staleTime: 5 * 60_000, queryFn: () => listarColunas(),
+  });
 
   const { data: catalogo } = useQuery({ queryKey: ['action-catalog'], queryFn: getActionCatalog });
 
@@ -1274,6 +1604,13 @@ function SuggestionEditor({
   // Agrupa por etapa (bloco), preservando a ordem.
   const blocos: Record<string, DbSuggestedEventAction[]> = {};
   acoes.forEach((a) => { (blocos[a.category_key] ||= []).push(a); });
+
+  // O evento dono das colunas criadas aqui, e as dele que já valem em cada bloco
+  // (as globais não entram: elas se gerenciam no botão "Colunas" do calendário).
+  const eventoDaColuna: EventoDaColuna = { modulo: 'campanha', sugestaoId: s.id, nome: s.name, blocos: Object.keys(blocos) };
+  const colunasNoBloco = (bloco: string) =>
+    colunasDaEtapa(colunasCatalogo, 'campanha', bloco, { sugestaoId: s.id })
+      .filter((c) => !c.sistema && colunaDeUmEvento(c));
 
   // Catálogo inteiro de etapas — sugestões ao RENOMEAR um bloco.
   const etapasTodas = useMemo(() => montarEtapas(catalogo?.etapas), [catalogo]);
@@ -1346,6 +1683,10 @@ function SuggestionEditor({
     if (!n || n === antigo) return;
     try {
       await renameSuggestedBlock(s.id, antigo, n);
+      // As colunas desta campanha marcadas no bloco passam a valer no nome novo
+      // (o antigo fica, para as campanhas já publicadas com ele).
+      await renomearEtapaNasColunasDoEvento({ sugestaoId: s.id }, antigo, n);
+      qc.invalidateQueries({ queryKey: ['acao-colunas'] });
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao renomear a etapa.');
@@ -1410,14 +1751,18 @@ function SuggestionEditor({
         style={{ borderLeft: categorias[cat]?.color ? `4px solid ${categorias[cat].color}` : undefined }}
       >
         <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
+          {/* `basis-full` até o `md`: só com `min-w-0 flex-1`, a coluna encolhia
+              para caber ao lado da chave e do potencial. No celular a data
+              vazava por baixo deles; de 640 a 767px a subcategoria caía de
+              linha. Assim ela ocupa a linha e os dois descem para a de baixo. */}
+          <div className="min-w-0 basis-full md:flex-1">
             <input
               type="date" value={data} onChange={(e) => setData(e.target.value)}
               className="cursor-pointer rounded bg-transparent px-1 py-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground focus:bg-primary/5 focus:outline-none"
             />
             <input
               value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Nome do evento" maxLength={120}
-              className="block w-full rounded bg-transparent px-1 py-0.5 text-xl font-bold text-foreground focus:bg-primary/5 focus:outline-none"
+              className="block w-full rounded bg-transparent px-1 py-0.5 text-lg font-bold text-foreground focus:bg-primary/5 focus:outline-none sm:text-xl"
             />
             <div className="mt-1 flex flex-wrap items-center gap-2">
               <Selecao
@@ -1425,8 +1770,12 @@ function SuggestionEditor({
                 value={cat}
                 onChange={(v) => { setCat(v); setSub(''); }}
                 vazio="Sem categoria"
+                curtoNoCelular
                 options={Object.keys(categorias).map((k) => ({
                   value: k, label: categorias[k].label, cor: categorias[k].color,
+                  // No celular, sem o "Ações ..." do começo ("Comemorativas"): o
+                  // nome inteiro não cabia e empurrava a subcategoria para baixo.
+                  rotuloCurto: encurtarCategoria(categorias[k].shortLabel),
                 }))}
                 className="rounded-full border-0 px-2.5 py-1 text-xs font-bold"
                 style={{ backgroundColor: categorias[cat]?.color ? categorias[cat].color + '30' : 'hsl(var(--muted))', color: 'hsl(var(--foreground))' }}
@@ -1444,17 +1793,42 @@ function SuggestionEditor({
               )}
             </div>
           </div>
-          <Selecao
-            variante="pilula"
-            value={potencial}
-            onChange={setPotencial}
-            options={[
-              { value: 'Alto', label: 'Potencial: Alto' },
-              { value: 'Médio', label: 'Potencial: Médio' },
-              { value: 'Baixo', label: 'Potencial: Baixo' },
-            ]}
-            className={`rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
-          />
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Visível vale na hora, sem passar pelo "Salvar dados": ligar
+                publica o evento nos calendários e desligar tira de lá. Fica ao
+                lado do potencial porque é a outra decisão do cabeçalho — e
+                para não ter de voltar à lista só para publicar. */}
+            <label
+              className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-sm font-bold transition-colors sm:gap-2 sm:px-3 ${
+                visivel ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
+              } ${mudandoVisivel ? 'opacity-60' : 'cursor-pointer'}`}
+              title={visivel
+                ? 'Visível: aparece no calendário dos usuários. Desligue para tirar de lá.'
+                : 'Oculto: não aparece para ninguém. Ligue para publicar nos calendários.'}
+            >
+              <Switch
+                checked={visivel}
+                disabled={mudandoVisivel}
+                onCheckedChange={alternarVisivel}
+                className="scale-90 data-[state=checked]:bg-success"
+              />
+              {/* No celular sobra o olho (ele diz o estado); o texto volta do
+                  `sm` para cima e continua valendo para leitor de tela. */}
+              {visivel ? <Eye className="h-4 w-4 sm:hidden" /> : <EyeOff className="h-4 w-4 sm:hidden" />}
+              <span className="sr-only sm:not-sr-only">{visivel ? 'Visível' : 'Oculto'}</span>
+            </label>
+            <Selecao
+              variante="pilula"
+              value={potencial}
+              onChange={setPotencial}
+              options={[
+                { value: 'Alto', label: 'Potencial: Alto' },
+                { value: 'Médio', label: 'Potencial: Médio' },
+                { value: 'Baixo', label: 'Potencial: Baixo' },
+              ]}
+              className={`rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
+            />
+          </div>
         </div>
         <div>
           <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Orientação para a campanha de vendas</label>
@@ -1541,9 +1915,17 @@ function SuggestionEditor({
                 </div>
                 <button
                   onClick={() => { setAcaoBloco(bloco); setAcaoBlocoLabel(bloco); setNovaAcao(''); setNovaAcaoDias('30'); }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+                  className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Adicionar ação
+                  <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
+                </button>
+                {/* Coluna personalizada DESTE evento. A tela inteira já é só do admin. */}
+                <button
+                  onClick={() => setColunaDlg({ bloco, coluna: null })}
+                  title="Nova coluna personalizada neste evento"
+                  className="inline-flex items-center gap-1 rounded p-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80 sm:p-0"
+                >
+                  <Columns3 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Nova coluna</span>
                 </button>
                 <button
                   onClick={() => setDeleteBlockTarget(bloco)}
@@ -1555,6 +1937,23 @@ function SuggestionEditor({
               </div>
             </div>
 
+            {/* As colunas deste evento que já valem neste bloco. Sem isto o admin cria a
+                coluna e nada muda na tela: a tabela daqui é o modelo, não tem valores. */}
+            {colunasNoBloco(bloco).length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-muted/20 px-4 py-2">
+                <span className="text-[11px] font-semibold text-muted-foreground">Colunas:</span>
+                {colunasNoBloco(bloco).map((c) => (
+                  <button
+                    key={c.id}
+                    onClick={() => setColunaDlg({ bloco, coluna: c })}
+                    title={c.todas_etapas ? 'Vale em todos os blocos deste evento. Clique para editar.' : 'Clique para editar'}
+                    className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary transition-colors hover:bg-primary/15"
+                  >
+                    <Columns3 className="h-3 w-3" />{c.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {/* Ações do bloco */}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
@@ -1562,7 +1961,11 @@ function SuggestionEditor({
                   <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <th className="px-4 py-2">O que fazer</th>
                     <th className="w-24 px-4 py-2 text-center" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
-                    <th className="w-44 px-4 py-2">Usuário pode editar?</th>
+                    {/* "Editar", e não "Usuário pode editar?": o rótulo comprido
+                        quebrava em duas linhas e engordava o cabeçalho. Quem
+                        responde a pergunta é a própria linha, que já diz
+                        "Editável" ou "Travada" ao lado do interruptor. */}
+                    <th className="w-32 px-4 py-2">Editar</th>
                     <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4"></th>
                   </tr>
                 </thead>
@@ -1601,6 +2004,14 @@ function SuggestionEditor({
           </div>
         ))}
       </section>
+
+      <ColunasPersonalizadasDialog
+        aberto={!!colunaDlg}
+        onFechar={() => setColunaDlg(null)}
+        evento={eventoDaColuna}
+        blocoInicial={colunaDlg?.bloco ?? null}
+        colunaInicial={colunaDlg?.coluna ?? null}
+      />
 
       <Dialog open={!!acaoBloco} onOpenChange={(o) => { if (!o) { setAcaoBloco(null); setNovaAcao(''); } }}>
         <DialogContent className="glass-strong sm:max-w-lg">

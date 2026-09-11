@@ -48,7 +48,7 @@ export type OpcaoSelecao = {
 
 export default function Selecao({
   value, onChange, options, vazio, placeholder, className, style, disabled, busca,
-  variante = 'campo', align = 'start', title, id, icone: Icone, compacto = false, acoes,
+  variante = 'campo', align = 'start', title, id, icone: Icone, compacto = false, acoes, curtoNoCelular = false,
   denso = false,
 }: {
   value: string;
@@ -95,6 +95,12 @@ export default function Selecao({
    * o que a pessoa acabou de escolher seria trocar espaço por dúvida.
    */
   compacto?: boolean;
+  /**
+   * `rotuloCurto` só no CELULAR: do `sm` para cima volta o rótulo inteiro. Para
+   * pílula de cabeçalho, onde a tela estreita não comporta o nome completo e o
+   * desktop comporta. Sem isto, o rótulo curto valia em qualquer tela.
+   */
+  curtoNoCelular?: boolean;
   /**
    * Ações no fim da lista — "+ Novo cargo", "Gerenciar…". Ficam DENTRO do
    * dropdown porque é ali que a pessoa descobre que falta a opção que ela
@@ -157,7 +163,12 @@ export default function Selecao({
                 compacto && 'hidden sm:inline',
               )}
             >
-              {escolhida?.rotuloCurto ?? escolhida?.label ?? placeholder ?? vazio ?? 'Selecionar…'}
+              {curtoNoCelular && escolhida?.rotuloCurto ? (
+                <>
+                  <span className="sm:hidden">{escolhida.rotuloCurto}</span>
+                  <span className="hidden sm:inline">{escolhida.label}</span>
+                </>
+              ) : (escolhida?.rotuloCurto ?? escolhida?.label ?? placeholder ?? vazio ?? 'Selecionar…')}
             </span>
           </span>
           <ChevronDown

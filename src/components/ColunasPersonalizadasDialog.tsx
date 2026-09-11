@@ -8,6 +8,12 @@
 // A lista de etapas SEGUE O MÓDULO escolhido: marcar "Operação" não deve
 // oferecer etapa de calendário, senão a coluna é criada para uma etapa que
 // nunca vai aparecer.
+//
+// MODO EVENTO (prop `evento`): aberto de dentro de "Editar ações de vendas"
+// (uma campanha do catálogo) ou de "Editar ações de eventos" (um tipo de
+// operação). A coluna nasce DAQUELE evento e só aparece nas tabelas dele. No
+// lugar do "Módulo" e da lista de etapas do sistema inteiro entra um seletor:
+// todos os blocos do evento, ou escolher quais.
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -23,17 +29,31 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import EtapasPicker, { type GrupoDeEtapas } from '@/components/EtapasPicker';
 import Selecao from '@/components/Selecao';
 import {
-  ESCOPOS_COLUNA, TIPOS_COLUNA, atualizarColuna, criarColuna, excluirColuna,
-  listarColunas, listarEtapas, salvarOrdemDasColunas,
-  type ColunaPersonalizada, type EscopoColuna, type TipoColuna,
+  ESCOPOS_COLUNA, TIPOS_COLUNA, atualizarColuna, colunaDeUmEvento, colunasDoEvento, criarColuna,
+  excluirColuna, listarColunas, listarEtapas, salvarOrdemDasColunas,
+  type ColunaPersonalizada, type EscopoColuna, type EventoDaColuna, type TipoColuna,
 } from '@/lib/colunas-store';
 
 interface Props {
   aberto: boolean;
   onFechar: () => void;
   /** Escopo pré-selecionado ao criar (a tela de campanhas sugere 'campanha'…). */
-  escopoPadrao: EscopoColuna;
+  escopoPadrao?: EscopoColuna;
+  /** Modo evento: a coluna é deste evento e só aparece nele. */
+  evento?: EventoDaColuna;
+  /** Abre direto no formulário de coluna nova, já com este bloco marcado. */
+  blocoInicial?: string | null;
+  /** Abre direto na edição desta coluna. */
+  colunaInicial?: ColunaPersonalizada | null;
 }
+
+/** Onde a coluna do evento aparece. */
+type Alcance = 'todos' | 'escolher';
+
+const ALCANCES: { value: Alcance; label: string }[] = [
+  { value: 'todos', label: 'Todos os blocos deste evento' },
+  { value: 'escolher', label: 'Escolher os blocos' },
+];
 
 type Rascunho = {
   id?: string;
@@ -42,6 +62,8 @@ type Rascunho = {
   opcoes: string[];
   escopo: EscopoColuna;
   etapas: string[];
+  /** Só vale no modo evento. */
+  alcance: Alcance;
 };
 
 const normalizar = (s: string) =>
@@ -50,21 +72,38 @@ const normalizar = (s: string) =>
 const rotuloEscopo = (e: EscopoColuna) =>
   ESCOPOS_COLUNA.find((x) => x.value === e)?.label ?? e;
 
-export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPadrao }: Props) {
+/** O módulo gravado de uma coluna criada dentro de um evento (pacote é de campanha). */
+const escopoDoEvento = (ev: EventoDaColuna): EscopoColuna => (ev.modulo === 'operacao' ? 'operacao' : 'campanha');
+
+/** Padrão ESTÁVEL para as consultas desligadas: um `[]` novo a cada render
+ *  mudava as dependências do efeito de poda e o fazia rodar em todo render. */
+const VAZIO: string[] = [];
+
+export default function ColunasPersonalizadasDialog({
+  aberto, onFechar, escopoPadrao = 'ambos', evento, blocoInicial = null, colunaInicial = null,
+}: Props) {
   const qc = useQueryClient();
-  const { data: colunas = [] } = useQuery({
+  const modoEvento = !!evento;
+
+  const { data: todasAsColunas = [] } = useQuery({
     queryKey: ['acao-colunas', 'todas'],
     enabled: aberto,
     queryFn: () => listarColunas(true),
   });
+  // No modo evento a lista é só a DESTE evento; fora dele, o catálogo inteiro.
+  const colunas = useMemo(
+    () => (evento ? colunasDoEvento(todasAsColunas, evento) : todasAsColunas),
+    [todasAsColunas, evento],
+  );
 
-  // Catálogos de etapa, um por módulo. Carregam junto e ficam em cache.
-  const { data: etapasCampanha = [], isLoading: carregandoA } = useQuery({
-    queryKey: ['etapas', 'campanha'], enabled: aberto, staleTime: 5 * 60_000,
+  // Catálogos de etapa, um por módulo. No modo evento não servem: os blocos
+  // oferecidos são os do próprio evento.
+  const { data: etapasCampanha = VAZIO, isLoading: carregandoA } = useQuery({
+    queryKey: ['etapas', 'campanha'], enabled: aberto && !modoEvento, staleTime: 5 * 60_000,
     queryFn: () => listarEtapas('campanha'),
   });
-  const { data: etapasOperacao = [], isLoading: carregandoB } = useQuery({
-    queryKey: ['etapas', 'operacao'], enabled: aberto, staleTime: 5 * 60_000,
+  const { data: etapasOperacao = VAZIO, isLoading: carregandoB } = useQuery({
+    queryKey: ['etapas', 'operacao'], enabled: aberto && !modoEvento, staleTime: 5 * 60_000,
     queryFn: () => listarEtapas('operacao'),
   });
 
@@ -74,6 +113,13 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
   const [excluir, setExcluir] = useState<ColunaPersonalizada | null>(null);
   const [arrastada, setArrastada] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
+  /**
+   * Aberto DIRETO no formulário (pelo botão do bloco ou pela etiqueta): salvar
+   * fecha o diálogo, porque foi para isso que ele abriu. Estado, e não conta
+   * feita das props: se o admin passa pela lista ("Ver colunas do evento"), o
+   * formulário seguinte volta para a lista, como qualquer um aberto por ela.
+   */
+  const [abertoDireto, setAbertoDireto] = useState(false);
 
   const recarregar = () => qc.invalidateQueries({ queryKey: ['acao-colunas'] });
 
@@ -83,6 +129,8 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
    * trás; se falhar, recarrega do banco para a ordem não ficar mentindo.
    *
    * É a ordem daqui que decide a sequência das colunas na tabela de ações.
+   * Só fora do modo evento: a ordem é do catálogo inteiro, e renumerar só as
+   * colunas de um evento as embaralharia com as outras.
    */
   const soltar = async (destinoId: string) => {
     const origemId = arrastada;
@@ -124,21 +172,34 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
     onDrop: () => soltar(id),
   });
 
-  // Etapas oferecidas = as do módulo escolhido. Em "Ambos", as duas listas
-  // separadas por cabeçalho.
+  // Etapas oferecidas. Modo evento: os blocos dele. Fora: as do módulo
+  // escolhido — em "Ambos", as duas listas separadas por cabeçalho.
   const grupos: GrupoDeEtapas[] = useMemo(() => {
     if (!rascunho) return [];
+    // Modo evento: os blocos de hoje MAIS os já marcados que sumiram (bloco
+    // renomeado). Eles seguem valendo nas cópias antigas, e aqui aparecem para o
+    // admin enxergar e, se quiser, desmarcar.
+    if (evento) {
+      const sumidos = rascunho.etapas.filter((e) => !evento.blocos.some((b) => normalizar(b) === normalizar(e)));
+      return [{ titulo: `Blocos de ${evento.nome}`, etapas: [...evento.blocos, ...sumidos] }];
+    }
     if (rascunho.escopo === 'campanha') return [{ titulo: 'Calendário', etapas: etapasCampanha }];
     if (rascunho.escopo === 'operacao') return [{ titulo: 'Operação', etapas: etapasOperacao }];
     return [
       { titulo: 'Calendário', etapas: etapasCampanha },
       { titulo: 'Operação', etapas: etapasOperacao },
     ];
-  }, [rascunho, etapasCampanha, etapasOperacao]);
+  }, [rascunho, evento, etapasCampanha, etapasOperacao]);
 
   // Trocou o módulo → as etapas que não existem mais lá saem da seleção. Sem
   // isso a coluna nasceria apontando para etapa que nunca vai renderizar.
   useEffect(() => {
+    // No modo evento não há módulo para trocar, e podar tiraria da coluna blocos
+    // que só existem nas cópias já publicadas (bloco renomeado) ou que a busca
+    // da tela escondeu: o salvar gravaria a coluna sem eles.
+    if (evento) return;
+    // Lista ainda carregando: vazia, ela faria toda etapa parecer inexistente.
+    if (carregandoA || carregandoB) return;
     if (!rascunho || rascunho.etapas.length === 0) return;
     const validas = new Set(grupos.flatMap((g) => g.etapas).map(normalizar));
     const mantidas = rascunho.etapas.filter((e) => validas.has(normalizar(e)));
@@ -148,18 +209,47 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
       toast.info(`${fora} etapa(s) saíram da seleção — não existem em "${rotuloEscopo(rascunho.escopo)}".`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rascunho?.escopo, etapasCampanha, etapasOperacao]);
+  }, [rascunho?.escopo, etapasCampanha, etapasOperacao, carregandoA, carregandoB]);
 
-  const abrirNova = () =>
-    setRascunho({ label: '', tipo: 'texto', opcoes: [], escopo: escopoPadrao, etapas: [] });
+  const abrirNova = (bloco: string | null = null) =>
+    setRascunho({
+      label: '', tipo: 'texto', opcoes: [],
+      escopo: evento ? escopoDoEvento(evento) : escopoPadrao,
+      // Aberto pelo botão de um bloco: começa marcando só ele. O seletor ao
+      // lado troca para "todos os blocos" num clique.
+      etapas: bloco ? [bloco] : [],
+      alcance: evento && !bloco ? 'todos' : 'escolher',
+    });
 
   const abrirEdicao = (c: ColunaPersonalizada) =>
-    setRascunho({ id: c.id, label: c.label, tipo: c.tipo, opcoes: [...c.opcoes], escopo: c.escopo, etapas: [...c.etapas] });
+    setRascunho({
+      id: c.id, label: c.label, tipo: c.tipo, opcoes: [...c.opcoes], escopo: c.escopo,
+      etapas: [...c.etapas], alcance: c.todas_etapas ? 'todos' : 'escolher',
+    });
+
+  // Aberto pelo botão de um bloco (formulário novo) ou pela etiqueta de uma
+  // coluna (edição): pula a lista e vai direto ao ponto.
+  useEffect(() => {
+    if (!aberto) return;
+    const direto = !!colunaInicial || (!!evento && blocoInicial !== null);
+    setAbertoDireto(direto);
+    setNovaOpcao('');
+    if (colunaInicial) abrirEdicao(colunaInicial);
+    else if (direto) abrirNova(blocoInicial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, colunaInicial?.id, blocoInicial]);
+
+
+  const fechar = () => { setRascunho(null); setAbertoDireto(false); setNovaOpcao(''); onFechar(); };
 
   const salvar = async () => {
     if (!rascunho) return;
     if (!rascunho.label.trim()) { toast.error('Dê um nome à coluna'); return; }
-    if (rascunho.etapas.length === 0) { toast.error('Escolha ao menos uma etapa onde a coluna aparece'); return; }
+    const emTodos = modoEvento && rascunho.alcance === 'todos';
+    if (!emTodos && rascunho.etapas.length === 0) {
+      toast.error(modoEvento ? 'Escolha ao menos um bloco' : 'Escolha ao menos uma etapa onde a coluna aparece');
+      return;
+    }
     if (rascunho.tipo === 'dropdown' && rascunho.opcoes.length < 2) {
       toast.error('Um dropdown precisa de pelo menos 2 opções'); return;
     }
@@ -169,14 +259,28 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
         label: rascunho.label.trim(),
         tipo: rascunho.tipo,
         opcoes: rascunho.tipo === 'dropdown' ? rascunho.opcoes : [],
-        escopo: rascunho.escopo,
-        etapas: rascunho.etapas,
+        escopo: evento ? escopoDoEvento(evento) : rascunho.escopo,
+        etapas: emTodos ? [] : rascunho.etapas,
+        // O dono da coluna só se grava no modo evento. Fora dele a coluna
+        // continua global, exatamente como era.
+        ...(evento ? {
+          todas_etapas: emTodos,
+          suggested_event_id: evento.modulo === 'campanha' ? evento.sugestaoId : null,
+          operacao_tipo_key: evento.modulo === 'operacao' ? evento.tipoKey : null,
+          pacote_categoria: evento.modulo === 'pacote' ? evento.categoria : null,
+          pacote_subcategoria: evento.modulo === 'pacote' ? evento.subcategoria : null,
+        } : {}),
       };
       if (rascunho.id) await atualizarColuna(rascunho.id, payload);
       else await criarColuna(payload);
-      toast.success(rascunho.id ? 'Coluna atualizada' : 'Coluna criada — já está nas etapas escolhidas');
+      toast.success(rascunho.id
+        ? 'Coluna atualizada'
+        : emTodos ? 'Coluna criada em todos os blocos deste evento'
+        : modoEvento ? 'Coluna criada nos blocos escolhidos'
+        : 'Coluna criada nas etapas escolhidas');
       recarregar();
-      setRascunho(null);
+      if (abertoDireto) fechar();
+      else setRascunho(null);
     } catch (e) {
       toast.error('Não foi possível salvar', { description: (e as Error).message });
     } finally {
@@ -195,28 +299,47 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
   const rotulo = 'mb-1.5 flex items-center gap-1.5 text-[12px] font-semibold text-foreground';
   const selectCls = 'h-10 w-full rounded-md border border-input bg-background px-3 text-sm transition-colors hover:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/30';
 
+  // Onde a coluna do evento aparece, dito do jeito que o admin entende.
+  const ondeAparece = evento?.modulo === 'operacao'
+    ? 'em toda operação deste tipo, para todos os buffets'
+    : evento?.modulo === 'pacote'
+      ? 'em todo evento desta categoria e subcategoria, para todos os buffets'
+      : 'em todo buffet que tem esta campanha';
+  // "deste evento" não serve para o pacote: a frase ficava "só nas tabelas deste
+  // evento: em todo evento desta categoria", que se contradiz.
+  const dono = evento?.modulo === 'pacote' ? 'pacote' : evento?.modulo === 'operacao' ? 'tipo de evento' : 'evento';
+
+  const tituloLista = evento ? `Colunas de ${evento.nome}` : 'Colunas personalizadas';
+  const tituloForm = rascunho?.id
+    ? 'Editar coluna'
+    : evento ? `Nova coluna em ${evento.nome}` : 'Nova coluna';
+
   return (
-    <Dialog open={aberto} onOpenChange={(v) => { if (!v) { setRascunho(null); onFechar(); } }}>
+    <Dialog open={aberto} onOpenChange={(v) => { if (!v) fechar(); }}>
       <DialogContent className="max-w-xl overflow-y-auto">
         <DialogHeader>
           <TituloComDica
             dica={
               rascunho
-                ? 'A coluna aparece para todos os usuários, só nas etapas escolhidas.'
-                : (
-                  <>
-                    Colunas extras nas tabelas de ações, visíveis para todos os usuários.
-                    {colunas.length > 1 && (
-                      <>
-                        {' '}Arraste pela alça <GripVertical className="inline h-3 w-3 align-[-2px]" /> para
-                        mudar a ordem em que as colunas aparecem na tabela.
-                      </>
-                    )}
-                  </>
-                )
+                ? (evento
+                  ? `A coluna aparece só nas tabelas deste ${dono}: ${ondeAparece}.`
+                  : 'A coluna aparece para todos os usuários, só nas etapas escolhidas.')
+                : evento
+                  ? `Colunas que existem só neste ${dono}, ${ondeAparece}. A ordem entre as colunas se ajusta no botão "Colunas" do calendário.`
+                  : (
+                    <>
+                      Colunas extras nas tabelas de ações, visíveis para todos os usuários.
+                      {colunas.length > 1 && (
+                        <>
+                          {' '}Arraste pela alça <GripVertical className="inline h-3 w-3 align-[-2px]" /> para
+                          mudar a ordem em que as colunas aparecem na tabela.
+                        </>
+                      )}
+                    </>
+                  )
             }
           >
-            {rascunho ? (rascunho.id ? 'Editar coluna' : 'Nova coluna') : 'Colunas personalizadas'}
+            {rascunho ? tituloForm : tituloLista}
           </TituloComDica>
         </DialogHeader>
 
@@ -226,73 +349,97 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
               <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center">
                 <Layers className="mx-auto mb-2 h-6 w-6 text-muted-foreground/50" />
                 <p className="text-[13px] text-muted-foreground">
-                  Nenhuma coluna criada ainda.
+                  {evento ? `Nenhuma coluna neste ${dono} ainda.` : 'Nenhuma coluna criada ainda.'}
                 </p>
               </div>
             ) : (
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
-                {colunas.map((c) => (
-                  <li
-                    key={c.id}
-                    {...propsDaLinha(c.id)}
-                    className={[
-                      'flex items-center gap-2 px-3 py-2.5 transition-colors',
-                      c.active ? '' : 'opacity-55',
-                      sobre === c.id && arrastada !== c.id ? 'ring-2 ring-inset ring-primary' : '',
-                      arrastada === c.id ? 'opacity-40' : '',
-                    ].join(' ')}
-                  >
-                    <span className="shrink-0 cursor-grab active:cursor-grabbing" title="Arraste para reordenar">
-                      <GripVertical className="h-4 w-4 text-muted-foreground/50" />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[13.5px] font-semibold text-foreground">{c.label}</p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        {c.sistema ? (
-                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-                            Coluna do sistema · todas as etapas
-                          </span>
-                        ) : (
-                          <>
+                {colunas.map((c) => {
+                  const doEvento = colunaDeUmEvento(c);
+                  return (
+                    <li
+                      key={c.id}
+                      {...(modoEvento ? {} : propsDaLinha(c.id))}
+                      className={[
+                        'flex items-center gap-2 px-3 py-2.5 transition-colors',
+                        c.active ? '' : 'opacity-55',
+                        sobre === c.id && arrastada !== c.id ? 'ring-2 ring-inset ring-primary' : '',
+                        arrastada === c.id ? 'opacity-40' : '',
+                      ].join(' ')}
+                    >
+                      {!modoEvento && (
+                        <span className="shrink-0 cursor-grab active:cursor-grabbing" title="Arraste para reordenar">
+                          <GripVertical className="h-4 w-4 text-muted-foreground/50" />
+                        </span>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13.5px] font-semibold text-foreground">{c.label}</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          {c.sistema ? (
                             <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-                              {TIPOS_COLUNA.find((t) => t.value === c.tipo)?.label}
+                              Coluna do sistema · todas as etapas
                             </span>
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
-                              {rotuloEscopo(c.escopo)}
-                            </span>
-                            <span className="truncate text-[11.5px] text-muted-foreground">
-                              {c.etapas.length} etapa{c.etapas.length === 1 ? '' : 's'}
-                              {c.etapas.length > 0 && ` · ${c.etapas.slice(0, 2).join(', ')}${c.etapas.length > 2 ? '…' : ''}`}
-                            </span>
-                          </>
-                        )}
+                          ) : (
+                            <>
+                              <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                                {TIPOS_COLUNA.find((t) => t.value === c.tipo)?.label}
+                              </span>
+                              {!modoEvento && (
+                                <span className="rounded bg-muted px-1.5 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                                  {rotuloEscopo(c.escopo)}
+                                </span>
+                              )}
+                              {!modoEvento && doEvento && (
+                                <span
+                                  className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary"
+                                  title="Criada dentro de um evento. Edite em Editar ações de vendas ou de eventos."
+                                >
+                                  {c.pacote_categoria ? 'Só num pacote' : 'Só em um evento'}
+                                </span>
+                              )}
+                              <span className="truncate text-[11.5px] text-muted-foreground">
+                                {c.todas_etapas
+                                  ? 'Todos os blocos'
+                                  : <>
+                                      {c.etapas.length} {modoEvento ? 'bloco' : 'etapa'}{c.etapas.length === 1 ? '' : 's'}
+                                      {c.etapas.length > 0 && ` · ${c.etapas.slice(0, 2).join(', ')}${c.etapas.length > 2 ? '…' : ''}`}
+                                    </>}
+                              </span>
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                    {/* Coluna nativa: só reordena. Desligar "O que fazer" ou
-                        trocar seu tipo deixaria a tabela sem sentido. */}
-                    {!c.sistema && (
-                      <>
-                        <Switch
-                          checked={c.active}
-                          title={c.active ? 'Ativa — desligar esconde sem apagar os valores' : 'Desativada'}
-                          onCheckedChange={async (v) => { await atualizarColuna(c.id, { active: v }); recarregar(); }}
-                          className="scale-75"
-                        />
-                        <button onClick={() => abrirEdicao(c)} className="p-1 text-muted-foreground hover:text-foreground" title="Editar">
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                        <button onClick={() => setExcluir(c)} className="p-1 text-destructive/60 hover:text-destructive" title="Excluir">
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </li>
-                ))}
+                      {/* Coluna nativa: só reordena. Desligar "O que fazer" ou
+                          trocar seu tipo deixaria a tabela sem sentido. */}
+                      {!c.sistema && (
+                        <>
+                          <Switch
+                            checked={c.active}
+                            title={c.active ? 'Ativa: desligar esconde sem apagar os valores' : 'Desativada'}
+                            onCheckedChange={async (v) => { await atualizarColuna(c.id, { active: v }); recarregar(); }}
+                            className="scale-75"
+                          />
+                          {/* Coluna de um evento se edita no evento: aqui, fora
+                              dele, o formulário ofereceria etapas e módulos que
+                              não fazem sentido para ela. */}
+                          {(modoEvento || !doEvento) && (
+                            <button onClick={() => abrirEdicao(c)} className="p-1 text-muted-foreground hover:text-foreground" title="Editar">
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                          )}
+                          <button onClick={() => setExcluir(c)} className="p-1 text-destructive/60 hover:text-destructive" title="Excluir">
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <DialogFooter>
-              <Button variant="ghost" onClick={onFechar}>Fechar</Button>
-              <Button onClick={abrirNova} title="Nova coluna"><Plus className="h-4 w-4" /> Novo</Button>
+              <Button variant="ghost" onClick={fechar}>Fechar</Button>
+              <Button onClick={() => abrirNova(null)} title="Nova coluna"><Plus className="h-4 w-4" /> Novo</Button>
             </DialogFooter>
           </>
         ) : (
@@ -325,18 +472,35 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
                     options={TIPOS_COLUNA.map((t) => ({ value: t.value, label: t.label }))}
                   />
                 </div>
-                <div>
-                  <label className={rotulo}>
-                    Módulo *
-                    <InfoDica rotulo="Sobre o módulo">Filtra as etapas oferecidas abaixo.</InfoDica>
-                  </label>
-                  <Selecao
-                    value={rascunho.escopo}
-                    onChange={(v) => setRascunho({ ...rascunho, escopo: v as EscopoColuna })}
-                    className={selectCls}
-                    options={ESCOPOS_COLUNA.map((e) => ({ value: e.value, label: e.label }))}
-                  />
-                </div>
+                {evento ? (
+                  <div>
+                    <label className={rotulo}>
+                      Aplicar em *
+                      <InfoDica rotulo="Sobre onde a coluna aparece">
+                        &ldquo;Todos os blocos&rdquo; inclui os que forem criados depois neste {dono}.
+                      </InfoDica>
+                    </label>
+                    <Selecao
+                      value={rascunho.alcance}
+                      onChange={(v) => setRascunho({ ...rascunho, alcance: v as Alcance })}
+                      className={selectCls}
+                      options={ALCANCES}
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label className={rotulo}>
+                      Módulo *
+                      <InfoDica rotulo="Sobre o módulo">Filtra as etapas oferecidas abaixo.</InfoDica>
+                    </label>
+                    <Selecao
+                      value={rascunho.escopo}
+                      onChange={(v) => setRascunho({ ...rascunho, escopo: v as EscopoColuna })}
+                      className={selectCls}
+                      options={ESCOPOS_COLUNA.map((e) => ({ value: e.value, label: e.label }))}
+                    />
+                  </div>
+                )}
               </div>
 
               {rascunho.tipo === 'dropdown' && (
@@ -372,26 +536,32 @@ export default function ColunasPersonalizadasDialog({ aberto, onFechar, escopoPa
                 </div>
               )}
 
-              {/* 3. Onde aparece */}
-              <div>
-                <label className={rotulo}>
-                  Em quais etapas aparece? *
-                  <InfoDica rotulo="Sobre as etapas oferecidas">
-                    Só as etapas de <strong className="text-foreground">{rotuloEscopo(rascunho.escopo)}</strong> são
-                    oferecidas. A busca ajuda quando a lista é longa.
-                  </InfoDica>
-                </label>
-                <EtapasPicker
-                  grupos={grupos}
-                  valor={rascunho.etapas}
-                  carregando={carregandoA || carregandoB}
-                  onChange={(etapas) => setRascunho({ ...rascunho, etapas })}
-                />
-              </div>
+              {/* 3. Onde aparece. No modo evento, só quando é para escolher. */}
+              {(!evento || rascunho.alcance === 'escolher') && (
+                <div>
+                  <label className={rotulo}>
+                    {evento ? 'Quais blocos? *' : 'Em quais etapas aparece? *'}
+                    <InfoDica rotulo="Sobre as opções oferecidas">
+                      {evento
+                        ? <>Só os blocos de <strong className="text-foreground">{evento.nome}</strong> são oferecidos.</>
+                        : <>Só as etapas de <strong className="text-foreground">{rotuloEscopo(rascunho.escopo)}</strong> são
+                            oferecidas. A busca ajuda quando a lista é longa.</>}
+                    </InfoDica>
+                  </label>
+                  <EtapasPicker
+                    grupos={grupos}
+                    valor={rascunho.etapas}
+                    carregando={!evento && (carregandoA || carregandoB)}
+                    onChange={(etapas) => setRascunho({ ...rascunho, etapas })}
+                  />
+                </div>
+              )}
             </div>
 
             <DialogFooter>
-              <Button variant="ghost" onClick={() => setRascunho(null)}>Voltar</Button>
+              <Button variant="ghost" onClick={() => { setRascunho(null); setAbertoDireto(false); setNovaOpcao(''); }}>
+                {abertoDireto ? `Ver colunas do ${dono}` : 'Voltar'}
+              </Button>
               <Button onClick={salvar} disabled={salvando}>
                 {salvando ? 'Salvando…' : rascunho.id ? 'Salvar alterações' : 'Criar coluna'}
               </Button>

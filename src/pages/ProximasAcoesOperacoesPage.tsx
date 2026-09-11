@@ -9,6 +9,8 @@ import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
+import { invalidarAcoesDeOperacao } from '@/lib/acoes-sync';
+import { classeDaLinha, acaoAtrasada, colunaDoQuadro, statusDaColuna, COLUNAS_DO_QUADRO, type ColunaDoQuadro } from '@/lib/acoes-prazo';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
@@ -28,6 +30,7 @@ import Selecao from '@/components/Selecao';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 import {
   Briefcase, CalendarDays, CheckCircle2, ChevronDown, ChevronUp, List, LayoutGrid, AlertTriangle, Search, Users,
+  PartyPopper,
 } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
 import { combinaAlgum } from '@/lib/texto';
@@ -36,7 +39,7 @@ import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
-const KANBAN_COLS = ['Atrasado', 'Pendente', 'Iniciado', 'Concluído'] as const;
+const KANBAN_COLS = COLUNAS_DO_QUADRO;
 
 export default function ProximasAcoesOperacoesPage() {
   // Preferências lembradas entre sessões, em chaves próprias — a visão daqui
@@ -79,6 +82,9 @@ export default function ProximasAcoesOperacoesPage() {
   // Filtro por CARGO de quem é responsável ('' = todos).
   const [cargoFiltro, setCargoFiltro] = useEstadoPersistente('acoesOps.cargo', '');
   const [tipoFiltro, setTipoFiltro] = useEstadoPersistente('acoesOps.tipo', '');
+  // Filtro por EVENTO (a operação). Lista vazia = todos. Guarda o id e não o
+  // nome: dois casamentos "Silva" em datas diferentes são eventos diferentes.
+  const [operacoesFiltro, setOperacoesFiltro] = useEstadoPersistente<string[]>('acoesOps.operacoes', []);
 
   const { isAdmin } = useIsAdmin();
   const { isMember, isEditor, isTeamAdmin, name: myName } = useMembership();
@@ -185,8 +191,12 @@ export default function ProximasAcoesOperacoesPage() {
 
   const todayStr = format(new Date(), 'yyyy-MM-dd');
   const isPast = (a: OperacaoAcao) => !!a.delivery_date && a.delivery_date < todayStr;
-  // Atrasado: ainda pendente (não iniciado) e com a data já passada.
-  const isAtrasado = (a: OperacaoAcao) => a.status === 'Pendente' && isPast(a);
+  // ATRASADO COMO AVISO: não concluída e vencida (regra única de
+  // `acoes-prazo.ts`). Pinta a linha, a data e o selo.
+  //
+  // A COLUNA 'Atrasado' usa outra conta, `colunaDoQuadro`, mais estrita. Uma
+  // responde "está devendo alguma coisa?", a outra "onde o cartão mora?".
+  const isAtrasado = (a: OperacaoAcao) => acaoAtrasada(a.status, a.delivery_date, todayStr);
 
   /** Filtros de escopo (quem vê o quê) — valem também no calendário. */
   const noEscopo = (a: OperacaoAcao) => {
@@ -204,8 +214,45 @@ export default function ProximasAcoesOperacoesPage() {
     if (responsavelFilter === SEM_RESPONSAVEL) { if (resp !== '') return false; }
     else if (responsavelFilter && resp !== responsavelFilter) return false;
     if (tipoFiltro && opPorId[a.operacao_id]?.tipo_key !== tipoFiltro) return false;
+    // Evento escolhido a dedo. Vazio quer dizer "todos" (padrão do FiltroDropdown).
+    if (operacoesFiltro.length > 0 && !operacoesFiltro.includes(a.operacao_id)) return false;
     return true;
   };
+
+  /**
+   * Os eventos que TÊM ação nesta tela — são esses que entram no filtro.
+   *
+   * Listar a agenda inteira encheria o menu de evento sem ação nenhuma, e
+   * escolher um deles devolveria a tela vazia sem dizer por quê. O escolhido
+   * fica na lista mesmo que perca as ações, senão o filtro sumiria com ele
+   * próprio ligado e não haveria como desligar.
+   *
+   * Nome REPETIDO ganha a data: "Casamento Silva" duas vezes vira duas linhas
+   * iguais e não dá para escolher. Nome único dispensa a data.
+   */
+  const operacoesDisponiveis = useMemo(() => {
+    const presentes = new Map<string, Operacao>();
+    acoes.forEach((a) => {
+      if (a.hidden) return;
+      const op = opPorId[a.operacao_id];
+      if (op) presentes.set(op.id, op);
+    });
+    operacoesFiltro.forEach((id) => {
+      const op = opPorId[id];
+      if (op && !presentes.has(id)) presentes.set(id, op);
+    });
+    const lista = [...presentes.values()];
+    const vezesPorNome = new Map<string, number>();
+    lista.forEach((o) => vezesPorNome.set(o.name, (vezesPorNome.get(o.name) ?? 0) + 1));
+    return lista
+      .map((o) => ({
+        value: o.id,
+        label: (vezesPorNome.get(o.name) ?? 0) > 1 && o.event_date
+          ? `${o.name} · ${format(parseISO(o.event_date), 'dd/MM/yyyy')}`
+          : o.name,
+      }))
+      .sort((x, y) => x.label.localeCompare(y.label, 'pt-BR'));
+  }, [acoes, opPorId, operacoesFiltro]);
 
   const relevantAcoes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -223,7 +270,7 @@ export default function ProximasAcoesOperacoesPage() {
       return dentro || (mostrarAtrasadas && atrasadoAberto);
     }).sort((a, b) => (a.delivery_date ?? '').localeCompare(b.delivery_date ?? ''));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, periodo, todayStr, opPorId, search, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, mostrarAtrasadas]);
+  }, [acoes, periodo, todayStr, opPorId, search, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, mostrarAtrasadas, operacoesFiltro]);
 
   /** Quantas atrasadas em aberto o período está escondendo agora. */
   const atrasadasFora = useMemo(() => {
@@ -235,7 +282,7 @@ export default function ProximasAcoesOperacoesPage() {
       return a.delivery_date! < todayStr && a.status !== 'Concluído';
     }).length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, periodo, todayStr, mostrarAtrasadas, opPorId, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro]);
+  }, [acoes, periodo, todayStr, mostrarAtrasadas, opPorId, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, operacoesFiltro]);
 
   // Calendário: só os filtros de escopo (o mês inteiro, sem período nem busca).
   const calendarAcoes = useMemo(() => acoes.filter(noEscopo),
@@ -262,13 +309,16 @@ export default function ProximasAcoesOperacoesPage() {
     [operacoes],
   );
 
+  // ONDE CADA AÇÃO MORA — serve ao quadro E aos grupos da lista.
+  //
+  // Usa `colunaDoQuadro` e não `isAtrasado`: a coluna 'Atrasado' empresta
+  // cartões só de 'Pendente'. Com a conta ampla, soltar um cartão em 'Iniciado'
+  // gravava o status novo e ele voltava na hora para 'Atrasado' (a data seguia
+  // vencida), e o arrastar parecia não funcionar.
   const byStatus = useMemo(() => {
     const m: Record<string, OperacaoAcao[]> = { Atrasado: [], Pendente: [], Iniciado: [], Concluído: [] };
     relevantAcoes.forEach((a) => {
-      if (isAtrasado(a)) m.Atrasado.push(a);
-      else if (a.status === 'Concluído') m.Concluído.push(a);
-      else if (a.status === 'Iniciado') m.Iniciado.push(a);
-      else m.Pendente.push(a);
+      m[colunaDoQuadro(a.status, a.delivery_date, todayStr)].push(a);
     });
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -277,15 +327,26 @@ export default function ProximasAcoesOperacoesPage() {
   const changeStatus = async (id: string, novoStatus: string) => {
     const alvo = acoes.find((a) => a.id === id);
     if (alvo && !canEditAcao(alvo)) return;
+    // Corta buscas EM VOO antes de escrever o otimista. Desde que o app passou
+    // a ouvir o Realtime, uma busca disparada por um aviso de segundos atrás
+    // pode pousar DEPOIS deste arrasto e trazer o status velho por cima dele —
+    // o cartão andaria e voltaria sozinho. Cancelar é o remédio padrão do React
+    // Query para essa corrida.
+    await qc.cancelQueries({ queryKey: acoesKey });
     qc.setQueryData<OperacaoAcao[]>(acoesKey, (old) =>
       old ? old.map((a) => (a.id === id ? { ...a, status: novoStatus as OperacaoAcao['status'] } : a)) : old);
     try {
       await updateAcao(id, { status: novoStatus as OperacaoAcao['status'] });
       if (novoStatus === 'Concluído') toast.success('Tarefa concluída! 🎉');
+      // Avisa as outras telas — inclusive o checklist da operação, que antes
+      // ficava com o status velho depois de um arrasto aqui.
+      invalidarAcoesDeOperacao(qc);
     } catch (e) {
+      // Desfaz o otimista: sem isto, gravação recusada deixava o valor errado.
+      qc.setQueryData<OperacaoAcao[]>(acoesKey, (old) =>
+        old && alvo ? old.map((a) => (a.id === id ? alvo : a)) : old);
       toast.error((e as Error).message || 'Erro ao atualizar o status.');
     }
-    qc.invalidateQueries({ queryKey: acoesKey });
   };
 
   const atribuir = async (id: string, usuarioId: string) => {
@@ -296,10 +357,11 @@ export default function ProximasAcoesOperacoesPage() {
         : a)) : old);
     try {
       await updateAcao(id, { responsavel_usuario_id: usuarioId || null });
+      invalidarAcoesDeOperacao(qc);
     } catch (e) {
+      qc.invalidateQueries({ queryKey: acoesKey });
       toast.error((e as Error).message || 'Erro ao atribuir responsável.');
     }
-    qc.invalidateQueries({ queryKey: acoesKey });
   };
 
   const statusClass = (s: string) =>
@@ -308,9 +370,17 @@ export default function ProximasAcoesOperacoesPage() {
   // Arrastar com o DEDO (o `draggable` do HTML só responde a mouse). "Atrasado"
   // não é status: soltar lá devolve a ação para Pendente, como no desktop.
   const arrastoToque = useArrastarToque((id, coluna) =>
-    changeStatus(id, coluna === 'Atrasado' ? 'Pendente' : coluna));
+    changeStatus(id, statusDaColuna(coluna as ColunaDoQuadro)));
+  // Cor do retângulo: concluído cinza, vencido tijolo, pendente no prazo
+  // amarelo, iniciado sem cor — regra única em `acoes-prazo.ts`.
+  //
+  // Não usa o `isAtrasado` daqui: aquele é o critério da COLUNA do quadro (só
+  // Pendente). A cor segue o prazo ("não concluída e vencida"), igual às telas
+  // de detalhe — senão a mesma ação teria cores diferentes em duas telas.
   const rowClass = (a: OperacaoAcao) =>
-    a.status === 'Concluído' ? 'row-concluido' : a.status === 'Pendente' ? 'row-pendente' : '';
+    classeDaLinha(a.status, isAtrasado(a));
+  // No QUADRO a cor sai só por status: a coluna já se chama "Atrasado".
+  const classeDoCartao = (a: OperacaoAcao) => classeDaLinha(a.status, false);
   const classeDaData = (a: OperacaoAcao) => (isAtrasado(a) ? 'text-destructive font-semibold' : '');
 
   // A ação só chega aqui com a operação carregada (o filtro de escopo descarta
@@ -412,7 +482,7 @@ export default function ProximasAcoesOperacoesPage() {
         // cada bloco ocupa um número FIXO de linhas (selo 1, título 2, etapa 1,
         // rodapé 1) e nada quebra. Antes o título crescia de uma a três linhas
         // e o quadro ficava com cartões de tamanhos diferentes.
-        className={`glass flex flex-col overflow-hidden rounded-lg p-2 shadow-sm transition-shadow hover:shadow-md sm:p-3 ${canEditAcao(a) ? 'cursor-grab active:cursor-grabbing' : ''} ${rowClass(a)}`}
+        className={`glass flex flex-col overflow-hidden rounded-lg p-2 shadow-sm transition-shadow hover:shadow-md sm:p-3 ${canEditAcao(a) ? 'cursor-grab active:cursor-grabbing' : ''} ${classeDoCartao(a)}`}
         style={{ borderLeft: `3px solid ${cor}` }}
         title={a.what_to_do || undefined}
       >
@@ -424,7 +494,7 @@ export default function ProximasAcoesOperacoesPage() {
         <p className="mt-0.5 h-[13px] truncate text-[10px] leading-[13px] text-muted-foreground sm:h-[16px] sm:text-xs sm:leading-[16px]">{a.bloco}</p>
         <div className="mt-1.5 flex h-[18px] items-center justify-between gap-1 sm:mt-2 sm:h-[20px]">
           {tipoBadge(op, true)}
-          <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isPast(a) && a.status !== 'Concluído' ? 'text-destructive' : 'text-muted-foreground'}`}>
+          <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isAtrasado(a) ? 'text-destructive' : 'text-muted-foreground'}`}>
             {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM') : '—'}
           </span>
         </div>
@@ -456,7 +526,7 @@ export default function ProximasAcoesOperacoesPage() {
   }
 
   return (
-    <div className="max-w-7xl animate-fade-in px-4 pb-6 md:px-8">
+    <div className="mx-auto max-w-7xl animate-fade-in px-4 pb-6 md:px-8">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-3">
           {/* Padrão único de cabeçalho: seletor e filtros em cima; busca e
@@ -523,6 +593,26 @@ export default function ProximasAcoesOperacoesPage() {
             tipos={tiposVisiveis} value={tipoFiltro} onChange={setTipoFiltro}
             permiteTodos compacto className="sm:w-44"
           />
+          {/* EVENTO — logo depois do tipo: primeiro "que espécie de evento",
+              depois "qual deles". O menu abre com busca (a lupa lá dentro):
+              são dezenas de eventos com nomes parecidos, e digitar três letras
+              é mais rápido que rolar a lista. */}
+          {operacoesDisponiveis.length > 1 && (
+            <FiltroDropdown
+              multi
+              compacto
+              icone={PartyPopper}
+              className="sm:w-52"
+              classeMenu="w-72"
+              envolverTexto
+              opcoes={operacoesDisponiveis}
+              valores={operacoesFiltro}
+              onChange={setOperacoesFiltro}
+              rotuloTodos="Todos os eventos"
+              rotuloTodosCurto="Eventos"
+              title="Filtrar por evento"
+            />
+          )}
           {/* Na visão calendário, a navegação de mês entra na MESMA linha dos
               filtros — ela é um filtro (que mês estou vendo). */}
           {viewMode === 'calendar' && (
@@ -589,7 +679,7 @@ export default function ProximasAcoesOperacoesPage() {
                   e.preventDefault();
                   setDragOverCol(null);
                   const id = e.dataTransfer.getData('text/plain');
-                  if (id) changeStatus(id, col === 'Atrasado' ? 'Pendente' : col);
+                  if (id) changeStatus(id, statusDaColuna(col));
                 }}
                 // 152px no celular: cabem duas colunas inteiras e o começo da
                 // terceira, que é o que faz o quadro parecer um quadro.

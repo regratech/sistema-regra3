@@ -229,11 +229,6 @@
     padding-right: 2.5rem;
   }
 
-  .overdue-row {
-    background: hsl(0 72% 51% / 0.10) !important;
-    border-left: 3px solid hsl(var(--destructive));
-  }
-
   .potencial-alto { background: hsl(var(--alto) / 0.12); color: hsl(var(--alto)); }
   .potencial-medio { background: hsl(var(--medio) / 0.14); color: hsl(var(--medio)); }
   .potencial-baixo { background: hsl(var(--baixo) / 0.12); color: hsl(var(--baixo)); }
@@ -241,15 +236,20 @@
   /* Logo (PNG com fundo preto) sobre o menu escuro: some o fundo */
   .logo-dark { mix-blend-mode: screen; }
 
-  /* Status das ações — Concluído (verde R3), Iniciado (branco/preto), Pendente (vermelho R3) */
+  /* Pílula de STATUS — Concluído (verde R3), Iniciado (branco), Pendente (amarelo) */
   .status-concluido { background: hsl(142 40% 40% / 0.15); color: hsl(142 45% 28%); }
   .status-iniciado  { background: #ffffff; color: #000000; border: 1px solid hsl(var(--border)); }
   .status-pendente  { background: hsl(45 93% 47% / 0.18); color: hsl(38 92% 35%); }
 
-  /* Cor da LINHA (retângulo) por status — Concluído: cinza "congelado";
-     Iniciado: branco (normal); Pendente: vermelho R3 */
+  /* Cor da LINHA (retângulo) da ação — Concluído: cinza "congelado";
+     Atrasado: tijolo; Pendente no prazo: amarelo; Iniciado: sem cor.
+     A regra de qual classe usar mora em src/lib/acoes-prazo.ts. */
   .row-concluido { background: hsl(210 20% 96%) !important; border-left: 3px solid hsl(210 14% 84%); }
   .row-pendente  { background: hsl(45 93% 47% / 0.09) !important; border-left: 3px solid hsl(45 93% 47% / 0.8); }
+  /* Vem DEPOIS da amarela de propósito: se um dia as duas caírem na mesma
+     linha, o atraso é que manda. O vermelho é o mesmo `--destructive` que o
+     Financeiro já usa em parcela atrasada — atraso tem uma cor só no app. */
+  .row-atrasado  { background: hsl(var(--destructive) / 0.07) !important; border-left: 3px solid hsl(var(--destructive) / 0.7); }
 }
 
 /* ---------------------------------------------------------------------------

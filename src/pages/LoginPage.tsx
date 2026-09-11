@@ -26,10 +26,15 @@ export default function LoginPage() {
       return;
     }
     setLoading(true);
-    const { error } = await signIn(email.trim(), password);
+    const { error, aviso } = await signIn(email.trim(), password);
     setLoading(false);
     if (error) {
       setMsg({ tipo: 'erro', texto: error });
+    } else if (aviso) {
+      // Senha certa, acesso encerrado: a pessoa fica aqui mesmo e lê o motivo,
+      // com a data. Não é erro — é uma renovação esperando, e a cor acompanha.
+      setPassword('');
+      setMsg({ tipo: 'aviso', texto: aviso });
     } else {
       // A raiz decide a tela inicial conforme o grupo de acesso do buffet
       // (quem não vê campanhas não pode cair em /eventos).
@@ -71,28 +76,22 @@ export default function LoginPage() {
         {/* ===== Painel da marca (esquerda) ===== */}
         <section className="painel-marca" aria-hidden="true">
           <span className="marca-tres">3</span>
-          <img className="marca-logo" src={logo} alt="Regra 3 — Escola de Buffet" />
+          <img className="marca-logo" src={logo} alt="Regra 3 · Soluções para buffet" />
           <div className="marca-conteudo">
             <h1>
-              Menos erros.<br />Menos desperdício.<br />
+              Menos erros.<br />Mais organização.<br />
               <em>Mais lucro.</em>
             </h1>
-            <p className="marca-sub">O sistema de gestão do método Regra 3 para o seu buffet.</p>
-            <ul className="marca-pilares">
-              <li><span className="pilar-icone" /><span>Precifique cada evento com exatidão — sem chutômetro</span></li>
-              <li><span className="pilar-icone" /><span>Estoque, louças, compras e equipe em um só lugar</span></li>
-              <li><span className="pilar-icone" /><span>Veja o lucro real de cada evento, do orçamento ao DRE</span></li>
-            </ul>
           </div>
-          <p className="marca-rodape">© 2026 Regra 3 · Escola de Buffet</p>
+          <p className="marca-rodape">© 2026 Regra 3 · Soluções para buffet</p>
         </section>
 
         {/* ===== Painel do formulário (direita) ===== */}
         <section className="painel-form">
           <div className="faixa-mobile">
-            <img src={logo} alt="Regra 3 — Escola de Buffet" />
+            <img src={logo} alt="Regra 3 · Soluções para buffet" />
             <p className="faixa-sub">
-              Menos erros. Menos desperdício.<br /><em>Mais lucro.</em>
+              Menos erros. Mais organização.<br /><em>Mais lucro.</em>
             </p>
           </div>
 
@@ -194,11 +193,6 @@ const CSS = `
   line-height:1.12; letter-spacing:-.01em;
 }
 .login-regra3 .marca-conteudo h1 em { font-style:normal; color:var(--ambar); }
-.login-regra3 .marca-sub { margin-top:14px; font-size:16px; color:rgba(255,255,255,.72); }
-.login-regra3 .marca-pilares { list-style:none; margin:clamp(18px,3.5vh,32px) 0 0; padding:0; display:grid; gap:clamp(10px,1.8vh,15px); }
-.login-regra3 .marca-pilares li { display:flex; align-items:center; gap:14px; font-size:15px; color:rgba(255,255,255,.88); }
-.login-regra3 .pilar-icone { flex:0 0 auto; width:26px; height:26px; border-radius:7px; background:rgba(232,161,58,.14); border:1px solid rgba(232,161,58,.45); position:relative; }
-.login-regra3 .pilar-icone::after { content:''; position:absolute; left:9px; top:5px; width:5px; height:10px; border:solid var(--ambar); border-width:0 2px 2px 0; transform:rotate(45deg); }
 .login-regra3 .marca-rodape { position:relative; font-size:13px; color:rgba(255,255,255,.38); margin:0; }
 
 .login-regra3 .painel-form { position:relative; flex:1 1 48%; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:32px; }

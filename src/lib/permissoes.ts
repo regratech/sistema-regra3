@@ -8,6 +8,8 @@
 // O catálogo abaixo vive no código porque cada chave corresponde a uma tela
 // existente. O banco guarda apenas as chaves escolhidas em cada grupo
 // (calendario.access_groups.features).
+import { format, parseISO } from 'date-fns';
+import { ptBR } from 'date-fns/locale';
 import { cal } from '@/integrations/supabase/client';
 
 export type FuncionalidadeKey =
@@ -157,10 +159,15 @@ export interface GrupoAcesso {
 /** Acesso do usuário logado, como devolvido pela RPC calendario.meu_acesso(). */
 export interface Acesso {
   admin: boolean;
+  funcionalidades: FuncionalidadeKey[];
+  /** Todos os grupos vigentes. `funcionalidades` já é a união deles. */
+  grupos?: Array<{ id: string; nome: string; slug: string; expira_em: string | null }>;
+  /** O vencimento mais próximo entre os grupos — alimenta o aviso de 7 dias. */
+  expira_em?: string | null;
+  /** Rótulo: o grupo que abre mais. Com vários, "o grupo" não existe mais. */
   grupo_id?: string | null;
   grupo: string | null;
   slug: string | null;
-  funcionalidades: FuncionalidadeKey[];
 }
 
 export async function getMeuAcesso(): Promise<Acesso> {
@@ -173,6 +180,58 @@ export async function getMeuAcesso(): Promise<Acesso> {
   // aqui faz o React Query tentar de novo.
   if (!data) throw new Error('Sessão ainda não disponível');
   return data as Acesso;
+}
+
+// ── Acesso encerrado: o recado da tela de login ───────────────────────────
+
+export interface StatusDeAcesso {
+  tem_acesso: boolean;
+  motivo: 'ok' | 'admin' | 'vencido' | 'sem_acesso' | 'sem_sessao';
+  venceu_em?: string | null;
+  grupos?: Array<{ nome: string; venceu_em: string }>;
+}
+
+/**
+ * Pergunta ao banco se a sessão recém-criada vale alguma coisa.
+ *
+ * Chamada no instante entre o login e o logout de quem não tem mais acesso: é
+ * a única janela em que dá para descobrir POR QUE o acesso acabou, porque a
+ * resposta depende de estar autenticado.
+ */
+export async function getStatusDeAcesso(): Promise<StatusDeAcesso> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('meu_status_de_acesso');
+  if (error) throw error;
+  return data as StatusDeAcesso;
+}
+
+/**
+ * O que escrever na tela de login para quem não entra. `null` = pode entrar.
+ *
+ * A diferença entre "venceu em 12/09" e "você não tem acesso" é a diferença
+ * entre uma renovação e um chamado de suporte — por isso a data aparece, e por
+ * isso o texto diz o que fazer em seguida.
+ */
+export function recadoDeAcessoEncerrado(status: StatusDeAcesso): string | null {
+  if (status.tem_acesso) return null;
+
+  // Estado transitório (a sessão ainda não chegou ao banco): NÃO barra. Barrar
+  // por causa de uma resposta indefinida trancaria um cliente legítimo, e os
+  // dados continuam protegidos pelo RLS de qualquer forma.
+  if (status.motivo === 'sem_sessao') return null;
+
+  if (status.motivo === 'vencido') {
+    const quando = status.venceu_em
+      ? format(parseISO(status.venceu_em), "dd/MM/yyyy", { locale: ptBR })
+      : null;
+    const umSo = status.grupos?.length === 1 ? status.grupos[0].nome : null;
+    const oQue = umSo ? `Seu acesso a ${umSo}` : 'Seu acesso ao sistema';
+    return quando
+      ? `${oQue} venceu em ${quando}. Para voltar a usar, fale com a Regra 3.`
+      : `${oQue} venceu. Para voltar a usar, fale com a Regra 3.`;
+  }
+
+  return 'Sua conta ainda não tem acesso liberado. Fale com a Regra 3 para liberar.';
 }
 
 export async function listarGrupos(): Promise<GrupoAcesso[]> {
@@ -238,29 +297,147 @@ export async function excluirGrupo(id: string): Promise<void> {
 
 // ── Vínculo usuário → grupo (tabela calendario.user_access_groups) ────────
 
-/** Mapa user_id → group_id de todos os usuários (só o admin enxerga tudo). */
-export async function getGruposDosUsuarios(): Promise<Record<string, string>> {
+/**
+ * Um vínculo entre uma pessoa e um grupo. Uma pessoa pode ter VÁRIOS, e o que
+ * ela enxerga é a UNIÃO das funcionalidades de todos os que estão vigentes —
+ * produto comprado = grupo liberado, e dois produtos somam.
+ */
+export interface Vinculo {
+  user_id: string;
+  group_id: string;
+  /** Instante em que deixa de valer. null = não expira. */
+  data_fim: string | null;
+  data_inicio: string;
+  /** `manual` = o admin deu; `guru` = veio de compra. */
+  origem: 'manual' | 'guru';
+  origem_id: string | null;
+}
+
+export const vinculoVigente = (v: Vinculo): boolean =>
+  !v.data_fim || new Date(v.data_fim).getTime() > Date.now();
+
+/** Mapa user_id → vínculos. Só o admin enxerga os de todo mundo. */
+export async function getVinculosDosUsuarios(): Promise<Record<string, Vinculo[]>> {
   const { data, error } = await cal()
     .from('user_access_groups' as never)
-    .select('user_id, group_id');
+    .select('user_id, group_id, data_fim, data_inicio, origem, origem_id');
   if (error) throw error;
-  const mapa: Record<string, string> = {};
-  ((data ?? []) as unknown as Array<{ user_id: string; group_id: string }>).forEach((v) => {
-    mapa[v.user_id] = v.group_id;
+  const mapa: Record<string, Vinculo[]> = {};
+  ((data ?? []) as unknown as Vinculo[]).forEach((v) => {
+    (mapa[v.user_id] ??= []).push(v);
   });
   return mapa;
 }
 
-/** Define (ou remove, com groupId null) o grupo de um usuário. Só admin. */
-export async function setGrupoDoUsuario(userId: string, groupId: string | null): Promise<void> {
-  if (!groupId) {
-    const { error } = await cal().from('user_access_groups' as never).delete().eq('user_id', userId);
-    if (error) throw error;
-    return;
-  }
+/**
+ * O que a pessoa enxerga de verdade: a união das funcionalidades dos grupos
+ * vigentes. Espelha `calendario.minhas_funcionalidades()` — se divergir, a
+ * tela do admin mente sobre o que o cliente vê.
+ *
+ * Não confundir com "escolher o maior grupo": comprar o produto pequeno depois
+ * do grande não pode tirar nada, e é justamente por isso que aqui se soma.
+ */
+export function unirFuncionalidades(
+  vinculos: Vinculo[], grupos: GrupoAcesso[],
+): Set<FuncionalidadeKey> {
+  const porId = new Map(grupos.map((g) => [g.id, g]));
+  const total = new Set<FuncionalidadeKey>();
+  vinculos.filter(vinculoVigente).forEach((v) => {
+    porId.get(v.group_id)?.features.forEach((f) => total.add(f));
+  });
+  return total;
+}
+
+/**
+ * O fim do dia escolhido, no horário de São Paulo.
+ *
+ * "Vale até 31/12" tem que valer o 31/12 inteiro: gravar a meia-noite faria o
+ * acesso morrer às 21h do dia 30 em UTC. O Brasil não tem horário de verão
+ * desde 2019, então o deslocamento é fixo em -03:00 — se ele voltar, é esta
+ * constante que muda.
+ */
+export const fimDoDiaEmSP = (dia: string): string => `${dia}T23:59:59.999-03:00`;
+
+/** O caminho de volta: o instante gravado vira o dia para o CampoData. */
+export function diaDoVencimento(dataFim: string | null): string {
+  if (!dataFim) return '';
+  const d = new Date(dataFim);
+  // Formata no fuso de São Paulo, senão 23:59 de 31/12 aparece como 01/01.
+  const [dia, mes, ano] = new Intl.DateTimeFormat('pt-BR', {
+    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric',
+  }).format(d).split('/');
+  return `${ano}-${mes}-${dia}`;
+}
+
+/** Acrescenta um grupo. `dia` em aaaa-mm-dd, vazio = sem prazo. Só admin. */
+export async function adicionarGrupo(
+  userId: string, groupId: string, dia = '',
+): Promise<void> {
+  const linha = {
+    user_id: userId, group_id: groupId, origem: 'manual',
+    data_fim: dia ? fimDoDiaEmSP(dia) : null,
+  };
   const { error } = await cal()
     .from('user_access_groups' as never)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .upsert({ user_id: userId, group_id: groupId } as any, { onConflict: 'user_id' });
+    .insert(linha as any);
   if (error) throw error;
+}
+
+/** Tira UM grupo. O histórico guarda que ele existiu. */
+export async function removerGrupo(userId: string, groupId: string): Promise<void> {
+  const { error } = await cal()
+    .from('user_access_groups' as never)
+    .delete().eq('user_id', userId).eq('group_id', groupId);
+  if (error) throw error;
+}
+
+/**
+ * Tira TODOS os grupos — a revogação de verdade.
+ *
+ * Antes isso era feito atribuindo o grupo "Nenhum", e com a união isso deixou
+ * de tirar qualquer coisa: somar um grupo de zero funcionalidades não subtrai
+ * nada, e o admin veria "atualizado" com o cliente continuando com tudo.
+ */
+export async function removerTodosOsGrupos(userId: string): Promise<void> {
+  const { error } = await cal()
+    .from('user_access_groups' as never).delete().eq('user_id', userId);
+  if (error) throw error;
+}
+
+/** Muda só o prazo de um vínculo. `dia` vazio = passa a não expirar. */
+export async function definirDataFim(
+  userId: string, groupId: string, dia: string,
+): Promise<void> {
+  const { error } = await cal()
+    .from('user_access_groups' as never)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .update({ data_fim: dia ? fimDoDiaEmSP(dia) : null } as any)
+    .eq('user_id', userId).eq('group_id', groupId);
+  if (error) throw error;
+}
+
+// ── Histórico (tabela calendario.user_access_log) ─────────────────────────
+
+export interface EventoDeAcesso {
+  id: string;
+  group_id: string | null;
+  grupo_slug: string | null;
+  evento: 'concedido' | 'alterado' | 'removido' | 'expirado';
+  origem: string | null;
+  data_fim: string | null;
+  data_fim_ant: string | null;
+  ocorrido_em: string;
+}
+
+/** A linha do tempo do acesso de uma pessoa, do mais recente para o mais antigo. */
+export async function getHistoricoDoUsuario(userId: string): Promise<EventoDeAcesso[]> {
+  const { data, error } = await cal()
+    .from('user_access_log' as never)
+    .select('id, group_id, grupo_slug, evento, origem, data_fim, data_fim_ant, ocorrido_em')
+    .eq('user_id', userId)
+    .order('ocorrido_em', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  return (data ?? []) as unknown as EventoDeAcesso[];
 }

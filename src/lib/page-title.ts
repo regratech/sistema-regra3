@@ -30,6 +30,20 @@ export function getPageTitle(path: string): string {
     path.startsWith('/meus-dados') ? 'Meus Dados' :
     path.startsWith('/gerenciar-eventos') ? 'Editar ações de vendas' :
     path.startsWith('/configuracoes') ? 'Configurações' :
+    // Mesma ideia do CRM: com as abas no menu, o título diz QUAL tela de
+    // Configurações está aberta.
+    path.startsWith('/admin/usuarios') ? 'Usuários' :
+    path.startsWith('/admin/grupos') ? 'Grupos de acesso' :
+    path.startsWith('/admin/clientes') ? 'Clientes' :
+    path.startsWith('/admin/emails') ? 'Modelos de e-mail' :
+    // "do Guru" no nome porque Clientes, Vendas e Produtos existem em mais de
+    // um módulo — sem isso o cabeçalho não diz de qual lista se trata.
+    path.startsWith('/admin/guru/produtos') ? 'Produtos do Guru' :
+    path.startsWith('/admin/guru/clientes') ? 'Clientes do Guru' :
+    path.startsWith('/admin/guru/vendas') ? 'Vendas do Guru' :
+    path.startsWith('/admin/guru/eventos') ? 'Eventos do Guru' :
+    path.startsWith('/admin/guru/pendencias') ? 'Pendências do Guru' :
+    path.startsWith('/admin/guru') ? 'Guru' :
     path.startsWith('/admin') ? 'Configurações' :
     ''
   );

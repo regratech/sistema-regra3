@@ -371,7 +371,7 @@ export default function FaturamentoPage() {
   };
 
   return (
-    <div className="max-w-7xl px-4 pb-6 md:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-3">
           {isAdmin && (

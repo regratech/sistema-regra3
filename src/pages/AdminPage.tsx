@@ -1,5 +1,5 @@
 import { useState, useMemo, Fragment } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -11,19 +11,31 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-// ChamadosAdmin e WhatsAppAdmin ficam de fora por enquanto — ver o comentário
-// na TabsList.
+import { Tabs, TabsContent } from '@/components/ui/tabs';
+// ChamadosAdmin e WhatsAppAdmin ficam de fora por enquanto (decisão de
+// 02/09/2026): os componentes continuam prontos — para voltar, é só devolver o
+// TabsContent e a entrada no menu lateral.
 import GruposAcesso from '@/components/admin/GruposAcesso';
+import ClientesOfertas from '@/components/admin/ClientesOfertas';
+import ModelosDeEmail from '@/components/admin/ModelosDeEmail';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
-import { listarGrupos, getGruposDosUsuarios, setGrupoDoUsuario, rotuloFuncionalidade } from '@/lib/permissoes';
+import GruposDoUsuarioDialog from '@/components/admin/GruposDoUsuarioDialog';
+import GuruAba from '@/components/admin/GuruAba';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import {
+  adicionarGrupo, listarGrupos, getVinculosDosUsuarios, removerTodosOsGrupos,
+  rotuloFuncionalidade, unirFuncionalidades, vinculoVigente, type Vinculo,
+} from '@/lib/permissoes';
 import { toast } from 'sonner';
 import { Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
 import Selecao from '@/components/Selecao';
 import CampoBusca from '@/components/CampoBusca';
 
 type SortKey = 'recent' | 'name' | 'members';
+
+/** As telas de Configurações, na mesma ordem do menu lateral. */
+const ABAS = ['usuarios', 'grupos', 'clientes', 'emails', 'guru'];
 
 export default function AdminPage() {
   const { isAdmin, loading } = useIsAdmin();
@@ -45,7 +57,11 @@ export default function AdminPage() {
   const [novoEmail, setNovoEmail] = useState('');
   const [novoGrupo, setNovoGrupo] = useState('');
   const [novoBusy, setNovoBusy] = useState(false);
-  const [aba, setAba] = useState('usuarios');
+  // Qual tela mostrar vem da ROTA, não de um estado interno: cada uma tem
+  // endereço próprio (/admin/usuarios, /admin/grupos, /admin/guru), aparece no
+  // menu lateral e pode ser recarregada ou compartilhada por link.
+  const { aba: abaDaRota } = useParams();
+  const aba = ABAS.includes(abaDaRota ?? '') ? abaDaRota! : 'usuarios';
 
   // "Criar novo grupo" a partir do seletor de uma linha: guarda de quem era a
   // linha para já aplicar o grupo recém-criado nesse buffet.
@@ -114,21 +130,29 @@ export default function AdminPage() {
   const { data: owners = [] } = useQuery({ queryKey: ['admin-owners'], enabled: isAdmin, queryFn: getAllOwners });
   const { data: allMembers = [] } = useQuery({ queryKey: ['admin-all-members'], enabled: isAdmin, queryFn: getAllMembers });
   const { data: grupos = [] } = useQuery({ queryKey: ['access-groups'], enabled: isAdmin, queryFn: listarGrupos });
-  const { data: vinculos = {} } = useQuery({ queryKey: ['user-access-groups'], enabled: isAdmin, queryFn: getGruposDosUsuarios });
+  const { data: vinculos = {} } = useQuery({
+    queryKey: ['user-access-groups'], enabled: isAdmin, queryFn: getVinculosDosUsuarios,
+  });
 
-  const grupoPadrao = grupos.find((g) => g.is_default) ?? null;
-  // Usado pelo atalho "X" da lista: um clique tira todo o acesso do buffet.
-  const grupoNenhum = grupos.find((g) => g.slug === 'nenhum') ?? null;
+  // Um buffet pode ter vários grupos, então a linha da tabela deixa de ter um
+  // seletor: ela mostra o que ele tem e abre o diálogo para mexer.
+  const [acessosDe, setAcessosDe] = useState<OwnerProfile | null>(null);
+  const [revogando, setRevogando] = useState<OwnerProfile | null>(null);
 
-  // Troca o grupo do buffet na própria linha da tabela: é a operação que o
-  // admin mais repete (classificar quem entrou) e não vale abrir um diálogo.
-  const handleTrocarGrupo = async (userId: string, groupId: string) => {
+  // Revogar de verdade é APAGAR os vínculos. Antes isto atribuía o grupo
+  // "Nenhum", e com a união isso deixou de tirar qualquer coisa — somar zero
+  // funcionalidades não subtrai nada, e o admin veria "atualizado" com o
+  // cliente continuando com tudo.
+  const handleRevogarTudo = async () => {
+    if (!revogando) return;
     try {
-      await setGrupoDoUsuario(userId, groupId || null);
+      await removerTodosOsGrupos(revogando.user_id);
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
-      toast.success('Grupo de acesso atualizado');
+      toast.success('Acesso removido');
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao trocar o grupo');
+      toast.error((e as Error).message || 'Erro ao remover o acesso');
+    } finally {
+      setRevogando(null);
     }
   };
 
@@ -183,30 +207,26 @@ export default function AdminPage() {
   const isOpen = (id: string) => open.has(id) || autoOpen.has(id);
   const toggle = (id: string) => setOpen((prev) => {
     const n = new Set(prev);
-    n.has(id) ? n.delete(id) : n.add(id);
+    if (n.has(id)) n.delete(id); else n.add(id);
     return n;
   });
   const fmt = (iso?: string) => { try { return iso ? format(parseISO(iso), 'dd/MM/yyyy') : '—'; } catch { return '—'; } };
   const label = (name: string | null, email: string | null) => name || email || '—';
 
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
-      {/* Tabs controlado: a barra de busca precisa morar no cabeçalho fixo,
-          fora do TabsContent, e só aparecer na aba de usuários. */}
-      <Tabs value={aba} onValueChange={setAba}>
-        {/* Cabeçalho fixo — título, abas e filtros continuam à mão ao rolar a
-            lista. `top-14` encosta embaixo do TopBar (desktop) e da barra da
-            marca (celular), ambas fixas com a mesma altura. */}
-        <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
-          {/* Chamados e WhatsApp saíram de cena por enquanto (decisão de
-              02/09/2026): os componentes continuam prontos — para voltar, é
-              só devolver os TabsTrigger/TabsContent. */}
-          <TabsList className="mb-3 max-w-full overflow-x-auto">
-            <TabsTrigger value="usuarios">Usuários</TabsTrigger>
-            <TabsTrigger value="grupos">Grupos de acesso</TabsTrigger>
-          </TabsList>
-
-          {aba === 'usuarios' && (
+    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
+      {/* Tabs sem TabsList: a troca de tela é o menu lateral. A faixa de abas
+          saiu daqui porque era navegação escondida — quem estava em Usuários
+          não via que existia a tela do Guru. O componente fica só pelo
+          TabsContent, que é quem esconde o que não é da rota atual. */}
+      <Tabs value={aba}>
+        {/* Cabeçalho fixo — os filtros continuam à mão ao rolar a lista.
+            `top-14` encosta embaixo do TopBar (desktop) e da barra da marca
+            (celular), ambas fixas com a mesma altura. Só existe na tela de
+            usuários: sem a faixa de abas dentro dele, nas outras duas ele
+            viraria uma tira vazia com borda. */}
+        {aba === 'usuarios' && (
+          <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
               <CampoBusca
                 value={search}
@@ -232,8 +252,20 @@ export default function AdminPage() {
                 </Button>
               </div>
             </div>
-          )}
-        </div>
+          </div>
+        )}
+
+        <TabsContent value="clientes" className="pt-4">
+          <ClientesOfertas />
+        </TabsContent>
+
+        <TabsContent value="emails" className="pt-4">
+          <ModelosDeEmail />
+        </TabsContent>
+
+        <TabsContent value="guru" className="pt-4">
+          <GuruAba />
+        </TabsContent>
 
         <TabsContent value="grupos" className="pt-4">
           <GruposAcesso />
@@ -243,18 +275,22 @@ export default function AdminPage() {
           {/* overflow-x-auto: em tela estreita a tabela rola sozinha em vez de
               empurrar a página inteira para o lado. */}
           <div className="overflow-x-auto rounded-xl border border-border">
-            <table className="w-full text-sm">
+            {/* `table-fixed` no celular: as colunas passam a caber na largura da
+                tela e o texto trunca, em vez de a tabela crescer até 628px e
+                vazar pela direita (que era o que deixava a tela torta). Do `sm`
+                para cima volta a largura natural. */}
+            <table className="w-full table-fixed text-sm sm:table-auto">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   {/* Em tela estreita o e-mail entra embaixo do nome e as
                       colunas de apoio saem — o essencial é quem é e o grupo. */}
-                  <th className="w-8 px-4 py-2.5"></th>
-                  <th className="px-2 py-2.5">Usuário</th>
+                  <th className="w-7 px-1 py-2.5 sm:w-8 sm:px-4"></th>
+                  <th className="w-[44%] px-2 py-2.5 sm:w-auto">Usuário</th>
                   <th className="hidden px-4 py-2.5 lg:table-cell">E-mail</th>
-                  <th className="px-4 py-2.5">Grupo de acesso</th>
+                  <th className="px-2 py-2.5 sm:px-4">Grupo de acesso</th>
                   <th className="hidden px-4 py-2.5 text-center sm:table-cell">Membros</th>
                   <th className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">Criado em</th>
-                  <th className="px-4 py-2.5 text-right">Ações</th>
+                  <th className="w-[72px] px-1 py-2.5 text-right sm:w-auto sm:px-4">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -289,30 +325,63 @@ export default function AdminPage() {
                           </td>
                           <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{o.email || '—'}</td>
                           <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                            <div className="flex items-center gap-1">
-                              <GrupoPicker
-                                grupos={grupos}
-                                value={vinculos[o.user_id] ?? grupoPadrao?.id ?? ''}
-                                onChange={(id) => handleTrocarGrupo(o.user_id, id)}
-                                onCriarNovo={() => { setGrupoNovoPara(o.user_id); setGrupoDialog(true); }}
-                                className="w-[190px]"
-                              />
-                              {/* Atalho para cortar o acesso sem abrir a lista.
-                                  Fica invisível (mas ocupando o lugar) para quem
-                                  já está em "Nenhum" — a coluna não dança. */}
-                              {grupoNenhum && (
-                                <button
-                                  type="button"
-                                  title={`Tirar o acesso de ${label(o.name, o.email)} (grupo Nenhum)`}
-                                  onClick={() => handleTrocarGrupo(o.user_id, grupoNenhum.id)}
-                                  className={`rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive ${
-                                    (vinculos[o.user_id] ?? grupoPadrao?.id) === grupoNenhum.id ? 'invisible' : ''
-                                  }`}
-                                >
-                                  <X className="h-4 w-4" />
-                                </button>
-                              )}
-                            </div>
+                            {(() => {
+                              const meus: Vinculo[] = vinculos[o.user_id] ?? [];
+                              const vigentes = meus.filter(vinculoVigente);
+                              const nFn = unirFuncionalidades(meus, grupos).size;
+                              const proximo = vigentes
+                                .map((v) => v.data_fim).filter(Boolean).sort()[0] as string | undefined;
+                              return (
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setAcessosDe(o)}
+                                    title={`Gerenciar os acessos de ${label(o.name, o.email)}`}
+                                    className="glass-input flex w-full min-w-0 flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:border-primary/40 sm:w-[190px]"
+                                  >
+                                    {/* Vale o EFEITO, não o nome do grupo: quem
+                                        está só no "Nenhum" tem um vínculo, mas
+                                        não enxerga nada — mostrar o chip laranja
+                                        ali dizia o contrário do que acontece. */}
+                                    {nFn === 0 ? (
+                                      <span className="text-[12.5px] font-medium text-muted-foreground">Sem acesso</span>
+                                    ) : (
+                                      <span className="flex w-full flex-wrap gap-1">
+                                        {vigentes.slice(0, 2).map((v) => (
+                                          <span key={v.group_id}
+                                            className="truncate rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                                            {grupos.find((g) => g.id === v.group_id)?.name ?? '—'}
+                                          </span>
+                                        ))}
+                                        {vigentes.length > 2 && (
+                                          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                                            +{vigentes.length - 2}
+                                          </span>
+                                        )}
+                                      </span>
+                                    )}
+                                    {/* A soma é o que interessa: dois grupos podem
+                                        abrir menos que um, e o número não mente. */}
+                                    <span className="text-[10.5px] text-muted-foreground">
+                                      {nFn === 0
+                                        ? (vigentes.length ? 'nenhuma funcionalidade' : 'nenhum grupo')
+                                        : `${nFn} funcionalidade${nFn === 1 ? '' : 's'}`}
+                                      {proximo && ` · até ${fmt(proximo)}`}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title={`Tirar todo o acesso de ${label(o.name, o.email)}`}
+                                    onClick={() => setRevogando(o)}
+                                    className={`rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive ${
+                                      vigentes.length === 0 ? 'invisible' : ''
+                                    }`}
+                                  >
+                                    <X className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              );
+                            })()}
                           </td>
                           <td className="hidden px-4 py-3 text-center sm:table-cell">
                             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
@@ -320,8 +389,8 @@ export default function AdminPage() {
                             </span>
                           </td>
                           <td className="hidden whitespace-nowrap px-4 py-3 text-muted-foreground lg:table-cell">{fmt(o.created_at)}</td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+                          <td className="px-1 py-3 sm:px-4">
+                            <div className="flex items-center justify-end gap-0.5 sm:gap-1" onClick={(e) => e.stopPropagation()}>
                               <button type="button" onClick={() => openEdit(o)} title="Editar usuário"
                                 className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
                                 <Pencil className="h-4 w-4" />
@@ -359,15 +428,23 @@ export default function AdminPage() {
         </TabsContent>
       </Tabs>
 
-      {/* Criar grupo sem sair da lista: ao salvar, o grupo novo já é aplicado
-          no buffet cujo seletor abriu o diálogo. */}
+      {/* Criar grupo sem sair da lista: ao salvar, o grupo novo já é
+          ACRESCENTADO ao buffet de onde o diálogo foi aberto — acrescentado, e
+          não posto no lugar, porque agora os grupos somam. */}
       <GrupoAcessoDialog
         open={grupoDialog}
         onOpenChange={(o) => { setGrupoDialog(o); if (!o) setGrupoNovoPara(null); }}
         grupo={null}
-        onSalvo={(g) => {
-          if (g && grupoNovoPara) handleTrocarGrupo(grupoNovoPara, g.id);
-          else if (g) setNovoGrupo(g.id);
+        onSalvo={async (g) => {
+          if (g && grupoNovoPara) {
+            try {
+              await adicionarGrupo(grupoNovoPara, g.id);
+              qc.invalidateQueries({ queryKey: ['user-access-groups'] });
+              toast.success(`Grupo "${g.name}" criado e acrescentado`);
+            } catch (e) {
+              toast.error((e as Error).message || 'Grupo criado, mas não foi possível acrescentá-lo');
+            }
+          } else if (g) setNovoGrupo(g.id);
           setGrupoNovoPara(null);
         }}
       />
@@ -454,6 +531,32 @@ export default function AdminPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {acessosDe && (
+        <GruposDoUsuarioDialog
+          open
+          onOpenChange={(o) => !o && setAcessosDe(null)}
+          userId={acessosDe.user_id}
+          nome={label(acessosDe.name, acessosDe.email)}
+          grupos={grupos}
+          vinculos={vinculos[acessosDe.user_id] ?? []}
+          onCriarNovoGrupo={() => { setGrupoNovoPara(acessosDe.user_id); setGrupoDialog(true); }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!revogando}
+        onOpenChange={(o) => !o && setRevogando(null)}
+        title="Tirar todo o acesso?"
+        description={
+          revogando
+            ? `${label(revogando.name, revogando.email)} deixa de ter acesso a qualquer tela. Ao entrar, verá o recado de acesso encerrado e não abre o sistema. A conta e os dados continuam; o histórico guarda o que ela tinha.`
+            : ''
+        }
+        confirmLabel="Tirar o acesso"
+        destrutiva
+        onConfirm={handleRevogarTudo}
+      />
     </div>
   );
 }

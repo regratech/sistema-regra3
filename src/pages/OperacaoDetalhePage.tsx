@@ -19,6 +19,15 @@ import {
   meuUsuarioId, OPCOES_STATUS_ACAO, type OperacaoAcao, type StatusAcao,
 } from '@/lib/operacoes-store';
 import { colunasDaEtapa, listarColunas, type ColunaPersonalizada } from '@/lib/colunas-store';
+import { classeDaLinha, acaoAtrasada } from '@/lib/acoes-prazo';
+import { invalidarAcoesDeOperacao } from '@/lib/acoes-sync';
+import { marcarDigitacao } from '@/lib/acoes-ao-vivo';
+import {
+  podeEditarConteudo as podeEditarAcao,
+  podeOcultar as podeOcultarAcao,
+  podeExcluirAcao,
+  campoDaExecucao,
+} from '@/lib/acoes-trava';
 import { useOrdemColunas } from '@/hooks/use-ordem-colunas';
 import CampoExtra from '@/components/CampoExtra';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
@@ -43,8 +52,15 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 const statusClass = (s: string) =>
   s === 'Concluído' ? 'status-concluido' : s === 'Iniciado' ? 'status-iniciado' : 'status-pendente';
 
-const rowClass = (s: string) =>
-  s === 'Concluído' ? 'row-concluido' : s === 'Iniciado' ? '' : 'row-pendente';
+/**
+ * Cor do retângulo da ação — mesma regra do calendário, em `acoes-prazo.ts`.
+ *
+ * Passou a receber TAMBÉM o prazo, e não só o status: era isso que faltava
+ * para a linha reagir quando a data deixa de estar vencida. O `atrasada` vem
+ * de quem chama, com a mesma conta que pinta a data logo ao lado — linha e
+ * data discordando na mesma tela é o que fazia a tela parecer travada.
+ */
+const rowClass = (status: string, atrasada: boolean) => classeDaLinha(status, atrasada);
 
 /** Fora do componente para ter identidade estável entre renders. */
 const SEM_ACOES: OperacaoAcao[] = [];
@@ -94,13 +110,13 @@ export default function OperacaoDetalhePage() {
   // O que é PADRÃO (veio do tipo) o buffet não altera: só o admin muda o método.
   // O buffet acrescenta o que é dele e esconde o que não se aplica.
   const ehPadrao = (a: OperacaoAcao) => !a.is_user_created;
-  // Ocultar: o admin pode marcar a ação do método como obrigatória. O que o
-  // próprio buffet criou é sempre dele, então sempre pode ser ocultado.
-  const podeOcultar = (a: OperacaoAcao) => isAdmin || a.is_user_created || a.hideable !== false;
-  const podeEditarTexto = (a: OperacaoAcao) =>
-    podeMexer(a) && (isAdmin || a.is_user_created || a.editable === true);
+  // Ocultar / editar / excluir: a regra é a mesma da tela de evento e mora em
+  // `acoes-trava.ts`. Aqui só se soma o papel de equipe (quem nem `podeMexer`
+  // não mexe em nada).
+  const podeOcultar = (a: OperacaoAcao) => podeOcultarAcao(a, isAdmin);
+  const podeEditarConteudo = (a: OperacaoAcao) => podeMexer(a) && podeEditarAcao(a, isAdmin);
   // Excluir de vez: só o que o próprio buffet criou (o admin apaga qualquer).
-  const podeExcluir = (a: OperacaoAcao) => podeEditarTudo && (isAdmin || a.is_user_created);
+  const podeExcluir = (a: OperacaoAcao) => podeEditarTudo && podeExcluirAcao(a, isAdmin);
   // Bloco padrão = tem alguma ação do método. Não se renomeia nem se apaga:
   // esconde-se (o admin, esse sim, mexe no padrão em "Editar ações de eventos").
   const blocoEhPadrao = (bloco: string) =>
@@ -152,9 +168,10 @@ export default function OperacaoDetalhePage() {
   // Texto e notas gravam com folga; select e data gravam na hora.
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
+  // Recarrega ESTE checklist (com busca de verdade) e marca as telas irmãs.
   const recarregar = () => {
     qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
-    qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+    invalidarAcoesDeOperacao(qc);
   };
 
   const blocos = useMemo(() => {
@@ -165,6 +182,17 @@ export default function OperacaoDetalhePage() {
 
   /** Atualiza a linha na tela e agenda (ou faz) a gravação. */
   const mudar = (a: OperacaoAcao, campo: keyof OperacaoAcao, valor: unknown, comFolga = false) => {
+    // Trava do admin, no funil de escrita e não só no JSX: qualquer caminho que
+    // chegue aqui numa ação travada para antes de gravar. O banco recusa de
+    // qualquer forma; parar aqui evita a tela mostrar um valor que não foi.
+    if (campo === 'hidden' && !podeOcultar(a)) {
+      toast.error('Ação obrigatória do método — não dá para ocultar.');
+      return;
+    }
+    if (!podeEditarConteudo(a) && !campoDaExecucao(campo as string)) {
+      toast.error('Ação travada pelo administrador — só o status pode mudar.');
+      return;
+    }
     setAcoes((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } as OperacaoAcao : x)));
 
     const gravar = async () => {
@@ -183,7 +211,11 @@ export default function OperacaoDetalhePage() {
         // dispararia um refetch que atropelaria o texto ainda sendo digitado.
         qc.setQueryData<OperacaoAcao[]>(['operacao-acoes', id], (antigas) =>
           antigas?.map((x) => (x.id === a.id ? { ...x, ...patch } : x)));
-        qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
+        // Avisa as telas irmãs (Próximas Ações das operações, o andamento em
+        // /operacoes e o Financeiro). Marcadas como velhas, sem refazer agora:
+        // esta tela já está certa pelo otimista acima, e um refetch no meio da
+        // digitação jogaria fora a nota sendo escrita.
+        invalidarAcoesDeOperacao(qc);
       } catch (e) {
         toast.error((e as Error).message || 'Sem permissão para alterar esta ação');
         recarregar();
@@ -192,8 +224,30 @@ export default function OperacaoDetalhePage() {
 
     const chave = `${a.id}:${String(campo)}`;
     if (timers.current[chave]) clearTimeout(timers.current[chave]);
-    if (comFolga) timers.current[chave] = setTimeout(gravar, 600);
-    else gravar();
+    if (comFolga) {
+      // Campo com folga = campo digitado. Avisa o ouvinte do Realtime, senão um
+      // aviso chegando nestes 600ms buscaria o texto do servidor (ainda sem as
+      // últimas teclas) e o colocaria por cima do que está na tela.
+      marcarDigitacao();
+      timers.current[chave] = setTimeout(gravar, 600);
+    } else {
+      gravar();
+    }
+  };
+
+  /**
+   * Grava agora o que estava esperando a folga.
+   *
+   * Sem isto, sair do campo (ou fechar o balão de notas) dentro dos 600ms
+   * deixava o texto só na tela: o timer morria junto com o clique de fora e
+   * nada chegava ao banco.
+   */
+  const gravarAgora = (a: OperacaoAcao, campo: keyof OperacaoAcao, valor: unknown) => {
+    const chave = `${a.id}:${String(campo)}`;
+    if (!timers.current[chave]) return;
+    clearTimeout(timers.current[chave]);
+    delete timers.current[chave];
+    mudar(a, campo, valor);
   };
 
   const adicionarAcao = async (bloco: string) => {
@@ -252,12 +306,22 @@ export default function OperacaoDetalhePage() {
 
   const alternarBloco = async (bloco: string, ocultar: boolean) => {
     if (!id) return;
-    setAcoes((prev) => prev.map((a) => (a.bloco === bloco ? { ...a, hidden: ocultar } : a)));
+    // O botão do bloco NÃO passa por cima da trava. Ele mandava um update em
+    // massa por (operação, bloco) sem olhar nada: um clique sumia com o bloco
+    // inteiro do método, ações obrigatórias inclusive. Agora ele alcança
+    // exatamente as ações que o usuário poderia ocultar uma a uma.
+    const alvos = acoes.filter((a) => a.bloco === bloco && podeOcultar(a));
+    if (!alvos.length) {
+      toast.error('Nenhuma ação deste bloco pode ser ocultada — são do método.');
+      return;
+    }
+    const ids = new Set(alvos.map((a) => a.id));
+    setAcoes((prev) => prev.map((a) => (ids.has(a.id) ? { ...a, hidden: ocultar } : a)));
     try {
-      await ocultarBloco(id, bloco, ocultar);
+      await ocultarBloco(id, bloco, ocultar, [...ids]);
       // Mesmo motivo do `mudar`: o cache da tela precisa saber do que mudou.
       qc.setQueryData<OperacaoAcao[]>(['operacao-acoes', id], (antigas) =>
-        antigas?.map((x) => (x.bloco === bloco ? { ...x, hidden: ocultar } : x)));
+        antigas?.map((x) => (ids.has(x.id) ? { ...x, hidden: ocultar } : x)));
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao alterar o bloco');
@@ -310,15 +374,21 @@ export default function OperacaoDetalhePage() {
 
   const tipoLabel = tipos.find((x) => x.key === operacao.tipo_key)?.label ?? operacao.tipo_key;
   const hoje = format(new Date(), 'yyyy-MM-dd');
-  const atrasada = (a: OperacaoAcao) => a.status !== 'Concluído' && !!a.delivery_date && a.delivery_date < hoje;
+  const atrasada = (a: OperacaoAcao) => acaoAtrasada(a.status, a.delivery_date, hoje);
   const classeDaData = (a: OperacaoAcao) => (atrasada(a) ? 'text-destructive font-semibold' : 'text-foreground');
   const podeAdicionar = podeEditarTudo || canEdit;
 
   // Helpers das colunas personalizadas (os HOOKS delas ficam lá em cima, antes
   // dos returns condicionais — Rules of Hooks).
-  const colunasDoBloco = (bloco: string) => colunasDaEtapa(colunasCustom, 'operacao', bloco);
-  const campoExtra = (a: OperacaoAcao, colunaId: string, v: unknown) =>
-    mudar(a, 'campos_extras', { ...(a.campos_extras ?? {}), [colunaId]: v });
+  // O tipo do evento decide as colunas criadas dentro de um tipo (Editar ações
+  // de eventos). As globais continuam valendo para qualquer tipo.
+  const colunasDoBloco = (bloco: string) =>
+    colunasDaEtapa(colunasCustom, 'operacao', bloco, { tipoKey: operacao?.tipo_key ?? null });
+  // Texto e número gravam com folga (e avisam o ouvinte do Realtime); sim/não,
+  // lista e data são um clique só e gravam na hora.
+  const campoExtra = (a: OperacaoAcao, c: ColunaPersonalizada, v: unknown) =>
+    mudar(a, 'campos_extras', { ...(a.campos_extras ?? {}), [c.id]: v },
+      c.tipo === 'texto' || c.tipo === 'numero');
 
   /** Conteúdo de UMA célula, escolhido pela coluna — a linha é montada
    *  percorrendo o catálogo, e é isso que deixa o admin reordenar arrastando. */
@@ -343,7 +413,7 @@ export default function OperacaoDetalhePage() {
             coluna={c}
             valor={(a.campos_extras ?? {})[c.id]}
             disabled={!podeMexer(a)}
-            onChange={(v) => campoExtra(a, c.id, v)}
+            onChange={(v) => campoExtra(a, c, v)}
           />
         );
     }
@@ -357,7 +427,7 @@ export default function OperacaoDetalhePage() {
 
   // ── Peças reaproveitadas nas duas versões (tabela e cartão) ──
   const campoTexto = (a: OperacaoAcao) =>
-    podeEditarTexto(a) ? (
+    podeEditarConteudo(a) ? (
       <input
         type="text"
         value={a.what_to_do}
@@ -366,32 +436,62 @@ export default function OperacaoDetalhePage() {
         className="w-full rounded bg-transparent px-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 focus:bg-primary/5 focus:outline-none"
       />
     ) : (
-      <span className="flex items-center gap-1.5 px-1 text-sm font-medium text-foreground"
+      // Mesma caixa do <input> acima (px-1) e o cadeado FORA do fluxo, na
+      // margem da célula: com ele na linha, o texto travado começava adiantado
+      // em relação ao das outras e a coluna ficava torta.
+      <span className="relative block w-full rounded px-1 text-sm font-medium text-foreground"
         title="Ação padrão do método — não editável">
-        <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" /> {a.what_to_do || '—'}
+        <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
+        {a.what_to_do || '—'}
       </span>
     );
 
+  // Prazo e data seguem a MESMA trava do texto. Estavam presos só ao papel de
+  // equipe (`podeMexer`): a ação aparecia com cadeado no "o que fazer" e, duas
+  // colunas ao lado, o usuário trocava o prazo do método à vontade.
+  // A linha travada usa O MESMO campo, só que somente leitura: um <span> com as
+  // mesmas classes não bastava, porque o campo de número reserva espaço interno
+  // para as setinhas e o de data tem o recuo dos próprios segmentos — o texto
+  // saía alguns pixels fora do prumo da coluna.
   const campoDias = (a: OperacaoAcao) => (
     <input
       type="number"
       value={a.days_to_delivery ?? ''}
-      readOnly={!podeMexer(a)}
+      readOnly={!podeEditarConteudo(a)}
+      tabIndex={podeEditarConteudo(a) ? undefined : -1}
+      title={podeEditarConteudo(a) ? undefined : 'Prazo do método — não editável'}
       onChange={(e) => mudar(a, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null, true)}
-      className="w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground transition-colors hover:border-border read-only:cursor-default focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
+      className={`w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
+        podeEditarConteudo(a)
+          ? 'transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none'
+          : 'cursor-default'
+      }`}
     />
   );
 
-  const campoData = (a: OperacaoAcao) => (
-    <input
-      type="date"
-      value={a.delivery_date ?? ''}
-      readOnly={!podeMexer(a)}
-      title={atrasada(a) ? 'Entrega atrasada' : undefined}
-      onChange={(e) => mudar(a, 'delivery_date', e.target.value || null)}
-      className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium transition-colors hover:border-border read-only:cursor-default focus:border-primary/50 focus:bg-primary/5 focus:outline-none ${classeDaData(a)}`}
-    />
-  );
+  const campoData = (a: OperacaoAcao) => {
+    // Sem data e travada: vale o travessão, não há texto para alinhar.
+    if (!podeEditarConteudo(a) && !a.delivery_date) {
+      return (
+        <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">—</span>
+      );
+    }
+    return (
+      <input
+        type="date"
+        value={a.delivery_date ?? ''}
+        readOnly={!podeEditarConteudo(a)}
+        tabIndex={podeEditarConteudo(a) ? undefined : -1}
+        title={atrasada(a) ? 'Entrega atrasada' : podeEditarConteudo(a) ? undefined : 'Entrega definida pelo método'}
+        onChange={(e) => mudar(a, 'delivery_date', e.target.value || null)}
+        className={`rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium ${classeDaData(a)} ${
+          podeEditarConteudo(a)
+            ? 'transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none'
+            : 'cursor-default [&::-webkit-calendar-picker-indicator]:hidden'
+        }`}
+      />
+    );
+  };
 
   const campoStatus = (a: OperacaoAcao) => (
     <Selecao
@@ -429,14 +529,20 @@ export default function OperacaoDetalhePage() {
             <StickyNote className="h-4 w-4" fill={a.notes ? 'hsl(var(--primary))' : 'none'} />
           </button>
         </PopoverTrigger>
-        <PopoverContent className="pointer-events-auto w-72" align="end">
+        {/* Balão mais largo e campo mais alto: nota de ação costuma ser frase,
+            não palavra. No celular ele nunca passa da tela, e dá para esticar
+            arrastando o canto. */}
+        <PopoverContent className="pointer-events-auto w-[min(24rem,calc(100vw-2rem))]" align="end">
           <label className="mb-1 block text-xs font-semibold text-muted-foreground">Notas</label>
           <textarea
             value={a.notes ?? ''}
             readOnly={!podeMexer(a)}
             onChange={(e) => mudar(a, 'notes', e.target.value, true)}
-            className="w-full resize-none rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
-            rows={4}
+            // Sair do campo grava na hora: fechar o balão antes dos 600ms da
+            // folga deixava o texto só na tela.
+            onBlur={(e) => gravarAgora(a, 'notes', e.target.value)}
+            className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            rows={8}
             placeholder="Adicionar notas..."
           />
         </PopoverContent>
@@ -455,7 +561,10 @@ export default function OperacaoDetalhePage() {
 
   const cabecalhoDoBloco = (bloco: string, lista: OperacaoAcao[]) => {
     const padrao = blocoEhPadrao(bloco);
-    const todoOculto = lista.length > 0 && lista.every((a) => a.hidden);
+    // "Tudo oculto" conta só o que PODE ser ocultado — senão o botão promete um
+    // estado que a trava não deixa alcançar e fica alternando sem efeito.
+    const ocultaveis = lista.filter((a) => podeOcultar(a));
+    const todoOculto = ocultaveis.length > 0 && ocultaveis.every((a) => a.hidden);
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5 sm:px-5">
         <h3 className={`flex min-w-0 items-center gap-2 text-sm font-bold ${todoOculto ? 'text-muted-foreground' : 'text-foreground'}`}>
@@ -473,19 +582,21 @@ export default function OperacaoDetalhePage() {
             {/* Acrescentar ação vale para qualquer bloco, inclusive os do método. */}
             <button
               onClick={() => adicionarAcao(bloco)}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
+              className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
             >
-              <Plus className="h-3.5 w-3.5" /> Adicionar ação
+              <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
             </button>
             {podeEditarTudo && (
               <>
-                <button
-                  onClick={() => alternarBloco(bloco, !todoOculto)}
-                  title={todoOculto ? 'Mostrar o bloco' : 'Ocultar o bloco inteiro'}
-                  className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
-                >
-                  {todoOculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                </button>
+                {ocultaveis.length > 0 && (
+                  <button
+                    onClick={() => alternarBloco(bloco, !todoOculto)}
+                    title={todoOculto ? 'Mostrar o bloco' : 'Ocultar o bloco inteiro'}
+                    className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
+                  >
+                    {todoOculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                  </button>
+                )}
                 {/* Renomear e excluir só valem para bloco criado pelo buffet:
                     o do método se esconde, não se apaga. */}
                 {!padrao && (
@@ -509,7 +620,7 @@ export default function OperacaoDetalhePage() {
   };
 
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -636,7 +747,7 @@ export default function OperacaoDetalhePage() {
                   </thead>
                   <tbody>
                     {lista.map((a) => (
-                      <tr key={a.id} className={`border-b border-border/60 last:border-0 ${rowClass(a.status)}`}>
+                      <tr key={a.id} className={`border-b border-border/60 last:border-0 ${rowClass(a.status, atrasada(a) && !a.hidden)}`}>
                         {colunasDoBloco(bloco).map((c) => (
                           <td key={c.id} className={`px-4 py-2 ${c.chave === 'dias' ? 'text-center' : ''}`}>
                             {celulaDaColuna(a, c)}
@@ -658,7 +769,7 @@ export default function OperacaoDetalhePage() {
                 {cabecalhoDoBloco(bloco, lista)}
                 <div className="divide-y divide-border/60">
                   {lista.map((a) => (
-                    <div key={a.id} className={`p-4 ${rowClass(a.status)}`}>
+                    <div key={a.id} className={`p-4 ${rowClass(a.status, atrasada(a) && !a.hidden)}`}>
                       {/* Rótulo e controles na mesma linha; o campo vem inteiro
                           embaixo — mesma anatomia do cartão das campanhas. */}
                       <div className="mb-1 flex items-center justify-between gap-2">
