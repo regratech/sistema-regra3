@@ -269,6 +269,7 @@ export default function ColunasPersonalizadasDialog({
           operacao_tipo_key: evento.modulo === 'operacao' ? evento.tipoKey : null,
           pacote_categoria: evento.modulo === 'pacote' ? evento.categoria : null,
           pacote_subcategoria: evento.modulo === 'pacote' ? evento.subcategoria : null,
+          evento_id: evento.modulo === 'buffet' ? evento.eventoId : null,
         } : {}),
       };
       if (rascunho.id) await atualizarColuna(rascunho.id, payload);
@@ -304,7 +305,11 @@ export default function ColunasPersonalizadasDialog({
     ? 'em toda operação deste tipo, para todos os buffets'
     : evento?.modulo === 'pacote'
       ? 'em todo evento desta categoria e subcategoria, para todos os buffets'
-      : 'em todo buffet que tem esta campanha';
+      // O contrário de todos os outros, e por isso dito com todas as letras:
+      // esta é a coluna de UM cliente. Nenhum outro buffet a recebe.
+      : evento?.modulo === 'buffet'
+        ? 'só no calendário deste buffet, e em mais nenhum'
+        : 'em todo buffet que tem esta campanha';
   // "deste evento" não serve para o pacote: a frase ficava "só nas tabelas deste
   // evento: em todo evento desta categoria", que se contradiz.
   const dono = evento?.modulo === 'pacote' ? 'pacote' : evento?.modulo === 'operacao' ? 'tipo de evento' : 'evento';
@@ -394,7 +399,7 @@ export default function ColunasPersonalizadasDialog({
                                   className="rounded bg-primary/10 px-1.5 py-0.5 text-[10.5px] font-medium text-primary"
                                   title="Criada dentro de um evento. Edite em Editar ações de vendas ou de eventos."
                                 >
-                                  {c.pacote_categoria ? 'Só num pacote' : 'Só em um evento'}
+                                  {c.pacote_categoria ? 'Só num pacote' : c.evento_id ? 'Só num buffet' : 'Só em um evento'}
                                 </span>
                               )}
                               <span className="truncate text-[11.5px] text-muted-foreground">
@@ -573,7 +578,9 @@ export default function ColunasPersonalizadasDialog({
           open={!!excluir}
           onOpenChange={(v) => { if (!v) setExcluir(null); }}
           title="Excluir esta coluna?"
-          description={`"${excluir?.label}" some das tabelas de todos os usuários. Os valores já preenchidos deixam de aparecer. Para esconder sem perder nada, desative em vez de excluir.`}
+          description={excluir?.evento_id
+            ? `"${excluir.label}" some da tabela deste evento. Os valores já preenchidos deixam de aparecer. Para esconder sem perder nada, desative em vez de excluir.`
+            : `"${excluir?.label}" some das tabelas de todos os usuários. Os valores já preenchidos deixam de aparecer. Para esconder sem perder nada, desative em vez de excluir.`}
           onConfirm={async () => {
             if (!excluir) return;
             await excluirColuna(excluir.id);

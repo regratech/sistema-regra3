@@ -2,6 +2,7 @@
 // Mantém a mesma API pública que as páginas já consomem.
 import { cal, supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { atualizarColuna, criarColuna, listarColunas } from '@/lib/colunas-store';
+import { PASSO_DA_ORDEM } from '@/lib/acoes-ordem';
 import { validarEndereco } from '@/lib/email-envio';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
@@ -169,11 +170,15 @@ export async function getAcoesByEvento(eventoId: string): Promise<DbAction[]> {
   const { data, error } = await cal()
     .from('actions')
     .select('*')
-    // `category_order` define a ordem dos BLOCOS de etapa; dentro do bloco, o
-    // prazo continua mandando.
+    // A ordem é a que alguém ESCOLHEU: `category_order` para o bloco de etapa,
+    // `sort_order` para a ação dentro dele. O prazo saiu daqui de propósito —
+    // era ele que fazia a linha (e às vezes o bloco inteiro) pular de lugar
+    // quando se mexia na data. `created_at` fica só como desempate estável,
+    // para duas linhas com o mesmo número não trocarem de lugar a cada leitura.
     .eq('event_id', eventoId)
     .order('category_order', { ascending: true, nullsFirst: false })
-    .order('days_to_delivery', { ascending: false, nullsFirst: false });
+    .order('sort_order', { ascending: true, nullsFirst: false })
+    .order('created_at', { ascending: true });
   if (error) throw error;
   return (data ?? []) as DbAction[];
 }
@@ -186,15 +191,42 @@ export async function salvarOrdemDosBlocos(
   eventoId: string,
   ordens: Array<{ category_key: string; ordem: number }>
 ): Promise<void> {
-  await Promise.all(
-    ordens.map(({ category_key, ordem }) =>
-      cal()
+  const erros = await Promise.all(
+    ordens.map(async ({ category_key, ordem }) => {
+      const { error } = await cal()
         .from('actions')
         .update({ category_order: ordem })
         .eq('event_id', eventoId)
-        .eq('category_key', category_key)
-    )
+        .eq('category_key', category_key);
+      return error;
+    })
   );
+  const falhou = erros.find(Boolean);
+  if (falhou) throw falhou;
+}
+
+/**
+ * Grava a nova ordem das AÇÕES dentro de um bloco — um update por linha.
+ *
+ * Um por linha, e não um `upsert` da lista inteira, porque cada ação tem que
+ * passar pela policy e pelo trigger da trava por conta própria: é assim que o
+ * banco recusa sozinho quem tentar remanejar o que não é dele.
+ */
+export async function salvarOrdemDasAcoes(
+  ordens: Array<{ id: string; ordem: number }>
+): Promise<void> {
+  const erros = await Promise.all(
+    ordens.map(async ({ id, ordem }) => {
+      const { error } = await cal()
+        .from('actions')
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .update({ sort_order: ordem } as any)
+        .eq('id', id);
+      return error;
+    })
+  );
+  const falhou = erros.find(Boolean);
+  if (falhou) throw falhou;
 }
 
 export async function saveAcao(acao: ActionInsert): Promise<DbAction> {
@@ -244,6 +276,27 @@ export async function deleteAcoesByCategory(eventId: string, categoryKey: string
   if (error) throw error;
 }
 
+/**
+ * Apaga a etapa inteira de UM evento, método incluído — o caminho do ADMIN.
+ *
+ * Irmã da de cima, e separada dela de propósito. Aquela é o caminho do buffet e
+ * carrega o filtro `is_user_created` como trava; esta é usada quando o admin
+ * está no calendário de um buffet e quer tirar o bloco dali sem mexer no
+ * calendário de mais ninguém — aí o método também sai, porque é ele quem manda
+ * no método. Passar um parâmetro na outra afrouxaria a trava do buffet para
+ * ganhar este caso; duas funções deixam cada regra inteira.
+ *
+ * Quem recusa de verdade continua sendo o banco (policy de admin + trigger).
+ */
+export async function deleteBlocoDoEvento(eventId: string, categoryKey: string): Promise<void> {
+  const { error } = await cal()
+    .from('actions')
+    .delete()
+    .eq('event_id', eventId)
+    .eq('category_key', categoryKey);
+  if (error) throw error;
+}
+
 // ── PROPAGAÇÃO (RPCs admin-only; best-effort para não bloquear o save primário) ──
 
 async function tryRpc(fn: string, args: Record<string, unknown>): Promise<void> {
@@ -282,6 +335,17 @@ export async function propagateNewEvent(eventId: string) {
 export async function propagateActionUpdate(eventName: string, eventDate: string, categoryKey: string, oldWhatToDo: string, newWhatToDo: string, daysToDelivery: number | null, deliveryDate: string | null) {
   await tryRpc('propagate_action_update', { _event_name: eventName, _event_date: eventDate, _category_key: categoryKey, _old_what_to_do: oldWhatToDo, _new_what_to_do: newWhatToDo, _days_to_delivery: daysToDelivery, _delivery_date: deliveryDate });
 }
+/** A sequência dos BLOCOS que o admin montou, para o mesmo evento de todo mundo. */
+export async function propagateOrdemDosBlocos(eventName: string, eventDate: string, categorias: string[]) {
+  await tryRpc('propagate_category_order', { _event_name: eventName, _event_date: eventDate, _ordem: categorias });
+}
+/**
+ * A sequência das AÇÕES de um bloco. Casa por TEXTO (não há id compartilhado
+ * entre calendários) e não encosta no que o buffet criou — ver a RPC.
+ */
+export async function propagateOrdemDasAcoes(eventName: string, eventDate: string, categoryKey: string, textos: string[]) {
+  await tryRpc('propagate_action_order', { _event_name: eventName, _event_date: eventDate, _category_key: categoryKey, _ordem: textos });
+}
 
 // ── PACOTES DE AÇÕES (templates) + PROGRESSO ──
 
@@ -306,6 +370,16 @@ export async function instantiateTemplatesForEvent(
     editable?: boolean; hideable?: boolean;
   }>;
   if (list.length === 0) return 0;
+  // A ordem do MODELO é a ordem do checklist. Antes ela era lida (o `.order`
+  // acima) e jogada fora na hora de inserir: as ações nasciam sem posição e
+  // quem decidia a sequência na tela era o prazo — o mesmo prazo que muda
+  // quando o buffet mexe numa data. O bloco entra na ordem em que aparece no
+  // modelo; a ação, na ordem dentro do bloco dela.
+  const ordemDoBloco = new Map<string, number>();
+  list.forEach((t) => {
+    if (!ordemDoBloco.has(t.category_key)) ordemDoBloco.set(t.category_key, ordemDoBloco.size + 1);
+  });
+  const posicao = new Map<string, number>();
   const acoes: ActionInsert[] = list.map((t) => ({
     event_id: eventId,
     user_id: userId,
@@ -316,6 +390,12 @@ export async function instantiateTemplatesForEvent(
     status: 'Pendente',
     hidden: false,
     is_user_created: false,
+    category_order: ordemDoBloco.get(t.category_key),
+    sort_order: (() => {
+      const n = (posicao.get(t.category_key) ?? 0) + 1;
+      posicao.set(t.category_key, n);
+      return n * PASSO_DA_ORDEM;
+    })(),
     // Ação padrão travada pelo admin: o usuário só muda o status.
     editable: t.editable ?? true,
     // Mesma ideia do editable, para o ocultar: o admin marca no modelo se a

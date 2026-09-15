@@ -12,14 +12,21 @@ import {
 import { classeDaLinha, acaoAtrasada } from '@/lib/acoes-prazo';
 import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
 import { marcarDigitacao } from '@/lib/acoes-ao-vivo';
-import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, DbEvent, DbAction } from '@/lib/supabase-store';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, deleteBlocoDoEvento, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, propagateOrdemDosBlocos, propagateOrdemDasAcoes, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, salvarOrdemDasAcoes, DbEvent, DbAction } from '@/lib/supabase-store';
+import {
+  moverItem, numerarOrdem, ordenarPorColuna, podeArrastarAcao, proximaDirecao,
+  proximaOrdemDeBloco, proximaOrdemNoBloco,
+  type AcaoOrdenavel, type OrdenacaoDoBloco,
+} from '@/lib/acoes-ordem';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
-import { ArrowUpDown, ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical, Columns3 } from 'lucide-react';
+import { ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical, Columns3, ListOrdered } from 'lucide-react';
 import { colunasDaEtapa, listarColunas, type CamposExtras, type ColunaPersonalizada } from '@/lib/colunas-store';
 import { useOrdemColunas } from '@/hooks/use-ordem-colunas';
 import CampoExtra from '@/components/CampoExtra';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
+import OrdenarDialog, { type ItemOrdenavel } from '@/components/OrdenarDialog';
+import NovaAcaoDialog, { type NovaAcao } from '@/components/NovaAcaoDialog';
 import ThArrastavel from '@/components/ThArrastavel';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -38,7 +45,6 @@ export default function EventoDetalhePage() {
   const eventCategories = useEventCategories();
   const [evento, setEvento] = useState<DbEvent | null>(null);
   const [acoes, setAcoes] = useState<DbAction[]>([]);
-  const [sortByDate, setSortByDate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [deleteCategoryTarget, setDeleteCategoryTarget] = useState<string | null>(null);
   const [showNewCategoryDropdown, setShowNewCategoryDropdown] = useState(false);
@@ -47,6 +53,23 @@ export default function EventoDetalhePage() {
   const [suggestionLocal, setSuggestionLocal] = useState('');
   const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAdmin } = useIsAdmin();
+
+  /**
+   * PUBLICAR ≠ SER ADMIN.
+   *
+   * O admin nunca olha "o sistema": ele entra sempre pelo calendário de ALGUÉM
+   * (o seletor de usuário em Campanhas), inclusive o dele. Enquanto a
+   * propagação olhava só `isAdmin`, corrigir uma vírgula no evento de um buffet
+   * reescrevia o mesmo evento nos outros 1.900 — e não havia como arrumar uma
+   * coisa para um cliente só.
+   *
+   * O método mora no calendário DO ADMIN. Editar ali publica; editar no
+   * calendário de um buffet é atendimento daquele buffet, e para por ali. O
+   * banco já pensava assim: `propagate_new_action` procura a ação de origem
+   * por `e.user_id = auth.uid()` — fora do calendário do admin ela não achava
+   * nada e a cópia saía com o cadeado errado.
+   */
+  const publicando = isAdmin && !!user && evento?.user_id === user.id;
 
   // ── Colunas personalizadas (definidas pelo admin, por etapa) ──
   const [colunasAbertas, setColunasAbertas] = useState(false);
@@ -62,6 +85,9 @@ export default function EventoDetalhePage() {
       sugestaoId: evento?.suggested_event_id ?? null,
       categoria: evento?.event_category ?? null,
       subcategoria: evento?.event_subcategory ?? null,
+      // E as colunas criadas para ESTE buffet, neste evento: o admin as cria
+      // pelo botão do bloco, e elas não existem no calendário de mais ninguém.
+      eventoId: evento?.id ?? null,
     });
   /**
    * Coluna criada pelo admin.
@@ -93,6 +119,27 @@ export default function EventoDetalhePage() {
   };
   const [blocoArrastado, setBlocoArrastado] = useState<string | null>(null);
   const [blocoSobre, setBlocoSobre] = useState<string | null>(null);
+  const [acaoArrastada, setAcaoArrastada] = useState<string | null>(null);
+  const [acaoSobre, setAcaoSobre] = useState<string | null>(null);
+  /**
+   * Quem está com o dedo na ALÇA agora — e só aí a linha (ou o bloco) fica
+   * arrastável.
+   *
+   * Com `draggable` ligado o tempo todo, o Chrome tira a seleção de texto dos
+   * campos que estão dentro: arrastar para marcar uma palavra em "O que fazer"
+   * virava arrastar a linha inteira. A alça resolve os dois problemas de uma
+   * vez — dá o lugar de pegar e devolve o campo a quem digita.
+   */
+  const [agarrado, setAgarrado] = useState<string | null>(null);
+  /** Qual coluna manda na ordem de cada bloco (só para desenhar a setinha). */
+  const [ordenacoes, setOrdenacoes] = useState<Record<string, OrdenacaoDoBloco>>({});
+  /** Bloco cujo diálogo de "qual ação fica onde" está aberto. */
+  const [ordenarAcoesDe, setOrdenarAcoesDe] = useState<string | null>(null);
+  const [ordenarBlocosAberto, setOrdenarBlocosAberto] = useState(false);
+  /** Bloco que vai receber a ação sendo criada no popup. */
+  const [novaAcaoEm, setNovaAcaoEm] = useState<string | null>(null);
+  /** Bloco que vai receber a coluna só-deste-buffet sendo criada. */
+  const [novaColunaEm, setNovaColunaEm] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
   const nameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -146,26 +193,53 @@ export default function EventoDetalhePage() {
   const visibleAcoes = useMemo(() => acoes.filter((a) => !a.hidden), [acoes]);
   const hiddenAcoes = useMemo(() => acoes.filter((a) => a.hidden), [acoes]);
 
+  /**
+   * Posição gravada de um bloco. Sem número, vai para o FIM.
+   *
+   * O fim, e não o começo: é o que a consulta faz (`nullsFirst: false`), e a
+   * tela tem de concordar com ela. Com o `?? 0` que estava aqui, o bloco sem
+   * número ia para o topo no JS e para o fim no SQL — a lista pulava de lugar
+   * ao recarregar a página.
+   *
+   * MENOR número do grupo, e não o da primeira linha: uma ação recém-criada
+   * pode ainda estar sem número, e deixar a posição do bloco na mão de qual
+   * linha veio primeiro é sorteio.
+   */
+  const ordemDoBloco = (linhas: DbAction[]) =>
+    linhas.reduce((menor, a) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const n = (a as any).category_order;
+      return typeof n === 'number' ? Math.min(menor, n) : menor;
+    }, Number.POSITIVE_INFINITY);
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ordemDaAcao = (a: DbAction) => (typeof (a as any).sort_order === 'number' ? (a as any).sort_order as number : Number.POSITIVE_INFINITY);
+
   const grouped = useMemo(() => {
     const groups: Record<string, DbAction[]> = {};
-    const sorted = [...visibleAcoes].sort((a, b) => {
-      if (sortByDate) return (a.delivery_date || '').localeCompare(b.delivery_date || '');
-      return 0;
-    });
-    sorted.forEach((a) => {
+    visibleAcoes.forEach((a) => {
       if (!groups[a.category_key]) groups[a.category_key] = [];
       groups[a.category_key].push(a);
     });
 
-    // A ORDEM DAS CHAVES é a ordem dos blocos na tela. Reordenar aqui (e não
-    // só na consulta) é o que faz o arrastar surtir efeito imediato.
+    // A ordem é a que alguém ESCOLHEU: `category_order` para o bloco,
+    // `sort_order` para a linha. Aqui não se ordena por data — era isso que
+    // fazia a linha (e às vezes o bloco inteiro) fugir do lugar quando se
+    // mexia numa entrega.
+    //
+    // Repetir a ordenação da consulta na tela é o que faz arrastar surtir
+    // efeito na hora: a gravação vai por trás, mas o número já mudou aqui.
+    const posicao = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
     const porOrdem: Record<string, DbAction[]> = {};
     Object.keys(groups)
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .sort((x, y) => (((groups[x][0] as any).category_order ?? 0) - ((groups[y][0] as any).category_order ?? 0)))
-      .forEach((k) => { porOrdem[k] = groups[k]; });
+      .sort((x, y) => posicao(ordemDoBloco(groups[x]), ordemDoBloco(groups[y])))
+      .forEach((k) => {
+        // Empate mantém a ordem que veio do banco (que desempata por
+        // `created_at`) — `sort` do JS é estável.
+        porOrdem[k] = [...groups[k]].sort((a, b) => posicao(ordemDaAcao(a), ordemDaAcao(b)));
+      });
     return porOrdem;
-  }, [visibleAcoes, sortByDate]);
+  }, [visibleAcoes]);
 
   const hiddenGrouped = useMemo(() => {
     const groups: Record<string, DbAction[]> = {};
@@ -179,18 +253,13 @@ export default function EventoDetalhePage() {
   // Data local (não UTC): igual à Próximas Ações, para "atrasado" bater entre as telas.
   const today = format(new Date(), 'yyyy-MM-dd');
 
-  const maxDeliveryDate = useMemo(() => {
-    if (!evento?.event_date) return '';
-    return format(subDays(parseISO(evento.event_date), 30), 'yyyy-MM-dd');
-  }, [evento?.event_date]);
-
   const handleEventoFieldUpdate = async (field: string, value: string | boolean) => {
     if (!evento) return;
     await updateEvento(evento.id, { [field]: value });
     setEvento((prev) => prev ? { ...prev, [field]: value } as DbEvent : prev);
 
-    // Admin propagation
-    if (isAdmin) {
+    // Só publica a partir do calendário-modelo do admin.
+    if (publicando) {
       if (field === 'sales_potential' && typeof value === 'string') {
         await propagateSalesPotential(evento.name, evento.event_date, value);
       }
@@ -205,7 +274,7 @@ export default function EventoDetalhePage() {
     const oldDate = evento.event_date;
     await updateEvento(evento.id, { event_date: newDate });
     setEvento((prev) => prev ? { ...prev, event_date: newDate } as DbEvent : prev);
-    if (isAdmin) {
+    if (publicando) {
       await propagateEventDate(evento.name, oldDate, newDate);
     }
     // Recalculate delivery_date for all actions with days_to_delivery
@@ -230,7 +299,7 @@ export default function EventoDetalhePage() {
       const oldName = evento.name;
       await updateEvento(evento.id, { name: newName });
       setEvento(prev => prev ? { ...prev, name: newName } as DbEvent : prev);
-      if (isAdmin) {
+      if (publicando) {
         await propagateEventName(oldName, evento.event_date, newName);
       }
     }, 600);
@@ -340,8 +409,8 @@ export default function EventoDetalhePage() {
       return;
     }
 
-    // Admin propagation for action content fields
-    if (isAdmin && (field === 'what_to_do' || field === 'days_to_delivery' || field === 'delivery_date')) {
+    // Conteúdo do método: só publica a partir do calendário do admin.
+    if (publicando && (field === 'what_to_do' || field === 'days_to_delivery' || field === 'delivery_date')) {
       await propagateActionUpdate(
         evento.name,
         evento.event_date,
@@ -371,26 +440,43 @@ export default function EventoDetalhePage() {
     recarregar();
   };
 
-  const handleAddAcao = async (categoryKey: string) => {
+  /**
+   * Cria a ação com o que veio do popup — completa, nunca em branco.
+   *
+   * Nasce no FIM do bloco. Antes ela nascia com prazo fixo de 30 dias e, como
+   * quem ordenava era o prazo, caía num lugar arbitrário do meio do checklist
+   * (depois das de 40 dias, antes das de 20). Agora entra no fim, que é onde
+   * quem acabou de criar espera encontrá-la, e de lá se arrasta para o lugar.
+   */
+  const handleAddAcao = async (categoryKey: string, dados: NovaAcao) => {
     if (!evento || !user) return;
-    const daysToDelivery = 30;
+    const doBloco = acoes.filter((a) => a.category_key === categoryKey);
+    const posicaoDoBloco = doBloco.length ? ordemDoBloco(doBloco) : Number.POSITIVE_INFINITY;
     await saveAcao({
       event_id: evento.id,
       // Ação pertence ao DONO do evento (admin/membro adicionando em evento
       // de outro usuário não pode "roubar" a ação para o próprio calendário).
       user_id: evento.user_id,
       category_key: categoryKey,
-      what_to_do: '',
-      days_to_delivery: daysToDelivery,
-      delivery_date: maxDeliveryDate,
-      status: 'Pendente',
+      what_to_do: dados.what_to_do,
+      days_to_delivery: dados.days_to_delivery,
+      delivery_date: dados.delivery_date,
+      status: dados.status,
+      responsible: dados.responsible,
+      campos_extras: dados.campos_extras,
       is_user_created: true,
-    });
-    // If admin, propagate
-    if (isAdmin) {
-      await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
+      // Bloco que ainda não existe entra no fim da tela, não no topo.
+      category_order: Number.isFinite(posicaoDoBloco)
+        ? posicaoDoBloco
+        : proximaOrdemDeBloco(acoes as unknown as AcaoOrdenavel[]),
+      sort_order: proximaOrdemNoBloco(doBloco as unknown as AcaoOrdenavel[]),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    } as any);
+    if (publicando) {
+      await propagateNewAction(evento.name, evento.event_date, categoryKey, dados.what_to_do, dados.days_to_delivery ?? 0);
     }
     recarregar();
+    toast.success('Ação adicionada');
   };
 
   const handleConfirmDelete = async () => {
@@ -403,9 +489,13 @@ export default function EventoDetalhePage() {
 
   const handleConfirmDeleteCategory = async () => {
     if (!deleteCategoryTarget || !evento) return;
-    // If admin, propagate deletion to all users
-    if (isAdmin) {
+    // No calendário-modelo, apagar o bloco apaga em todo mundo. No calendário
+    // de um buffet, o admin apaga só ali — mas leva o método junto, que é o que
+    // o caminho do usuário (logo abaixo) não pode fazer.
+    if (publicando) {
       await propagateDeleteActionCategory(evento.name, evento.event_date, deleteCategoryTarget);
+    } else if (isAdmin) {
+      await deleteBlocoDoEvento(evento.id, deleteCategoryTarget);
     } else {
       await deleteAcoesByCategory(evento.id, deleteCategoryTarget);
     }
@@ -414,7 +504,12 @@ export default function EventoDetalhePage() {
     toast.success('Categoria excluída com sucesso');
   };
 
-  const handleAddCategory = async (categoryKey: string) => {
+  /**
+   * Categoria nova = bloco novo. Ele só passa a existir quando tiver a
+   * primeira ação, e ela nasce completa, pelo mesmo popup das outras — antes
+   * entrava uma linha em branco que o admin ainda propagava para todo mundo.
+   */
+  const handleAddCategory = (categoryKey: string) => {
     if (!evento || !user) return;
     setShowNewCategoryDropdown(false);
     const existing = acoes.find(a => a.category_key === categoryKey && !a.hidden);
@@ -422,24 +517,7 @@ export default function EventoDetalhePage() {
       toast.error('Esta categoria já existe neste evento');
       return;
     }
-    const daysToDelivery = 30;
-    await saveAcao({
-      event_id: evento.id,
-      user_id: evento.user_id, // pertence ao dono do evento
-
-      category_key: categoryKey,
-      what_to_do: '',
-      days_to_delivery: daysToDelivery,
-      delivery_date: maxDeliveryDate,
-      status: 'Pendente',
-      is_user_created: true,
-    });
-    // If admin, propagate
-    if (isAdmin) {
-      await propagateNewAction(evento.name, evento.event_date, categoryKey, '', daysToDelivery);
-    }
-    recarregar();
-    toast.success('Categoria adicionada');
+    setNovaAcaoEm(categoryKey);
   };
 
   const availableCategories = DEFAULT_PROGRAMACOES.filter(
@@ -487,53 +565,82 @@ export default function EventoDetalhePage() {
   // que a pessoa já disse que não vai fazer.
   const rowClass = (a: DbAction) => classeDaLinha(a.status, atrasada(a) && !a.hidden);
 
+  // ── ORDEM: quem monta a sequência do checklist ────────────────────────────
+  //
+  // Duas ordens, dois donos:
+  //   BLOCO  — só o administrador. A sequência das etapas é o método, e método
+  //            igual para todos os buffets só existe se um decidir por todos.
+  //   AÇÃO   — o administrador em qualquer uma; o buffet, só nas que ele mesmo
+  //            criou (que ele pode encaixar entre as do método à vontade).
+  //
+  // Nos dois casos a tela reordena na hora (otimista), a gravação vai por trás
+  // e, quando é o admin, a decisão desce para o mesmo evento de todo mundo. Se
+  // falhar, recarrega do banco para não deixar a ordem mentindo.
+
+  const podeOrdenarBlocos = isAdmin && !congelado;
+
   /**
-   * Arrastar e soltar os BLOCOS de etapa para montar a sequência do buffet.
-   * Vale para admin e usuário — a ordem de trabalho é de quem executa.
+   * Leva a nova ordem para o CACHE da tela, não só para o estado local.
    *
-   * A tela reordena na hora (otimista) e a gravação vai por trás; se falhar,
-   * recarrega do banco para não deixar a ordem mentindo.
+   * Sem isto ela viveria só aqui: sair do evento e voltar dentro do minuto de
+   * cache mostraria a ordem antiga até a consulta refazer. É o mesmo cuidado
+   * que `handleAcaoUpdate` toma com o texto.
    */
-  const soltarBloco = async (destino: string) => {
-    const origem = blocoArrastado;
-    setBlocoArrastado(null);
-    setBlocoSobre(null);
-    if (!origem || origem === destino || congelado || !evento) return;
-
-    const chaves = Object.keys(grouped);
-    const de = chaves.indexOf(origem);
-    const para = chaves.indexOf(destino);
-    if (de < 0 || para < 0) return;
-
-    const nova = [...chaves];
-    nova.splice(de, 1);
-    nova.splice(para, 0, origem);
-
-    const ordens = nova.map((k, i) => ({ category_key: k, ordem: i + 1 }));
-    const mapa = new Map(ordens.map((o) => [o.category_key, o.ordem]));
-    setAcoes((prev) =>
-      prev.map((a) =>
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        mapa.has(a.category_key) ? ({ ...a, category_order: mapa.get(a.category_key) } as any) : a
-      )
+  const atualizarCache = (aplicar: (a: DbAction) => DbAction) => {
+    queryClient.setQueryData<{ evento: DbEvent | null; acoes: DbAction[] }>(
+      ['evento', id],
+      (antigo) => (antigo ? { ...antigo, acoes: antigo.acoes.map(aplicar) } : antigo),
     );
+  };
+
+  const aplicarOrdemDosBlocos = async (chavesNaOrdem: string[]) => {
+    if (!evento) return;
+    const ordens = chavesNaOrdem.map((k, i) => ({ category_key: k, ordem: i + 1 }));
+    const mapa = new Map(ordens.map((o) => [o.category_key, o.ordem]));
+    const aplicar = (a: DbAction) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (mapa.has(a.category_key) ? ({ ...a, category_order: mapa.get(a.category_key) } as any) : a);
+    setAcoes((prev) => prev.map(aplicar));
 
     try {
       await salvarOrdemDosBlocos(evento.id, ordens);
+      atualizarCache(aplicar);
+      if (publicando) await propagateOrdemDosBlocos(evento.name, evento.event_date, chavesNaOrdem);
+      invalidarAcoesDeCampanha(queryClient);
     } catch {
       toast.error('Não foi possível salvar a ordem das etapas.');
       recarregar();
     }
   };
 
-  /** Props de arrastar aplicadas ao bloco inteiro. */
+  const soltarBloco = async (destino: string) => {
+    const origem = blocoArrastado;
+    setBlocoArrastado(null);
+    setBlocoSobre(null);
+    setAgarrado(null);
+    if (!origem || origem === destino || !podeOrdenarBlocos) return;
+
+    const chaves = Object.keys(grouped);
+    const de = chaves.indexOf(origem);
+    const para = chaves.indexOf(destino);
+    if (de < 0 || para < 0) return;
+    await aplicarOrdemDosBlocos(moverItem(chaves, de, para));
+  };
+
+  /**
+   * Props de arrastar aplicadas ao bloco inteiro.
+   *
+   * `draggable` só enquanto a alça está pressionada: com ele ligado o tempo
+   * todo, arrastar para selecionar texto dentro de um campo da tabela
+   * arrastava o bloco.
+   */
   const propsDoBloco = (prog: string) =>
-    congelado
+    !podeOrdenarBlocos
       ? {}
       : {
-          draggable: true,
+          draggable: agarrado === `bloco:${prog}`,
           onDragStart: () => setBlocoArrastado(prog),
-          onDragEnd: () => { setBlocoArrastado(null); setBlocoSobre(null); },
+          onDragEnd: () => { setBlocoArrastado(null); setBlocoSobre(null); setAgarrado(null); },
           onDragOver: (e: React.DragEvent) => {
             if (blocoArrastado) { e.preventDefault(); setBlocoSobre(prog); }
           },
@@ -541,11 +648,131 @@ export default function EventoDetalhePage() {
           onDrop: () => soltarBloco(prog),
         };
 
+  /** A alça: é ela que liga o arrasto. */
+  const propsDaAlca = (chave: string) => ({
+    onMouseDown: () => setAgarrado(chave),
+    onMouseUp: () => setAgarrado(null),
+  });
+
+  // Soltar o botão FORA da alça (um clique que escorregou, um arrasto
+  // cancelado com Esc) não passa pelo `onMouseUp` dela — e a linha ficaria
+  // arrastável sozinha até o próximo arrasto terminar.
+  useEffect(() => {
+    if (!agarrado) return;
+    const soltar = () => setAgarrado(null);
+    document.addEventListener('mouseup', soltar);
+    return () => document.removeEventListener('mouseup', soltar);
+  }, [agarrado]);
+
   const classeDoBloco = (prog: string) =>
     [
       blocoSobre === prog && blocoArrastado !== prog ? 'ring-2 ring-primary' : '',
       blocoArrastado === prog ? 'opacity-50' : '',
     ].join(' ');
+
+  /** Esta ação pode ser levantada por quem está olhando? */
+  const podeMover = (a: DbAction) => !congelado && podeArrastarAcao(a, isAdmin);
+
+  /**
+   * Grava a nova ordem das ações de UM bloco.
+   *
+   * É o caminho único das três portas — arrastar a linha, o diálogo do ícone e
+   * o clique no cabeçalho —, para as três não discordarem sobre o que fica
+   * gravado nem sobre o que desce para os outros buffets.
+   */
+  const aplicarOrdemDasAcoes = async (bloco: string, idsNaOrdem: string[]) => {
+    if (!evento) return;
+    const ordens = numerarOrdem(idsNaOrdem);
+    const mapa = new Map(ordens.map((o) => [o.id, o.ordem]));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const aplicar = (a: DbAction) => (mapa.has(a.id) ? ({ ...a, sort_order: mapa.get(a.id) } as any) : a);
+    setAcoes((prev) => prev.map(aplicar));
+
+    try {
+      await salvarOrdemDasAcoes(ordens);
+      atualizarCache(aplicar);
+      if (publicando) {
+        // Casa por TEXTO no outro calendário (a ação não tem id compartilhado),
+        // como já faz `propagateActionUpdate`. Ação sem texto não teria como ser
+        // encontrada do outro lado; fica de fora.
+        const porId = new Map(acoes.map((a) => [a.id, a]));
+        const textos = idsNaOrdem.map((i) => porId.get(i)?.what_to_do ?? '').filter(Boolean);
+        await propagateOrdemDasAcoes(evento.name, evento.event_date, bloco, textos);
+      }
+      invalidarAcoesDeCampanha(queryClient);
+    } catch {
+      toast.error('Não foi possível salvar a ordem das ações.');
+      recarregar();
+    }
+  };
+
+  const soltarAcao = async (destino: DbAction) => {
+    const origemId = acaoArrastada;
+    setAcaoArrastada(null);
+    setAcaoSobre(null);
+    setAgarrado(null);
+    if (!origemId || origemId === destino.id || congelado) return;
+
+    // Só dentro do MESMO bloco: mudar de bloco é outra decisão (a etapa da
+    // ação), e ela tem o seu próprio caminho.
+    const linhas = grouped[destino.category_key] ?? [];
+    const de = linhas.findIndex((a) => a.id === origemId);
+    const para = linhas.findIndex((a) => a.id === destino.id);
+    if (de < 0 || para < 0) return;
+    await aplicarOrdemDasAcoes(destino.category_key, moverItem(linhas, de, para).map((a) => a.id));
+  };
+
+  /**
+   * Props de arrastar da LINHA.
+   *
+   * O alvo não exige permissão de propósito: a ação da casa pode ser solta
+   * entre duas ações do método — o que se protege é quem é levantado, não quem
+   * é ultrapassado.
+   */
+  const propsDaAcao = (acao: DbAction) => {
+    if (congelado) return {};
+    return {
+      draggable: podeMover(acao) && agarrado === `acao:${acao.id}`,
+      onDragStart: (e: React.DragEvent) => { e.stopPropagation(); setAcaoArrastada(acao.id); },
+      onDragEnd: () => { setAcaoArrastada(null); setAcaoSobre(null); setAgarrado(null); },
+      onDragOver: (e: React.DragEvent) => {
+        // Sem arrasto de linha em curso, deixa o evento subir: pode ser o
+        // BLOCO passando por cima, e ele precisa do dragover para aceitar.
+        if (!acaoArrastada) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setAcaoSobre(acao.id);
+      },
+      onDragLeave: () => setAcaoSobre((s) => (s === acao.id ? null : s)),
+      onDrop: (e: React.DragEvent) => {
+        if (!acaoArrastada) return;
+        e.preventDefault();
+        e.stopPropagation();
+        soltarAcao(acao);
+      },
+    };
+  };
+
+  const classeDaAcao = (acao: DbAction) =>
+    [
+      acaoSobre === acao.id && acaoArrastada !== acao.id ? 'ring-2 ring-inset ring-primary' : '',
+      acaoArrastada === acao.id ? 'opacity-40' : '',
+    ].join(' ');
+
+  /**
+   * Clique no cabeçalho: arruma o bloco por aquela coluna — e GRAVA.
+   *
+   * Gravar, e não só mostrar: a ordem é decisão do administrador e tem de
+   * chegar ao buffet. Uma ordenação que só vivesse na tela de quem clicou
+   * voltaria ao normal no F5 e não valeria para mais ninguém.
+   */
+  const ordenarBlocoPor = async (bloco: string, coluna: ColunaPersonalizada) => {
+    if (!isAdmin || congelado) return;
+    const direcao = proximaDirecao(ordenacoes[bloco] ?? null, coluna.id);
+    setOrdenacoes((o) => ({ ...o, [bloco]: { colunaId: coluna.id, direcao } }));
+    const linhas = (grouped[bloco] ?? []) as unknown as AcaoOrdenavel[];
+    await aplicarOrdemDasAcoes(bloco, ordenarPorColuna(linhas, coluna, direcao).map((a) => a.id));
+  };
 
   const atrasada = (a: DbAction) => acaoAtrasada(a.status, a.delivery_date, today);
 
@@ -702,7 +929,27 @@ export default function EventoDetalhePage() {
   };
 
   const renderActionRow = (acao: DbAction, isHidden: boolean) => (
-    <tr key={acao.id} className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)}`}>
+    <tr
+      key={acao.id}
+      {...(isHidden ? {} : propsDaAcao(acao))}
+      className={`border-b border-border/50 transition-colors hover:bg-primary/[0.02] ${rowClass(acao)} ${isHidden ? '' : classeDaAcao(acao)}`}
+    >
+      {/* A alça da linha. Ela só aparece em quem PODE ser movido: no checklist
+          do buffet, as ações do método não têm alça — e é assim que ele
+          descobre, sem ler aviso nenhum, que a dele é a que se remaneja. */}
+      {!isHidden && (
+        <td className="w-8 px-1 py-2">
+          {podeMover(acao) && (
+            <span
+              {...propsDaAlca(`acao:${acao.id}`)}
+              title="Arraste para mudar a posição desta ação"
+              className="inline-flex cursor-grab text-muted-foreground/40 transition-colors hover:text-muted-foreground active:cursor-grabbing"
+            >
+              <GripVertical className="h-4 w-4" />
+            </span>
+          )}
+        </td>
+      )}
       {colunasDoBloco(acao.category_key).map((c) => (
         <td key={c.id} className={`px-4 py-2 ${c.chave === 'dias' ? 'text-center' : ''}`}>
           {celulaDaColuna(acao, c)}
@@ -844,6 +1091,73 @@ export default function EventoDetalhePage() {
     </div>
   );
 
+  // Cabeçalho do bloco: o mesmo no desktop e no celular, escrito uma vez só —
+  // eram duas cópias, e cada botão novo virava duas edições (e uma chance de
+  // esquecer uma delas).
+  const tituloDoBloco = (prog: string) => (
+    <h3 className="flex items-center gap-2 font-bold text-foreground text-sm">
+      {/* A alça do bloco só existe para o administrador: a sequência das
+          etapas é o método, e método é decisão de um para todos. */}
+      {podeOrdenarBlocos && (
+        <span
+          {...propsDaAlca(`bloco:${prog}`)}
+          title="Arraste para mudar a posição deste bloco"
+          className="inline-flex cursor-grab text-muted-foreground/50 transition-colors hover:text-muted-foreground active:cursor-grabbing"
+        >
+          <GripVertical className="h-4 w-4 shrink-0" />
+        </span>
+      )}
+      {prog}
+    </h3>
+  );
+
+  const controlesDoBloco = (prog: string, rows: DbAction[]) => (
+    <div className="flex items-center gap-2">
+      {/* Ordenar pelo ícone é a porta que funciona no celular (arrastar não
+          existe no toque) e para quem prefere escolher a posição a mirar. Só
+          aparece se houver o que mover: no checklist do buffet sem ação
+          própria, é tudo do método. */}
+      {!congelado && rows.length > 1 && rows.some(podeMover) && (
+        <button
+          onClick={() => setOrdenarAcoesDe(prog)}
+          title="Ordenar as ações deste bloco"
+          className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
+        >
+          <ListOrdered className="h-4 w-4" />
+        </button>
+      )}
+      {!congelado && (
+        <button
+          onClick={() => setNovaAcaoEm(prog)}
+          className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
+        >
+          <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
+        </button>
+      )}
+      {/* Coluna para ESTE buffet, neste bloco. A do botão "Colunas" lá em cima
+          é a do catálogo, que vale para todos — esta é o atendimento de um
+          cliente só, e é por isso que mora aqui dentro do bloco. */}
+      {isAdmin && (
+        <button
+          onClick={() => setNovaColunaEm(prog)}
+          title="Nova coluna só para este buffet, neste evento"
+          className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-muted-foreground/70 transition-colors hover:text-foreground"
+        >
+          <Columns3 className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Nova coluna</span>
+        </button>
+      )}
+      {isAdmin && !congelado && (
+        <button
+          onClick={() => setDeleteCategoryTarget(prog)}
+          className="p-1 text-destructive/60 hover:text-destructive transition-colors"
+          title="Excluir categoria"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
       <Link to="/eventos" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
@@ -884,7 +1198,7 @@ export default function EventoDetalhePage() {
                     const newCat = v || null;
                     await handleEventoFieldUpdate('event_category', newCat as any);
                     if (!newCat) await handleEventoFieldUpdate('event_subcategory', null as any);
-                    await propagateCategory(evento.name, evento.event_date, newCat, !newCat ? null : (evento as any).event_subcategory || null);
+                    if (publicando) await propagateCategory(evento.name, evento.event_date, newCat, !newCat ? null : (evento as any).event_subcategory || null);
                   }}
                   vazio="Sem categoria"
                   options={Object.entries(eventCategories).map(([key, cat]) => ({
@@ -905,7 +1219,7 @@ export default function EventoDetalhePage() {
                     onChange={async (v) => {
                       const newSub = v || null;
                       await handleEventoFieldUpdate('event_subcategory', newSub as any);
-                      await propagateCategory(evento.name, evento.event_date, (evento as any).event_category, newSub);
+                      if (publicando) await propagateCategory(evento.name, evento.event_date, (evento as any).event_category, newSub);
                     }}
                     vazio="Subcategoria…"
                     options={(eventCategories[(evento as any).event_category]?.subcategories ?? []).map((sub) => ({
@@ -984,7 +1298,7 @@ export default function EventoDetalhePage() {
                 suggestionTimer.current = setTimeout(async () => {
                   await updateEvento(evento.id, { suggestion: val });
                   setEvento(prev => prev ? { ...prev, suggestion: val } as DbEvent : prev);
-                  if (isAdmin) {
+                  if (publicando) {
                     await propagateSuggestion(evento.name, evento.event_date, val);
                   }
                 }, 600);
@@ -1016,15 +1330,20 @@ export default function EventoDetalhePage() {
       {(
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            {/* No celular os botões ficam só com o ícone — o title diz o resto. */}
-            <button
-              onClick={() => setSortByDate((p) => !p)}
-              title={sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
-            >
-              <ArrowUpDown className="h-4 w-4" />
-              <span className="hidden sm:inline">{sortByDate ? 'Ordem do cronograma' : 'Ordenar por data'}</span>
-            </button>
+            {/* No celular os botões ficam só com o ícone — o title diz o resto.
+                O antigo "Ordenar por data" saiu daqui: era ele que, junto com a
+                consulta, fazia a lista se remontar sozinha. A ordem agora se
+                escolhe, e é este botão que a escolhe. */}
+            {podeOrdenarBlocos && Object.keys(grouped).length > 1 && (
+              <button
+                onClick={() => setOrdenarBlocosAberto(true)}
+                title="Ordenar os blocos: escolher qual etapa fica em cada posição"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-muted px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
+              >
+                <ListOrdered className="h-4 w-4" />
+                <span className="hidden sm:inline">Ordenar blocos</span>
+              </button>
+            )}
             {isAdmin && (
               <button
                 onClick={() => setColunasAbertas(true)}
@@ -1121,40 +1440,24 @@ export default function EventoDetalhePage() {
                 className={`glass rounded-2xl mb-4 overflow-hidden transition-shadow ${classeDoBloco(prog)}`}
               >
                 <div className="bg-muted/50 px-5 py-3 border-b border-border flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 font-bold text-foreground text-sm">
-                    {!congelado && (
-                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/50" />
-                    )}
-                    {prog}
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    {!congelado && (
-                      <button
-                        onClick={() => handleAddAcao(prog)}
-                        className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
-                      >
-                        <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
-                      </button>
-                    )}
-                    {isAdmin && !congelado && (
-                      <button
-                        onClick={() => setDeleteCategoryTarget(prog)}
-                        className="p-1 text-destructive/60 hover:text-destructive transition-colors"
-                        title="Excluir categoria"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {tituloDoBloco(prog)}
+                  {controlesDoBloco(prog, rows)}
                 </div>
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      {/* Coluna da alça de arrastar a linha. */}
+                      <th className="w-8 px-1 py-2.5"><span className="sr-only">Posição</span></th>
                       {colunasDoBloco(prog).map((c) => (
                         <ThArrastavel
                           key={c.id}
                           id={c.id}
                           arrastar={arrastarColuna}
+                          // Clicar no cabeçalho arruma ESTE bloco por esta
+                          // coluna — cada bloco tem o seu critério, e o do
+                          // vizinho não muda junto.
+                          onOrdenar={isAdmin && !congelado ? () => ordenarBlocoPor(prog, c) : undefined}
+                          ordenacao={ordenacoes[prog]?.colunaId === c.id ? ordenacoes[prog].direcao : null}
                           className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
                         >
                           {c.label}
@@ -1180,31 +1483,8 @@ export default function EventoDetalhePage() {
                 className={`glass rounded-2xl overflow-hidden transition-shadow ${classeDoBloco(prog)}`}
               >
                 <div className="bg-muted/50 px-4 py-3 border-b border-border flex items-center justify-between">
-                  <h3 className="flex items-center gap-2 font-bold text-foreground text-sm">
-                    {!congelado && (
-                      <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-muted-foreground/50" />
-                    )}
-                    {prog}
-                  </h3>
-                  <div className="flex items-center gap-2">
-                    {!congelado && (
-                      <button
-                        onClick={() => handleAddAcao(prog)}
-                        className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary hover:text-primary/80 transition-colors"
-                      >
-                        <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
-                      </button>
-                    )}
-                    {isAdmin && !congelado && (
-                      <button
-                        onClick={() => setDeleteCategoryTarget(prog)}
-                        className="p-1 text-destructive/60 hover:text-destructive transition-colors"
-                        title="Excluir categoria"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                  </div>
+                  {tituloDoBloco(prog)}
+                  {controlesDoBloco(prog, rows)}
                 </div>
                 <div className="divide-y divide-border/50">
                   {rows.map((acao) => renderMobileAction(acao, false))}
@@ -1281,6 +1561,67 @@ export default function EventoDetalhePage() {
         escopoPadrao="campanha"
       />
 
+      {/* Segundo diálogo, em "modo evento": a coluna nasce presa a ESTE evento
+          deste buffet. O de cima continua sendo o do catálogo. */}
+      {novaColunaEm && (
+        <ColunasPersonalizadasDialog
+          aberto
+          onFechar={() => setNovaColunaEm(null)}
+          evento={{
+            modulo: 'buffet',
+            eventoId: evento.id,
+            nome: evento.name,
+            blocos: Object.keys(grouped),
+          }}
+          blocoInicial={novaColunaEm}
+        />
+      )}
+
+      <OrdenarDialog
+        aberto={ordenarBlocosAberto}
+        onFechar={() => setOrdenarBlocosAberto(false)}
+        titulo="Ordem dos blocos"
+        dica="Decide em que posição cada etapa aparece no evento. A ordem vale para o mesmo evento no calendário de todos os buffets."
+        itens={Object.entries(grouped).map(([prog, rows]) => ({
+          id: prog,
+          rotulo: prog,
+          detalhe: `${rows.length} ${rows.length === 1 ? 'ação' : 'ações'}`,
+        }))}
+        onSalvar={aplicarOrdemDosBlocos}
+      />
+
+      <OrdenarDialog
+        aberto={!!ordenarAcoesDe}
+        onFechar={() => setOrdenarAcoesDe(null)}
+        titulo={`Ordem das ações · ${ordenarAcoesDe ?? ''}`}
+        dica={isAdmin
+          ? 'Decide em que posição cada ação aparece neste bloco. A ordem vale para o mesmo evento no calendário de todos os buffets.'
+          : 'Você reposiciona as ações que criou — inclusive entre as ações do método, que ficam travadas aqui.'}
+        itens={(ordenarAcoesDe ? grouped[ordenarAcoesDe] ?? [] : []).map((a) => ({
+          id: a.id,
+          rotulo: a.what_to_do,
+          detalhe: a.delivery_date
+            ? `Entrega ${format(parseISO(a.delivery_date), 'dd/MM/yyyy')}`
+            : 'Sem data de entrega',
+          fixo: !podeMover(a),
+          motivoFixo: 'Ação do método: só o administrador reposiciona',
+        }))}
+        onSalvar={(ids) => aplicarOrdemDasAcoes(ordenarAcoesDe!, ids)}
+      />
+
+      {novaAcaoEm && (
+        <NovaAcaoDialog
+          aberto
+          onFechar={() => setNovaAcaoEm(null)}
+          bloco={novaAcaoEm}
+          colunas={colunasDoBloco(novaAcaoEm)}
+          dataDoEvento={evento.event_date}
+          responsaveis={responsibleOptions}
+          workload={workload}
+          onAdicionar={(dados) => handleAddAcao(novaAcaoEm, dados)}
+        />
+      )}
+
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
@@ -1295,10 +1636,18 @@ export default function EventoDetalhePage() {
         open={!!deleteCategoryTarget}
         onOpenChange={(open) => !open && setDeleteCategoryTarget(null)}
         title="Excluir categoria?"
-        description={`Todas as ações da categoria "${deleteCategoryTarget}" serão excluídas permanentemente.`}
+        // O ALCANCE tem de aparecer na hora de decidir: a mesma exclusão
+        // apaga um bloco só aqui ou em 1.900 calendários, dependendo de onde
+        // o admin está.
+        description={publicando
+          ? `Todas as ações de "${deleteCategoryTarget}" serão excluídas aqui E no mesmo evento de todos os buffets.\n\nEsta exclusão não poderá ser desfeita.`
+          : isAdmin
+            ? `Todas as ações de "${deleteCategoryTarget}" serão excluídas deste evento.\n\nVale só para este buffet — o calendário dos outros não muda. A exclusão não poderá ser desfeita.`
+            : `Todas as ações de "${deleteCategoryTarget}" serão excluídas permanentemente.`}
         onConfirm={handleConfirmDeleteCategory}
         confirmLabel="Excluir"
         cancelLabel="Cancelar"
+        destrutiva
       />
     </div>
   );

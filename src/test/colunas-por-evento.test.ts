@@ -12,7 +12,7 @@ const col = (p: Partial<ColunaPersonalizada>): ColunaPersonalizada => ({
   id: p.id ?? 'c', label: p.label ?? 'X', tipo: 'texto', opcoes: [], escopo: 'ambos',
   etapas: [], sort_order: 0, active: true, sistema: false, chave: null,
   suggested_event_id: null, operacao_tipo_key: null, pacote_categoria: null, pacote_subcategoria: null,
-  todas_etapas: false, ...p,
+  evento_id: null, todas_etapas: false, ...p,
 });
 
 const PASCOA = 'sug-pascoa';
@@ -200,5 +200,48 @@ describe('coluna de um PACOTE (aba Ações padrão)', () => {
     expect(ids(colunasDoEvento([doPacote], { modulo: 'pacote', ...PRINCIPAIS, nome: 'x', blocos: [] }))).toEqual(['k']);
     expect(ids(colunasParaRenomear([doPacote], PRINCIPAIS, 'Posts', 'Posts IG'))).toEqual(['k']);
     expect(colunaDeUmEvento(doPacote)).toBe(true);
+  });
+});
+
+describe('coluna de UM BUFFET (um evento do calendário dele)', () => {
+  const EV_ANA = 'ev-ana';
+  const EV_BIA = 'ev-bia';
+  // O caso: o admin está atendendo a Ana e cria um campo que só ela usa.
+  const daAna = col({ id: 'a', escopo: 'campanha', evento_id: EV_ANA, etapas: ['Posts'] });
+
+  it('aparece no Posts do evento da Ana', () => {
+    expect(ids(colunasDaEtapa([daAna], 'campanha', 'Posts', { eventoId: EV_ANA }))).toEqual(['a']);
+  });
+
+  it('NÃO aparece no mesmo bloco do evento da Bia', () => {
+    expect(colunasDaEtapa([daAna], 'campanha', 'Posts', { eventoId: EV_BIA })).toEqual([]);
+  });
+
+  it('sem saber de qual evento é a tabela, esconde em vez de vazar', () => {
+    // Mesma escolha da coluna de campanha: faltar numa tela esquecida é melhor
+    // do que aparecer no calendário do cliente errado.
+    expect(colunasDaEtapa([daAna], 'campanha', 'Posts')).toEqual([]);
+    expect(colunasDaEtapa([daAna], 'campanha', 'Posts', { eventoId: null })).toEqual([]);
+  });
+
+  it('não escapa pelo pacote nem pela campanha do evento em que está', () => {
+    const contexto = { eventoId: EV_BIA, sugestaoId: PASCOA, categoria: 'comemorativas', subcategoria: 'Principais' };
+    expect(colunasDaEtapa([daAna], 'campanha', 'Posts', contexto)).toEqual([]);
+  });
+
+  it('não aparece em operação', () => {
+    expect(colunasDaEtapa([daAna], 'operacao', 'Posts', { eventoId: EV_ANA })).toEqual([]);
+  });
+
+  it('a coluna global continua aparecendo ao lado dela', () => {
+    const global = col({ id: 'g', escopo: 'campanha', etapas: ['Posts'] });
+    expect(ids(colunasDaEtapa([global, daAna], 'campanha', 'Posts', { eventoId: EV_ANA }))).toEqual(['g', 'a']);
+  });
+
+  it('gerenciar e renomear enxergam o buffet', () => {
+    expect(ids(colunasDoEvento([daAna], { modulo: 'buffet', eventoId: EV_ANA, nome: 'Casamento', blocos: [] }))).toEqual(['a']);
+    expect(colunasDoEvento([daAna], { modulo: 'buffet', eventoId: EV_BIA, nome: 'x', blocos: [] })).toEqual([]);
+    expect(ids(colunasParaRenomear([daAna], { eventoId: EV_ANA }, 'Posts', 'Posts IG'))).toEqual(['a']);
+    expect(colunaDeUmEvento(daAna)).toBe(true);
   });
 });

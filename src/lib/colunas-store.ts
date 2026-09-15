@@ -58,6 +58,14 @@ export interface ColunaPersonalizada {
   pacote_categoria: string | null;
   pacote_subcategoria: string | null;
   /**
+   * Coluna de UM evento de UM buffet (a linha de `calendario.events`).
+   *
+   * É o dono mais estreito que existe: os outros alcançam todo mundo que tem
+   * aquela campanha, aquele pacote ou aquele tipo. Este é o "só para este
+   * cliente" — o buffet vem junto porque o evento já é a cópia dele.
+   */
+  evento_id: string | null;
+  /**
    * Vale em TODOS os blocos do evento — inclusive nos criados depois. Por isso
    * é uma marca, e não a lista dos blocos de hoje copiada em `etapas`.
    */
@@ -78,19 +86,24 @@ export type ContextoDoEvento = {
   /** Categoria e subcategoria do evento: decidem as colunas de pacote. */
   categoria?: string | null;
   subcategoria?: string | null;
+  /** A linha de `calendario.events` aberta: decide as colunas de um buffet só. */
+  eventoId?: string | null;
 };
 
 /** O evento dono de uma coluna criada dentro de "Editar ações". */
 export type EventoDaColuna =
   | { modulo: 'campanha'; sugestaoId: string; nome: string; blocos: string[] }
   | { modulo: 'operacao'; tipoKey: string; nome: string; blocos: string[] }
-  | { modulo: 'pacote'; categoria: string; subcategoria: string; nome: string; blocos: string[] };
+  | { modulo: 'pacote'; categoria: string; subcategoria: string; nome: string; blocos: string[] }
+  /** O evento de um buffet, aberto no calendário dele. */
+  | { modulo: 'buffet'; eventoId: string; nome: string; blocos: string[] };
 
 /** O que se escolhe ao criar — o resto (ordem, ativa, sistema) é do banco. */
 export type NovaColuna =
   Pick<ColunaPersonalizada, 'label' | 'tipo' | 'opcoes' | 'escopo' | 'etapas'>
   & Partial<Pick<ColunaPersonalizada,
-    'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'pacote_subcategoria' | 'todas_etapas'>>;
+    'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'pacote_subcategoria'
+    | 'evento_id' | 'todas_etapas'>>;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const t = () => cal().from('acao_colunas' as never) as any;
@@ -187,10 +200,10 @@ export async function listarEtapas(escopo: 'campanha' | 'operacao'): Promise<str
 const normalizar = (s: string) =>
   s.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
-/** A coluna tem dono (campanha do catálogo, tipo de operação ou pacote)? */
+/** A coluna tem dono (campanha, tipo de operação, pacote ou evento de um buffet)? */
 export const colunaDeUmEvento = (
-  c: Pick<ColunaPersonalizada, 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria'>,
-) => !!c.suggested_event_id || !!c.operacao_tipo_key || !!c.pacote_categoria;
+  c: Pick<ColunaPersonalizada, 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'evento_id'>,
+) => !!c.suggested_event_id || !!c.operacao_tipo_key || !!c.pacote_categoria || !!c.evento_id;
 
 /**
  * As colunas da tabela de uma etapa, JÁ NA ORDEM — nativas e personalizadas
@@ -220,6 +233,8 @@ export function colunasDaEtapa(
     if (c.operacao_tipo_key && c.operacao_tipo_key !== (contexto.tipoKey ?? null)) return false;
     if (c.pacote_categoria && (c.pacote_categoria !== (contexto.categoria ?? null)
       || c.pacote_subcategoria !== (contexto.subcategoria ?? null))) return false;
+    // Coluna de um buffet: só na tabela daquele evento dele, e de mais nenhum.
+    if (c.evento_id && c.evento_id !== (contexto.eventoId ?? null)) return false;
     if (c.todas_etapas) return true;
     return c.etapas.some((e) => normalizar(e) === alvo);
   });
@@ -231,6 +246,7 @@ export function colunasDoEvento(colunas: ColunaPersonalizada[], ev: EventoDaColu
     if (c.sistema) return false;
     if (ev.modulo === 'campanha') return c.suggested_event_id === ev.sugestaoId;
     if (ev.modulo === 'operacao') return c.operacao_tipo_key === ev.tipoKey;
+    if (ev.modulo === 'buffet') return c.evento_id === ev.eventoId;
     return c.pacote_categoria === ev.categoria && c.pacote_subcategoria === ev.subcategoria;
   });
 }
@@ -252,6 +268,7 @@ export function colunasParaRenomear(
     !c.sistema && !c.todas_etapas
     && ((!!dono.sugestaoId && c.suggested_event_id === dono.sugestaoId)
       || (!!dono.tipoKey && c.operacao_tipo_key === dono.tipoKey)
+      || (!!dono.eventoId && c.evento_id === dono.eventoId)
       || (!!dono.categoria && c.pacote_categoria === dono.categoria
         && c.pacote_subcategoria === (dono.subcategoria ?? null)))
     && c.etapas.some((e) => normalizar(e) === de)
@@ -279,3 +296,20 @@ export async function renomearEtapaNasColunasDoEvento(
 /** Só as personalizadas — para telas que ainda tratam as nativas à parte. */
 export const soPersonalizadas = (colunas: ColunaPersonalizada[]) =>
   colunas.filter((c) => !c.sistema);
+
+/**
+ * O campo desta coluna está preenchido? (formulário de nova ação)
+ *
+ * Duas exceções, e as duas pelo mesmo motivo — "obrigatório" não pode virar
+ * "clique aqui para conseguir salvar":
+ *   STATUS já nasce em "Pendente"; é uma lista sem opção vazia.
+ *   SIM / NÃO conta preenchido nas duas posições: um interruptor desligado é
+ *     uma resposta, e exigir que ele fosse ligado seria exigir a resposta.
+ */
+export function campoPreenchido(coluna: ColunaPersonalizada, valor: unknown): boolean {
+  if (coluna.chave === 'status') return true;
+  if (!coluna.sistema && coluna.tipo === 'sim_nao') return typeof valor === 'boolean';
+  if (typeof valor === 'number') return Number.isFinite(valor);
+  if (typeof valor === 'string') return valor.trim() !== '';
+  return valor !== null && valor !== undefined;
+}

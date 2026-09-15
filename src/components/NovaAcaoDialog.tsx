@@ -1,0 +1,237 @@
+// Nova ação: um formulário, não uma linha em branco.
+//
+// Antes o "+ Adicionar ação" inseria direto no banco uma linha vazia com prazo
+// fixo de 30 dias, e a pessoa preenchia depois na tabela. Duas consequências
+// chatas: a ação nascia sem texto (e o checklist de todo mundo ganhava uma
+// linha muda, porque o admin ainda propaga), e o prazo de 30 dias decidia
+// sozinho onde ela ia parar na lista.
+//
+// Aqui a ação só existe depois de completa: TODOS os campos do bloco são
+// obrigatórios, inclusive as colunas que o admin criou. Cancelar não deixa
+// rastro.
+import { useEffect, useMemo, useState } from 'react';
+import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader,
+} from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { TituloComDica } from '@/components/InfoDica';
+import CampoExtra from '@/components/CampoExtra';
+import ResponsavelPicker from '@/components/ResponsavelPicker';
+import Selecao from '@/components/Selecao';
+import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
+import { campoPreenchido, type CamposExtras, type ColunaPersonalizada } from '@/lib/colunas-store';
+import type { Workload } from '@/lib/supabase-store';
+
+/** O que sai daqui — já pronto para virar linha de `calendario.actions`. */
+export interface NovaAcao {
+  what_to_do: string;
+  days_to_delivery: number | null;
+  delivery_date: string | null;
+  status: string;
+  responsible: string;
+  campos_extras: CamposExtras;
+}
+
+export default function NovaAcaoDialog({
+  aberto, onFechar, bloco, colunas, dataDoEvento, responsaveis, workload, onAdicionar,
+}: {
+  aberto: boolean;
+  onFechar: () => void;
+  /** Nome do bloco que vai receber a ação. */
+  bloco: string;
+  /** As colunas DESTE bloco, na ordem da tabela — o formulário segue a tabela. */
+  colunas: ColunaPersonalizada[];
+  /** Data do evento: é dela que sai a conta entre "dias" e "entrega". */
+  dataDoEvento: string;
+  responsaveis: string[];
+  workload?: Workload;
+  onAdicionar: (dados: NovaAcao) => Promise<void>;
+}) {
+  const [texto, setTexto] = useState('');
+  const [dias, setDias] = useState('');
+  const [data, setData] = useState('');
+  const [status, setStatus] = useState('Pendente');
+  const [responsavel, setResponsavel] = useState('');
+  const [extras, setExtras] = useState<CamposExtras>({});
+  const [salvando, setSalvando] = useState(false);
+
+  useEffect(() => {
+    if (!aberto) return;
+    setTexto(''); setDias(''); setData('');
+    setStatus('Pendente'); setResponsavel(''); setExtras({});
+    setSalvando(false);
+  }, [aberto]);
+
+  // Dias e entrega são o MESMO dado visto de dois jeitos (a tabela já trabalha
+  // assim): mexer num acerta o outro, para não existir ação com prazo de 20
+  // dias entregando daqui a 40.
+  const mudarDias = (v: string) => {
+    setDias(v);
+    const n = v === '' ? null : Number(v);
+    if (n === null || !Number.isFinite(n) || !dataDoEvento) { setData(''); return; }
+    setData(format(subDays(parseISO(dataDoEvento), Math.max(0, n)), 'yyyy-MM-dd'));
+  };
+  const mudarData = (v: string) => {
+    setData(v);
+    if (!v || !dataDoEvento) { setDias(''); return; }
+    setDias(String(Math.max(0, differenceInCalendarDays(parseISO(dataDoEvento), parseISO(v)))));
+  };
+
+  const valorDa = (c: ColunaPersonalizada): unknown => {
+    switch (c.chave) {
+      case 'what_to_do': return texto;
+      case 'dias': return dias === '' ? null : Number(dias);
+      case 'data': return data;
+      case 'status': return status;
+      case 'responsavel': return responsavel;
+      default: return extras[c.id];
+    }
+  };
+
+  const faltando = useMemo(
+    () => colunas.filter((c) => !campoPreenchido(c, valorDa(c))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [colunas, texto, dias, data, status, responsavel, extras],
+  );
+
+  // O texto é exigido mesmo que a coluna "O que fazer" não esteja na tabela
+  // deste bloco: é por ele que a propagação encontra a ação no calendário dos
+  // outros buffets. Ação sem texto chegaria lá como linha muda.
+  const incompleto = faltando.length > 0 || texto.trim() === '';
+
+  const adicionar = async () => {
+    if (incompleto) return;
+    setSalvando(true);
+    try {
+      await onAdicionar({
+        what_to_do: texto.trim(),
+        days_to_delivery: dias === '' ? null : Number(dias),
+        delivery_date: data || null,
+        status,
+        responsible: responsavel,
+        campos_extras: extras,
+      });
+      onFechar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const controle = (c: ColunaPersonalizada) => {
+    switch (c.chave) {
+      case 'what_to_do':
+        return (
+          <input
+            autoFocus
+            type="text"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            maxLength={1000}
+            placeholder="Ex.: Fotografar o cardápio finalizado"
+            className={estiloCampo}
+          />
+        );
+      case 'dias':
+        return (
+          <input
+            type="number"
+            min={0}
+            value={dias}
+            onChange={(e) => mudarDias(e.target.value)}
+            placeholder="30"
+            className={`${estiloCampo} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+          />
+        );
+      case 'data':
+        return (
+          <input
+            type="date"
+            value={data}
+            onChange={(e) => mudarData(e.target.value)}
+            className={estiloCampo}
+          />
+        );
+      case 'status':
+        return (
+          <Selecao
+            value={status}
+            onChange={setStatus}
+            options={OPCOES_STATUS_ACAO}
+            className={estiloCampo}
+          />
+        );
+      case 'responsavel':
+        return (
+          <div className="rounded-lg border border-border bg-background px-1 py-0.5">
+            <ResponsavelPicker
+              value={responsavel}
+              options={responsaveis}
+              workload={workload}
+              onChange={setResponsavel}
+            />
+          </div>
+        );
+      default:
+        return (
+          <div className="rounded-lg border border-border bg-background px-1 py-0.5">
+            <CampoExtra
+              coluna={c}
+              valor={extras[c.id]}
+              onChange={(v) => setExtras((e) => ({ ...e, [c.id]: v }))}
+            />
+          </div>
+        );
+    }
+  };
+
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
+      <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <TituloComDica dica={`A ação entra no fim do bloco “${bloco}”. Todos os campos são obrigatórios — depois de criada, dá para reposicioná-la arrastando a linha.`}>
+            Nova ação
+          </TituloComDica>
+        </DialogHeader>
+
+        {/* Dois por linha no celular também: são campos curtos, e um por linha
+            empurraria o botão para fora da tela. "O que fazer" fica sozinho. */}
+        <div className="grid grid-cols-2 gap-x-3 gap-y-3">
+          {colunas.map((c) => (
+            <div key={c.id} className={c.chave === 'what_to_do' ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>
+              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {c.label}
+              </label>
+              {controle(c)}
+            </div>
+          ))}
+        </div>
+
+        <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+          {faltando.length > 0 && (
+            <p className="mr-auto text-[12.5px] text-muted-foreground">
+              Falta preencher: <span className="font-semibold text-foreground">
+                {faltando.map((c) => c.label).join(', ')}
+              </span>.
+            </p>
+          )}
+          <div className="flex flex-row gap-2">
+            <Button variant="outline" className="flex-1 sm:flex-none" onClick={onFechar}>
+              Cancelar
+            </Button>
+            <Button
+              className="flex-1 sm:flex-none"
+              disabled={incompleto || salvando}
+              onClick={adicionar}
+            >
+              {salvando ? 'Adicionando…' : 'Adicionar'}
+            </Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+const estiloCampo =
+  'glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
