@@ -31,7 +31,7 @@ export function estadoDoBuffet(escopo: Pick<FinanceiroEscopo,
       <Vazio
         icone={Wallet}
         titulo="Este buffet ainda não tem financeiro"
-        descricao="A conta existe, mas ninguém abriu o CRM nem o Financeiro por lá — então não há empresa criada para pendurar custos e faturamento. Assim que o aluno entrar em qualquer uma das duas telas, os dados aparecem aqui."
+        descricao="A conta existe, mas ninguém abriu o CRM nem o Financeiro por lá, então não há empresa criada para pendurar custos e faturamento. Assim que o aluno entrar em qualquer uma das duas telas, os dados aparecem aqui."
       />
     );
   }

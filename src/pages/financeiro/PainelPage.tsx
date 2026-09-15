@@ -372,7 +372,7 @@ export default function PainelPage() {
         <Vazio
           icone={Gauge}
           titulo="O painel liga com dois cadastros"
-          descricao="Lance seus custos fixos e traga os eventos fechados para o faturamento — a cobrança começa antes da festa. Com isso o sistema já calcula ponto de equilíbrio, custo por dia produtivo e a meta de venda do mês."
+          descricao="Lance seus custos fixos e traga os eventos fechados para o faturamento (a cobrança começa antes da festa). Com isso o sistema já calcula ponto de equilíbrio, custo por dia produtivo e a meta de venda do mês."
           acao={(
             <div className="flex flex-wrap justify-center gap-2">
               <Button asChild><Link to="/financeiro/custos"><Receipt className="h-4 w-4" /> Custos fixos</Link></Button>
@@ -400,7 +400,7 @@ export default function PainelPage() {
                 rotulo="Faturamento líquido"
                 valor={brlCurto(painel.faturamentoLiquidoAnual)}
                 detalhe={`imposto de ${pct(Number(config.aliquota_imposto_pct))} = ${brlCurto(painel.impostoAnual)}`}
-                dica="O bruto menos o imposto. É contra este número que a despesa fixa se compara — comparar com o bruto dá uma falsa sensação de folga."
+                dica="O bruto menos o imposto. É contra este número que a despesa fixa se compara. Comparar com o bruto dá uma falsa sensação de folga."
               />
               <CartaoIndicador
                 icone={Receipt}
@@ -431,7 +431,7 @@ export default function PainelPage() {
           {/* ── Faturamento mês a mês ─────────────────────────────────── */}
           <Secao
             titulo={`Mês a mês de ${ano}`}
-            dica="Três barras por mês, e cada uma responde uma pergunta diferente: o que foi VENDIDO para acontecer no mês, o que tinha A VENCER nele e o que de fato ACONTECEU com essas parcelas. O «i» de cada uma, na legenda embaixo do gráfico, explica em detalhe. Toque numa barra para ver os números. No celular aparecem cinco meses em volta do escolhido — troque o mês no seletor lá em cima para andar pelo ano."
+            dica="Três barras por mês, e cada uma responde uma pergunta diferente: o que foi vendido para acontecer no mês, o que tinha a vencer nele e o que de fato aconteceu com essas parcelas. O «i» de cada uma, na legenda embaixo do gráfico, explica em detalhe. Toque numa barra para ver os números. No celular aparecem cinco meses em volta do escolhido. Troque o mês no seletor lá em cima para andar pelo ano."
           >
             <GraficoMeses
               meses={porMes}
@@ -459,7 +459,7 @@ export default function PainelPage() {
                     como R$ 200).
                     <br /><br />
                     Quando a folha daquele mês foi lançada, este número é o que o buffet
-                    realmente pagou. Enquanto não foi — ou enquanto uma conta espera a fatura —
+                    realmente pagou. Enquanto não foi (ou enquanto uma conta espera a fatura),
                     ele usa o <strong>valor de referência</strong> do cadastro, nunca zero: um
                     mês pela metade não pode derrubar o ponto de equilíbrio.
                   </>
@@ -494,7 +494,7 @@ export default function PainelPage() {
                 rotulo="Por hora produtiva"
                 valor={brl(painel.custoPorHoraProdutiva)}
                 detalhe={`${config.horas_produtivas} h/dia`}
-                dica="O mesmo custo por hora de trabalho — útil para precificar encomendas e serviços curtos."
+                dica="O mesmo custo por hora de trabalho, útil para precificar encomendas e serviços curtos."
               />
               <CartaoIndicador
                 icone={Target}
@@ -502,14 +502,14 @@ export default function PainelPage() {
                 valor={brl(painel.pontoEquilibrio)}
                 tom="destaque"
                 detalhe={`margem de contribuição ${pct(Number(config.margem_contribuicao_pct), 0)}`}
-                dica="Despesa fixa mensal ÷ margem de contribuição. É o faturamento mínimo do mês para o resultado ficar em zero — abaixo disso o mês fecha no prejuízo, mesmo com caixa positivo."
+                dica="Despesa fixa mensal ÷ margem de contribuição. É o faturamento mínimo do mês para o resultado ficar em zero. Abaixo disso o mês fecha no prejuízo, mesmo com caixa positivo."
               />
             </div>
           </Secao>
 
           {/* ── 3. Este mês se paga? ──────────────────────────────────── */}
           <Secao
-            titulo={`${MESES_CURTOS[mes - 1]}/${ano} — o mês se paga?`}
+            titulo={`${MESES_CURTOS[mes - 1]}/${ano} · o mês se paga?`}
             dica="Compara o que já está faturado no mês com o ponto de equilíbrio. Enquanto a barra não fecha, o mês está sendo pago pelo caixa dos outros. Depois que fecha, a legenda abre o caminho até o lucro: imposto, margem de contribuição e despesa fixa."
           >
             <div className="glass rounded-xl p-4">
@@ -631,7 +631,7 @@ export default function PainelPage() {
                   <>
                     Faltam <strong>{brl(faltaParaEquilibrio)}</strong> para o mês se pagar
                     {painel.valorMedioEvento ? (
-                      <> — cerca de <strong>{num(faltaParaEquilibrio / painel.valorMedioEvento)}</strong> evento(s) do seu ticket médio.</>
+                      <>, cerca de <strong>{num(faltaParaEquilibrio / painel.valorMedioEvento)}</strong> evento(s) do seu ticket médio.</>
                     ) : '.'}
                   </>
                 )}
@@ -642,7 +642,7 @@ export default function PainelPage() {
           {/* ── 4. Meta de faturamento lucrativo ──────────────────────── */}
           <Secao
             titulo="Meta de faturamento lucrativo"
-            dica="O caminho do método: escolha quanto quer LUCRAR por mês e o sistema devolve quanto precisa vender (líquido e bruto) e quantos eventos isso significa."
+            dica="O caminho do método: escolha quanto quer lucrar por mês e o sistema devolve quanto precisa vender (líquido e bruto) e quantos eventos isso significa."
           >
             <div className="glass space-y-4 rounded-xl p-4">
               <div className="flex flex-wrap items-center gap-3">
@@ -650,8 +650,8 @@ export default function PainelPage() {
                   <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
                     Quanto quero lucrar por mês
                     <InfoDica rotulo="Sobre a meta de lucro">
-                      O lucro que deve sobrar DEPOIS de pagar a despesa fixa. É o único número desta seção
-                      que você escolhe — todo o resto sai dele.
+                      O lucro que deve sobrar depois de pagar a despesa fixa. É o único número desta seção
+                      que você escolhe. Todo o resto sai dele.
                     </InfoDica>
                   </span>
                   <CampoDinheiro
@@ -688,12 +688,12 @@ export default function PainelPage() {
                   valor={brl(comMeta.metaVendaBruta)}
                   tom="destaque"
                   detalhe="é o que você cobra"
-                  dica="O valor que precisa ser cobrado dos clientes — é este que se compara com o faturamento do mês."
+                  dica="O valor que precisa ser cobrado dos clientes. É este que se compara com o faturamento do mês."
                 />
                 <CartaoIndicador
                   icone={Sparkles}
                   rotulo="Eventos no mês"
-                  valor={comMeta.eventosParaMeta != null ? num(comMeta.eventosParaMeta) : '—'}
+                  valor={comMeta.eventosParaMeta != null ? num(comMeta.eventosParaMeta) : ''}
                   detalhe={painel.valorMedioEvento ? `ticket de ${brlCurto(painel.valorMedioEvento)}` : 'informe um ticket médio'}
                   dica="Quantos eventos do seu ticket médio são necessários para bater a meta bruta. Ajuste o ticket em Parâmetros para simular outro patamar de venda."
                 />
@@ -1130,8 +1130,8 @@ function GraficoMeses({
           <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             1. Vendido
             <InfoDica rotulo="Sobre: vendido">
-              As parcelas dos eventos que ACONTECEM neste mês, tenha o dinheiro entrado
-              ou não. É o tamanho da venda do mês — a competência.
+              As parcelas dos eventos que acontecem neste mês, tenha o dinheiro entrado
+              ou não. É o tamanho da venda do mês (a competência).
               {' '}
               É esta barra que a linha do ponto de equilíbrio corta: um casamento de
               junho parcelado até outubro paga a estrutura de junho, que é o mês em que
@@ -1146,7 +1146,7 @@ function GraficoMeses({
           <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             2. A vencer
             <InfoDica rotulo="Sobre: a vencer">
-              As parcelas com VENCIMENTO neste mês, pagas ou não: o que o mês tinha para
+              As parcelas com vencimento neste mês, pagas ou não: o que o mês tinha para
               receber. Ela quase nunca é igual à de vendas, porque o combinado se espalha
               em parcelas.
               {' '}
@@ -1169,10 +1169,10 @@ function GraficoMeses({
           <span className="inline-flex w-[104px] shrink-0 items-center gap-1 font-semibold uppercase tracking-wide text-foreground/70">
             3. Realizado
             <InfoDica rotulo="Sobre: realizado">
-              As MESMAS parcelas da barra ao lado, separadas pelo que aconteceu com elas:
-              entrou, ainda está no prazo, ou venceu e não entrou.
+              As mesmas parcelas da barra ao lado, separadas pelo que aconteceu com elas:
+              entrou, ainda está no prazo ou venceu e não entrou.
               {' '}
-              Por isso as duas têm sempre a mesma altura — a terceira é a segunda vista
+              Por isso as duas têm sempre a mesma altura: a terceira é a segunda vista
               pelo outro lado. O que muda entre elas é o tamanho do vermelho, e é ele que
               diz em que mês a cobrança ficou para trás.
             </InfoDica>
@@ -1305,7 +1305,7 @@ function Simulador({
         <CartaoIndicador
           icone={Sparkles}
           rotulo="Eventos necessários"
-          valor={r.eventosNecessarios != null ? String(Math.ceil(r.eventosNecessarios)) : '—'}
+          valor={r.eventosNecessarios != null ? String(Math.ceil(r.eventosNecessarios)) : ''}
           detalhe={ticket > 0 ? `a ${brlCurto(ticket)} cada` : 'informe o ticket médio'}
           dica="O número de eventos, no ticket informado, para chegar ao faturamento acima. Arredondado para cima: um evento a menos não fecha a conta."
         />
@@ -1329,7 +1329,7 @@ function Simulador({
                 ? `${eventosQueFaltam} evento(s) · já faturado ${brlCurto(jaFaturadoNoMes)}`
                 : `já faturado ${brlCurto(jaFaturadoNoMes)}`
           }
-          dica="Descontando o que o mês já tem faturado, quanto ainda precisa entrar para o cenário simulado acontecer — e quantos eventos do ticket informado isso significa."
+          dica="Descontando o que o mês já tem faturado, quanto ainda precisa entrar para o cenário simulado acontecer e quantos eventos do ticket informado isso significa."
         />
       </div>
     </div>
@@ -1393,7 +1393,7 @@ function avaliarRiscos({
   if (em30dias.length > 0) {
     lista.push({
       titulo: `${em30dias.length} evento(s) em 30 dias com menos de 50% pago`,
-      texto: `${em30dias.map((r) => r.descricao).slice(0, 3).join(', ')}${em30dias.length > 3 ? '…' : ''}. Realizar evento de cliente inadimplente é prejuízo quase certo — cobre antes da data.`,
+      texto: `${em30dias.map((r) => r.descricao).slice(0, 3).join(', ')}${em30dias.length > 3 ? '…' : ''}. Realizar evento de cliente inadimplente é prejuízo quase certo. Cobre antes da data.`,
       nivel: 'alto',
       link: { href: '/financeiro/faturamento', rotulo: 'Ver' },
     });
@@ -1420,7 +1420,7 @@ function avaliarRiscos({
   if (maior && totalGeral > 0 && receitas.length >= 4 && maior[1] / totalGeral > 0.4) {
     lista.push({
       titulo: `${Math.round((maior[1] / totalGeral) * 100)}% do faturamento vem de um cliente só`,
-      texto: `“${maior[0]}” responde por boa parte de tudo. Perder um contrato assim derruba o ano inteiro — vale distribuir a carteira.`,
+      texto: `“${maior[0]}” responde por boa parte de tudo. Perder um contrato assim derruba o ano inteiro. Vale distribuir a carteira.`,
       nivel: 'medio',
     });
   }

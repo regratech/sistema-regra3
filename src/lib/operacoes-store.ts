@@ -515,7 +515,7 @@ export async function updateAcao(id: string, patch: Partial<OperacaoAcao>): Prom
   if (error) throw error;
   // Zero linhas = a RLS barrou, ou a ação foi apagada por outra pessoa. Levantar
   // erro é o que deixa quem chamou desfazer o otimista e avisar.
-  if (!data) throw new Error('Não foi possível alterar esta ação (sem permissão, ou ela já não existe).');
+  if (!data) throw new Error('Não foi possível alterar esta ação (sem permissão ou ela já não existe).');
 }
 
 export async function deleteAcao(id: string): Promise<void> {

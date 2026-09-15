@@ -152,14 +152,14 @@ export default function GruposAcesso() {
                         <span className="font-medium text-foreground">{g.name}</span>
                         {g.is_default && (
                           <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10.5px] font-semibold text-primary">
-                            padrão
+                            Padrão
                           </span>
                         )}
                       </div>
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
                       {liberadas.length === 0
-                        ? <span className="italic">nenhuma</span>
+                        ? <span className="italic">Nenhuma</span>
                         : `${liberadas.length} de ${FUNCIONALIDADES_VISIVEIS.length}`}
                     </td>
                     <td className="hidden px-4 py-2.5 text-center md:table-cell">
@@ -175,7 +175,7 @@ export default function GruposAcesso() {
                     <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         {g.is_system ? (
-                          <span className="text-[11px] text-muted-foreground">grupo fixo</span>
+                          <span className="text-[11px] text-muted-foreground">Grupo fixo</span>
                         ) : (
                           <>
                             <button type="button" onClick={() => abrirEdicao(g)} title="Editar grupo"

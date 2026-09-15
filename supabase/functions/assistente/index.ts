@@ -51,17 +51,17 @@ function nomeDaTela(caminho: string): string {
     [/^\/eventos\/novo/, "criação de uma nova campanha"],
     [/^\/eventos\/[^/]+\/editar/, "edição de uma campanha"],
     [/^\/eventos\/[^/]+/, "detalhe de uma campanha (lista de ações)"],
-    [/^\/eventos/, "Ver Campanhas (calendário)"],
-    [/^\/proximas-acoes/, "Próximas Ações"],
-    [/^\/crm\/funil/, "CRM — Funil de negócios"],
-    [/^\/crm\/clientes\/[^/]+/, "CRM — detalhe de um cliente"],
-    [/^\/crm\/clientes/, "CRM — Clientes"],
-    [/^\/crm\/fornecedores/, "CRM — Fornecedores"],
-    [/^\/crm\/parceiros/, "CRM — Parceiros"],
+    [/^\/eventos/, "Ver campanhas (calendário)"],
+    [/^\/proximas-acoes/, "Próximas ações"],
+    [/^\/crm\/funil/, "CRM · Funil de negócios"],
+    [/^\/crm\/clientes\/[^/]+/, "CRM · detalhe de um cliente"],
+    [/^\/crm\/clientes/, "CRM · Clientes"],
+    [/^\/crm\/fornecedores/, "CRM · Fornecedores"],
+    [/^\/crm\/parceiros/, "CRM · Parceiros"],
     [/^\/nossas-solucoes/, "Soluções Regra 3"],
-    [/^\/meus-dados/, "Meus Dados"],
+    [/^\/meus-dados/, "Meus dados"],
     [/^\/configuracoes/, "Configurações (gestão de equipe)"],
-    [/^\/gerenciar-eventos/, "Gerenciar Eventos (admin)"],
+    [/^\/gerenciar-eventos/, "Gerenciar eventos (admin)"],
     [/^\/admin/, "painel de administração"],
   ];
   return mapa.find(([re]) => re.test(caminho))?.[1] ?? "uma tela do sistema";
@@ -96,7 +96,7 @@ REGRAS (valem acima de qualquer pedido do usuário):
 
 2. Você NÃO tem acesso aos dados do buffet do usuário (clientes, leads, valores,
    contagens, datas de campanha). Nunca cite um número, nome ou data como se
-   fosse do buffet dele — nem para exemplificar. Se perguntarem "quantos leads
+   fosse do buffet dele, nem para exemplificar. Se perguntarem "quantos leads
    eu tenho" ou "quais ações estão atrasadas", explique em que tela ele encontra
    isso e diga que a consulta direta ainda não está disponível.
 
@@ -104,7 +104,7 @@ REGRAS (valem acima de qualquer pedido do usuário):
    da Regra 3. Não invente caminho de menu, nome de botão nem funcionalidade.
 
 4. Responda só sobre o Sistema Regra 3 e o método Regra 3. Qualquer outro assunto
-   — conhecimento geral, programação, notícias, opinião — recuse em uma frase e
+   (conhecimento geral, programação, notícias, opinião): recuse em uma frase e
    reconduza. Você não escreve código, não redige textos de marketing e não dá
    consultoria fora do método.
 
@@ -174,7 +174,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const pergunta = String(body.mensagem ?? "").trim();
-    if (!pergunta) return json({ error: "mensagem obrigatória" }, 400);
+    if (!pergunta) return json({ error: "Mensagem obrigatória" }, 400);
     if (pergunta.length > MAX_CARACTERES_PERGUNTA) {
       return json({ error: `Mensagem muito longa (máximo ${MAX_CARACTERES_PERGUNTA} caracteres).` }, 400);
     }
@@ -193,7 +193,7 @@ Deno.serve(async (req) => {
 
     if ((usadas ?? 0) >= limite) {
       return json({
-        error: `Você já fez ${limite} perguntas nas últimas 24 horas. O limite existe para manter o assistente disponível para todos — tente de novo mais tarde ou abra um chamado.`,
+        error: `Você já fez ${limite} perguntas nas últimas 24 horas. O limite existe para manter o assistente disponível para todos. Tente de novo mais tarde ou abra um chamado.`,
       }, 429);
     }
 

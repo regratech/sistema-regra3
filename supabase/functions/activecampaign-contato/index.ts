@@ -153,7 +153,7 @@ Deno.serve(async (req) => {
 
     const body = await req.json().catch(() => ({}));
     const email = String(body.email ?? "").trim().toLowerCase();
-    if (!email) return json({ error: "email obrigatório" }, 400);
+    if (!email) return json({ error: "E-mail obrigatório" }, 400);
 
     // Contas fictícias de teste não vão para a base de marketing.
     if (email.endsWith("@teste.local")) {

@@ -1,17 +1,23 @@
-// Aba Guru do /admin — o de-para produto → grupo de acesso.
+// As telas das plataformas de venda no /admin — o de-para produto → grupo de
+// acesso.
 //
-// É a peça que faz a integração existir. O sistema traz os produtos do Guru
-// sozinho, mas eles nascem DESLIGADOS e sem grupo: nenhuma venda libera nada
-// até alguém decidir aqui o que cada produto abre. Provisionar sem essa decisão
-// seria dar a chave sem saber de qual porta — a mesma regra que a tela de criar
-// usuário já aplica ao exigir grupo.
+// É a peça que faz a integração existir. O sistema traz os produtos das
+// plataformas sozinho, mas eles nascem DESLIGADOS e sem grupo: nenhuma venda
+// libera nada até alguém decidir aqui o que cada produto abre. Provisionar sem
+// essa decisão seria dar a chave sem saber de qual porta — a mesma regra que a
+// tela de criar usuário já aplica ao exigir grupo.
+//
+// São DUAS plataformas, Guru e Kirvano, e uma base só: as listas mostram as
+// duas juntas e quem precisa separar usa o filtro de origem. A rota continua
+// sendo /admin/guru/... de propósito: trocá-la quebraria link salvo e não
+// mudaria nada para quem usa.
 //
 // Cinco telas, na ordem em que o trabalho acontece. Elas vivem no submenu
-// "Guru" do menu lateral (`/admin/guru/...`), não em abas dentro da página:
+// "Plataformas" do menu lateral, não em abas dentro da página:
 //   Produtos    o de-para. É aqui que se desbloqueia uma venda parada
 //   Clientes    quem comprou, com a ficha de compras de cada um
 //   Vendas      transação a transação, com filtros
-//   Eventos     o que o Guru mandou, e o que aconteceu com cada coisa
+//   Eventos     o que a plataforma mandou, e o que aconteceu com cada coisa
 //   Pendências  o que parou esperando uma decisão humana
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -32,8 +38,9 @@ import { Clientes, Vendas } from '@/components/admin/GuruListas';
 import { listarGrupos } from '@/lib/permissoes';
 import {
   ignorarEvento, listarEventos, listarPendencias, listarProdutos, produtoPronto,
-  nomeDoStatus, numerosDoGuru, reprocessarEvento, resolverPendencia, resumoDosProdutos, salvarProduto,
-  type GuruProduto,
+  nomeDoStatus, nomeDaOrigem, numerosDoGuru, OPCOES_ORIGEM, reprocessarEvento,
+  resolverPendencia, resumoDosProdutos, salvarProduto,
+  type GuruProduto, type Origem,
 } from '@/lib/guru-admin';
 
 type Sub = 'produtos' | 'clientes' | 'vendas' | 'eventos' | 'pendencias';
@@ -41,7 +48,7 @@ type Sub = 'produtos' | 'clientes' | 'vendas' | 'eventos' | 'pendencias';
 const SUBS: Sub[] = ['produtos', 'clientes', 'vendas', 'eventos', 'pendencias'];
 
 const dataHora = (iso: string) => {
-  try { return format(parseISO(iso), 'dd/MM/yy HH:mm'); } catch { return '—'; }
+  try { return format(parseISO(iso), 'dd/MM/yy HH:mm'); } catch { return ''; }
 };
 
 export default function GuruAba() {
@@ -68,7 +75,12 @@ export default function GuruAba() {
 // ── Os números da base ────────────────────────────────────────────────────
 
 /**
- * O retrato do que foi importado do Guru, numa linha.
+ * O retrato da base, numa linha.
+ *
+ * Os números somam as DUAS plataformas, porque o painel é único: separar aqui
+ * daria dois retratos e nenhum total. Faturamento e ticket médio não se mexem
+ * com venda sem valor, como são as da Kirvano, porque soma e média ignoram
+ * nulo; só as contagens passam a somar as duas.
  *
  * Mostra as vendas PAGAS separadas do total de propósito: contar tentativas
  * como venda infla o número e esconde o que importa. E "recorrentes" é quem
@@ -83,13 +95,13 @@ function Numeros() {
     v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
   const itens = [
-    { rotulo: 'clientes', valor: n.clientes.toLocaleString('pt-BR'),
+    { rotulo: 'Clientes', valor: n.clientes.toLocaleString('pt-BR'),
       nota: `${n.clientes_recorrentes.toLocaleString('pt-BR')} compraram mais de uma vez` },
-    { rotulo: 'vendas pagas', valor: n.pagas.toLocaleString('pt-BR'),
+    { rotulo: 'Vendas pagas', valor: n.pagas.toLocaleString('pt-BR'),
       nota: `de ${n.vendas.toLocaleString('pt-BR')} tentativas` },
-    { rotulo: 'faturamento', valor: reais(n.faturamento),
-      nota: `ticket médio ${reais(n.ticket)}` },
-    { rotulo: 'período', valor: n.primeira_venda ? format(parseISO(n.primeira_venda), 'MM/yy') : '—',
+    { rotulo: 'Faturamento', valor: reais(n.faturamento),
+      nota: `Ticket médio ${reais(n.ticket)}` },
+    { rotulo: 'Período', valor: n.primeira_venda ? format(parseISO(n.primeira_venda), 'MM/yy') : '',
       nota: n.ultima_venda ? `até ${format(parseISO(n.ultima_venda), 'dd/MM/yy')}` : '' },
   ];
 
@@ -197,6 +209,15 @@ function Produtos() {
                 <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground" title={p.nome}>
                   {p.nome || p.produto_id}
                 </span>
+                {/* De qual plataforma é este produto. Sai do próprio id, que
+                    nasce com o prefixo 'kirvano:' para nunca colidir com um id
+                    do Guru. Sem tarja nenhuma no produto do Guru: ele é a
+                    maioria da lista, e marcar todo mundo não informa nada. */}
+                {p.produto_id.startsWith('kirvano:') && (
+                  <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-semibold text-muted-foreground">
+                    Kirvano
+                  </span>
+                )}
                 {/* O que este produto vendeu DE VERDADE. É o que separa os
                     poucos que a Regra 3 vende hoje dos lotes antigos, cópias e
                     testes que enchem o catálogo. */}
@@ -207,7 +228,7 @@ function Produtos() {
                     {resumo[p.produto_id].recente && ' · vende hoje'}
                   </span>
                 ) : (
-                  <span className="text-[11px] text-muted-foreground/70">nunca vendeu</span>
+                  <span className="text-[11px] text-muted-foreground/70">Nunca vendeu</span>
                 )}
                 {!!esperando && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
@@ -231,8 +252,8 @@ function Produtos() {
                   <Input
                     type="number" min={1} inputMode="numeric"
                     defaultValue={p.duracao_dias ?? ''}
-                    placeholder="sem prazo"
-                    title="Dias de acesso a partir da compra. Vazio = vitalício."
+                    placeholder="Sem prazo"
+                    title="Dias de acesso a partir da compra. Vazio: vitalício."
                     className="h-9 w-[110px] text-[13px]"
                     disabled={salvando === p.produto_id}
                     onBlur={(e) => {
@@ -253,7 +274,7 @@ function Produtos() {
                     onCheckedChange={(v) => salvar(p, { ativo: v },
                       v ? 'Produto liberando acesso' : 'Produto desligado')}
                   />
-                  {p.ativo ? 'liberando' : 'desligado'}
+                  {p.ativo ? 'Liberando' : 'Desligado'}
                 </label>
               </div>
 
@@ -287,8 +308,10 @@ const CORES: Record<string, string> = {
 function Eventos() {
   const qc = useQueryClient();
   const [busca, setBusca] = useState('');
+  const [origem, setOrigem] = useState<string[]>([]);
   const { data: eventos = [], isLoading } = useQuery({
-    queryKey: ['guru-eventos', busca], queryFn: () => listarEventos(busca),
+    queryKey: ['guru-eventos', busca, origem],
+    queryFn: () => listarEventos(busca, (origem[0] ?? '') as '' | Origem),
   });
 
   const agir = async (fn: () => Promise<void>, recado: string) => {
@@ -303,17 +326,32 @@ function Eventos() {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* A primeira pergunta do suporte é sempre o e-mail do cliente. */}
-      <CampoBusca
-        value={busca} onChange={setBusca}
-        placeholder="Buscar por e-mail do cliente ou id da transação..."
-        className="sm:w-96"
-      />
+      {/* A primeira pergunta do suporte é sempre o e-mail do cliente. O filtro
+          de origem fica ao lado porque a fila é a MESMA para as duas
+          plataformas: quando uma delas entrega errado, é por ele que se isola
+          o que veio de lá. */}
+      <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+        <CampoBusca
+          value={busca} onChange={setBusca}
+          placeholder="Buscar por e-mail do cliente ou ID da transação..."
+          className="col-span-2 sm:w-96"
+        />
+        <FiltroDropdown
+          opcoes={OPCOES_ORIGEM}
+          valores={origem}
+          onChange={(v) => setOrigem(v.slice(-1))}
+          rotuloTodos="Origem"
+          title="Filtrar pela plataforma que mandou o evento"
+          className="sm:w-32"
+        />
+      </div>
 
       {isLoading && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
       {!isLoading && !eventos.length && (
         <p className="py-6 text-sm text-muted-foreground">
-          {busca ? 'Nada encontrado com esse termo.' : 'Nenhuma venda recebida do Guru ainda.'}
+          {busca ? 'Nada encontrado com esse termo.'
+            : origem.length ? 'Nada encontrado com esse filtro.'
+            : 'Nenhuma venda recebida ainda.'}
         </p>
       )}
 
@@ -324,15 +362,24 @@ function Eventos() {
               <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CORES[e.situacao] ?? 'bg-muted text-muted-foreground'}`}>
                 {e.situacao}
               </span>
-              <span className="text-[13px] font-medium text-foreground">{e.contato_email ?? '—'}</span>
-              <span className="text-[12px] text-muted-foreground">{e.produto_nome ?? e.produto_id ?? '—'}</span>
+              {/* Quem mandou o evento. Cinza de propósito: a cor desta linha é
+                  da SITUAÇÃO, e uma segunda cor competiria com ela. */}
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                {nomeDaOrigem(e.origem)}
+              </span>
+              <span className="text-[13px] font-medium text-foreground">{e.contato_email ?? ''}</span>
+              <span className="text-[12px] text-muted-foreground">{e.produto_nome ?? e.produto_id ?? ''}</span>
               <span className="ml-auto text-[11.5px] tabular-nums text-muted-foreground">
                 {dataHora(e.recebido_em)}
               </span>
             </div>
 
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-muted-foreground">
-              <span>status do Guru: <strong className="font-medium text-foreground">{nomeDoStatus(e.status_guru)}</strong></span>
+              {/* O status como a plataforma mandou, já traduzido para leitura.
+                  O rótulo não cita mais o Guru: o mesmo campo guarda o status
+                  da Kirvano, traduzido na entrada para o vocabulário que o
+                  catálogo entende. */}
+              <span>Status da venda: <strong className="font-medium text-foreground">{nomeDoStatus(e.status_guru).toLowerCase()}</strong></span>
               {e.transacao_id && <span className="font-mono">{e.transacao_id}</span>}
               {e.tentativas > 1 && <span>{e.tentativas} tentativas</span>}
             </div>
@@ -385,7 +432,7 @@ function Pendencias({ onResolver }: { onResolver: () => void }) {
       <p className="text-[13px] text-muted-foreground">
         O que o sistema recusou a decidir sozinho.
         <InfoDica rotulo="Sobre as pendências">
-          Produto sem grupo, status que o Guru mandou e não está no catálogo,
+          Produto sem grupo, status que a plataforma mandou e não está no catálogo,
           comprador que já é membro de equipe de outro buffet. Em todos esses
           casos nada foi criado nem alterado: liberar por omissão seria acesso
           de graça, e ignorar por omissão seria cliente pagando sem receber.

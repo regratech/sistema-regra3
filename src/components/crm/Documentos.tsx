@@ -98,7 +98,7 @@ export default function Documentos({
             </Campo>
           </Grade>
 
-          <Campo label="Arquivo" dica="PDF ou foto, até 10 MB — opcional">
+          <Campo label="Arquivo" dica="PDF ou foto, até 10 MB (opcional)">
             <div className="flex flex-wrap items-center gap-2">
               <input
                 ref={inputArquivo}
@@ -113,7 +113,7 @@ export default function Documentos({
                   onClick={() => { setArquivo(null); if (inputArquivo.current) inputArquivo.current.value = ''; }}
                   className="text-[12.5px] text-muted-foreground underline hover:text-foreground"
                 >
-                  remover
+                  Remover
                 </button>
               )}
             </div>
@@ -150,13 +150,13 @@ export default function Documentos({
                       className="mt-0.5 flex min-w-0 items-center gap-1 text-[12.5px] text-primary hover:underline"
                     >
                       <Paperclip className="h-3 w-3 shrink-0" />
-                      <span className="truncate">{d.arquivo_nome || 'arquivo'}</span>
+                      <span className="truncate">{d.arquivo_nome || 'Arquivo'}</span>
                       {d.arquivo_tamanho ? (
                         <span className="shrink-0 text-muted-foreground">({formatTamanho(d.arquivo_tamanho)})</span>
                       ) : null}
                     </button>
                   ) : (
-                    <p className="mt-0.5 text-[12px] text-muted-foreground">sem arquivo anexado</p>
+                    <p className="mt-0.5 text-[12px] text-muted-foreground">Sem arquivo anexado</p>
                   )}
                 </div>
                 {podeEditar && (

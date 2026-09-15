@@ -41,7 +41,7 @@ export interface Coluna {
 
 /** Como o valor já convertido aparece na prévia da conferência. */
 export function textoDoValor(coluna: Coluna, valor: unknown): string {
-  if (valor === null || valor === undefined || valor === '') return '—';
+  if (valor === null || valor === undefined || valor === '') return '';
   if (typeof valor === 'boolean') return valor ? 'sim' : 'não';
   const opcao = coluna.converter?.opcoes?.find((o) => o.value === valor);
   if (opcao) return opcao.label;
@@ -106,14 +106,14 @@ const dataISO = (bruto: string) => {
       return { valor: d.toISOString().slice(0, 10) };
     }
   }
-  return { erro: `Data inválida: "${v}". Use dd/mm/aaaa.` };
+  return { erro: `data inválida: "${v}". Use dd/mm/aaaa.` };
 };
 
 const numero = (bruto: string) => {
   const v = bruto.trim();
   if (!v) return { valor: null };
   const n = Number(v.replace(/\./g, '').replace(',', '.'));
-  if (Number.isNaN(n)) return { erro: `Número inválido: "${v}"` };
+  if (Number.isNaN(n)) return { erro: `número inválido: "${v}"` };
   return { valor: n };
 };
 
@@ -129,29 +129,29 @@ const simNao = (bruto: string) => {
   if (!v) return { valor: false };
   if (['sim', 's', 'true', '1', 'x'].includes(v)) return { valor: true };
   if (['nao', 'n', 'false', '0'].includes(v)) return { valor: false };
-  return { erro: `Use "sim" ou "não" (recebido: "${bruto}")` };
+  return { erro: `use "sim" ou "não" (recebido: "${bruto}")` };
 };
 
 // ── Modelos ───────────────────────────────────────────────────────────────
 
 export const COLUNAS_CLIENTE: Coluna[] = [
-  { titulo: 'Nome',        campo: 'nome',       obrigatoria: true, exemplo: 'Ana Paula Ribeiro', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'Nome é obrigatório' }) },
+  { titulo: 'Nome',        campo: 'nome',       obrigatoria: true, exemplo: 'Ana Paula Ribeiro', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'nome é obrigatório' }) },
   { titulo: 'Tipo',        campo: 'tipo_pessoa', exemplo: 'Pessoa física',
-    converter: daLista([{ value: 'pf', label: 'Pessoa física' }, { value: 'pj', label: 'Pessoa jurídica' }], 'Tipo') },
+    converter: daLista([{ value: 'pf', label: 'Pessoa física' }, { value: 'pj', label: 'Pessoa jurídica' }], 'tipo') },
   { titulo: 'WhatsApp',    campo: 'telefone',   exemplo: '(11) 98765-4321', converter: telefone },
   { titulo: 'E-mail',      campo: 'email',      exemplo: 'ana@email.com',   converter: soTexto },
   { titulo: 'CPF/CNPJ',    campo: 'documento',  exemplo: '312.456.789-01',  converter: digitos },
   { titulo: 'Nascimento',  campo: 'data_nascimento', exemplo: '12/03/1994', converter: dataISO },
-  { titulo: 'Origem',      campo: 'origem',     exemplo: 'Instagram',       converter: daLista(ORIGENS, 'Origem') },
-  { titulo: 'Status',      campo: 'status',     exemplo: 'Lead',            converter: daLista(STATUS_CLIENTE, 'Status') },
+  { titulo: 'Origem',      campo: 'origem',     exemplo: 'Instagram',       converter: daLista(ORIGENS, 'origem') },
+  { titulo: 'Status',      campo: 'status',     exemplo: 'Lead',            converter: daLista(STATUS_CLIENTE, 'status') },
   { titulo: 'Cidade',      campo: 'cidade',     exemplo: 'São Paulo',       converter: soTexto },
   { titulo: 'UF',          campo: 'uf',         exemplo: 'SP',              converter: uf },
   { titulo: 'Observações', campo: 'observacoes', exemplo: 'Indicada pela Marina', converter: soTexto },
 ];
 
 export const COLUNAS_FORNECEDOR: Coluna[] = [
-  { titulo: 'Nome',       campo: 'nome',    obrigatoria: true, exemplo: 'Hortifrúti Bom Preço', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'Nome é obrigatório' }) },
-  { titulo: 'Tipo',       campo: 'tipo',    exemplo: 'Insumo', converter: daLista(TIPOS_FORNECEDOR, 'Tipo') },
+  { titulo: 'Nome',       campo: 'nome',    obrigatoria: true, exemplo: 'Hortifrúti Bom Preço', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'nome é obrigatório' }) },
+  { titulo: 'Tipo',       campo: 'tipo',    exemplo: 'Insumo', converter: daLista(TIPOS_FORNECEDOR, 'tipo') },
   { titulo: 'Categoria',  campo: 'categoria', exemplo: 'Hortifrúti', converter: soTexto },
   { titulo: 'CNPJ',       campo: 'cnpj',    exemplo: '11.222.333/0001-44', converter: digitos },
   { titulo: 'Telefone',   campo: 'telefone', exemplo: '(11) 4004-0001', converter: telefone },
@@ -189,7 +189,7 @@ export async function baixarModelo(colunas: Coluna[], nomeArquivo: string) {
 // ── Leitura e conferência ─────────────────────────────────────────────────
 
 /** Texto que o modelo escreve embaixo da linha de demonstração. */
-export const AVISO_EXEMPLO = '↑ Esta linha é só um exemplo — apague antes de importar (se esquecer, ela é ignorada).';
+export const AVISO_EXEMPLO = '↑ Esta linha é só um exemplo. Apague antes de importar (se esquecer, ela é ignorada).';
 
 /**
  * A linha é a demonstração que veio no modelo? É quando TODA célula preenchida
@@ -258,7 +258,9 @@ function lerTexto(buf: ArrayBuffer): string {
   } catch {
     texto = new TextDecoder('windows-1252').decode(buf);
   }
-  return texto.replace(/^﻿/, ''); // BOM que o Excel gruda na frente
+  // BOM que o Excel gruda na frente. Escrito como \uFEFF, e não o caractere
+  // em si: ele é invisível, o lint recusa e um editor pode apagá-lo sem aviso.
+  return texto.replace(/^\uFEFF/, '');
 }
 
 /**

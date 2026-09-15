@@ -28,22 +28,22 @@ const ehGrupo = (e: Entrada): e is Grupo => 'filhos' in e;
 // calendário do ano, o que fazer agora, e o catálogo que alimenta os dois.
 const NAV: Entrada[] = [
   {
-    label: 'Ações de Vendas',
+    label: 'Ações de vendas',
     icon: Megaphone,
     filhos: [
       { label: 'Calendário', href: '/eventos', icon: CalendarDays, feature: 'eventos' },
-      { label: 'Próximas Ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
+      { label: 'Próximas ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
       { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
   // O ciclo do evento FECHADO: cadastrar a operação, executar o checklist, e
   // (para o admin) padronizar as ações de cada tipo.
   {
-    label: 'Gerenciar Eventos',
+    label: 'Gerenciar eventos',
     icon: PartyPopper,
     filhos: [
       { label: 'Operações', href: '/operacoes', icon: ClipboardList, feature: 'operacoes' },
-      { label: 'Próximas Ações', href: '/operacoes-acoes', icon: ListChecks, feature: 'operacoes_acoes' },
+      { label: 'Próximas ações', href: '/operacoes-acoes', icon: ListChecks, feature: 'operacoes_acoes' },
       { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
@@ -67,7 +67,7 @@ const NAV: Entrada[] = [
     icon: Wallet,
     filhos: [
       { label: 'Painel',       href: '/financeiro/painel',      icon: Gauge,      feature: 'financeiro' },
-      { label: 'Custos Fixos', href: '/financeiro/custos',      icon: Receipt,    feature: 'financeiro' },
+      { label: 'Custos fixos', href: '/financeiro/custos',      icon: Receipt,    feature: 'financeiro' },
       { label: 'Faturamento',  href: '/financeiro/faturamento', icon: TrendingUp, feature: 'financeiro' },
     ],
   },
@@ -92,7 +92,7 @@ function ContaBlock({
 }) {
   if (!ativo) return <div className={className}>{children}</div>;
   return (
-    <Link to="/meus-dados" title="Meus Dados" className={className} onClick={onClick}>
+    <Link to="/meus-dados" title="Meus dados" className={className} onClick={onClick}>
       {children}
     </Link>
   );
@@ -131,12 +131,17 @@ export default function Sidebar() {
   const navItems: Entrada[] = [
     ...NAV.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
       .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
-    // As cinco telas do Guru são um módulo, não uma tela: por isso viraram
-    // grupo próprio, como CRM e Financeiro, em vez de um terceiro nível dentro
-    // de Configurações — o rail é estreito e não comporta submenu de submenu.
+    // As cinco telas das plataformas de venda são um módulo, não uma tela: por
+    // isso viraram grupo próprio, como CRM e Financeiro, em vez de um terceiro
+    // nível dentro de Configurações — o rail é estreito e não comporta submenu
+    // de submenu.
+    //
+    // O grupo se chamava "Guru". Com a Kirvano entrando nas MESMAS tabelas e
+    // nas mesmas telas, o nome de uma das duas no menu diria que a outra não
+    // está ali. "Plataformas" serve às duas e à terceira, se um dia houver.
     ...(isAdmin
       ? [{
-          label: 'Guru',
+          label: 'Plataformas',
           icon: ShoppingBag,
           filhos: [
             { label: 'Produtos', href: '/admin/guru/produtos', icon: Package, soAdmin: true },

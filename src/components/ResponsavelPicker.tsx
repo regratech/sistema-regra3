@@ -185,7 +185,7 @@ export default function ResponsavelPicker({
         </span>
       </span>
     ) : (
-      <span className="text-xs text-muted-foreground">—</span>
+      <span className="text-xs text-muted-foreground">Sem responsável</span>
     );
   }
 
@@ -249,8 +249,8 @@ export default function ResponsavelPicker({
               na prática — quem lê quer saber para quem dá para passar tarefa. */}
           {workload && (
             <div className="flex items-center gap-3 border-t border-border px-3 py-2 text-[10px] text-muted-foreground">
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(142 45% 42%)' }} /> tem tarefa</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(var(--muted-foreground))' }} /> sem tarefa</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(142 45% 42%)' }} /> Tem tarefa</span>
+              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: 'hsl(var(--muted-foreground))' }} /> Sem tarefa</span>
             </div>
           )}
         </Command>

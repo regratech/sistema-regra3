@@ -117,7 +117,7 @@ async function secaoAgenda(q: QueryEmpresa, hoje: string, amanha: string): Promi
   if (eventos.length === 0) return null;
 
   const detalhe = (lista: typeof eventos) =>
-    lista.map((e) => `${e.tipo_evento?.nome ?? "Evento"} — ${e.pax_previsto ?? "?"} pax`).join("; ");
+    lista.map((e) => `${e.tipo_evento?.nome ?? "Evento"} · ${e.pax_previsto ?? "?"} pax`).join("; ");
 
   const deHoje = eventos.filter((e) => e.data === hoje);
   const deAmanha = eventos.filter((e) => e.data === amanha);
@@ -194,7 +194,7 @@ Deno.serve(async (req) => {
     const body = await req.json().catch(() => ({}));
     const instanciaNome = String(body.instancia ?? "").trim();
     const tipo = String(body.tipo ?? "").trim();
-    if (!instanciaNome) return json({ erro: "instancia obrigatória" }, 400);
+    if (!instanciaNome) return json({ erro: "instância obrigatória" }, 400);
     // Só existe o digest diário por enquanto; 'semanal' etc. ficam para a fase 2.
     if (tipo !== "diario") return json({ erro: "tipo inválido (esperado: 'diario')" }, 400);
 
@@ -257,7 +257,7 @@ Deno.serve(async (req) => {
       const secoes = [agenda, contas, parados].filter((s): s is string => Boolean(s));
       if (secoes.length === 0) continue; // nada relevante → não incomoda ninguém
 
-      const mensagem = `☀️ Bom dia! ${inst.nome_agente} — resumo de ${dataBR(hoje)}\n\n${secoes.join("\n\n")}`;
+      const mensagem = `☀️ Bom dia! ${inst.nome_agente} · resumo de ${dataBR(hoje)}\n\n${secoes.join("\n\n")}`;
       for (const telefone of telefones) envios.push({ telefone, mensagem });
     }
 

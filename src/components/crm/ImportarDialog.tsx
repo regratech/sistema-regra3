@@ -132,7 +132,7 @@ export default function ImportarDialog({
                 <p className="font-medium">{conf.erroGeral}</p>
                 {conf.colunasFaltando.length > 0 && (
                   <p className="mt-1 text-muted-foreground">
-                    Confira se a primeira linha tem exatamente estes títulos — o modelo já vem com eles.
+                    Confira se a primeira linha tem exatamente estes títulos. O modelo já vem com eles.
                   </p>
                 )}
               </div>
@@ -142,9 +142,9 @@ export default function ImportarDialog({
           {conf && !conf.erroGeral && (
             <>
               <div className="grid gap-2 sm:grid-cols-3">
-                <Resumo icone={CheckCircle2} cor="text-emerald-600" n={validas.length} rotulo="prontas para importar" />
-                <Resumo icone={AlertTriangle} cor="text-destructive" n={comErro.length} rotulo="com erro" />
-                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="repetidas (serão puladas)" />
+                <Resumo icone={CheckCircle2} cor="text-emerald-600" n={validas.length} rotulo="Prontas para importar" />
+                <Resumo icone={AlertTriangle} cor="text-destructive" n={comErro.length} rotulo="Com erro" />
+                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="Repetidas (serão puladas)" />
               </div>
 
               {(conf.exemplosIgnorados ?? 0) > 0 && (
@@ -169,7 +169,7 @@ export default function ImportarDialog({
                     {comErro.slice(0, 30).map((l) => (
                       <li key={l.linha} className="px-3 py-1.5 text-[12.5px]">
                         <span className="font-medium text-foreground">Linha {l.linha}</span>
-                        <span className="text-muted-foreground"> — {l.erros.join(' · ')}</span>
+                        <span className="text-muted-foreground"> · {l.erros.join(' · ')}</span>
                       </li>
                     ))}
                   </ul>
@@ -185,10 +185,10 @@ export default function ImportarDialog({
                 <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
                   {repetidas.length} linha(s) serão puladas para não duplicar
                   {jaCadastradas.length > 0 && (
-                    <> — <strong>{jaCadastradas.length}</strong> já {jaCadastradas.length === 1 ? 'está' : 'estão'} no cadastro</>
+                    <>: <strong>{jaCadastradas.length}</strong> já {jaCadastradas.length === 1 ? 'está' : 'estão'} no cadastro</>
                   )}
                   {repetidasNoArquivo.length > 0 && (
-                    <> {jaCadastradas.length > 0 ? 'e' : '—'} <strong>{repetidasNoArquivo.length}</strong> {repetidasNoArquivo.length === 1 ? 'se repete' : 'se repetem'} dentro do próprio arquivo (a primeira entra)</>
+                    <>{jaCadastradas.length > 0 ? ' e' : ':'} <strong>{repetidasNoArquivo.length}</strong> {repetidasNoArquivo.length === 1 ? 'se repete' : 'se repetem'} dentro do próprio arquivo (a primeira entra)</>
                   )}
                   . O resto é importado normalmente.
                 </p>

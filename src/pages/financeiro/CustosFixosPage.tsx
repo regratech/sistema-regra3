@@ -118,7 +118,7 @@ export default function CustosFixosPage() {
   useSetHeaderActions(
     podeEditar ? (
       <>
-        <Button variant="outline" onClick={() => setGerenciar(true)} title="Gerenciar categorias e sub-custos">
+        <Button variant="outline" onClick={() => setGerenciar(true)} title="Gerenciar categorias e subcustos">
           <Settings2 className="h-4 w-4" />
           <span className="hidden sm:inline">Gerenciar</span>
         </Button>
@@ -230,8 +230,8 @@ export default function CustosFixosPage() {
           */}
           <div className="ml-auto flex shrink-0 items-center rounded-lg border border-border p-0.5">
             {[
-              { v: 'mes' as const, rotulo: 'Do mês', icone: CheckSquare, dica: 'A folha do mês — lançar o que veio em cada conta' },
-              { v: 'meses' as const, rotulo: 'Mês a mês', icone: CalendarRange, dica: 'A linha do tempo — em que meses cada custo sai' },
+              { v: 'mes' as const, rotulo: 'Do mês', icone: CheckSquare, dica: 'A folha do mês: lançar o que veio em cada conta' },
+              { v: 'meses' as const, rotulo: 'Mês a mês', icone: CalendarRange, dica: 'A linha do tempo: em que meses cada custo sai' },
             ].map(({ v, rotulo, icone: Icone, dica }) => (
               <button
                 key={v}
@@ -280,14 +280,14 @@ export default function CustosFixosPage() {
               <ResumoCusto
                 rotulo="No ano"
                 valor={brl(totalAnual)}
-                dica="Quanto a estrutura custa em doze meses, pelo CADASTRO — o contrato de cada conta, não a soma de doze folhas. É o número que entra na margem de despesa fixa do método."
+                dica="Quanto a estrutura custa em doze meses, pelo cadastro (o contrato de cada conta, não a soma de doze folhas). É o número que entra na margem de despesa fixa do método."
               />
               <ResumoCusto
                 rotulo="Por dia"
                 rotuloLongo="Por dia produtivo"
                 valor={brl(diasProdutivos > 0 ? totalMensal / diasProdutivos : 0)}
                 detalhe={`${diasProdutivos} dias/mês`}
-                dica="Quanto a estrutura custa por dia trabalhado. É a despesa fixa do mês dividida pelos dias produtivos configurados — o número que mostra o peso de um dia parado."
+                dica="Quanto a estrutura custa por dia trabalhado. É a despesa fixa do mês dividida pelos dias produtivos configurados, o número que mostra o peso de um dia parado."
               />
             </div>
           )}
@@ -296,7 +296,7 @@ export default function CustosFixosPage() {
             <Vazio
               icone={Receipt}
               titulo="Nenhum custo fixo lançado"
-              descricao="As categorias e os sub-custos do método já estão prontos. Lance o valor de cada conta que chega todo mês — é isso que faz o sistema calcular seu ponto de equilíbrio."
+              descricao="As categorias e os subcustos do método já estão prontos. Lance o valor de cada conta que chega todo mês. É isso que faz o sistema calcular seu ponto de equilíbrio."
               acao={podeEditar ? (
                 <Button onClick={() => abrirNovo()}><Plus className="h-4 w-4" /> Lançar o primeiro custo</Button>
               ) : undefined}
@@ -655,7 +655,7 @@ function LinhaCusto({
         {/* No celular o valor MENSAL sobe para esta linha; no desktop ele tem
             coluna própria (ver abaixo) e este some. */}
         <span className="shrink-0 text-[12.5px] font-semibold text-foreground md:hidden" title="Peso no mês">
-          {encerrado || aComecar ? '—' : brl(valorDoMes(custo, mes, lanc))}
+          {encerrado || aComecar ? '' : brl(valorDoMes(custo, mes, lanc))}
         </span>
 
         {podeEditar && (
@@ -716,7 +716,7 @@ function LinhaCusto({
 
         {/* Coluna "no mês" — só no desktop (no celular ela está na linha 1). */}
         <p className="hidden text-right text-[12.5px] font-semibold text-foreground md:block" title="Peso no mês">
-          {encerrado || aComecar ? '—' : brl(valorDoMes(custo, mes, lanc))}
+          {encerrado || aComecar ? '' : brl(valorDoMes(custo, mes, lanc))}
         </p>
 
         <p

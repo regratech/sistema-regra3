@@ -1,6 +1,6 @@
 // Store do Calendário — lê/escreve no schema `calendario` do Supabase (Regra 3).
 // Mantém a mesma API pública que as páginas já consomem.
-import { cal, supabase } from '@/integrations/supabase/client';
+import { cal, supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { atualizarColuna, criarColuna, listarColunas } from '@/lib/colunas-store';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
@@ -1013,7 +1013,7 @@ async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promis
     if (!msg) msg = mensagemDoErro(error.message);
     if (!msg) {
       console.error(`[${fn}] erro sem mensagem legível:`, error);
-      msg = 'Falha na operação — tente de novo.';
+      msg = 'Falha na operação. Tente de novo.';
     }
     throw new Error(msg);
   }
@@ -1021,7 +1021,7 @@ async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promis
   if (msgNoCorpo) throw new Error(msgNoCorpo);
   if (data && (data as any).error) {
     console.error(`[${fn}] erro sem mensagem legível no corpo:`, data);
-    throw new Error('Falha na operação — tente de novo.');
+    throw new Error('Falha na operação. Tente de novo.');
   }
   return data;
 }
@@ -1055,7 +1055,9 @@ export const criarUsuario = (data: { name: string; email: string; groupId: strin
     name: data.name,
     email: data.email,
     group_id: data.groupId,
-    redirect_to: `${window.location.origin}/redefinir-senha`,
+    // A criar-usuario já força `origem=convite_usuario` no endereço; mandar
+    // daqui também deixa o pedido certo mesmo numa versão antiga da função.
+    redirect_to: urlDaTelaDeSenha('convite', 'convite_usuario'),
   }) as Promise<{ ok: true; user_id: string; grupo: string }>;
 
 // Define o papel do membro (Fase 2). Gravado em members.permissions.role.
@@ -1140,9 +1142,20 @@ export async function setMemberCargo(memberId: string, cargoId: string | null): 
 }
 
 // Envia e-mail de recuperação de senha para o endereço informado.
-// A entrega depende do SMTP configurado no Supabase (ver docs/EMAIL-ACTIVECAMPAIGN.md).
-export async function sendRecoveryEmail(email: string): Promise<void> {
-  const redirectTo = `${window.location.origin}/redefinir-senha`;
+// Com o gancho de envio do Supabase Auth ligado, o e-mail sai do modelo
+// "recuperar" de Configurações, E-mails; desligado, sai do SMTP e do modelo do
+// painel do Supabase (ver docs/EMAIL-ACTIVECAMPAIGN.md).
+// A tela de destino reconhece sozinha quem ainda não tem senha (marca
+// `precisa_definir_senha` da conta) e mostra "Criar minha senha" nesse caso.
+//
+// `origem` é obrigatória de propósito: é o que a subaba Enviados mostra, e um
+// botão novo que esquecesse de dizer de onde vem apareceria como "Outro".
+// Envelope da lista de usuários e da equipe: 'reenvio_envelope'. O link pedido
+// pela própria pessoa em Meus dados: 'meus_dados'.
+export async function sendRecoveryEmail(
+  email: string, origem: 'reenvio_envelope' | 'meus_dados',
+): Promise<void> {
+  const redirectTo = urlDaTelaDeSenha(undefined, origem);
   const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
   if (error) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

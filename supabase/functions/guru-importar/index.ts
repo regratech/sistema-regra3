@@ -154,6 +154,9 @@ async function gravarLote(
 ): Promise<{ vendas: number; compradores: number }> {
   const compradores = new Map<string, Record<string, unknown>>();
   const linhas: Array<Record<string, unknown>> = [];
+  // E-mail sem id de contato já resolvido neste lote: a mesma pessoa em várias
+  // vendas custa uma consulta só.
+  const porEmail = new Map<string, string | null>();
 
   for (const v of vendas) {
     const contato = obj(v.contact);
@@ -165,14 +168,38 @@ async function gravarLote(
     const email = texto(contato.email);
     // Chave do comprador: o id do Guru quando existe; senão o e-mail, que é o
     // que de fato identifica a pessoa para o painel.
-    const compradorId = texto(contato.id) ?? (email ? `email:${email.toLowerCase()}` : null);
+    const chaveEmail = email ? `email:${email.toLowerCase()}` : null;
+    let compradorId = texto(contato.id) ?? chaveEmail;
     const transacaoId = texto(v.id);
     if (!transacaoId || !compradorId) continue;
+
+    // Sem id de contato, a mesma resolução do processador: se o e-mail já é de
+    // um contato do Guru, a venda vai para ele (decisão do dono em 14/09/2026,
+    // "junta pelo e-mail"). Falhou a consulta: fica a chave `email:` de sempre
+    // e a fusão do fim da rodada junta.
+    let linhaExistente = false;
+    if (!texto(contato.id) && email && chaveEmail) {
+      if (!porEmail.has(chaveEmail)) {
+        const { data: achado, error: errAchado } = await admin.schema(CAL)
+          .rpc("guru_comprador_por_email", { p_email: email });
+        if (errAchado) console.error("guru-importar: não achou o comprador pelo e-mail.", errAchado.message);
+        porEmail.set(chaveEmail, !errAchado && typeof achado === "string" && achado ? achado : null);
+      }
+      const achado = porEmail.get(chaveEmail);
+      if (achado && achado !== chaveEmail) {
+        compradorId = achado;
+        linhaExistente = true;
+      }
+    }
 
     const docBruto = String(contato.doc ?? "").replace(/\D/g, "");
     const docHash = docBruto && pepper ? await sha256(`${docBruto}:${pepper}`) : null;
 
-    if (!compradores.has(compradorId)) {
+    // A linha achada pelo e-mail é de outro contato que já existe: NÃO entra no
+    // upsert, que reescreveria nome, telefone e doc_hash dele (doc_hash com
+    // null, inclusive) com o que veio numa venda sem id de contato. Ela já
+    // existe, então a chave estrangeira da venda está atendida.
+    if (!linhaExistente && !compradores.has(compradorId)) {
       // A DATA DE INSCRIÇÃO não vem na venda: ela mora no cadastro do contato.
       // Primeiro tentamos o que veio junto (custo zero); só então gastamos uma
       // chamada, e com ORÇAMENTO — numa reimportação do histórico inteiro seriam
@@ -388,7 +415,7 @@ async function importarContatos(
         campos,
         recado: gravados
           ? "Data de inscrição preenchida. Nenhuma conta foi criada e nenhum e-mail foi enviado."
-          : "Terminou sem gravar nada — provavelmente o campo de data tem outro nome. Rode com { sonda: true }.",
+          : "Terminou sem gravar nada: provavelmente o campo de data tem outro nome. Rode com { sonda: true }.",
       };
     }
     cursor = proximo;
@@ -471,6 +498,7 @@ Deno.serve(async (req) => {
     let terminou = false;
     let erro: string | null = null;
     let nestaChamada = 0;
+    let compradoresNestaChamada = 0;
     // Quantas idas à API do Guru esta chamada pode gastar buscando data de
     // inscrição de comprador novo. 40 cobre com folga o uso real do botão
     // "Buscar vendas novas" (poucos compradores em 30 dias) e impede que uma
@@ -493,6 +521,7 @@ Deno.serve(async (req) => {
           const g = await gravarLote(admin, lote, pepper, token, orcamentoDeContatos);
           totalVendas += g.vendas;
           nestaChamada += g.vendas;
+          compradoresNestaChamada += g.compradores;
         } catch (e) {
           // Para aqui e SALVA o progresso. Continuar depois de um lote recusado
           // acumularia buraco no meio do histórico sem ninguém notar.
@@ -507,6 +536,31 @@ Deno.serve(async (req) => {
       } else {
         cursor = null;                    // janela esgotada: recua no tempo
         fim = ini;
+      }
+    }
+
+    // A rodada gravou contato do Guru: algum deles pode ser a mesma pessoa de
+    // uma linha `email:` que já estava aqui (compra no Kirvano antes de virar
+    // contato do Guru). Uma fusão só, no fim, e não por lote: ela varre os
+    // e-mails de uma vez e, sem nada para juntar, não escreve nada. Fica ANTES
+    // dos totais e do resumo para os dois já saírem com a pessoa contada uma
+    // vez. Falhar aqui não desfaz a importação: log e segue.
+    if (compradoresNestaChamada > 0) {
+      try {
+        const { data: unido, error: errUnir } = await admin.schema(CAL)
+          .rpc("guru_unir_compradores_por_email", { p_email: null });
+        if (errUnir) {
+          console.error("guru-importar: não juntou compradores pelo e-mail.", errUnir.message);
+        } else if (Number(obj(unido).conflitos ?? 0) > 0) {
+          // A fusão manteve a conta do contato do Guru e descartou a outra. O
+          // retorno é o único registro disso: sem este log ninguém ficaria sabendo.
+          console.error("guru-importar: a fusão pelo e-mail achou contas diferentes nas duas linhas e manteve a do contato do Guru.",
+            JSON.stringify(obj(unido).conflitos_detalhe ?? []));
+        }
+      } catch (e) {
+        // Sem este catch, um erro de rede aqui pularia a gravação do progresso
+        // logo abaixo, e a próxima chamada recomeçaria de onde já tinha passado.
+        console.error("guru-importar: não juntou compradores pelo e-mail.", String((e as Error)?.message ?? e));
       }
     }
 

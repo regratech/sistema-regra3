@@ -17,7 +17,8 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 // TabsContent e a entrada no menu lateral.
 import GruposAcesso from '@/components/admin/GruposAcesso';
 import ClientesOfertas from '@/components/admin/ClientesOfertas';
-import ModelosDeEmail from '@/components/admin/ModelosDeEmail';
+import EmailsAba from '@/components/admin/EmailsAba';
+import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import GruposDoUsuarioDialog from '@/components/admin/GruposDoUsuarioDialog';
@@ -103,7 +104,7 @@ export default function AdminPage() {
     setNovoBusy(true);
     try {
       const r = await criarUsuario({ name: novoName.trim(), email: novoEmail.trim(), groupId: novoGrupo });
-      toast.success(`Convite enviado para ${novoEmail.trim()} — grupo ${r.grupo}.`);
+      toast.success(`Convite enviado para ${novoEmail.trim()} (grupo ${r.grupo}).`);
       setNovoOpen(false);
       qc.invalidateQueries({ queryKey: ['admin-owners'] });
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
@@ -111,6 +112,10 @@ export default function AdminPage() {
       toast.error((e as Error).message || 'Erro ao criar o usuário');
     } finally {
       setNovoBusy(false);
+      // O convite fica registrado na auditoria (Configurações, E-mails,
+      // Enviados), tenha saído ou não: a lista de lá não pode mostrar a foto
+      // de antes do clique.
+      qc.invalidateQueries({ queryKey: CHAVE_EMAIL_ENVIOS });
     }
   };
 
@@ -118,12 +123,13 @@ export default function AdminPage() {
     if (!o.email) { toast.error('Usuário sem e-mail'); return; }
     setRecoveryBusy(o.user_id);
     try {
-      await sendRecoveryEmail(o.email);
+      await sendRecoveryEmail(o.email, 'reenvio_envelope');
       toast.success(`E-mail de recuperação enviado para ${o.email}`);
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar e-mail');
     } finally {
       setRecoveryBusy(null);
+      qc.invalidateQueries({ queryKey: CHAVE_EMAIL_ENVIOS });
     }
   };
 
@@ -210,8 +216,8 @@ export default function AdminPage() {
     if (n.has(id)) n.delete(id); else n.add(id);
     return n;
   });
-  const fmt = (iso?: string) => { try { return iso ? format(parseISO(iso), 'dd/MM/yyyy') : '—'; } catch { return '—'; } };
-  const label = (name: string | null, email: string | null) => name || email || '—';
+  const fmt = (iso?: string) => { try { return iso ? format(parseISO(iso), 'dd/MM/yyyy') : ''; } catch { return ''; } };
+  const label = (name: string | null, email: string | null) => name || email || 'Sem nome';
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
@@ -242,7 +248,7 @@ export default function AdminPage() {
                   className="min-w-0 flex-1 text-sm font-medium sm:w-[190px] sm:flex-none"
                   options={[
                     { value: 'recent', label: 'Mais recentes' },
-                    { value: 'name', label: 'Nome (A–Z)' },
+                    { value: 'name', label: 'Nome (A a Z)' },
                     { value: 'members', label: 'Mais membros' },
                   ]}
                 />
@@ -260,7 +266,7 @@ export default function AdminPage() {
         </TabsContent>
 
         <TabsContent value="emails" className="pt-4">
-          <ModelosDeEmail />
+          <EmailsAba />
         </TabsContent>
 
         <TabsContent value="guru" className="pt-4">
@@ -282,12 +288,13 @@ export default function AdminPage() {
             <table className="w-full table-fixed text-sm sm:table-auto">
               <thead>
                 <tr className="border-b border-border bg-muted/50 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {/* Em tela estreita o e-mail entra embaixo do nome e as
-                      colunas de apoio saem — o essencial é quem é e o grupo. */}
+                  {/* Em tela estreita o e-mail e o grupo de acesso entram
+                      embaixo do nome e as colunas de apoio saem: o essencial é
+                      quem é e o que enxerga. */}
                   <th className="w-7 px-1 py-2.5 sm:w-8 sm:px-4"></th>
-                  <th className="w-[44%] px-2 py-2.5 sm:w-auto">Usuário</th>
+                  <th className="px-2 py-2.5">Usuário</th>
                   <th className="hidden px-4 py-2.5 lg:table-cell">E-mail</th>
-                  <th className="px-2 py-2.5 sm:px-4">Grupo de acesso</th>
+                  <th className="hidden px-4 py-2.5 sm:table-cell">Grupo de acesso</th>
                   <th className="hidden px-4 py-2.5 text-center sm:table-cell">Membros</th>
                   <th className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">Criado em</th>
                   <th className="w-[72px] px-1 py-2.5 text-right sm:w-auto sm:px-4">Ações</th>
@@ -300,11 +307,70 @@ export default function AdminPage() {
                   visible.map((o) => {
                     const count = membersByOwner[o.user_id]?.length ?? 0;
                     const opened = isOpen(o.user_id);
+                    const meus: Vinculo[] = vinculos[o.user_id] ?? [];
+                    const vigentes = meus.filter(vinculoVigente);
+                    const nFn = unirFuncionalidades(meus, grupos).size;
+                    const proximo = vigentes
+                      .map((v) => v.data_fim).filter(Boolean).sort()[0] as string | undefined;
+                    // O bloco do grupo de acesso é desenhado uma vez e mora em
+                    // DOIS lugares: na coluna própria do `sm` para cima e embaixo
+                    // do nome no celular. Com a coluna no celular sobravam uns
+                    // 80px para ele, e o nome do grupo virava "Or...".
+                    const acesso = (
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          onClick={() => setAcessosDe(o)}
+                          title={`Gerenciar os acessos de ${label(o.name, o.email)}`}
+                          className="glass-input flex w-full min-w-0 flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:border-primary/40 sm:w-[190px]"
+                        >
+                          {/* Vale o EFEITO, não o nome do grupo: quem está só no
+                              "Nenhum" tem um vínculo, mas não enxerga nada.
+                              Mostrar o chip laranja ali dizia o contrário do
+                              que acontece. */}
+                          {nFn === 0 ? (
+                            <span className="text-[12.5px] font-medium text-muted-foreground">Sem acesso</span>
+                          ) : (
+                            <span className="flex w-full flex-wrap gap-1">
+                              {vigentes.slice(0, 2).map((v) => (
+                                <span key={v.group_id}
+                                  className="truncate rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+                                  {grupos.find((g) => g.id === v.group_id)?.name ?? 'Grupo removido'}
+                                </span>
+                              ))}
+                              {vigentes.length > 2 && (
+                                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                                  +{vigentes.length - 2}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                          {/* A soma é o que interessa: dois grupos podem abrir
+                              menos que um, e o número não mente. */}
+                          <span className="text-[10.5px] text-muted-foreground">
+                            {nFn === 0
+                              ? (vigentes.length ? 'Nenhuma funcionalidade' : 'Nenhum grupo')
+                              : `${nFn} funcionalidade${nFn === 1 ? '' : 's'}`}
+                            {proximo && ` · até ${fmt(proximo)}`}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          title={`Tirar todo o acesso de ${label(o.name, o.email)}`}
+                          onClick={() => setRevogando(o)}
+                          className={`shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive ${
+                            vigentes.length === 0 ? 'invisible' : ''
+                          }`}
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    );
                     return (
                       <Fragment key={o.user_id}>
                         <tr onClick={() => toggle(o.user_id)}
                           className={`cursor-pointer border-b border-border/60 transition-colors hover:bg-primary/[0.03] ${opened ? 'bg-primary/[0.04]' : ''}`}>
-                          <td className="px-4 py-3">
+                          <td className="px-1 py-3 sm:px-4">
                             <ChevronRight className={`h-4 w-4 text-muted-foreground transition-transform ${opened ? 'rotate-90' : ''}`} />
                           </td>
                           <td className="px-2 py-3">
@@ -317,72 +383,16 @@ export default function AdminPage() {
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <span className="block truncate font-medium text-foreground">{o.name || '—'}</span>
+                                <span className="block truncate font-medium text-foreground">{o.name || ''}</span>
                                 {/* O e-mail vem para cá quando a coluna dele sai */}
-                                <span className="block truncate text-xs text-muted-foreground lg:hidden">{o.email || '—'}</span>
+                                <span className="block truncate text-xs text-muted-foreground lg:hidden">{o.email || ''}</span>
                               </div>
                             </div>
+                            {/* No celular o grupo de acesso mora aqui, com a largura toda. */}
+                            <div className="mt-2 sm:hidden">{acesso}</div>
                           </td>
-                          <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{o.email || '—'}</td>
-                          <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                            {(() => {
-                              const meus: Vinculo[] = vinculos[o.user_id] ?? [];
-                              const vigentes = meus.filter(vinculoVigente);
-                              const nFn = unirFuncionalidades(meus, grupos).size;
-                              const proximo = vigentes
-                                .map((v) => v.data_fim).filter(Boolean).sort()[0] as string | undefined;
-                              return (
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setAcessosDe(o)}
-                                    title={`Gerenciar os acessos de ${label(o.name, o.email)}`}
-                                    className="glass-input flex w-full min-w-0 flex-col items-start gap-0.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:border-primary/40 sm:w-[190px]"
-                                  >
-                                    {/* Vale o EFEITO, não o nome do grupo: quem
-                                        está só no "Nenhum" tem um vínculo, mas
-                                        não enxerga nada — mostrar o chip laranja
-                                        ali dizia o contrário do que acontece. */}
-                                    {nFn === 0 ? (
-                                      <span className="text-[12.5px] font-medium text-muted-foreground">Sem acesso</span>
-                                    ) : (
-                                      <span className="flex w-full flex-wrap gap-1">
-                                        {vigentes.slice(0, 2).map((v) => (
-                                          <span key={v.group_id}
-                                            className="truncate rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
-                                            {grupos.find((g) => g.id === v.group_id)?.name ?? '—'}
-                                          </span>
-                                        ))}
-                                        {vigentes.length > 2 && (
-                                          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                                            +{vigentes.length - 2}
-                                          </span>
-                                        )}
-                                      </span>
-                                    )}
-                                    {/* A soma é o que interessa: dois grupos podem
-                                        abrir menos que um, e o número não mente. */}
-                                    <span className="text-[10.5px] text-muted-foreground">
-                                      {nFn === 0
-                                        ? (vigentes.length ? 'nenhuma funcionalidade' : 'nenhum grupo')
-                                        : `${nFn} funcionalidade${nFn === 1 ? '' : 's'}`}
-                                      {proximo && ` · até ${fmt(proximo)}`}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title={`Tirar todo o acesso de ${label(o.name, o.email)}`}
-                                    onClick={() => setRevogando(o)}
-                                    className={`rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive ${
-                                      vigentes.length === 0 ? 'invisible' : ''
-                                    }`}
-                                  >
-                                    <X className="h-4 w-4" />
-                                  </button>
-                                </div>
-                              );
-                            })()}
-                          </td>
+                          <td className="hidden px-4 py-3 text-muted-foreground lg:table-cell">{o.email || ''}</td>
+                          <td className="hidden px-4 py-3 sm:table-cell">{acesso}</td>
                           <td className="hidden px-4 py-3 text-center sm:table-cell">
                             <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">
                               <Users className="h-3 w-3" /> {count}
@@ -519,7 +529,7 @@ export default function AdminPage() {
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 E-mail (login)
-                <InfoDica rotulo="Sobre: E-mail (login)">O e-mail é o login do usuário e será atualizado na conta.</InfoDica>
+                <InfoDica rotulo="Sobre: e-mail (login)">O e-mail é o login do usuário e será atualizado na conta.</InfoDica>
               </label>
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
                 placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />

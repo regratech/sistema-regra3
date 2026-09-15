@@ -21,10 +21,10 @@ export default function AppHeader() {
   };
 
   const links = [
-    { label: 'Ver Campanhas', href: '/eventos' },
-    { label: 'Próximas Ações', href: '/proximas-acoes' },
+    { label: 'Ver campanhas', href: '/eventos' },
+    { label: 'Próximas ações', href: '/proximas-acoes' },
     { label: 'Soluções Regra 3', href: '/nossas-solucoes' },
-    { label: 'Meus Dados', href: '/meus-dados' },
+    { label: 'Meus dados', href: '/meus-dados' },
   ];
 
   React.useEffect(() => {

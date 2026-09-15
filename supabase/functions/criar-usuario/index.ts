@@ -2,10 +2,12 @@
 //
 // Cria a conta de um novo cliente (dono/buffet) a partir do painel do admin.
 // Ninguém digita senha aqui: o Supabase manda um e-mail de convite e a própria
-// pessoa escolhe a senha ao abrir o link. Por isso o e-mail de boas-vindas
-// deste fluxo sai pelo SMTP do Supabase (template "Invite user") e não pela
-// automação do ActiveCampaign — o link é credencial de uso único e não pode
-// passar por ferramenta de marketing.
+// pessoa escolhe a senha ao abrir o link. O e-mail de boas-vindas deste fluxo
+// sai pelo Auth, nunca pela automação do ActiveCampaign: o link é credencial de
+// uso único e não pode passar por ferramenta de marketing. Com o gancho de envio
+// do Auth ligado (Edge Function email-auth-hook), ele sai do modelo "convite"
+// de Configurações, E-mails, e vira linha na subaba Enviados; com o gancho
+// desligado, sai pelo SMTP do Supabase (template "Invite user").
 //
 // O grupo de acesso é OBRIGATÓRIO: é ele que define o que o cliente enxerga.
 // Criar conta sem grupo deixaria a pessoa caindo no grupo padrão sem decisão
@@ -14,6 +16,7 @@
 // Autorização: SOMENTE admin.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { marcarQuemDisparou } from "../_shared/email.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -91,9 +94,29 @@ Deno.serve(async (req) => {
     // desenvolvimento isso seria `http://localhost:...` — e um cliente real
     // receberia um link que não abre na máquina dele. Só aceitamos https;
     // fora isso vale APP_URL (segredo da função).
+    //
+    // `tipo=convite` vai na query porque a query sobrevive ao redirecionamento
+    // de erro do Supabase (link vencido ou já aberto pela prévia do e-mail) e o
+    // hash com `type=invite` não. Sem ela, o convidado que abria um link vencido
+    // lia o recado de recuperação de senha. Entra aqui, e não só no app, para
+    // valer também com a versão do site que ainda não manda o parâmetro.
+    //
+    // `origem=convite_usuario` é o rótulo da subaba Enviados: o gancho de envio
+    // do Auth lê a origem deste endereço (o Auth não repassa quem pediu). A tela
+    // /redefinir-senha ignora o parâmetro.
     const appUrl = (Deno.env.get("APP_URL") ?? "https://regramais.regra3.com.br").replace(/\/+$/, "");
     const pedido = String(body.redirect_to ?? "").trim();
-    const redirectTo = pedido.startsWith("https://") ? pedido : `${appUrl}/redefinir-senha`;
+    let redirectTo = `${appUrl}/redefinir-senha?tipo=convite&origem=convite_usuario`;
+    if (pedido.startsWith("https://")) {
+      try {
+        const destino = new URL(pedido);
+        destino.searchParams.set("tipo", "convite");
+        destino.searchParams.set("origem", "convite_usuario");
+        redirectTo = destino.toString();
+      } catch {
+        /* endereço malformado: fica o padrão */
+      }
+    }
 
     if (!email) return json({ error: "Informe o e-mail." }, 400);
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "E-mail inválido." }, 400);
@@ -106,6 +129,10 @@ Deno.serve(async (req) => {
       .select("id, name").eq("id", grupoId).maybeSingle();
     if (gErr) return json({ error: gErr.message }, 500);
     if (!grupo) return json({ error: "Grupo de acesso não encontrado." }, 400);
+
+    // `desde` marca o instante do pedido, com folga para relógio: é por ele que
+    // a linha da auditoria gravada pelo gancho é achada logo depois do convite.
+    const desde = new Date(Date.now() - 5_000).toISOString();
 
     // Convite: cria a conta e manda o e-mail com o link para a pessoa definir a
     // senha. `app: 'calendario'` mantém o padrão das outras contas do sistema.
@@ -120,6 +147,12 @@ Deno.serve(async (req) => {
     if (invErr || !convidado?.user) return json({ error: traduz(invErr?.message ?? "") }, 400);
 
     const novoId = convidado.user.id;
+
+    // Quem clicou, na linha que o gancho gravou (ele não sabe quem foi). Com o
+    // gancho desligado não há linha e nada acontece. Nunca derruba a criação.
+    await marcarQuemDisparou(admin, {
+      para: email, origem: "convite_usuario", disparadoPor: caller.user.id, desde,
+    });
 
     // Vínculo com o grupo. Se falhar, desfaz a conta: melhor não existir do que
     // existir com acesso indefinido.

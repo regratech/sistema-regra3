@@ -467,7 +467,7 @@ export default function EventosPage() {
         open={!!duplicateTarget}
         onOpenChange={(open) => { if (!open) setDuplicateTarget(null); }}
         title="Nome do evento duplicado"
-        defaultValue={duplicateTarget ? `${duplicateTarget.name} (Cópia)` : ''}
+        defaultValue={duplicateTarget ? `${duplicateTarget.name} (cópia)` : ''}
         onConfirm={handleDuplicateWithName}
         placeholder="Digite o nome do novo evento..."
       />

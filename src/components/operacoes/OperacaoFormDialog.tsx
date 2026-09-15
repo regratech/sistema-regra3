@@ -188,7 +188,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
               editando
                 ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
                 : inicial
-                  ? 'Dados trazidos do negócio fechado. Confira a data e escolha o tipo — é ele que define o checklist.'
+                  ? 'Dados trazidos do negócio fechado. Confira a data e escolha o tipo: é ele que define o checklist.'
                   : 'O checklist do tipo escolhido é criado junto com a operação.'
             }
           >
@@ -212,7 +212,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
             {editando ? (
               <p
                 className="glass-input flex h-9 cursor-not-allowed items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground"
-                title="O tipo não muda depois de criada — ele define o checklist da operação."
+                title="O tipo não muda depois de criada: ele define o checklist da operação."
               >
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: tipos.find((x) => x.key === tipoKey)?.color ?? COR_TIPO_PADRAO }} />

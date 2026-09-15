@@ -146,7 +146,7 @@ export default function AssistenteWidget() {
   if (!user) return null;
 
   const vazio = linhas.length === 0 && !parcial;
-  const fmt = (iso: string) => { try { return format(parseISO(iso), 'dd/MM/yyyy'); } catch { return '—'; } };
+  const fmt = (iso: string) => { try { return format(parseISO(iso), 'dd/MM/yyyy'); } catch { return 'data desconhecida'; } };
 
   return (
     <>

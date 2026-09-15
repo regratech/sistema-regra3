@@ -67,7 +67,7 @@ export default function ChamadosAdmin() {
     }
   };
 
-  const fmt = (iso: string) => { try { return format(parseISO(iso), 'dd/MM/yyyy HH:mm'); } catch { return '—'; } };
+  const fmt = (iso: string) => { try { return format(parseISO(iso), 'dd/MM/yyyy HH:mm'); } catch { return ''; } };
   const abertos = tickets.filter((t) => t.status === 'aberto').length;
 
   if (isLoading) {
@@ -111,7 +111,7 @@ export default function ChamadosAdmin() {
             {visiveis.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-4 py-10 text-center text-muted-foreground">
-                  Nenhum chamado {filtro === 'todos' ? '' : `com status "${STATUS_LABEL[filtro as StatusTicket]}"`}.
+                  Nenhum chamado{filtro === 'todos' ? '' : ` com status "${STATUS_LABEL[filtro as StatusTicket]}"`}.
                 </td>
               </tr>
             ) : (
@@ -119,7 +119,7 @@ export default function ChamadosAdmin() {
                 <tr key={t.id} className="border-b border-border/60 transition-colors hover:bg-primary/[0.03]">
                   <td className="px-4 py-3 font-medium text-foreground">{t.assunto}</td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {t.autor_nome || t.autor_email || '—'}
+                    {t.autor_nome || t.autor_email || ''}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">{fmt(t.created_at)}</td>
                   <td className="px-4 py-3">

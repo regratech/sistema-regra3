@@ -88,7 +88,7 @@ export default function CargosDialog({
               <Briefcase className="h-4 w-4 shrink-0 text-primary" />
               Cargos da equipe
               <InfoDica rotulo="Para que servem os cargos">
-                <p>O cargo diz <strong>o que a pessoa faz</strong> no buffet — Comercial, Cozinha, Marketing.</p>
+                <p>O cargo diz <strong>o que a pessoa faz</strong> no buffet (Comercial, Cozinha, Marketing).</p>
                 <p className="mt-2">Não confunda com a <strong>permissão</strong>, que diz o que ela pode mexer no sistema (só ler, editar ou administrar a equipe).</p>
                 <p className="mt-2">Apagar um cargo não remove ninguém: quem estava nele fica sem cargo.</p>
               </InfoDica>

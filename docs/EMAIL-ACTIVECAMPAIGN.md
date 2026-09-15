@@ -113,36 +113,17 @@ mas confira o limite de e-mails/hora antes de um lote grande de convites.
 
 ### Template em português
 
-**Authentication → Email Templates → "Reset Password"**. Assunto:
+O HTML **não mora mais neste guia**: a versão que vale está no repositório, com a
+marca, o texto revisado e a linha de suporte (suporte@regra3.com.br). Copiar daqui
+um modelo antigo fazia o e-mail sair sem essas coisas.
 
-```
-Redefinir sua senha — Sistema Regra 3
-```
+| Template do painel (**Authentication → Email Templates**) | Arquivo para colar | Assunto |
+|---|---|---|
+| **Reset Password** | `supabase/emails/recuperar-senha.html` | `Redefinir sua senha · Sistema Regra 3` |
+| **Invite user** | `supabase/emails/convite-boas-vindas.html` | `Bem-vindo(a) ao Sistema Regra 3: crie sua senha` |
 
-Corpo (mantenha o `{{ .ConfirmationURL }}` — é ele que vira o link):
-
-```html
-<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px;color:#1f2937;line-height:1.6;max-width:520px;margin:0 auto;padding:24px">
-  <h1 style="font-size:20px;margin:0 0 16px">Redefinir sua senha</h1>
-  <p style="margin:0 0 16px">
-    Recebemos um pedido para redefinir a senha da sua conta no <strong>Sistema Regra 3</strong>.
-  </p>
-  <p style="margin:0 0 24px">
-    <a href="{{ .ConfirmationURL }}"
-       style="display:inline-block;background:#111827;color:#fff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600">
-      Criar uma nova senha
-    </a>
-  </p>
-  <p style="margin:0 0 16px;color:#6b7280;font-size:13px">
-    O link vale por 1 hora e só pode ser usado uma vez.
-    Se não foi você que pediu, é só ignorar este e-mail — sua senha continua a mesma.
-  </p>
-  <p style="margin:0;color:#9ca3af;font-size:12px">
-    Se o botão não funcionar, copie e cole no navegador:<br>
-    <span style="word-break:break-all">{{ .ConfirmationURL }}</span>
-  </p>
-</div>
-```
+Cole o arquivo inteiro (o comentário do topo pode ir junto, o e-mail não mostra) e
+mantenha o `{{ .ConfirmationURL }}`: é ele que vira o link.
 
 ---
 
@@ -203,7 +184,10 @@ supabase secrets set AC_API_URL=https://suaconta.api-us1.com AC_API_KEY=cole-a-c
 
 Sugestão de conteúdo do e-mail: o que o sistema resolve, o link para entrar
 (`https://SEU-DOMINIO/login`), e o aviso de que a senha inicial foi definida por
-quem criou o acesso e pode ser trocada em **Meus dados**.
+quem criou o acesso e pode ser trocada em **Meus dados**. No fim, antes do
+rodapé, a mesma linha de suporte dos outros e-mails do sistema:
+"Precisa de ajuda? Fale com a nossa equipe pelo e-mail suporte@regra3.com.br."
+(com o endereço clicável, `mailto:suporte@regra3.com.br`).
 
 ---
 

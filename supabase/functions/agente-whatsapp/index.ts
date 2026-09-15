@@ -205,7 +205,7 @@ function promptAtendimento(p: {
     ? `Se as orientações do buffet (abaixo) trouxerem faixas de preço, você pode citar a
   faixa correspondente; fora isso, explique que o orçamento é personalizado.`
     : `Explique que o orçamento é personalizado, feito sob medida para o evento, e que a
-  equipe envia a proposta — não cite nenhum valor nem faixa.`;
+  equipe envia a proposta. Não cite nenhum valor nem faixa.`;
 
   const extra = p.instrucoesExtra?.trim()
     ? `\n\nORIENTAÇÕES DO BUFFET (definidas pelo administrador):\n${p.instrucoesExtra.trim()}`
@@ -221,8 +221,8 @@ tipo de evento, data pretendida, número de convidados, local e faixa de investi
 
 REGRAS
 - Tom acolhedor e mensagens curtas, como uma conversa real de WhatsApp.
-- A pessoa citou uma data? Use consultar_disponibilidade antes de responder — e
-  responda apenas "temos disponibilidade" ou "preciso confirmar com a equipe".
+- A pessoa citou uma data? Use consultar_disponibilidade antes de responder.
+  Responda apenas "temos disponibilidade" ou "preciso confirmar com a equipe".
   NUNCA cite outros eventos, clientes ou qualquer detalhe da agenda.
 - Assim que souber o nome do interessado, chame registrar_lead com tudo o que ele
   já contou. Não anuncie o cadastro nem repita na mesma conversa.
@@ -325,7 +325,7 @@ const TOOLS_GESTOR_ESCRITA = [
 const TOOLS_ATENDIMENTO = [
   ferramenta(
     "consultar_disponibilidade",
-    "Verifica se uma data tem agenda livre no buffet. Retorna apenas 'disponivel' ou 'consultar' — nunca detalhes.",
+    "Verifica se uma data tem agenda livre no buffet. Retorna apenas 'disponivel' ou 'consultar', nunca detalhes.",
     { data: dataProp("Data do evento desejada") },
     ["data"],
   ),
@@ -580,7 +580,7 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
             valor_estimado: Number.isFinite(Number(args.valor_estimado)) && args.valor_estimado != null
               ? Number(args.valor_estimado)
               : null,
-            titulo: args.tipo_evento ? `${nome} — ${String(args.tipo_evento).trim()}` : nome,
+            titulo: args.tipo_evento ? `${nome} · ${String(args.tipo_evento).trim()}` : nome,
           })
           .select("id")
           .single();
@@ -640,7 +640,7 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
       // ── Atendimento (lead/cliente final) ─────────────────────────────
       case "consultar_disponibilidade": {
         const data = validarData(args.data);
-        if (!data) return { erro: "Data inválida — use o formato AAAA-MM-DD." };
+        if (!data) return { erro: "Data inválida. Use o formato AAAA-MM-DD." };
         // Privacidade: só a contagem decide; NENHUM detalhe de evento sai daqui.
         const { count, error } = await q
           .ler("fato_evento", "id", { count: "exact", head: true })
@@ -671,7 +671,7 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
             etapa_funil: etapa,
             data_desejada: dataDesejada,
             pax_estimado: pax,
-            titulo: args.tipo_evento ? `${nome} — ${String(args.tipo_evento).trim()}` : nome,
+            titulo: args.tipo_evento ? `${nome} · ${String(args.tipo_evento).trim()}` : nome,
             // Não existe coluna de faixa em fato_lead: fica registrada no texto.
             observacoes: faixa ? `Faixa de investimento informada no WhatsApp: ${faixa}` : null,
           })

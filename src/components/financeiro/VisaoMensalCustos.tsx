@@ -143,14 +143,14 @@ export default function VisaoMensalCustos({
             <InfoDica rotulo="Sobre: recorrente">
               O que sai todo mês, com as contas de outras frequências já convertidas
               (um IPTU anual de R$ 1.200 entra como R$ 100). Esta parte não muda de
-              mês para mês — por isso ela aparece somada, sem detalhe.
+              mês para mês. Por isso ela aparece somada, sem detalhe.
             </InfoDica>
           </span>
           <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
             Parcelas
             <InfoDica rotulo="Sobre: parcelas">
               As parcelas que vencem exatamente neste mês. É esta coluna que faz o
-              total subir e descer — e ela zera quando o parcelamento acaba.
+              total subir e descer. Ela zera quando o parcelamento acaba.
             </InfoDica>
           </span>
           <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -233,7 +233,7 @@ export default function VisaoMensalCustos({
                             : 'bg-success/15 text-success',
                         )}
                         title={!l.lancado
-                          ? 'Estimado pelo cadastro — este mês ainda não foi lançado'
+                          ? 'Estimado pelo cadastro: este mês ainda não foi lançado'
                           : l.faltando > 0
                             ? `${l.faltando} conta(s) na folha ainda sem valor; elas entram pelo valor de referência`
                             : 'Todas as contas da folha têm valor'}
@@ -250,7 +250,7 @@ export default function VisaoMensalCustos({
                     'hidden text-right text-[13px] md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2',
                     l.parcelado > 0 ? 'font-medium text-foreground' : 'text-muted-foreground/50',
                   )}>
-                    {l.parcelado > 0 ? brl(l.parcelado) : '—'}
+                    {l.parcelado > 0 ? brl(l.parcelado) : ''}
                   </span>
 
                   <span className="text-right text-[13.5px] font-bold text-foreground md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2">
@@ -261,7 +261,7 @@ export default function VisaoMensalCustos({
                       alivia (ou aperta) sem obrigar a comparar dois números. */}
                   <span className="col-span-2 text-right text-[11.5px] md:col-span-1 md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2 md:text-[12px]">
                     {l.variacao === 0 ? (
-                      <span className="text-muted-foreground/50">—</span>
+                      ''
                     ) : l.variacao < 0 ? (
                       /*
                         VERDE quando cai, VERMELHO quando sobe.

@@ -111,7 +111,7 @@ export default function ParametrosDialog({
           <Campo
             label="Margem de contribuição (%)"
             className="justify-between"
-            dica="Do que entra de uma venda, quanto sobra depois de pagar os custos VARIÁVEIS daquele evento (alimentos, staff, descartáveis, locação). É esta sobra que paga a despesa fixa e vira lucro. O método parte de 50%."
+            dica="Do que entra de uma venda, quanto sobra depois de pagar os custos variáveis daquele evento (alimentos, staff, descartáveis, locação). É esta sobra que paga a despesa fixa e vira lucro. O método parte de 50%."
           >
             {numero(mc, setMc, 1, 100, 0.5)}
           </Campo>
@@ -143,7 +143,7 @@ export default function ParametrosDialog({
           <Campo
             label="Ticket médio de referência"
             className="col-span-2"
-            dica="Valor médio de um evento seu. Deixe zerado para o painel usar o valor médio REAL do período faturado — informe um número aqui só quando quiser planejar com outro patamar. O botão ao lado preenche o campo com o real da empresa, para partir dele."
+            dica="Valor médio de um evento seu. Deixe zerado para o painel usar o valor médio real do período faturado. Informe um número aqui só quando quiser planejar com outro patamar. O botão ao lado preenche o campo com o real da empresa, para partir dele."
           >
             <div className="flex flex-wrap items-center gap-2">
               {/* Campo vazio = "seguindo o real" — e o real aparece DENTRO do

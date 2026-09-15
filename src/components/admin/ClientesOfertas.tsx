@@ -2,40 +2,192 @@
 //
 // UMA LINHA POR OFERTA APROVADA. O mesmo cliente aparece quantas vezes comprou
 // — é essa a pergunta que a tela responde ("quem tem direito a quê"), diferente
-// da lista de clientes do Guru, que é uma linha por pessoa com o resumo.
+// da lista de clientes das plataformas, que é uma linha por pessoa com o resumo.
 //
 // Só o que foi pago: tentativa recusada não dá direito a nada.
 //
-// Paginado e ordenado NO BANCO. São 2.330 linhas aprovadas e a API REST do
-// Supabase corta em 1000 por padrão sem avisar — ordenar no navegador ordenaria
-// só a página visível.
+// As duas plataformas de venda aparecem JUNTAS, com a coluna Origem dizendo de
+// onde veio cada compra. Quem precisa olhar uma só filtra por ela no cabeçalho.
+//
+// Paginado e ordenado NO BANCO. São milhares de linhas aprovadas e a API REST
+// do Supabase corta em 1000 por padrão sem avisar — ordenar no navegador
+// ordenaria só a página visível.
 import { useState } from 'react';
 import { useQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
-import { ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Send } from 'lucide-react';
+import {
+  AlertTriangle, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Loader2, Send,
+} from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import InfoDica from '@/components/InfoDica';
 import CampoBusca from '@/components/CampoBusca';
+import FiltroDropdown from '@/components/FiltroDropdown';
 import BotaoBuscarVendas from '@/components/admin/BotaoBuscarVendas';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { formatarTelefone } from '@/lib/telefone';
+import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
 import {
-  listarClientesOfertas, enviarEmailPara,
-  type ClienteOferta, type OrdemClienteOferta,
+  listarClientesOfertas, enviarEmailPara, previaDeAcesso, nomeDaOrigem, OPCOES_ORIGEM,
+  type ClienteOferta, type OrdemClienteOferta, type Origem, type PreviaDeAcesso,
 } from '@/lib/guru-admin';
 
 const POR_PAGINA = 50;
-// Envio desligado até o dono aprovar o modelo "Acesso ampliado": hoje ele é
-// uma cópia do convite ("Criar minha senha") e o e-mail sairia de verdade para
-// um comprador real. Para religar, basta trocar para true.
+// Envio desligado até o dono testar o fluxo novo (convite com acesso pelas
+// compras e o modelo "Acesso ampliado" próprio): o e-mail sairia de verdade para
+// um comprador real, e no convite a conta seria criada. Com false o aviãozinho
+// ainda abre a confirmação, porque a prévia é só leitura e é ela que o dono
+// precisa conferir antes de ligar; o botão de enviar fica travado. Para religar,
+// basta trocar para true.
 const ENVIO_LIBERADO = false;
 
+/** Lista de nomes de produto em uma linha curta: são nomes longos, e três
+ *  bastam para a pessoa reconhecer do que se trata. */
+const resumirNomes = (nomes: string[]): string =>
+  nomes.length <= 3
+    ? nomes.join(', ')
+    : `${nomes.slice(0, 3).join(', ')} e mais ${nomes.length - 3}`;
+
+/** Aviso que precisa ser lido antes de confirmar. Âmbar, como as pendências
+ *  da aba Plataformas: não é erro, é "olhe isto". */
+function Aviso({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+      <span>{children}</span>
+    </p>
+  );
+}
+
+/**
+ * O miolo da confirmação do aviãozinho: o que vai acontecer com ESTA pessoa.
+ *
+ * Existe porque o mesmo clique faz três coisas diferentes conforme a conta
+ * (criar conta, criar senha, avisar acesso novo) e pode deixar alguém dentro do
+ * sistema sem tela nenhuma. Dizer isso depois do envio não adianta: a conta já
+ * foi criada e o e-mail já saiu.
+ */
+function PreviaDoEnvio({
+  previa, carregando, erro, jaEnviadoEm,
+}: {
+  previa: PreviaDeAcesso | undefined;
+  carregando: boolean;
+  erro: unknown;
+  jaEnviadoEm: string | null;
+}) {
+  if (carregando) {
+    return (
+      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Consultando a conta e as compras…
+      </p>
+    );
+  }
+
+  if (erro || !previa) {
+    // PGRST202 = a função não existe no banco. É o estado enquanto a migração
+    // do aviãozinho não foi aplicada, e merece frase própria em vez do texto
+    // técnico do PostgREST.
+    const e = erro as { code?: string; message?: string } | null;
+    return (
+      <Aviso>
+        {e?.code === 'PGRST202'
+          ? 'A prévia ainda não está disponível: falta aplicar no banco a atualização do envio.'
+          : `Não foi possível consultar o que vai acontecer${e?.message ? `: ${e.message}` : '.'}`}
+        {' '}Sem a prévia o envio fica travado.
+      </Aviso>
+    );
+  }
+
+  const oQueAcontece = !previa.tem_conta
+    ? 'Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.'
+    : !previa.tem_senha
+      ? 'Esta pessoa já tem conta, mas ainda não criou a senha. Vai receber um link para criar a senha.'
+      : 'Esta pessoa já tem senha. Vai receber um aviso de acesso ampliado com o botão para entrar.';
+
+  return (
+    <div className="space-y-3 text-[13px] leading-relaxed">
+      <p className="text-foreground">{oQueAcontece}</p>
+
+      {previa.eh_membro_de_equipe ? (
+        <Aviso>
+          Esta pessoa é membro da equipe de outro buffet: o acesso vem do dono da equipe e as compras
+          dela não liberam grupo.
+        </Aviso>
+      ) : (
+        <div className="space-y-1.5">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
+            Grupos de acesso que a pessoa vai ter
+            <InfoDica compacto rotulo="Como os grupos são calculados">
+              Saem das compras pagas desta pessoa, pela mesma regra da liberação automática:
+              o produto precisa estar ligado e ter grupo definido (o grupo da oferta vale
+              primeiro, o do produto depois) e a compra precisa estar dentro do prazo de
+              acesso. Compra reembolsada, cancelada ou contestada não conta. Acesso
+              revogado não volta pelo envio.
+            </InfoDica>
+          </p>
+          {previa.grupos.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {previa.grupos.map((g) => (
+                <span key={g.id}
+                  className="rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">
+                  {g.nome}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <Aviso>
+              {/* Só a conta que vai nascer agora certamente não tem grupo
+                  nenhum. A que já existe pode ter grupo posto à mão, então a
+                  frase fala só do que as compras dão. */}
+              {previa.tem_senha
+                ? 'Nenhum produto que a pessoa comprou tem grupo definido: o e-mail não libera acesso novo.'
+                : previa.tem_conta
+                  ? 'Nenhum produto que a pessoa comprou tem grupo definido: as compras não liberam acesso a nenhuma tela.'
+                  : 'Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.'}
+            </Aviso>
+          )}
+        </div>
+      )}
+
+      {/* O detalhe do que NÃO libera fica miúdo: é o que o admin precisa para
+          corrigir (em Plataformas, Produtos), não para decidir o envio. */}
+      {(previa.produtos_sem_grupo.length > 0 || previa.produtos_vencidos.length > 0
+        || previa.produtos_revogados.length > 0) && (
+        <div className="space-y-0.5 text-[12px] text-muted-foreground">
+          {previa.produtos_sem_grupo.length > 0 && (
+            <p>Sem grupo definido: {resumirNomes(previa.produtos_sem_grupo)}.</p>
+          )}
+          {previa.produtos_vencidos.length > 0 && (
+            <p>Prazo de acesso vencido: {resumirNomes(previa.produtos_vencidos)}.</p>
+          )}
+          {previa.produtos_revogados.length > 0 && (
+            <p>Acesso revogado: {resumirNomes(previa.produtos_revogados)}.</p>
+          )}
+        </div>
+      )}
+
+      {jaEnviadoEm && (
+        <p className="text-[12px] text-muted-foreground">
+          Esta pessoa já recebeu um e-mail nosso em {dia(jaEnviadoEm)}.
+        </p>
+      )}
+
+      {!ENVIO_LIBERADO && (
+        <p className="text-[12px] text-muted-foreground">
+          O envio está desligado até ser liberado. Esta janela só mostra o que aconteceria.
+        </p>
+      )}
+    </div>
+  );
+}
+
 const dia = (iso: string | null) => {
-  if (!iso) return '—';
-  try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return '—'; }
+  if (!iso) return '';
+  try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return ''; }
 };
 
 const CABECALHO =
@@ -61,7 +213,7 @@ function Th({
       <button
         type="button"
         onClick={() => onOrdenar(campo)}
-        title={`Ordenar por ${String(children)}`}
+        title={`Ordenar por ${String(children).toLowerCase()}`}
         className={`flex items-center gap-1 rounded transition-colors hover:text-foreground ${
           ativa ? 'text-foreground' : ''
         }`}
@@ -83,12 +235,25 @@ function Th({
  */
 function FiltroDaColuna({
   rotulo, opcoes, valor, onChange, className = '',
+  rotuloNoTitulo = rotulo, valoresProprios = false,
 }: {
   rotulo: string;
   opcoes: Array<{ value: string; label: string }>;
   valor: string;
   onChange: (v: string) => void;
   className?: string;
+  /**
+   * Como o nome da coluna entra na frase "Filtrar por ...". Existe por causa da
+   * regra de escrita do dono: maiúscula só na primeira palavra, salvo nome
+   * próprio. "Origem" precisa virar "origem" no meio da frase; "Regra+" fica
+   * como está, porque é nome próprio.
+   */
+  rotuloNoTitulo?: string;
+  /**
+   * Os valores são nomes próprios e NÃO podem ser rebaixados para minúsculas em
+   * "Filtrando: ...". Vale para Guru e Kirvano; Sim e Não continuam minúsculos.
+   */
+  valoresProprios?: boolean;
 }) {
   const marcada = opcoes.find((o) => o.value === valor);
   return (
@@ -97,7 +262,9 @@ function FiltroDaColuna({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            title={marcada ? `Filtrando: ${marcada.label}` : `Filtrar por ${rotulo}`}
+            title={marcada
+              ? `Filtrando: ${valoresProprios ? marcada.label : marcada.label.toLowerCase()}`
+              : `Filtrar por ${rotuloNoTitulo}`}
             className={cn(
               'flex items-center gap-1 rounded transition-colors hover:text-foreground',
               marcada && 'text-foreground',
@@ -135,6 +302,10 @@ function FiltroDaColuna({
 export default function ClientesOfertas() {
   const [busca, setBusca] = useState('');
   const [conta, setConta] = useState<'' | 'sim' | 'nao'>('');
+  // A plataforma que vendeu. A lista mistura Guru e Kirvano de propósito: é uma
+  // base só, e a pergunta "quem comprou o quê" não muda de acordo com o
+  // checkout. Quem precisa separar, separa aqui.
+  const [origem, setOrigem] = useState<'' | Origem>('');
   const [pagina, setPagina] = useState(0);
   const [campo, setCampo] = useState<OrdemClienteOferta>('compra');
   const [asc, setAsc] = useState<boolean | undefined>(undefined);
@@ -142,11 +313,29 @@ export default function ClientesOfertas() {
    * Quem está para receber e-mail, esperando confirmação.
    *
    * Com confirmação de propósito: é cliente real do outro lado, e um clique
-   * errado numa lista de 2.331 linhas não tem desfazer.
+   * errado numa lista de milhares de linhas não tem desfazer.
    */
   const [enviarPara, setEnviarPara] = useState<ClienteOferta | null>(null);
   const [enviando, setEnviando] = useState<string | null>(null);
   const qc = useQueryClient();
+
+  /**
+   * A prévia de quem está na confirmação: conta, senha, grupos, avisos.
+   *
+   * Busca de novo a cada abertura (`staleTime: 0`): entre um clique e outro a
+   * pessoa pode ter criado a senha, ou o admin pode ter posto grupo no produto,
+   * e a janela precisa dizer o que vai acontecer AGORA. Sem `retry`: se a função
+   * não existe no banco, o erro amigável aparece na hora em vez de três tentativas
+   * depois.
+   */
+  const previa = useQuery({
+    queryKey: ['guru-previa-acesso', enviarPara?.email],
+    queryFn: () => previaDeAcesso(enviarPara?.email ?? ''),
+    enabled: !!enviarPara?.email,
+    staleTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
 
   const confirmarEnvio = async () => {
     const alvo = enviarPara;
@@ -154,21 +343,54 @@ export default function ClientesOfertas() {
     if (!ENVIO_LIBERADO || !alvo?.email) return;
     setEnviando(alvo.email);
     try {
-      const r = await enviarEmailPara(alvo.email, alvo.nome ?? '', 'ampliado');
+      // "automatico": a Edge Function escolhe o e-mail pelo estado da conta, o
+      // mesmo que a prévia mostrou (convite para quem não tem senha, acesso
+      // ampliado para quem tem) e libera o acesso pelas compras.
+      const r = await enviarEmailPara(alvo.email, alvo.nome ?? '', 'automatico');
       if (!r.ok) {
         toast.error(r.erro ?? 'Não foi possível enviar', { description: r.recado });
+        // O provedor pode ter falhado DEPOIS de criar a conta ou de liberar o
+        // acesso (que liga o comprador à conta): a coluna Regra+ muda mesmo sem
+        // e-mail. `acesso_liberado` presente, true ou false, é sinal de que a
+        // liberação rodou.
+        if (r.conta_criada || r.acesso_liberado !== undefined) {
+          await qc.invalidateQueries({ queryKey: ['guru-clientes-ofertas'] });
+        }
+        if (r.acesso_liberado === false) toast.warning('O acesso não foi liberado', { description: r.motivo });
         return;
       }
       await qc.invalidateQueries({ queryKey: ['guru-clientes-ofertas'] });
-      toast.success(`Acesso ampliado enviado para ${alvo.email}.`);
+      // `link: 'convite'` volta nos DOIS casos de quem não tem senha: a conta
+      // criada agora (convite do Auth) e a conta que já existia sem senha (link
+      // de recuperação com ?tipo=convite). Quem separa um do outro é
+      // `conta_criada`; sem ela o toast dizia "criar a conta" para quem já tinha.
+      const feito = r.link === 'login'
+        ? 'Aviso de acesso ampliado enviado'
+        : r.conta_criada
+          ? 'Link para criar a conta e a senha enviado'
+          : 'Link para criar a senha enviado';
+      toast.success(`${feito} para ${alvo.email}.`, {
+        description: r.grupos?.length ? `Grupos de acesso: ${r.grupos.join(', ')}.` : undefined,
+      });
+      // Aviso separado do sucesso: o e-mail saiu, mas a pessoa pode entrar e não
+      // encontrar tela nenhuma, e isso não pode passar escondido na descrição.
+      if (r.acesso_liberado === false) {
+        toast.warning('O acesso não foi liberado', { description: r.motivo });
+      }
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar');
     } finally {
       setEnviando(null);
+      // Todo clique vira uma linha na auditoria (Configurações, E-mails,
+      // Enviados), inclusive o que falhou: a lista de lá não pode ficar com a
+      // foto de antes do envio.
+      qc.invalidateQueries({ queryKey: CHAVE_EMAIL_ENVIOS });
     }
   };
 
-  const filtro = { busca, conta };
+  // A chave do React Query é este objeto inteiro, então o filtro novo já
+  // invalida a consulta sozinho.
+  const filtro = { busca, conta, origem };
 
   const { data, isLoading } = useQuery({
     queryKey: ['guru-clientes-ofertas', filtro, campo, asc, pagina],
@@ -198,6 +420,18 @@ export default function ClientesOfertas() {
           placeholder="Buscar por nome, e-mail, telefone, produto ou oferta..."
           className="min-w-[220px] flex-1 sm:max-w-96"
         />
+        {/* O filtro de plataforma fica À VISTA, e não só no cabeçalho da coluna
+            Origem: no celular a coluna some e o filtro sumia junto. É o mesmo
+            controle da lista Clientes das plataformas, com as mesmas opções
+            fixas (o Kirvano aparece antes da primeira venda dele). */}
+        <FiltroDropdown
+          opcoes={OPCOES_ORIGEM}
+          valores={origem ? [origem] : []}
+          onChange={(v) => { setOrigem((v.slice(-1)[0] ?? '') as '' | Origem); setPagina(0); }}
+          rotuloTodos="Origem"
+          title="Filtrar pela plataforma onde a pessoa comprou"
+          className="sm:w-32"
+        />
         <BotaoBuscarVendas />
         {!!total && (
           // `ml-auto` empurra para a direita; `shrink-0 whitespace-nowrap`
@@ -212,7 +446,10 @@ export default function ClientesOfertas() {
       {isLoading && !linhas.length && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
       {!isLoading && !linhas.length && (
         <p className="py-6 text-sm text-muted-foreground">
-          {busca || conta ? 'Ninguém com esse filtro.' : 'Nenhuma compra aprovada ainda.'}
+          {/* A origem entra no teste: filtrar por Kirvano sem venda nenhuma
+              dizia "Nenhuma compra aprovada ainda", que é mentira sobre a base
+              inteira. */}
+          {busca || conta || origem ? 'Ninguém com esse filtro.' : 'Nenhuma compra aprovada ainda.'}
         </p>
       )}
 
@@ -233,14 +470,28 @@ export default function ClientesOfertas() {
                 className="hidden w-[12%] whitespace-nowrap md:table-cell xl:w-[10%]">Compra</Th>
               <Th campo="inscricao" atual={campo} asc={asc} onOrdenar={ordenar}
                 className="hidden w-[12%] whitespace-nowrap md:table-cell xl:w-[10%]">Inscrição</Th>
+              {/* As larguras abaixo foram REBALANCEADAS para a coluna Origem
+                  caber: as somas por breakpoint continuam as mesmas de antes
+                  (106% no celular, 104% no md e 102% no xl). Acrescentar 6%
+                  sem tirar de ninguém empurraria a última coluna para fora da
+                  tela, que foi o defeito que a largura fixa resolveu.
+                  No md: Nome 24 → 23, Telefone 14 → 11 e Produto 24 → 22.
+                  No xl: Produto 16 → 15, E-mail 15 → 13 e Oferta 12 → 9. */}
               <Th campo="nome" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="w-[40%] md:w-[24%] xl:w-[13%]">Nome</Th>
-              <Th className="hidden w-[15%] xl:table-cell">E-mail</Th>
-              <Th className="hidden w-[14%] whitespace-nowrap md:table-cell xl:w-[11%]">Telefone</Th>
+                className="w-[40%] md:w-[23%] xl:w-[13%]">Nome</Th>
+              <Th className="hidden w-[13%] xl:table-cell">E-mail</Th>
+              <Th className="hidden w-[11%] whitespace-nowrap md:table-cell">Telefone</Th>
               <Th campo="produto" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="w-[40%] md:w-[24%] xl:w-[16%]">Produto</Th>
+                className="w-[40%] md:w-[22%] xl:w-[15%]">Produto</Th>
               <Th campo="oferta" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="hidden w-[12%] xl:table-cell">Oferta</Th>
+                className="hidden w-[9%] xl:table-cell">Oferta</Th>
+              {/* Origem fecha o bloco do que foi comprado (Produto, Oferta,
+                  Origem) e deixa Regra+ e Enviar juntas no fim, que são as duas
+                  de ação. Não ordena: ordenar por plataforma não responde
+                  pergunta nenhuma. O filtro dela mora na barra de cima, à vista
+                  também no celular, onde a coluna some e a origem vai para a
+                  terceira linha do cartão. */}
+              <Th className="hidden w-[6%] whitespace-nowrap md:table-cell">Origem</Th>
               <FiltroDaColuna
                 rotulo="Regra+"
                 opcoes={[{ value: 'sim', label: 'Sim' }, { value: 'nao', label: 'Não' }]}
@@ -273,27 +524,28 @@ export default function ClientesOfertas() {
                 </td>
                 <td className="px-2 py-2.5 sm:px-3 align-top">
                   <span className="block truncate font-medium text-foreground" title={l.nome ?? ''}>
-                    {l.nome || '—'}
+                    {l.nome || ''}
                   </span>
                   {/* O e-mail volta para debaixo do nome quando a coluna dele
-                      sai — mesmo arranjo da lista de clientes do Guru. */}
+                      sai — mesmo arranjo da lista de clientes das plataformas. */}
                   <span className="block truncate text-[11.5px] text-muted-foreground xl:hidden"
                     title={l.email ?? ''}>
-                    {l.email || '—'}
+                    {l.email || ''}
                   </span>
-                  {/* No celular, data da compra e telefone viram a terceira
-                      linha do cartão. Juntos na MESMA linha para não virar
-                      quatro — e é a data da compra, não a de inscrição, porque
-                      essa sempre existe. */}
+                  {/* No celular, data da compra, telefone e origem viram a
+                      terceira linha do cartão. Juntos na MESMA linha para não
+                      virar quatro — e é a data da compra, não a de inscrição,
+                      porque essa sempre existe. */}
                   <span className="block truncate text-[11.5px] tabular-nums text-muted-foreground md:hidden">
-                    {dia(l.comprada_em)} · {formatarTelefone(l.telefone) || '—'}
+                    {dia(l.comprada_em)} · {formatarTelefone(l.telefone) || 'sem telefone'}
+                    {' · '}{nomeDaOrigem(l.origem)}
                   </span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 align-top text-muted-foreground xl:table-cell">
-                  <span className="block truncate" title={l.email ?? ''}>{l.email || '—'}</span>
+                  <span className="block truncate" title={l.email ?? ''}>{l.email || ''}</span>
                 </td>
                 <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top tabular-nums text-muted-foreground md:table-cell">
-                  {formatarTelefone(l.telefone) || '—'}
+                  {formatarTelefone(l.telefone) || ''}
                 </td>
                 <td className="px-2 py-2.5 sm:px-3 align-top">
                   {/* Duas linhas porque o que distingue um produto do outro mora
@@ -303,18 +555,23 @@ export default function ClientesOfertas() {
                       seguidas. Altura fixa para a lista continuar sendo grade. */}
                   <span className="line-clamp-2 h-[30px] break-words text-[12.5px] leading-[15px] text-foreground"
                     title={l.produto_nome ?? ''}>
-                    {l.produto_nome || '—'}
+                    {l.produto_nome || ''}
                   </span>
                   <span className="block truncate text-[11.5px] text-muted-foreground xl:hidden"
                     title={l.oferta_nome ?? ''}>
-                    {l.oferta_nome || '—'}
+                    {l.oferta_nome || ''}
                   </span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 align-top text-muted-foreground xl:table-cell">
                   <span className="line-clamp-2 h-[30px] break-words text-[12px] leading-[15px]"
                     title={l.oferta_nome ?? ''}>
-                    {l.oferta_nome || '—'}
+                    {l.oferta_nome || ''}
                   </span>
+                </td>
+                {/* A plataforma que vendeu. Texto simples, sem selo: ela não é
+                    um estado bom ou ruim, é só de onde a compra veio. */}
+                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top text-muted-foreground md:table-cell">
+                  {nomeDaOrigem(l.origem)}
                 </td>
                 <td className="px-2 py-2.5 sm:px-3 align-top">
                   {/* Conta no Regra+. Hoje é "não" para todo mundo: a importação
@@ -333,15 +590,23 @@ export default function ClientesOfertas() {
                     não pelo id de usuário, que é nulo para quem ainda não tem
                     conta, ou seja, para todo mundo hoje. */}
                 <td className="px-2 py-2.5 sm:px-3 align-top">
+                  {/* Habilitado para quem tem e para quem NÃO tem conta: o envio
+                      automático cria a conta com o acesso das compras. Com o
+                      envio desligado ele continua abrindo a confirmação, que só
+                      mostra a prévia e trava o botão de enviar. */}
                   <button
                     type="button"
                     onClick={() => setEnviarPara(l)}
-                    disabled={!ENVIO_LIBERADO || !l.email || enviando === l.email}
+                    disabled={!l.email || enviando === l.email}
                     title={!ENVIO_LIBERADO
-                      ? 'Envio desligado até o modelo "Acesso ampliado" ser aprovado'
+                      ? 'Envio desligado até ser liberado. Clique para ver o que seria enviado.'
                       : l.email_enviado_em
                         ? `Já enviado em ${dia(l.email_enviado_em)}. Clique para enviar de novo.`
-                        : 'Enviar o e-mail de acesso ampliado'}
+                        // Sem distinguir por `tem_conta`: ela vem do comprador
+                        // ligado (`guru_compradores.user_id`), e uma conta que
+                        // existe sem estar ligada ganharia a promessa errada de
+                        // "criar a conta". Quem diz o que sai é a prévia.
+                        : 'Enviar o e-mail de acesso'}
                     className={`rounded-md p-1.5 transition-colors disabled:opacity-40 ${
                       l.email_enviado_em
                         ? 'text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400'
@@ -360,7 +625,7 @@ export default function ClientesOfertas() {
       {total > POR_PAGINA && (
         <div className="flex items-center justify-between gap-2 pt-1">
           <span className="text-[12px] tabular-nums text-muted-foreground">
-            {pagina * POR_PAGINA + 1}–{Math.min((pagina + 1) * POR_PAGINA, total)} de {total.toLocaleString('pt-BR')}
+            {pagina * POR_PAGINA + 1} a {Math.min((pagina + 1) * POR_PAGINA, total)} de {total.toLocaleString('pt-BR')}
           </span>
           <div className="flex gap-1">
             <button type="button" disabled={pagina === 0} onClick={() => setPagina(pagina - 1)}
@@ -376,21 +641,31 @@ export default function ClientesOfertas() {
       )}
 
       {/* O nome e o e-mail no texto de propósito: quem confirma precisa ver
-          para QUEM vai, não só que "vai enviar um e-mail". */}
+          para QUEM vai, não só que "vai enviar um e-mail". O resto é a prévia,
+          e o botão só destrava com ela carregada: o aviso de "sem acesso" tem
+          de ser lido antes do clique. */}
       <ConfirmDialog
         open={!!enviarPara}
         onOpenChange={(o) => { if (!o) setEnviarPara(null); }}
-        title="Enviar e-mail de acesso ampliado"
-        description={
-          `${enviarPara?.nome || 'Este cliente'} vai receber o e-mail "Acesso ampliado" em `
-          + `${enviarPara?.email ?? ''}`
-          + (enviarPara?.email_enviado_em
-            ? `. Atenção: ele já recebeu um e-mail nosso em ${dia(enviarPara.email_enviado_em)}.`
-            : '.')
-        }
+        title="Enviar acesso por e-mail"
+        description={`${enviarPara?.nome || 'Cliente sem nome'} · ${enviarPara?.email ?? ''}`}
         confirmLabel="Enviar agora"
+        confirmDisabled={!ENVIO_LIBERADO || !previa.data || previa.isFetching || previa.isError}
         onConfirm={confirmarEnvio}
-      />
+      >
+        {enviarPara && (
+          <PreviaDoEnvio
+            previa={previa.data}
+            // Reabrir a mesma pessoa traz a prévia antiga do cache enquanto a
+            // nova chega. Mostrar a antiga nesse meio tempo diria "ela ainda
+            // não tem conta" de alguém que acabou de ganhar uma; o botão já
+            // fica travado, e a tela diz que está consultando.
+            carregando={previa.isFetching || (!previa.data && !previa.isError)}
+            erro={previa.error}
+            jaEnviadoEm={enviarPara.email_enviado_em}
+          />
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

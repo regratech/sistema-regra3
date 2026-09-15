@@ -35,7 +35,7 @@ export default function TrazerTicketReal({
         disabled={aplicado}
         title={aplicado
           ? 'O campo já está com o ticket médio real do período'
-          : `Trazer o ticket médio real do período faturado — ${brl(valor)}`}
+          : `Trazer o ticket médio real do período faturado (${brl(valor)})`}
         aria-label={aplicado
           ? 'O campo já está com o ticket médio real'
           : 'Trazer o ticket médio real para o campo'}

@@ -223,7 +223,7 @@ export interface Buffet {
 export const ETAPAS_FUNIL: { value: EtapaFunil; label: string; cor: string }[] = [
   { value: 'novo',        label: 'Novo lead',  cor: 'bg-slate-400' },
   { value: 'qualificado', label: 'Qualificado', cor: 'bg-sky-500' },
-  { value: 'visita',      label: 'Visita / Degustação', cor: 'bg-indigo-500' },
+  { value: 'visita',      label: 'Visita / degustação', cor: 'bg-indigo-500' },
   { value: 'proposta',    label: 'Proposta enviada', cor: 'bg-amber-500' },
   { value: 'negociacao',  label: 'Negociação', cor: 'bg-orange-500' },
   { value: 'fechado',     label: 'Fechado', cor: 'bg-emerald-500' },
@@ -371,10 +371,10 @@ export function mascaraCep(v: string) {
 }
 
 export const formatBRL = (v: number | null | undefined) =>
-  v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  v == null ? '' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 export function formatData(v: string | null | undefined) {
-  if (!v) return '—';
+  if (!v) return '';
   const [ano, mes, dia] = v.slice(0, 10).split('-');
   return `${dia}/${mes}/${ano}`;
 }

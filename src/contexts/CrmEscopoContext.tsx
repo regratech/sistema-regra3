@@ -130,7 +130,7 @@ export function CrmEscopoProvider({ children }: { children: ReactNode }) {
       podeCriar: podeEditar && !!empresaAlvo,
       nomeEscopo,
       escopoPronto: nomeEscopo !== null,
-      nomeDoBuffet: (id) => lista.find((b) => b.empresa_id === id)?.nome ?? '—',
+      nomeDoBuffet: (id) => lista.find((b) => b.empresa_id === id)?.nome ?? '',
     };
   }, [valor, achado, lista, empresaId, isAdmin, podeEditarBase]);
 

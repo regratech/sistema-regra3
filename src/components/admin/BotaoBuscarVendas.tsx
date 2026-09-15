@@ -25,7 +25,7 @@ export default function BotaoBuscarVendas({ dias = 30 }: { dias?: number }) {
     setBuscando(true);
     try {
       const r = await importarVendas(dias);
-      if (!r.ok) throw new Error(r.erro || 'o Guru não respondeu');
+      if (!r.ok) throw new Error(r.erro || 'O Guru não respondeu');
 
       // Tudo o que mostra venda ou cliente na tela precisa reler.
       await Promise.all([

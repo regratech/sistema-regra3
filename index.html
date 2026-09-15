@@ -57,7 +57,30 @@
       que vem o `type=invite` / `type=recovery` — sem isso a tela de senha não
       tem como saber se é um primeiro acesso ou uma recuperação.
     -->
-    <script>window.__authHash = window.location.hash || '';</script>
+    <!--
+      Link de convite ou de recuperação que chegou na rota errada vai para a tela
+      de senha ANTES de o app subir. Acontece quando o endereço pedido no e-mail
+      não está liberado no Supabase (ex.: localhost): ele devolve para a raiz do
+      site, a sessão era criada ali e a raiz mandava a pessoa para dentro do
+      sistema sem nunca mostrar a tela de senha. O mesmo vale para o link vencido
+      ou já usado (#error_code=...), que na raiz sumia sem recado nenhum.
+      Só troca o caminho: hash e query ficam, e o supabase-js lê o endereço já
+      corrigido quando o módulo carrega.
+    -->
+    <script>
+      window.__authHash = window.location.hash || '';
+      // A query também: no fluxo pkce o supabase-js apaga o `?code=` depois de
+      // trocar pela sessão, e é a ausência dele que prova que a troca deu certo.
+      window.__authSearch = window.location.search || '';
+      (function () {
+        var h = window.__authHash;
+        var ehLinkDeSenha = /(^|[#&])type=(recovery|invite)(&|$)/.test(h);
+        var ehErroDeLink = /(^|[#&])error(_code|_description)?=/.test(h);
+        if ((ehLinkDeSenha || ehErroDeLink) && location.pathname !== '/redefinir-senha') {
+          history.replaceState(history.state, '', '/redefinir-senha' + location.search + h);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,0 +1,113 @@
+<!--
+  ============================================================
+  Regra 3: e-mail de acesso (outros pedidos do Supabase Auth)
+
+  ONDE USAR: só no envio do próprio sistema (Edge Function
+             email-auth-hook), nos pedidos que o sistema não usa
+             no dia a dia: link de entrada, confirmação de cadastro
+             e código de verificação.
+
+  Assunto:  Seu acesso ao Sistema Regra 3
+
+  {{ .ConfirmationURL }} é o link seguro. Quando o pedido é só de
+  código, ele leva ao site e o que vale é o código {{ .Token }}.
+  Não mande o link nem o código para ferramenta de marketing: são
+  credenciais de uso único.
+
+  A logo é carregada de https://gfdabsaqhsupikvpcbge.supabase.co/storage/v1/object/public/marca/logo-regra3.png
+  (arquivo public/logo-regra3.png do projeto). Ela é branca, por
+  isso fica sobre a faixa escura do topo.
+  ============================================================
+-->
+<table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f1ea;padding:32px 16px;margin:0;">
+  <tr>
+    <td align="center">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.08);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+
+        <!-- Faixa da marca -->
+        <tr>
+          <td align="center" style="background:#23262b;padding:28px 24px;">
+            <img src="https://gfdabsaqhsupikvpcbge.supabase.co/storage/v1/object/public/marca/logo-regra3.png"
+                 alt="Regra 3 · Soluções para buffet"
+                 width="190"
+                 style="display:block;width:190px;max-width:70%;height:auto;border:0;">
+          </td>
+        </tr>
+
+        <!-- Conteúdo -->
+        <tr>
+          <td style="padding:32px 32px 8px;">
+            <h1 style="margin:0 0 14px;font-size:21px;line-height:1.3;color:#1f2937;font-weight:700;">
+              Seu acesso ao Sistema Regra 3
+            </h1>
+            <p style="margin:0 0 18px;font-size:15px;line-height:1.65;color:#374151;">
+              Recebemos um pedido de acesso à sua conta no <strong>Sistema Regra 3</strong>.
+              Clique no botão abaixo para continuar.
+            </p>
+          </td>
+        </tr>
+
+        <!-- Botão -->
+        <tr>
+          <td align="center" style="padding:6px 32px 20px;">
+            <table cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td align="center" style="background:#d38f24;border-radius:10px;">
+                  <a href="{{ .ConfirmationURL }}"
+                     style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">
+                    Continuar
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Código -->
+        <tr>
+          <td style="padding:0 32px 24px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#faf7f2;border-radius:12px;">
+              <tr>
+                <td align="center" style="padding:16px 20px;font-size:14px;line-height:1.65;color:#4b5563;">
+                  Se o sistema pedir um código de verificação, use este:<br>
+                  <span style="display:inline-block;margin-top:6px;font-size:22px;font-weight:700;letter-spacing:4px;color:#1f2937;">{{ .Token }}</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- Rodapé -->
+        <tr>
+          <td style="padding:0 32px 28px;">
+            <p style="margin:0 0 12px;font-size:13px;line-height:1.6;color:#6b7280;">
+              O link e o código valem por tempo limitado e só podem ser usados uma vez. Se não foi
+              você que pediu, é só ignorar este e-mail.
+            </p>
+            <p style="margin:0;font-size:12px;line-height:1.6;color:#9ca3af;">
+              Se o botão não funcionar, copie e cole este endereço no navegador:<br>
+              <span style="word-break:break-all;">{{ .ConfirmationURL }}</span>
+            </p>
+          </td>
+        </tr>
+
+        <!-- Ajuda -->
+        <tr>
+          <td style="padding:0 32px 28px;">
+            <table width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td style="border-top:1px solid #eee7dc;padding-top:18px;font-size:13px;line-height:1.6;color:#6b7280;">
+                  Precisa de ajuda? Fale com a nossa equipe pelo e-mail <a href="mailto:suporte@regra3.com.br" style="color:#b7791f;font-weight:600;text-decoration:none;">suporte@regra3.com.br</a>.
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+
+      <p style="margin:20px 0 0;font-size:12px;color:#9ca3af;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+        Regra 3 · Soluções para buffet · mensagem automática, não responda
+      </p>
+    </td>
+  </tr>
+</table>

@@ -164,7 +164,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
           descricao={
             parceiro
               ? 'Cerimonialista, decorador, fotógrafo, dono de espaço: é daqui que vem boa parte dos leads de buffet.'
-              : 'Cadastre quem te vende insumo e serviço, com as condições comerciais — é o que alimenta a cotação e o contas a pagar depois.'
+              : 'Cadastre quem te vende insumo e serviço, com as condições comerciais. É o que alimenta a cotação e o contas a pagar depois.'
           }
           acao={
             podeCriar ? (
@@ -236,7 +236,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                         )}
                       </div>
                     </td>
-                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{f.categoria || '—'}</td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{f.categoria || ''}</td>
                     <td className="whitespace-nowrap px-2 py-2.5 sm:px-4">
                       {f.contato_nome || f.telefone ? (
                         <span className="flex items-center gap-1.5 whitespace-nowrap">
@@ -254,9 +254,9 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                             </a>
                           )}
                         </span>
-                      ) : <span className="text-muted-foreground">—</span>}
+                      ) : <span className="text-muted-foreground"></span>}
                     </td>
-                    <td className="hidden max-w-[240px] truncate px-4 py-2.5 text-muted-foreground sm:table-cell" title={condicoes || undefined}>{condicoes || '—'}</td>
+                    <td className="hidden max-w-[240px] truncate px-4 py-2.5 text-muted-foreground sm:table-cell" title={condicoes || undefined}>{condicoes || ''}</td>
                     {podeEditar && (
                       <td className="px-1 py-2.5 sm:px-4">
                         <div className="flex justify-end gap-0.5 sm:gap-1">

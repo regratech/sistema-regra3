@@ -111,7 +111,7 @@ const digitosValidos = (v: string) => /^[0-9]{10,15}$/.test(v);
 const fmtTelefone = (t: string) => formatarTelefone(`+${soDigitos(t)}`) || t;
 
 const fmtData = (iso?: string | null) => {
-  try { return iso ? format(parseISO(iso), 'dd/MM/yyyy HH:mm') : '—'; } catch { return '—'; }
+  try { return iso ? format(parseISO(iso), 'dd/MM/yyyy HH:mm') : 'nunca'; } catch { return ''; }
 };
 
 // Chama a Edge Function de gestão da instância traduzindo o `{ erro }` dela
@@ -172,7 +172,7 @@ export default function WhatsAppAdmin() {
     queryFn: listarBuffets,
   });
   const nomeEmpresa = (id: string | null) =>
-    buffets.find((b) => b.empresa_id === id)?.nome ?? '—';
+    buffets.find((b) => b.empresa_id === id)?.nome ?? '';
 
   const invalidarInstancia = () =>
     qc.invalidateQueries({ queryKey: ['admin', 'whatsapp', 'instancia'] });
@@ -186,7 +186,7 @@ export default function WhatsAppAdmin() {
     mutationFn: () => invocarInstancia({ acao: 'status', instancia_id: instancia?.id }),
     onSuccess: (r) => {
       invalidarInstancia();
-      toast.success(`Status: ${STATUS_LABEL[(r?.status ?? 'desconectada') as StatusInstancia]}`);
+      toast.success(`Status: ${STATUS_LABEL[(r?.status ?? 'desconectada') as StatusInstancia].toLowerCase()}`);
     },
     onError: (e) => toast.error((e as Error).message || 'Erro ao consultar o status'),
   });
@@ -437,7 +437,7 @@ export default function WhatsAppAdmin() {
           <p className="text-muted-foreground">
             Número conectado:{' '}
             <span className="font-medium text-foreground">
-              {instancia.telefone ? fmtTelefone(instancia.telefone) : '—'}
+              {instancia.telefone ? fmtTelefone(instancia.telefone) : 'nenhum'}
             </span>
           </p>
           <p className="text-muted-foreground">
@@ -485,14 +485,14 @@ export default function WhatsAppAdmin() {
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5">
               <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-foreground">
                 Agente ativo
-                <InfoDica rotulo="Sobre: Agente ativo">Liga/desliga todas as respostas automáticas</InfoDica>
+                <InfoDica rotulo="Sobre: agente ativo">Liga/desliga todas as respostas automáticas</InfoDica>
               </span>
               <Switch checked={form.agente_ativo} onCheckedChange={(v) => setForm((f) => ({ ...f, agente_ativo: v }))} />
             </div>
             <div className="flex items-center justify-between gap-2 rounded-lg border border-border px-3 py-2.5">
               <span className="flex items-center gap-1.5 text-[13.5px] font-medium text-foreground">
                 Atendimento a leads
-                <InfoDica rotulo="Sobre: Atendimento a leads">Responder números desconhecidos (clientes finais)</InfoDica>
+                <InfoDica rotulo="Sobre: atendimento a leads">Responder números desconhecidos (clientes finais)</InfoDica>
               </span>
               <Switch checked={form.atendimento_ativo} onCheckedChange={(v) => setForm((f) => ({ ...f, atendimento_ativo: v }))} />
             </div>
@@ -512,7 +512,7 @@ export default function WhatsAppAdmin() {
               <Selecao
                 value={form.empresa_atendimento_id}
                 onChange={(v) => setForm((f) => ({ ...f, empresa_atendimento_id: v }))}
-                vazio="— escolher —"
+                vazio="Escolher…"
                 className="text-sm font-medium"
                 options={buffets.map((b) => ({ value: b.empresa_id, label: b.nome }))}
               />
@@ -749,9 +749,9 @@ export default function WhatsAppAdmin() {
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 Telefone
-                <InfoDica rotulo="Sobre: Telefone">
-                  É o número que identifica esta pessoa no WhatsApp. Escolha o país à esquerda —
-                  o DDI entra sozinho.
+                <InfoDica rotulo="Sobre: telefone">
+                  É o número que identifica esta pessoa no WhatsApp. Escolha o país à esquerda.
+                  O DDI entra sozinho.
                 </InfoDica>
               </label>
               <TelefoneInput value={vTelefone} onChange={setVTelefone} />
@@ -761,7 +761,7 @@ export default function WhatsAppAdmin() {
               <Selecao
                 value={vEmpresa}
                 onChange={setVEmpresa}
-                vazio="— escolher —"
+                vazio="Escolher…"
                 className="text-sm font-medium"
                 options={buffets.map((b) => ({ value: b.empresa_id, label: b.nome }))}
               />
@@ -773,8 +773,8 @@ export default function WhatsAppAdmin() {
                 onChange={(v) => setVPapel(v as 'gestor' | 'equipe')}
                 className="text-sm font-medium"
                 options={[
-                  { value: 'gestor', label: 'Gestor — consulta e escreve (criar lead, mover etapa…)' },
-                  { value: 'equipe', label: 'Equipe — só consulta' },
+                  { value: 'gestor', label: 'Gestor · consulta e escreve (criar lead, mover etapa…)' },
+                  { value: 'equipe', label: 'Equipe · só consulta' },
                 ]}
               />
             </div>

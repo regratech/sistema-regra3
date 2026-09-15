@@ -244,7 +244,7 @@ export default function EditarAcoesEventosPage() {
             <InfoDica rotulo="Sobre este pacote de ações">
               <p>Este pacote é montado automaticamente quando alguém cria uma operação deste tipo.</p>
               <p className="mt-2">
-                Mudanças no pacote valem para as <strong>próximas</strong> operações criadas — operações existentes não são alteradas.
+                Mudanças no pacote valem para as <strong>próximas</strong> operações criadas. Operações existentes não são alteradas.
               </p>
             </InfoDica>
           </div>
@@ -309,7 +309,7 @@ export default function EditarAcoesEventosPage() {
 
               {!tipoObj.active && (
                 <span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-                  desativado · não aparece para o usuário
+                  Desativado · não aparece para o usuário
                 </span>
               )}
             </>
@@ -342,7 +342,7 @@ export default function EditarAcoesEventosPage() {
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
               {busca.trim()
                 ? 'Nenhuma ação encontrada para essa busca.'
-                : 'Este pacote está vazio — crie a primeira etapa com o botão "Nova etapa". É esta sequência que o usuário recebe pré-montada ao criar uma operação deste tipo.'}
+                : 'Este pacote está vazio. Crie a primeira etapa com o botão "Nova etapa". É esta sequência que o usuário recebe pré-montada ao criar uma operação deste tipo.'}
             </p>
           )}
 
@@ -509,7 +509,7 @@ export default function EditarAcoesEventosPage() {
       <ConfirmDialog
         open={excluirTipoAberto} onOpenChange={setExcluirTipoAberto}
         title="Excluir tipo de evento"
-        description={`"${tipoObj?.label ?? ''}" e todo o padrão dele serão excluídos. Se houver operações desse tipo, a exclusão é bloqueada — nesse caso, desative.`}
+        description={`"${tipoObj?.label ?? ''}" e todo o padrão dele serão excluídos. Se houver operações desse tipo, a exclusão é bloqueada. Nesse caso, desative.`}
         confirmLabel="Excluir"
         onConfirm={() => rodar(async () => { await deleteTipo(tipoObj!.key); setTipoSel(''); recarregarTipos(); }, 'Tipo excluído')}
       />

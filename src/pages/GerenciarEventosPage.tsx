@@ -57,10 +57,10 @@ function montarEtapas(doBanco: string[] | undefined): string[] {
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
 const DICA_ORDEM: Record<CampoOrdem, [string, string]> = {
   name: ['A → Z', 'Z → A'],
-  event_date: ['Mais antiga primeiro', 'Mais recente primeiro'],
+  event_date: ['mais antiga primeiro', 'mais recente primeiro'],
   event_category: ['A → Z', 'Z → A'],
-  sales_potential: ['Alto primeiro', 'Baixo primeiro'],
-  visible: ['Visíveis primeiro', 'Ocultos primeiro'],
+  sales_potential: ['alto primeiro', 'baixo primeiro'],
+  visible: ['visíveis primeiro', 'ocultos primeiro'],
 };
 
 // Renumera tudo ao mover um bloco (etapa) para cima/baixo: os blocos trocam de
@@ -266,7 +266,7 @@ export default function GerenciarEventosPage() {
       if (novoVisivel) {
         const n = await publishSuggestedEvent({ ...s, visible: true });
         invalidarCalendarios();
-        toast.success(n > 0 ? `Publicado para ${n} usuário(s).` : 'Visível — todos já tinham este evento.');
+        toast.success(n > 0 ? `Publicado para ${n} usuário(s).` : 'Visível: todos já tinham este evento.');
       } else {
         const n = await hideSuggestedEventEverywhere(s);
         invalidarCalendarios();
@@ -284,7 +284,7 @@ export default function GerenciarEventosPage() {
     setBusyId(s.id);
     try {
       const copia = await duplicateSuggestedEvent(s);
-      toast.success(`"${copia.name}" criado (oculto) — ajuste e publique quando quiser.`);
+      toast.success(`"${copia.name}" criado (oculto). Ajuste e publique quando quiser.`);
       recarregarSugeridos();
       setEditando(copia);
     } catch (e) {
@@ -303,7 +303,7 @@ export default function GerenciarEventosPage() {
     try {
       const n = await deleteSuggestedEventEverywhere(alvo);
       invalidarCalendarios();
-      toast.success(`"${alvo.name}" excluído — removido do calendário de ${n} usuário(s).`);
+      toast.success(`"${alvo.name}" excluído: removido do calendário de ${n} usuário(s).`);
     } catch (e) {
       recarregarSugeridos();
       toast.error((e as Error).message || 'Erro ao excluir.');
@@ -419,7 +419,7 @@ export default function GerenciarEventosPage() {
       // Limpa a busca: senão a ação recém-criada nasce filtrada para fora e dá
       // a impressão de que o botão não fez nada.
       setBuscaTpl('');
-      toast.success(`Ação adicionada em "${etapa}" — vale para os PRÓXIMOS eventos desta categoria.`);
+      toast.success(`Ação adicionada em "${etapa}". Vale para os próximos eventos desta categoria.`);
       recarregarTemplates();
       // a etapa/ação nova passa a aparecer nos dropdowns
       qc.invalidateQueries({ queryKey: ['action-catalog'] });
@@ -623,7 +623,7 @@ export default function GerenciarEventosPage() {
       await recarregarCategorias();
       setDlgNovaCat(false);
       abrirPacote(catKey, sub);
-      toast.success('Pronto — agora monte as ações desta subcategoria.');
+      toast.success('Pronto. Agora monte as ações desta subcategoria.');
     } catch (e) {
       toast.error((e as Error).message || 'Não foi possível criar (já existe?).');
     } finally {
@@ -706,7 +706,7 @@ export default function GerenciarEventosPage() {
       ]);
       invalidarCalendarios();
       toast.success(
-        `Subcategoria renomeada — ${r.templates} ${r.templates === 1 ? 'ação-modelo' : 'ações-modelo'}, ` +
+        `Subcategoria renomeada: ${r.templates} ${r.templates === 1 ? 'ação-modelo' : 'ações-modelo'}, ` +
         `${r.sugeridos} ${r.sugeridos === 1 ? 'evento sugerido' : 'eventos sugeridos'} e ` +
         `${r.eventos} ${r.eventos === 1 ? 'evento' : 'eventos'} atualizados.`,
       );
@@ -863,7 +863,7 @@ export default function GerenciarEventosPage() {
                 <Lightbulb className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
                   className={`${inputCls} w-full pl-8`}
-                  placeholder="Orientação para a campanha (opcional) — o texto que o buffet vai ler"
+                  placeholder="Orientação para a campanha (opcional): o texto que o buffet vai ler"
                   title="Orientação para a campanha de vendas"
                   value={novaOrientacao}
                   onChange={(e) => setNovaOrientacao(e.target.value)}
@@ -1061,7 +1061,7 @@ export default function GerenciarEventosPage() {
                           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: categorias[s.event_category]?.color }} />
                           {categorias[s.event_category]?.shortLabel ?? s.event_category}{s.event_subcategory ? ` · ${s.event_subcategory}` : ''}
                         </span>
-                      ) : '—'}
+                      ) : ''}
                     </td>
                     <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">{s.sales_potential}</td>
                     <td className="px-2 py-2.5 sm:px-4">
@@ -1125,7 +1125,7 @@ export default function GerenciarEventosPage() {
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
               {buscaTpl.trim()
                 ? 'Nenhuma ação encontrada para essa busca.'
-                : 'Este pacote está vazio — crie a primeira etapa com o botão "Nova etapa". É esta sequência que o usuário recebe pré-montada ao criar um evento desta categoria/subcategoria.'}
+                : 'Este pacote está vazio. Crie a primeira etapa com o botão "Nova etapa". É esta sequência que o usuário recebe pré-montada ao criar um evento desta categoria/subcategoria.'}
             </p>
           )}
 
@@ -1269,9 +1269,9 @@ export default function GerenciarEventosPage() {
       <ConfirmDialog
         open={!!deleteSuggTarget}
         onOpenChange={(o) => !o && setDeleteSuggTarget(null)}
-        title={`Excluir "${deleteSuggTarget?.name}" para TODOS os usuários?`}
+        title={`Excluir "${deleteSuggTarget?.name}" para todos os usuários?`}
         description={
-          'Atenção: o evento vai DESAPARECER do calendário de todos os usuários — inclusive de quem já ligou a campanha, atribuiu responsáveis ou concluiu ações. Todo esse trabalho será perdido e não há como desfazer.\n\n' +
+          'Atenção: o evento vai desaparecer do calendário de todos os usuários, inclusive de quem já ligou a campanha, atribuiu responsáveis ou concluiu ações. Todo esse trabalho será perdido e não há como desfazer.\n\n' +
           'Se você só quer parar de oferecer o evento daqui pra frente, use o botão "Visível" para ocultar: assim ele some apenas para quem ainda não começou.'
         }
         onConfirm={handleExcluirSugestao}
@@ -1465,7 +1465,7 @@ export default function GerenciarEventosPage() {
                 <div className="flex items-center gap-2">
                   <Input
                     value={novaCatLabel} onChange={(e) => setNovaCatLabel(e.target.value)}
-                    placeholder="Nome da categoria (ex.: Ações de Parcerias)" maxLength={60} className="min-w-0 flex-1"
+                    placeholder="Nome da categoria (ex.: Ações de parcerias)" maxLength={60} className="min-w-0 flex-1"
                   />
                   <label
                     title="Cor da categoria"
@@ -1484,7 +1484,7 @@ export default function GerenciarEventosPage() {
             <div>
               <label className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                 Subcategoria *
-                <InfoDica rotulo="Sobre: Subcategoria">
+                <InfoDica rotulo="Sobre: subcategoria">
                   É a subcategoria que carrega o pacote de ações. Ao criar, você já cai nela para montar as etapas.
                 </InfoDica>
               </label>
@@ -1729,8 +1729,8 @@ function SuggestionEditor({
     setImportando(true);
     try {
       const n = await importCategoryPackToSuggestion({ ...s, event_category: cat || null, event_subcategory: sub || null });
-      if (n === 0) toast.error('Nada para importar — escolha categoria e subcategoria com pacote.');
-      else toast.success(`${n} ações copiadas do pacote da categoria — personalize à vontade.`);
+      if (n === 0) toast.error('Nada para importar. Escolha categoria e subcategoria com pacote.');
+      else toast.success(`${n} ações copiadas do pacote da categoria. Personalize à vontade.`);
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao importar.');
@@ -1822,9 +1822,9 @@ function SuggestionEditor({
               value={potencial}
               onChange={setPotencial}
               options={[
-                { value: 'Alto', label: 'Potencial: Alto' },
-                { value: 'Médio', label: 'Potencial: Médio' },
-                { value: 'Baixo', label: 'Potencial: Baixo' },
+                { value: 'Alto', label: 'Potencial: alto' },
+                { value: 'Médio', label: 'Potencial: médio' },
+                { value: 'Baixo', label: 'Potencial: baixo' },
               ]}
               className={`rounded-full border-0 px-3 py-1 text-sm font-bold ${potencial === 'Alto' ? 'potencial-alto' : potencial === 'Médio' ? 'potencial-medio' : 'potencial-baixo'}`}
             />
@@ -1841,7 +1841,7 @@ function SuggestionEditor({
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Button onClick={salvarDados} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Button>
           <InfoDica rotulo="Sobre salvar os dados">
-            Alterações valem para novas publicações e usuários novos — calendários que já receberam o evento não mudam.
+            Alterações valem para novas publicações e usuários novos. Calendários que já receberam o evento não mudam.
           </InfoDica>
         </div>
       </section>
@@ -1874,7 +1874,7 @@ function SuggestionEditor({
           cat && sub ? (
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
               Montando a sequência a partir do pacote da categoria... Se nada aparecer, a categoria
-              ainda não tem pacote — crie as etapas aqui ou monte o pacote na aba "Ações padrão".
+              ainda não tem pacote. Crie as etapas aqui ou monte o pacote na aba "Ações padrão".
             </p>
           ) : (
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">

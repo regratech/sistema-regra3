@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -27,6 +28,18 @@ interface ConfirmDialogProps {
    * que não tem volta.
    */
   destrutiva?: boolean;
+  /**
+   * Conteúdo entre o texto e os botões, para a confirmação que precisa mostrar
+   * mais que uma frase (a prévia do aviãozinho da lista de clientes: grupos,
+   * avisos, carregando). Quem só confirma continua usando `description`.
+   */
+  children?: ReactNode;
+  /**
+   * Trava o botão da ação sem fechar a caixa. Serve para a confirmação que
+   * ainda está carregando o que a pessoa precisa ler antes de decidir, ou cuja
+   * ação está desligada; Cancelar continua sempre ativo.
+   */
+  confirmDisabled?: boolean;
 }
 
 /**
@@ -44,6 +57,8 @@ export default function ConfirmDialog({
   confirmLabel = 'Confirmar',
   cancelLabel = 'Cancelar',
   destrutiva = false,
+  children,
+  confirmDisabled = false,
 }: ConfirmDialogProps) {
   /*
     O primeiro parágrafo é a CONSEQUÊNCIA; o resto é a ressalva.
@@ -85,6 +100,7 @@ export default function ConfirmDialog({
             {ressalvas.join(' ')}
           </p>
         )}
+        {children}
         {/* LADO A LADO também no celular (o padrão do rodapé empilha em
             coluna): Cancelar à esquerda, a ação à direita, dividindo a
             largura — dois alvos grandes na mesma linha. */}
@@ -112,6 +128,7 @@ export default function ConfirmDialog({
           <Button
             variant={destrutiva ? 'destructive' : 'default'}
             className={cn('flex-1 sm:flex-none', destrutiva && 'gap-1.5')}
+            disabled={confirmDisabled}
             onClick={() => { onConfirm(); onOpenChange(false); }}
           >
             {confirmLabel}

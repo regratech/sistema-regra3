@@ -37,7 +37,7 @@ export default function NossasSolucoesPage() {
 
   const novaSolucaoBtn = isAdmin && !showForm ? (
     <Button onClick={() => setShowForm(true)} className="gap-1.5">
-      <Plus className="h-4 w-4" /> Nova Solução
+      <Plus className="h-4 w-4" /> Nova solução
     </Button>
   ) : null;
   useSetHeaderActions(novaSolucaoBtn, [isAdmin, showForm]);
@@ -155,7 +155,7 @@ export default function NossasSolucoesPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 md:px-8 animate-fade-in">
       <div className="flex items-center justify-between mb-8 lg:hidden">
-        <h1 className="text-2xl font-bold text-foreground">Nossas Soluções</h1>
+        <h1 className="text-2xl font-bold text-foreground">Nossas soluções</h1>
         {novaSolucaoBtn}
       </div>
 
@@ -164,7 +164,7 @@ export default function NossasSolucoesPage() {
         <div className="glass rounded-2xl p-6 mb-8 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-semibold text-foreground">
-              {editing ? 'Editar Solução' : 'Nova Solução'}
+              {editing ? 'Editar solução' : 'Nova solução'}
             </h2>
             <button onClick={resetForm} className="p-1 text-muted-foreground hover:text-foreground">
               <X className="h-5 w-5" />

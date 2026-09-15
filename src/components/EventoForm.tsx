@@ -153,7 +153,7 @@ export default function EventoForm({
       </div>
 
       <div>
-        <label className="mb-1.5 block text-sm font-semibold text-foreground">Nome do evento / Data comemorativa *</label>
+        <label className="mb-1.5 block text-sm font-semibold text-foreground">Nome do evento / data comemorativa *</label>
         <input
           type="text"
           value={nome}

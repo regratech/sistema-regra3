@@ -294,7 +294,7 @@ Deno.serve(async (req) => {
         return await acaoConfigurarWebhook(evo, nome, n8nUrl);
       default:
         return json(
-          { erro: "acao inválida (status | conectar | desconectar | reiniciar | configurar_webhook)" },
+          { erro: "Ação inválida (status | conectar | desconectar | reiniciar | configurar_webhook)" },
           400,
         );
     }

@@ -127,7 +127,7 @@ export default function FiltroPeriodo({
   const rotulo = !ligado
     ? 'Todas as datas'
     : valor.ate && valor.ate !== valor.de
-      ? `${curto(valor.de, comAno)} – ${curto(valor.ate, comAno)}`
+      ? `${curto(valor.de, comAno)} a ${curto(valor.ate, comAno)}`
       : curto(valor.de, comAno);
 
   // NADA AQUI FECHA O CALENDÁRIO. Ele some quando se clica fora (ou com Esc),

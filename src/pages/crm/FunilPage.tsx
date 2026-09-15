@@ -127,7 +127,7 @@ export default function FunilPage() {
       // mesma guarda de ofereceFaturamento. Sem empresaAlvo (admin vendo
       // "todos os buffets") o encadeamento não roda, e prometer seria mentir.
       description: podeFinanceiro && empresaAlvo
-        ? 'Quer já abrir a operação? O faturamento vem em seguida — execução e cobrança começam juntas.'
+        ? 'Quer já abrir a operação? O faturamento vem em seguida: execução e cobrança começam juntas.'
         : 'Quer já abrir a operação para executar este evento?',
       duration: 12_000,
       action: {
@@ -196,7 +196,7 @@ export default function FunilPage() {
         if (await leadTemOperacao(id)) {
           toast.error('Este negócio já está em execução', {
             description:
-              'Ele virou operação (e entrou no financeiro). Para desfazer o fechamento, exclua a operação primeiro — o faturamento dela sai junto.',
+              'Ele virou operação (e entrou no financeiro). Para desfazer o fechamento, exclua a operação primeiro. O faturamento dela sai junto.',
           });
           return;
         }
@@ -367,7 +367,7 @@ export default function FunilPage() {
       <Dialog open={!!perda} onOpenChange={(v) => !v && setPerda(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Por que este negócio foi perdido?</DialogTitle></DialogHeader>
-          <Campo label="Motivo *" dica="Se 'preço' domina em festa infantil mas não em casamento, o problema é posicionamento — não precificação.">
+          <Campo label="Motivo *" dica="Se 'preço' domina em festa infantil mas não em casamento, o problema é posicionamento, não precificação.">
             <Selecao
               value={perda?.motivo ?? ''}
               onChange={(v) => setPerda((p) => (p ? { ...p, motivo: v } : p))}
@@ -452,7 +452,7 @@ function Cartao({
       <div className="mt-1.5 border-t border-border/60 pt-1.5">
         <div className="flex items-baseline justify-between gap-1">
           <span className="truncate text-[12px] font-bold leading-[16px] text-foreground sm:text-[13px] sm:leading-[18px]">
-            {lead.valor_estimado != null ? formatBRL(lead.valor_estimado) : '—'}
+            {lead.valor_estimado != null ? formatBRL(lead.valor_estimado) : ''}
           </span>
           {/* Dias parados: discreto no normal, âmbar quando passou do ponto. */}
           <span

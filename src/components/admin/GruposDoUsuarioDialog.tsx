@@ -118,19 +118,24 @@ export default function GruposDoUsuarioDialog({
             <span className={`truncate text-[13.5px] font-semibold ${vigente ? 'text-foreground' : 'text-muted-foreground'}`}>
               {g?.name ?? 'Grupo removido'}
             </span>
-            {/* De onde veio: o sincronizador do Guru só mexe nas linhas de
-                compra, então a diferença importa para quem está olhando. */}
+            {/* De onde veio: o sincronizador só mexe nas linhas de compra,
+                então a diferença importa para quem está olhando.
+                O texto NÃO diz mais "no Guru": aqui a origem 'guru' significa
+                "veio de uma compra", venha ela do Guru ou da Kirvano. A
+                plataforma de verdade fica onde ela é sempre inequívoca, na
+                venda, porque duas compras de plataformas diferentes podem dar
+                o mesmo grupo e esta linha é uma só. */}
             <span
-              title={v.origem === 'guru' ? 'Veio de uma compra no Guru' : 'Dado à mão pelo admin'}
+              title={v.origem === 'guru' ? 'Veio de uma compra' : 'Dado à mão pelo admin'}
               className="inline-flex items-center gap-1 rounded-full bg-muted px-1.5 py-0.5 text-[10.5px] font-semibold text-muted-foreground"
             >
               {v.origem === 'guru'
-                ? <><ShoppingCart className="h-2.5 w-2.5" /> compra</>
-                : <><UserCog className="h-2.5 w-2.5" /> manual</>}
+                ? <><ShoppingCart className="h-2.5 w-2.5" /> Compra</>
+                : <><UserCog className="h-2.5 w-2.5" /> Manual</>}
             </span>
           </div>
           <span className="text-[11.5px] text-muted-foreground">
-            {g ? `${g.features.length} funcionalidade${g.features.length === 1 ? '' : 's'}` : '—'}
+            {g ? `${g.features.length} funcionalidade${g.features.length === 1 ? '' : 's'}` : ''}
             {!vigente && v.data_fim && ` · venceu em ${dataCurta(v.data_fim)}`}
           </span>
         </div>
@@ -255,7 +260,7 @@ export default function GruposDoUsuarioDialog({
                       {h.evento === 'removido' && 'perdeu'}
                       {h.evento === 'expirado' && 'venceu'}
                     </span>
-                    <span className="text-foreground">{h.grupo_slug ?? '—'}</span>
+                    <span className="text-foreground">{h.grupo_slug ?? ''}</span>
                     {h.origem === 'guru' && <span className="text-muted-foreground">(compra)</span>}
                     {h.data_fim && (
                       <span className="inline-flex items-center gap-1 text-muted-foreground">

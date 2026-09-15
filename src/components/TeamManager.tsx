@@ -264,7 +264,7 @@ export default function TeamManager({
     if (!member.email) { toast.error('Membro sem e-mail'); return; }
     setRecoveryBusy(member.id);
     try {
-      await sendRecoveryEmail(member.email);
+      await sendRecoveryEmail(member.email, 'reenvio_envelope');
       toast.success(`E-mail de recuperação enviado para ${member.email}`);
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar e-mail');
@@ -374,8 +374,8 @@ export default function TeamManager({
                           type="button"
                           onClick={() => (hasLogin ? setRevokeTarget(m) : openPw(m))}
                           title={hasLogin
-                            ? 'Com acesso — clique para remover o acesso'
-                            : 'Sem acesso — clique para criar o acesso'}
+                            ? 'Com acesso: clique para remover o acesso'
+                            : 'Sem acesso: clique para criar o acesso'}
                           className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
                             hasLogin ? 'hover:bg-destructive/10' : 'hover:bg-primary/10'
                           }`}
@@ -416,7 +416,7 @@ export default function TeamManager({
                 {/* Quem já tem login: a explicação vira "i" ao lado do rótulo. */}
                 {fichaTemLogin && (
                   <InfoDica rotulo="Sobre o e-mail do membro">
-                    Este membro tem acesso — o e-mail também é o login dele, e será atualizado.
+                    Este membro tem acesso: o e-mail também é o login dele e será atualizado.
                   </InfoDica>
                 )}
               </label>
@@ -469,7 +469,7 @@ export default function TeamManager({
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
                   Cargo
                   <InfoDica compacto rotulo="Sobre o cargo">
-                    O que a pessoa faz no buffet — organograma, não permissão.
+                    O que a pessoa faz no buffet (organograma, não permissão).
                   </InfoDica>
                 </span>
                 <Selecao
@@ -489,12 +489,12 @@ export default function TeamManager({
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
                   Permissão
                   <InfoDica compacto rotulo="Sobre a permissão">
-                    <span className="block"><strong>Somente leitura</strong> — vê tudo o que o buffet
+                    <span className="block"><strong>Somente leitura</strong>: vê tudo o que o buffet
                     tem liberado, mas não cria, não edita e não exclui nada.</span>
-                    <span className="mt-1.5 block"><strong>Editor</strong> — vê tudo e mexe só no que
-                    é dele: marca andamento e edita as ações em que é o responsável.</span>
-                    <span className="mt-1.5 block"><strong>Admin da equipe</strong> — vê e mexe em
-                    tudo do buffet, como o dono: eventos, operações, financeiro e a própria equipe.</span>
+                    <span className="mt-1.5 block"><strong>Editor</strong>: vê tudo e mexe só no que
+                    é dele (marca andamento e edita as ações em que é o responsável).</span>
+                    <span className="mt-1.5 block"><strong>Admin da equipe</strong>: vê e mexe em
+                    tudo do buffet, como o dono (eventos, operações, financeiro e a própria equipe).</span>
                     <span className="mt-1.5 block">Só vale para quem tem acesso ao sistema.</span>
                   </InfoDica>
                 </span>
@@ -506,7 +506,7 @@ export default function TeamManager({
                     options={OPCOES_PAPEL}
                   />
                 ) : (
-                  <span className="text-xs text-muted-foreground">sem acesso</span>
+                  <span className="text-xs text-muted-foreground">Sem acesso</span>
                 )}
               </div>
             </div>
@@ -545,7 +545,7 @@ export default function TeamManager({
               {pwTarget?.mode === 'create' && (
                 <InfoDica rotulo="Sobre a senha inicial">
                   O membro entra com o e-mail acima e esta senha e passa a acessar o
-                  calendário do buffet. Começa como <strong>Editor</strong> — você ajusta a permissão no Editar.
+                  calendário do buffet. Começa como <strong>Editor</strong>. Você ajusta a permissão no Editar.
                 </InfoDica>
               )}
             </label>

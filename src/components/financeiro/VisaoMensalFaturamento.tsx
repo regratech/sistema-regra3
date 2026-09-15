@@ -203,7 +203,7 @@ export default function VisaoMensalFaturamento({
         <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Faturado
           <InfoDica rotulo="Sobre: faturado">
-            O que foi VENDIDO para acontecer neste mês — a soma das parcelas dos
+            O que foi vendido para acontecer neste mês: a soma das parcelas dos
             faturamentos cujo evento cai aqui, independentemente de quando o dinheiro
             entra. É por esta coluna que a variação ao lado compara os meses.
           </InfoDica>
@@ -211,16 +211,16 @@ export default function VisaoMensalFaturamento({
         <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Recebido
           <InfoDica rotulo="Sobre: recebido">
-            O dinheiro que CAIU neste mês, venha do evento que vier — inclusive as
-            parcelas recebidas pela metade, cada uma pelo que entrou. É o caixa: um
+            O dinheiro que caiu neste mês, venha do evento que vier (inclusive as
+            parcelas recebidas pela metade, cada uma pelo que entrou). É o caixa: um
             mês pode faturar alto e receber pouco, e vice-versa.
           </InfoDica>
         </span>
         <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           Em aberto
           <InfoDica rotulo="Sobre: em aberto">
-            O que ainda falta entrar das parcelas que VENCEM neste mês. Em meses que
-            já passaram, este número é cobrança parada — e o selo vermelho ao lado do
+            O que ainda falta entrar das parcelas que vencem neste mês. Em meses que
+            já passaram, este número é cobrança parada. O selo vermelho ao lado do
             mês diz quantas parcelas são.
           </InfoDica>
         </span>
@@ -313,14 +313,14 @@ export default function VisaoMensalFaturamento({
                 </span>
 
                 <span className="text-right text-[13.5px] font-bold text-foreground md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2">
-                  {l.faturado > 0 ? brl(l.faturado) : <span className="font-normal text-muted-foreground/50">—</span>}
+                  {l.faturado > 0 ? brl(l.faturado) : ''}
                 </span>
 
                 <span className={cn(
                   'hidden text-right text-[13px] md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2',
                   l.recebido > 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground/50',
                 )}>
-                  {l.recebido > 0 ? brl(l.recebido) : '—'}
+                  {l.recebido > 0 ? brl(l.recebido) : ''}
                 </span>
 
                 <span className={cn(
@@ -329,7 +329,7 @@ export default function VisaoMensalFaturamento({
                     ? (l.atrasadas > 0 ? 'font-medium text-destructive' : 'text-muted-foreground')
                     : 'text-muted-foreground/50',
                 )}>
-                  {l.emAberto > 0 ? brl(l.emAberto) : '—'}
+                  {l.emAberto > 0 ? brl(l.emAberto) : ''}
                 </span>
 
                 {/*
@@ -339,7 +339,7 @@ export default function VisaoMensalFaturamento({
                 */}
                 <span className="col-span-2 text-right text-[11.5px] md:col-span-1 md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2 md:text-[12px]">
                   {l.variacao === 0 ? (
-                    <span className="text-muted-foreground/50">—</span>
+                    ''
                   ) : l.variacao > 0 ? (
                     <span className="inline-flex items-center gap-0.5 font-semibold text-emerald-600 dark:text-emerald-400">
                       <TrendingUp className="h-3.5 w-3.5" />+{brl(l.variacao)}
@@ -433,7 +433,7 @@ export default function VisaoMensalFaturamento({
                               se procura: "a festa do dia 15" é como a pessoa
                               lembra do evento, não pelo nome do cliente. */}
                           <span className="tabular-nums text-muted-foreground">
-                            {r.data_evento ? format(parseISO(r.data_evento), 'dd/MM') : '—'}
+                            {r.data_evento ? format(parseISO(r.data_evento), 'dd/MM') : ''}
                           </span>
 
                           {/* 2. NOME e cliente. */}
@@ -479,7 +479,7 @@ export default function VisaoMensalFaturamento({
                           >
                             {vence
                               ? `${situacao === 'atrasado' ? 'venceu' : 'vence'} ${format(parseISO(vence), 'dd/MM')}`
-                              : '—'}
+                              : ''}
                           </span>
 
                           {/* 5. PARCELAS quitadas do total. */}
@@ -564,7 +564,7 @@ function ResumoDialog({
           {[
             { rotulo: 'Total', valor: brl(total), classe: 'text-foreground' },
             { rotulo: 'Recebido', valor: `${brl(recebido)} · ${pct}%`, classe: 'text-emerald-600 dark:text-emerald-400' },
-            { rotulo: falta > 0.005 ? 'Falta' : 'Quitado', valor: falta > 0.005 ? brl(falta) : '—', classe: falta > 0.005 ? 'text-destructive' : 'text-muted-foreground' },
+            { rotulo: falta > 0.005 ? 'Falta' : 'Quitado', valor: falta > 0.005 ? brl(falta) : '', classe: falta > 0.005 ? 'text-destructive' : 'text-muted-foreground' },
           ].map((c) => (
             <div key={c.rotulo} className="bg-background/60 px-2 py-2">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{c.rotulo}</p>

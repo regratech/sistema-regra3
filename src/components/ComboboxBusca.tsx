@@ -130,7 +130,7 @@ export default function ComboboxBusca({
                 </span>
                 {!podeCriar && !onNovo && (
                   <span className="ml-auto shrink-0 text-[11.5px] font-normal text-muted-foreground">
-                    digite o nome
+                    Digite o nome
                   </span>
                 )}
               </CommandItem>

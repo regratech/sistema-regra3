@@ -295,7 +295,7 @@ export default function EventoDetalhePage() {
     // gravava no método sem reclamar. O banco também recusa; aqui o ganho é a
     // tela não desfazer uma edição otimista que nunca deveria ter começado.
     if (!podeEditarConteudo(acao) && !campoDaExecucao(field as string)) {
-      toast.error('Ação travada pelo administrador — só o status pode mudar.');
+      toast.error('Ação travada pelo administrador: só o status pode mudar.');
       return;
     }
     const oldWhatToDo = acao.what_to_do;
@@ -364,7 +364,7 @@ export default function EventoDetalhePage() {
     // controle escapar do bloqueio visual, aqui ele para. O banco recusa de
     // qualquer jeito — isto é só para a tela não prometer o que não vai valer.
     if (acao && !podeOcultar(acao)) {
-      toast.error('Ação obrigatória do método — não dá para ocultar.');
+      toast.error('Ação obrigatória do método: não dá para ocultar.');
       return;
     }
     await updateAcao(acaoId, { hidden: !currentHidden });
@@ -615,13 +615,13 @@ export default function EventoDetalhePage() {
           // texto editável.
           <span
             className="relative block w-full rounded-md border border-transparent px-2 py-1 text-sm font-medium text-foreground"
-            title="Ação padrão do método — não editável"
+            title="Ação padrão do método (não editável)"
           >
             {/* O cadeado mora na MARGEM da célula, fora do fluxo do texto.
                 Antes ele entrava na linha e empurrava a frase uns 10px para a
                 direita — só na linha travada, o que deixava a coluna torta. */}
             <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
-            {acao.what_to_do || '—'}
+            {acao.what_to_do || ''}
           </span>
         );
 
@@ -641,7 +641,7 @@ export default function EventoDetalhePage() {
             value={acao.days_to_delivery ?? ''}
             readOnly={!podeEditarConteudo(acao)}
             tabIndex={podeEditarConteudo(acao) ? undefined : -1}
-            title={podeEditarConteudo(acao) ? undefined : 'Prazo do método — não editável'}
+            title={podeEditarConteudo(acao) ? undefined : 'Prazo do método (não editável)'}
             onChange={(e) => handleAcaoUpdate(acao.id, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null)}
             className={`w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
               podeEditarConteudo(acao)
@@ -655,7 +655,7 @@ export default function EventoDetalhePage() {
         // Sem data e travada: aí vale o travessão — não há texto para alinhar.
         if (!podeEditarConteudo(acao) && !acao.delivery_date) {
           return (
-            <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">—</span>
+            <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">Sem data</span>
           );
         }
         return (
@@ -714,7 +714,7 @@ export default function EventoDetalhePage() {
             checked={!isHidden}
             disabled={congelado || !podeOcultar(acao)}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
-            title={!podeOcultar(acao) ? 'Ação obrigatória do método — não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
+            title={!podeOcultar(acao) ? 'Ação obrigatória do método: não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
             className="data-[state=checked]:bg-success scale-75"
           />
           <Popover>
@@ -770,7 +770,7 @@ export default function EventoDetalhePage() {
             checked={!isHidden}
             disabled={congelado || !podeOcultar(acao)}
             onCheckedChange={() => handleToggleAcaoOculta(acao.id, isHidden)}
-            title={!podeOcultar(acao) ? 'Ação obrigatória do método — não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
+            title={!podeOcultar(acao) ? 'Ação obrigatória do método: não dá para ocultar' : isHidden ? 'Ação oculta' : 'Ação visível'}
             className="data-[state=checked]:bg-success scale-75"
           />
           <Popover>
@@ -823,9 +823,9 @@ export default function EventoDetalhePage() {
         // Mesma caixa do <input> de cima e o cadeado na margem do cartão: no
         // celular a diferença de alinhamento aparecia igual.
         <p className="relative w-full rounded px-1 text-sm font-semibold text-foreground"
-          title="Ação padrão do método — não editável">
+          title="Ação padrão do método (não editável)">
           <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
-          {acao.what_to_do || '—'}
+          {acao.what_to_do || ''}
         </p>
       )}
 
@@ -938,9 +938,9 @@ export default function EventoDetalhePage() {
                 value={evento.sales_potential}
                 onChange={(v) => handleEventoFieldUpdate('sales_potential', v)}
                 options={[
-                  { value: 'Alto', label: 'Potencial: Alto' },
-                  { value: 'Médio', label: 'Potencial: Médio' },
-                  { value: 'Baixo', label: 'Potencial: Baixo' },
+                  { value: 'Alto', label: 'Potencial: alto' },
+                  { value: 'Médio', label: 'Potencial: médio' },
+                  { value: 'Baixo', label: 'Potencial: baixo' },
                 ]}
                 className={`rounded-md border-0 px-3 py-1 text-sm font-bold ${potencialClass(evento.sales_potential)}`}
               />
@@ -954,8 +954,8 @@ export default function EventoDetalhePage() {
                 estado — e, quando inativa, avisa que está só para leitura. */}
             <span
               title={campanhaAtiva
-                ? 'Campanha ativa — você pode editar as ações'
-                : 'Campanha inativa — as ações ficam visíveis, mas bloqueadas. Ative em "Farei campanha?" na lista de eventos.'}
+                ? 'Campanha ativa: você pode editar as ações'
+                : 'Campanha inativa: as ações ficam visíveis, mas bloqueadas. Ative em "Farei campanha?" na lista de eventos.'}
               className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold ${
                 campanhaAtiva ? 'bg-success/15 text-success' : 'bg-muted text-muted-foreground'
               }`}
@@ -995,7 +995,7 @@ export default function EventoDetalhePage() {
             />
           ) : (
             <p className="glass-input w-full whitespace-pre-wrap rounded-lg px-3 py-1.5 text-sm font-medium text-foreground min-h-[2rem]">
-              {evento.suggestion || '—'}
+              {evento.suggestion || ''}
             </p>
           )}
         </div>
@@ -1039,7 +1039,7 @@ export default function EventoDetalhePage() {
               <div className="relative">
                 <button
                   onClick={() => setShowNewCategoryDropdown(prev => !prev)}
-                  title="Nova Ação de Venda"
+                  title="Nova ação de venda"
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
                 >
                   <Plus className="h-4 w-4" />

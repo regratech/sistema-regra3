@@ -26,7 +26,7 @@ export const TIPOS_COLUNA: { value: TipoColuna; label: string }[] = [
   { value: 'texto',    label: 'Texto' },
   { value: 'numero',   label: 'Número' },
   { value: 'data',     label: 'Data' },
-  { value: 'sim_nao',  label: 'Sim / Não' },
+  { value: 'sim_nao',  label: 'Sim / não' },
   { value: 'dropdown', label: 'Lista de opções (dropdown)' },
 ];
 

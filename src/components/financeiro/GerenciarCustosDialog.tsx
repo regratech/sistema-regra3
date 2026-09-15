@@ -116,7 +116,7 @@ export default function GerenciarCustosDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
           <DialogHeader>
-            <TituloComDica dica="Esta é a lista que aparece no dropdown ao lançar um custo. Ela já vem com os itens da planilha do método; o que você criar aqui vale só para o seu buffet. Desative o que não usa — o item some das sugestões sem apagar o que já foi lançado.">
+            <TituloComDica dica="Esta é a lista que aparece no dropdown ao lançar um custo. Ela já vem com os itens da planilha do método; o que você criar aqui vale só para o seu buffet. Desative o que não usa: o item some das sugestões sem apagar o que já foi lançado.">
               Gerenciar custos
             </TituloComDica>
           </DialogHeader>
@@ -211,7 +211,7 @@ export default function GerenciarCustosDialog({
                           type="button"
                           className={cn(linhaAcao, 'hover:bg-destructive/10 hover:text-destructive')}
                           disabled={ocupado || emUso > 0}
-                          title={emUso > 0 ? `${emUso} custo(s) lançado(s) aqui — desative em vez de excluir` : 'Excluir categoria'}
+                          title={emUso > 0 ? `${emUso} custo(s) lançado(s) aqui. Desative em vez de excluir` : 'Excluir categoria'}
                           onClick={() => setExcluir({ tipo: 'cat', id: cat.id, nome: cat.nome })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -370,7 +370,7 @@ export default function GerenciarCustosDialog({
         title={excluir?.tipo === 'cat' ? 'Excluir categoria' : 'Excluir do catálogo'}
         description={
           excluir?.tipo === 'cat'
-            ? `"${excluir?.nome}" e os sub-custos dela saem do catálogo. Os custos já lançados não são apagados.`
+            ? `"${excluir?.nome}" e os subcustos dela saem do catálogo. Os custos já lançados não são apagados.`
             : `"${excluir?.nome}" deixa de aparecer nas sugestões. Os custos já lançados com esse nome continuam onde estão.`
         }
         confirmLabel="Excluir"

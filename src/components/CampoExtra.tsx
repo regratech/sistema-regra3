@@ -35,7 +35,7 @@ export default function CampoExtra({
           value={typeof valor === 'string' ? valor : ''}
           disabled={disabled}
           onChange={(v) => onChange(v || null)}
-          vazio="—"
+          vazio="Nenhum"
           className={estiloInput}
           options={coluna.opcoes.map((o) => ({ value: o, label: o }))}
         />

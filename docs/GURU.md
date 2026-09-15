@@ -28,7 +28,7 @@ que aquele produto libera — sem ninguém da Regra 3 tocar em nada.
         │ poda o payload, hash do CPF   ── responde 200 SEMPRE que o segredo confere
         ▼
    calendario.guru_eventos  (a fila — payload cru guardado antes de interpretar)
-        │ empurrão imediato + pg_cron a cada minuto
+        │ empurrão imediato do webhook, e só ele: não há cron
         ▼
    Edge Function `guru-processador`  ──consulta──▶  API v2 do Guru
         │ service_role                                (a VERDADE da venda)
@@ -53,6 +53,16 @@ Três peças, cada uma com um papel só:
   interpretação. A documentação do Guru se contradiz em vários pontos e ninguém
   viu ainda um POST real da conta da Regra 3: o primeiro parser errado tem que
   custar um clique de reprocessamento, não uma venda perdida.
+
+  ⚠ **Não existe rotina periódica varrendo a fila.** O empurrão que a própria
+  função de recepção dispara depois de gravar é o ÚNICO gatilho automático.
+  Conferido em 14/09/2026: `pg_cron` está disponível mas **não instalada**
+  (`installed_version` nula), não há workflow de CI e as funções publicadas batem
+  com as pastas do repositório. Consequência prática: evento que cair em erro
+  transitório recebe `proxima_em` com backoff, mas **não volta sozinho**, fica
+  parado até outra venda empurrar a fila ou alguém chamar o processador à mão. O
+  mesmo vale para `guru_destravar`, que existe e ninguém agenda. Vale para as
+  duas plataformas, Guru e Kirvano.
 - **`guru-processador`** é o cérebro: confere na API, resolve produto → grupo,
   cria ou migra a conta, calcula o acesso, manda o e-mail. Roda com
   `service_role` e nunca é chamada de fora.
@@ -234,7 +244,9 @@ Funções: `guru_aplicar_grupo(user_id)` (maior prioridade entre os direitos ati
 e a base manual; sem nenhum, vai para "Nenhum" — **nunca apaga**) e
 `guru_user_por_email(email)` (`SECURITY DEFINER`, lê `auth.users`).
 
-Precisa de `pg_cron` e `pg_net`, **nenhuma das duas instalada hoje**.
+Estado das extensões em 14/09/2026: `pg_net` está **instalada** (0.20.4) e
+`pg_cron` **não está**. É por isso que a fila só anda no empurrão do webhook, e
+não a cada minuto.
 
 ### Correções obrigatórias no que já existe
 
@@ -371,6 +383,231 @@ chamando a RPC direto pelo PostgREST. Todas conferem
 para quem não é admin (padrão de `calendario.suporte_tickets_admin`). Qualquer
 RPC nova sobre `guru_*` nasce com essa linha.
 
+## Kirvano, a segunda plataforma de venda
+
+Desde 14/09/2026 a venda pode vir de duas plataformas. A compra do Kirvano entra
+pelo MESMO caminho do Guru: mesma fila, mesmo processador, mesma conta e mesmos
+direitos. Não há tabela nova, não há processador novo e não há fila de e-mail
+própria. As tabelas continuam se chamando `guru_*` servindo as duas plataformas:
+renomear seria migration grande (policies, funções, front e documentos) e o nome
+passa a significar "o caminho da venda", não a plataforma.
+
+```
+   Checkout do Kirvano, compra aprovada
+        │ POST com o segredo no fim da URL
+        ▼
+   Edge Function `kirvano-webhook`    ── confere o segredo em tempo constante
+        │ normaliza para o formato    ── responde 200 sempre que o segredo confere
+        │ do Guru
+        ▼
+   calendario.guru_eventos   (a MESMA fila, com a coluna `origem` = 'kirvano')
+        │ empurrão imediato, e não há cron
+        ▼
+   Edge Function `guru-processador`   ── pula a conferência na API do Guru
+        │                                quando `origem` = 'kirvano'
+        └──▶ daqui para frente é idêntico ao Guru
+```
+
+A ideia central, e é ela que faz a integração inteira ser pequena: o webhook
+NORMALIZA o payload do Kirvano para o formato do Guru antes de gravar na fila.
+Como o resto do caminho (`produtosDoEvento`, `registrarNaBase`,
+`garantirProduto`, `resolverAcesso`, `guru_avancar_objeto`,
+`guru_sincronizar_grupos`) lê o formato do Guru, ele continua funcionando sem uma
+linha de mudança.
+
+As decisões que não dependem de rede moram em `src/lib/kirvano.ts`, com teste em
+`src/test/kirvano.test.ts`. O trecho entre as marcas `ESPELHO-KIRVANO` está
+repetido dentro da Edge Function, porque o Deno não enxerga `src/`, e um teste
+compara os dois textos para que ninguém mude um lado sem colar no outro.
+
+### O que é captado, e o que não é
+
+O dono pediu três campos, e três campos bastam para liberar acesso. Os demais
+itens da tabela são identificadores, sem os quais a venda não tem chave nem data.
+
+| Campo do Kirvano | Vira |
+|---|---|
+| `customer.name` | Nome do comprador |
+| `customer.email` | E-mail, que é a chave de login (minúsculas, sem espaço) |
+| `products[].name` | Nome do produto |
+| `products[].id` | O de-para com o grupo de acesso, em `guru_produtos` |
+| `sale_id` | Chave de idempotência, lápide e `origem_id` do direito |
+| `checkout_id` | Só auditoria, para achar a venda no painel do Kirvano |
+| `event` | Traduzido para o vocabulário de `calendario.guru_status` |
+| `created_at` | Data da compra, e ela nunca fica nula |
+
+**Nunca entram**, nem no banco nem no log: `customer.document` (o CPF),
+`customer.phone_number`, o bloco `utm` inteiro, `payment`, `offer_id`,
+`offer_name` e os preços. O Guru guarda o CPF como hash com pepper; aqui é mais
+simples e mais seguro, o documento simplesmente não entra, e por isso o Kirvano
+não precisa de `GURU_DOC_PEPPER`.
+
+Consequência na tela Configurações, Clientes: a linha do Kirvano fica com
+Inscrição, Telefone e Oferta em branco, e isso é esperado. Como todos os ramos de
+ordenação da RPC usam `nulls last`, ordenar por Inscrição joga essas linhas para
+o fim nas duas direções. A data da compra fica sempre preenchida justamente para
+que a linha não suma da primeira página.
+
+### As chaves levam prefixo
+
+`guru_vendas.transacao_id` e a chave de `guru_objeto` são globais, sem espaço de
+nome por plataforma: um id do Kirvano por acaso igual a um do Guru sobrescreveria
+uma venda real no upsert, sem erro nenhum.
+
+| Chave | Valor |
+|---|---|
+| `guru_vendas.transacao_id` | `kirvano:<sale_id>` |
+| `guru_compradores.comprador_id` | O contato do Guru com o mesmo e-mail, se existir; senão `email:<e-mail>` |
+| `guru_eventos.evento_chave` | `kirvano:<sale_id>:<status>:0` |
+| `guru_objeto` | tipo `kirvano`, objeto `kirvano:<sale_id>` |
+| `guru_produtos.produto_id` | `kirvano:<id do produto>` |
+| `guru_direitos.origem` | `kirvano`, com `origem_id` `kirvano:<sale_id>` |
+
+O status entra na chave do evento de propósito: o Kirvano manda o MESMO `sale_id`
+no SALE_APPROVED e no SALE_REFUNDED, e sem o status o reembolso seria tratado
+como duplicata e descartado com 200.
+
+O comprador **não** leva prefixo, também de propósito: assim duas compras da
+mesma pessoa caem numa linha só.
+
+### Mesma pessoa nas duas plataformas: junta pelo e-mail
+
+Decisão do dono em 14/09/2026. Antes, quem comprou no Guru e no Kirvano aparecia
+como duas pessoas com o mesmo e-mail: a linha do Guru tem como chave o id de
+contato (UUID) e a do Kirvano, que não tem id de contato, `email:<e-mail>`.
+Migração `20260914130000_compradores_unidos_por_email.sql`.
+
+- **Só a linha `email:` é fundida em outra.** Contato do Guru nunca é apagado nem
+  perde venda: o `guru-importar` faz upsert pelo id de contato e recriaria a
+  linha na rodada seguinte. Os e-mails repetidos entre contatos do próprio Guru
+  (146 em 14/09/2026) ficam como estão.
+- **Linha canônica**: o contato do Guru com aquele e-mail; havendo mais de um, o
+  de `criado_em` mais antigo, com desempate por `comprador_id`. Sem contato do
+  Guru, a própria `email:<e-mail>`. É o que `guru_comprador_por_email` devolve.
+- **Venda sem id de contato** (Kirvano, ou Guru sem conferência): o processador e
+  o importador perguntam `guru_comprador_por_email` antes de gravar. Se a pessoa
+  já é contato do Guru, a venda entra nessa linha e o cadastro dela **não é
+  sobrescrito**: só se preenche o que estiver vazio. O Kirvano não manda
+  telefone, e o upsert de antes apagaria o telefone que o Guru gravou.
+- **Venda do Guru com id de contato**: depois de gravar, o processador chama
+  `guru_unir_compradores_por_email(e-mail)` para absorver uma linha `email:`
+  antiga (quem comprou no Kirvano antes de virar contato do Guru). Ele chama a
+  mesma função quando uma venda sem id de contato caiu num contato do Guru, para
+  não deixar para trás uma linha `email:` que tenha sobrado de uma consulta que
+  falhou. O importador chama a mesma função sem e-mail uma vez no fim de cada
+  rodada que gravou compradores.
+- **A fusão** move as vendas para a canônica (antes do delete, porque a chave
+  estrangeira é `ON DELETE CASCADE`), preenche na canônica só o que está vazio
+  (nome, telefone, `doc_hash`, `user_id`; `cadastro_guru` fica com o mais
+  antigo), apaga a linha `email:` e recalcula o resumo. `user_id` diferente nos
+  dois lados é conflito: fica o da canônica e o caso volta em
+  `conflitos_detalhe`. Chamar de novo não faz nada.
+- **Nada disso trava a liberação.** Falha nessas chamadas vai para o log e o
+  cliente é liberado do mesmo jeito; a próxima fusão junta o que ficou separado.
+- As duas funções são só do servidor (`service_role`).
+- **Concorrência.** A fusão trava a canônica com `for no key update` (não barra
+  quem grava venda nela) e a linha `email:` com `for update`. Duas fusões do
+  mesmo e-mail ficam em fila. Se uma venda nova for gravada na chave `email:`
+  no mesmo instante em que a fusão apaga essa linha, a gravação da venda falha
+  pela chave estrangeira em vez de ficar órfã; isso só acontece se a pessoa
+  virar contato do Guru entre a consulta e a gravação.
+
+`user_access_groups.origem` continua gravando `guru` para as duas plataformas.
+Ali a coluna significa "veio de uma compra": a PK é (user_id, group_id), então
+quem tiver um direito de cada plataforma para o mesmo grupo não teria resposta
+única. A plataforma de verdade fica onde ela é sempre inequívoca, em
+`guru_vendas.origem` e em `guru_direitos.origem`.
+
+### Não há importação de histórico do Kirvano
+
+Decisão do dono em 14/09/2026: "vamos trabalhar com infos de agora em diante".
+A base do Kirvano começa na primeira venda que chegar pelo webhook. As vendas
+anteriores a isso não entram. Diferente do Guru, que teve a base histórica
+trazida pela API, o Kirvano não tem API para venda antiga: a única forma seria
+subir a planilha exportada do painel. Essa importação por planilha chegou a ser
+escrita e foi retirada antes de ir ao ar. Nenhuma função dela existe no banco e
+nenhuma venda antiga foi gravada. Quem comprou no Kirvano antes do webhook só
+aparece nas listas se voltar a comprar.
+
+### A tradução de status acontece na borda
+
+O catálogo `calendario.guru_status` **não é tocado**. Motivo:
+`guru_avancar_objeto` busca o status com `where s.status = v_status`, sem filtro
+de origem, então `approved` existindo duas vezes faria o `select ... into` pegar
+uma linha arbitrária e não levantar erro nenhum, usando o rank errado em
+silêncio.
+
+⚠ **PIX_EXPIRED e BANK_SLIP_EXPIRED viram `failed`, nunca `expired`.** No
+catálogo `expired` é assinatura vencida e a ação dele é REVOGAR: um Pix que
+venceu sem ninguém pagar passaria a cortar o acesso de quem já tinha.
+
+Evento que o sistema não conhece não é traduzido: o processador abre pendência
+`status_desconhecido` e manda para revisão. Ninguém é liberado e ninguém é
+revogado por engano.
+
+Nesta primeira etapa o painel do Kirvano marca **só SALE_APPROVED**. Reembolso e
+chargeback ficam para uma segunda etapa: a tradução já está escrita e o catálogo
+já manda revogar, mas enquanto os eventos não estiverem marcados no painel, um
+reembolso no Kirvano não tira o acesso de ninguém.
+
+### O risco que o Kirvano não cobre
+
+No Guru, o que torna um POST forjado inofensivo não é o segredo, é a conferência
+da venda em `GET /transactions/{id}` antes de liberar e antes de revogar (decisão
+3). O Kirvano **não tem API de conferência documentada**, então para ele a única
+defesa é o segredo no fim da URL. Quem descobrir esse segredo consegue criar
+conta e direito mandando um POST. Três coisas seguram o estrago: o segredo é
+longo e aleatório, nada é liberado enquanto o produto não estiver mapeado e
+ligado, e nenhum e-mail sai. É um degrau abaixo do Guru, e foi aceito com essa
+ressalva.
+
+### Passo a passo no painel do Kirvano
+
+O lado do sistema é preparado antes: a Edge Function publicada com
+`verify_jwt = false` e o segredo `KIRVANO_URL_SLUG` cadastrado. O dono recebe a
+URL pronta para colar e não precisa mexer no Supabase.
+
+1. Entre em **Integrações**, depois **Webhooks**. Em algumas versões do painel o
+   menu se chama Extensões.
+2. Clique em **Criar webhook**.
+3. Em **Nome**, escreva Sistema Regra 3. Serve só para organização.
+4. Em **URL do webhook**, cole a URL inteira, com o segredo no fim e sem
+   acrescentar barra:
+   `https://<projeto>.supabase.co/functions/v1/kirvano-webhook/<KIRVANO_URL_SLUG>`
+5. Em **Token**, cole o mesmo segredo. Se a plataforma não deixar salvar com esse
+   valor, pode deixar em branco: quem autentica de verdade é a URL.
+6. Em **Produto**, escolha os produtos da escola que devem liberar acesso.
+7. Em **Evento**, marque apenas **Compra aprovada** (SALE_APPROVED).
+8. Salve e abra **Ver logs**, que é onde a plataforma mostra os eventos enviados.
+9. Depois da primeira venda, confira duas telas: Configurações, Clientes, onde a
+   compra aparece com a coluna Origem dizendo Kirvano, e Plataformas, Produtos, onde o
+   produto novo aparece com a tarja de venda esperando.
+10. O produto nasce **desligado e sem grupo**, de propósito. Escolha o grupo de
+    acesso, ligue a chave e mande reprocessar a venda que ficou esperando. A
+    partir daí toda venda daquele produto libera sozinha.
+
+Uma dúvida que só a primeira venda real responde: em qual cabeçalho HTTP o Token
+viaja. A documentação não diz e não há assinatura HMAC documentada, então a
+função varre os cabeçalhos comparando valores e registra no log apenas o NOME do
+que casou, nunca o valor. Por isso essa camada é opcional: exigir um campo que
+ninguém viu faria toda venda ser recusada com 401, em silêncio, com o cliente
+pagando e não recebendo.
+
+### Nenhum e-mail sai, para nenhuma das duas origens
+
+Não foi preciso interruptor novo, e essa é a melhor parte do desenho: o Kirvano
+entra no mesmo processador e herda a mesma garantia descrita em
+[Provisiona sem avisar](#provisiona-sem-avisar-a-fila-de-e-mail-08092026). A
+processadora apenas enfileira em `guru_envio_email` com `enviado_em` nulo, não
+existe consumidor dessa fila, a única porta para o provedor é a `enviar-email`
+(um e-mail por clique, com admin logado) e o botão que a chama está travado por
+`ENVIO_LIBERADO = false`.
+
+⚠ Dois caminhos que **ainda mandam e-mail de verdade** e não têm relação com
+compra: o botão Novo usuário do painel (`criar-usuario`, que usa
+`inviteUserByEmail`) e o "esqueci minha senha" da tela de login. Criar uma conta
+à mão para testar o fluxo do Kirvano dispararia um e-mail real.
+
 ## Ciclo de vida
 
 | Evento | Decisão | Automático? |
@@ -406,6 +643,8 @@ RPC nova sobre `guru_*` nasce com essa linha.
 | `GURU_PROCESSADOR_SECRET` | ambas | Autentica o empurrão da fila |
 | `RESEND_API_KEY` (ou equivalente) | `guru-processador` | E-mail de boas-vindas e alertas |
 | `APP_URL` | `guru-processador` | Destino do link. Fixar o domínio real **antes** de ligar |
+| `KIRVANO_URL_SLUG` | `kirvano-webhook` | **Obrigatório.** O segredo no fim da URL colada no painel do Kirvano. Sem ele a função devolve 503 e não grava nada |
+| `KIRVANO_TOKEN` | `kirvano-webhook` | Opcional. O mesmo valor colado no campo Token do painel. Em branco, quem autentica é a URL |
 
 ## Pré-requisitos que travam o desenho
 
@@ -438,7 +677,7 @@ em seguida.
 
 ## Problemas comuns
 
-**"Cliente pagou e não recebeu acesso."** Em `/admin` → aba Guru → Eventos,
+**"Cliente pagou e não recebeu acesso."** Em `/admin` → Plataformas → Eventos,
 buscar pelo e-mail dele. O que a linha mostra:
 
 | Situação | O que fazer |

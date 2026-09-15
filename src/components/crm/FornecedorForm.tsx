@@ -145,7 +145,7 @@ export default function FornecedorForm({
           {aba === 'dados' && (
             <Secao>
               <Grade>
-                <Campo label="Nome / Nome fantasia *" className="col-span-2">
+                <Campo label="Nome / nome fantasia *" className="col-span-2">
                   <Texto value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus />
                 </Campo>
                 <Campo label="Tipo">
@@ -161,7 +161,7 @@ export default function FornecedorForm({
                     onChange={(v) => set('categoria', v || null)}
                     outro={f.categoria_outro ?? ''}
                     onOutroChange={(v) => set('categoria_outro', v)}
-                    vazio="—"
+                    vazio="Sem categoria"
                     options={categorias.map((c) => ({ value: c, label: c }))}
                     rotuloOutro="Qual é a categoria?"
                   />
@@ -210,7 +210,7 @@ export default function FornecedorForm({
                   <Selecao
                     value={f.uf ?? ''}
                     onChange={(v) => set('uf', v)}
-                    vazio="—"
+                    vazio="Sem UF"
                     options={UFS.map((u) => ({ value: u, label: u }))}
                   />
                 </Campo>
@@ -253,8 +253,8 @@ export default function FornecedorForm({
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                   <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-foreground">
                     Também é parceiro
-                    <InfoDica rotulo="Sobre: Também é parceiro">
-                      Indica clientes para o buffet — passa a aparecer em Parceiros
+                    <InfoDica rotulo="Sobre: também é parceiro">
+                      Indica clientes para o buffet (passa a aparecer em Parceiros)
                     </InfoDica>
                   </span>
                   <Switch
@@ -266,8 +266,8 @@ export default function FornecedorForm({
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2.5">
                   <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] text-foreground">
                     Também é fornecedor
-                    <InfoDica rotulo="Sobre: Também é fornecedor">
-                      O buffet compra dele — passa a aparecer em Fornecedores
+                    <InfoDica rotulo="Sobre: também é fornecedor">
+                      O buffet compra dele (passa a aparecer em Fornecedores)
                     </InfoDica>
                   </span>
                   <Switch
@@ -373,7 +373,7 @@ export default function FornecedorForm({
                   <Selecao
                     value={f.forma_pagamento ?? ''}
                     onChange={(v) => set('forma_pagamento', v || null)}
-                    vazio="—"
+                    vazio="Não informada"
                     options={FORMAS_PAGAMENTO.map((p) => ({ value: p, label: p }))}
                   />
                 </Campo>

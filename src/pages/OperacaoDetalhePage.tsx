@@ -186,11 +186,11 @@ export default function OperacaoDetalhePage() {
     // chegue aqui numa ação travada para antes de gravar. O banco recusa de
     // qualquer forma; parar aqui evita a tela mostrar um valor que não foi.
     if (campo === 'hidden' && !podeOcultar(a)) {
-      toast.error('Ação obrigatória do método — não dá para ocultar.');
+      toast.error('Ação obrigatória do método: não dá para ocultar.');
       return;
     }
     if (!podeEditarConteudo(a) && !campoDaExecucao(campo as string)) {
-      toast.error('Ação travada pelo administrador — só o status pode mudar.');
+      toast.error('Ação travada pelo administrador: só o status pode mudar.');
       return;
     }
     setAcoes((prev) => prev.map((x) => (x.id === a.id ? { ...x, [campo]: valor } as OperacaoAcao : x)));
@@ -312,7 +312,7 @@ export default function OperacaoDetalhePage() {
     // exatamente as ações que o usuário poderia ocultar uma a uma.
     const alvos = acoes.filter((a) => a.bloco === bloco && podeOcultar(a));
     if (!alvos.length) {
-      toast.error('Nenhuma ação deste bloco pode ser ocultada — são do método.');
+      toast.error('Nenhuma ação deste bloco pode ser ocultada: são do método.');
       return;
     }
     const ids = new Set(alvos.map((a) => a.id));
@@ -440,9 +440,9 @@ export default function OperacaoDetalhePage() {
       // margem da célula: com ele na linha, o texto travado começava adiantado
       // em relação ao das outras e a coluna ficava torta.
       <span className="relative block w-full rounded px-1 text-sm font-medium text-foreground"
-        title="Ação padrão do método — não editável">
+        title="Ação padrão do método (não editável)">
         <Lock className="absolute -left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground/60" />
-        {a.what_to_do || '—'}
+        {a.what_to_do || ''}
       </span>
     );
 
@@ -459,7 +459,7 @@ export default function OperacaoDetalhePage() {
       value={a.days_to_delivery ?? ''}
       readOnly={!podeEditarConteudo(a)}
       tabIndex={podeEditarConteudo(a) ? undefined : -1}
-      title={podeEditarConteudo(a) ? undefined : 'Prazo do método — não editável'}
+      title={podeEditarConteudo(a) ? undefined : 'Prazo do método (não editável)'}
       onChange={(e) => mudar(a, 'days_to_delivery', e.target.value ? parseInt(e.target.value) : null, true)}
       className={`w-14 rounded-md border border-transparent bg-transparent px-1 py-1 text-center text-sm font-medium text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none ${
         podeEditarConteudo(a)
@@ -473,7 +473,7 @@ export default function OperacaoDetalhePage() {
     // Sem data e travada: vale o travessão, não há texto para alinhar.
     if (!podeEditarConteudo(a) && !a.delivery_date) {
       return (
-        <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">—</span>
+        <span className="inline-block rounded-md border border-transparent px-2 py-1 text-sm font-medium text-muted-foreground">Sem data</span>
       );
     }
     return (
@@ -515,8 +515,8 @@ export default function OperacaoDetalhePage() {
         onCheckedChange={() => mudar(a, 'hidden', !a.hidden)}
         title={
           !podeOcultar(a)
-            ? 'Ação obrigatória do método — não dá para ocultar'
-            : a.hidden ? 'Ação oculta — não aparece em Próximas Ações' : 'Ação visível'
+            ? 'Ação obrigatória do método: não dá para ocultar'
+            : a.hidden ? 'Ação oculta: não aparece em Próximas ações' : 'Ação visível'
         }
         className="scale-75 data-[state=checked]:bg-success"
       />
@@ -571,7 +571,7 @@ export default function OperacaoDetalhePage() {
           <Layers className="h-4 w-4 shrink-0 text-muted-foreground/60" />
           <span className="truncate">{bloco}</span>
           {padrao && (
-            <span title="Bloco do método — o conteúdo padrão é definido pela Regra 3">
+            <span title="Bloco do método: o conteúdo padrão é definido pela Regra 3">
               <Lock className="h-3 w-3 shrink-0 text-muted-foreground/60" />
             </span>
           )}
@@ -720,7 +720,7 @@ export default function OperacaoDetalhePage() {
       {blocos.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Este tipo de evento ainda não tem ações padrão.
-          {podeAdicionar ? ' Crie um bloco por aqui, ou peça ao admin para montar o padrão do tipo.' : ''}
+          {podeAdicionar ? ' Crie um bloco por aqui ou peça ao admin para montar o padrão do tipo.' : ''}
         </div>
       ) : (
         <>

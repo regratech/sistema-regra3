@@ -204,7 +204,7 @@ export default function CustoFormDialog({
     if (!recorrente && !primeiraParcela) {
       toast.error(unica
         ? 'Informe a data do pagamento'
-        : 'Informe o vencimento da 1ª parcela — é ela que diz quando o custo acaba');
+        : 'Informe o vencimento da 1ª parcela: é ela que diz quando o custo acaba');
       return;
     }
     setSalvando(true);
@@ -266,7 +266,7 @@ export default function CustoFormDialog({
       <DialogContent className="glass-strong max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <TituloComDica
-            dica="Custo fixo é o que a empresa paga mesmo em um mês sem evento nenhum: aluguel, salários, contador, sistema. Ele é a base do ponto de equilíbrio — o quanto o buffet precisa faturar para não ter prejuízo."
+            dica="Custo fixo é o que a empresa paga mesmo em um mês sem evento nenhum: aluguel, salários, contador, sistema. Ele é a base do ponto de equilíbrio: o quanto o buffet precisa faturar para não ter prejuízo."
           >
             {editando ? 'Editar custo fixo' : 'Novo custo fixo'}
           </TituloComDica>
@@ -348,15 +348,15 @@ export default function CustoFormDialog({
               <Campo
                 label={unica ? 'Valor' : 'Valor da parcela'}
                 dica={unica
-                  ? 'O valor de UMA cobrança: o que se paga por mês na recorrente, ou o pagamento inteiro na que acontece uma vez só. Ao abrir, o campo já vem com o número mais recente — o deste mês, ou o do mês passado. Salvar atualiza a referência do cadastro, que é o ponto de partida de todos os meses.'
-                  : 'O valor de UMA parcela. O total da compra o sistema calcula. Ao abrir, o campo já vem com o número mais recente — o desta parcela neste mês, ou o do mês passado.'}
+                  ? 'O valor de uma cobrança: o que se paga por mês na recorrente ou o pagamento inteiro na que acontece uma vez só. Ao abrir, o campo já vem com o número mais recente: o deste mês ou o do mês passado. Salvar atualiza a referência do cadastro, que é o ponto de partida de todos os meses.'
+                  : 'O valor de uma parcela. O total da compra o sistema calcula. Ao abrir, o campo já vem com o número mais recente: o desta parcela neste mês ou o do mês passado.'}
               >
                 <CampoDinheiro valor={valor} onChange={setValor} onEnter={() => gravar(false)} />
               </Campo>
 
               <Campo
                 label="Frequência"
-                dica="“Parcelado” é a compra dividida em N vezes, que acaba na última parcela e sai sozinha do ponto de equilíbrio. “Única” é uma cobrança só — marque “Recorrente” ao lado se ela se repete todo mês (água, aluguel, salários), deixe desmarcado se acontece uma vez só."
+                dica="“Parcelado” é a compra dividida em N vezes, que acaba na última parcela e sai sozinha do ponto de equilíbrio. “Única” é uma cobrança só. Marque “Recorrente” ao lado se ela se repete todo mês (água, aluguel, salários), deixe desmarcado se acontece uma vez só."
               >
                 <Selecao
                   // "Única" não vive no banco: é o parcelado de uma parcela, e
@@ -378,7 +378,7 @@ export default function CustoFormDialog({
               <>
               <Campo
                 label="Parcelas"
-                dica="Em quantas vezes a conta foi dividida. Nasce em 12 — o ano fechado — e você troca. Digitar 1 aqui é o mesmo que escolher “Única” ao lado."
+                dica="Em quantas vezes a conta foi dividida. Nasce em 12 (o ano fechado) e você troca. Digitar 1 aqui é o mesmo que escolher “Única” ao lado."
               >
                 <input
                   type="number" min={1} max={120}
@@ -419,7 +419,7 @@ export default function CustoFormDialog({
               */}
               <Campo
                 label="Última parcela"
-                dica="Calculada: a 1ª parcela mais o número de parcelas. Não se digita — quem manda são os dois campos ao lado. Na cobrança única ela é a própria 1ª."
+                dica="Calculada: a 1ª parcela mais o número de parcelas. Não se digita: quem manda são os dois campos ao lado. Na cobrança única ela é a própria 1ª."
               >
                 {/*
                   Cinza e SEM borda: borda é o convite para clicar, e aqui não
@@ -434,7 +434,7 @@ export default function CustoFormDialog({
                 <div
                   className="flex cursor-default items-center gap-2 rounded-lg border border-transparent bg-muted px-3 py-2 text-[13.5px] text-muted-foreground"
                   title={primeiraParcela && janela
-                    ? `${janela.total}× — a última vence em ${dataBr(janela.ultima)}`
+                    ? `${janela.total}×, a última vence em ${dataBr(janela.ultima)}`
                     : 'Escolha a 1ª parcela para o sistema calcular'}
                 >
                   <CalendarCheck className="h-4 w-4 shrink-0" />
@@ -494,8 +494,8 @@ export default function CustoFormDialog({
                       Recorrente
                     </label>
                     <InfoDica rotulo="Sobre: recorrente">
-                      A conta se repete TODO MÊS e não acaba sozinha — água,
-                      aluguel, salários, contador. Ela não tem data de início
+                      A conta se repete todo mês e não acaba sozinha (água,
+                      aluguel, salários, contador). Ela não tem data de início
                       nem de término: vale desde sempre e continua valendo até
                       você desativá-la aqui embaixo. Desmarcada, é um pagamento
                       que acontece uma vez só, na data ao lado.
@@ -519,8 +519,8 @@ export default function CustoFormDialog({
                       O valor muda todo mês
                     </label>
                     <InfoDica rotulo="Sobre: o valor muda todo mês">
-                      Água, luz, gás, tarifa de cartão — as contas que chegam
-                      diferentes toda vez. Marcada, esta conta nasce EM BRANCO
+                      Água, luz, gás, tarifa de cartão: as contas que chegam
+                      diferentes toda vez. Marcada, esta conta nasce em branco
                       quando o mês é puxado, esperando a fatura. Desmarcada, ela
                       nasce já repetindo o valor do mês passado, como o aluguel.
                       Só faz sentido em conta recorrente: o que acontece uma vez
@@ -599,13 +599,13 @@ export default function CustoFormDialog({
                 />
                 Desativar esta conta
                 {fim && (
-                  <span className="text-muted-foreground">— vale até {rotuloMes(fim)}</span>
+                  <span className="text-muted-foreground">· vale até {rotuloMes(fim)}</span>
                 )}
               </label>
               <InfoDica rotulo="Sobre: desativar esta conta">
                 A conta vale até o fim do mês em que você desativou e some dos
-                meses SEGUINTES. Os meses anteriores ficam intactos, com os
-                valores que já foram lançados — é por isso que se desativa em
+                meses seguintes. Os meses anteriores ficam intactos, com os
+                valores que já foram lançados. É por isso que se desativa em
                 vez de excluir. Para trazer de volta, é só desmarcar.
               </InfoDica>
             </div>
@@ -646,7 +646,7 @@ export default function CustoFormDialog({
         open={novaCategoria}
         onOpenChange={setNovaCategoria}
         title="Nova categoria de custo"
-        placeholder="Marketing, Frota, Manutenção…"
+        placeholder="Marketing, frota, manutenção…"
         // A descrição no MESMO passo do nome: perguntada depois, ela vira uma
         // tarefa que ninguém volta para fazer — e o grupo fica sem o "i" que
         // responde "o que entra aqui?" na hora do lançamento.
@@ -666,7 +666,7 @@ export default function CustoFormDialog({
         onOpenChange={(o) => { if (!o) setNovoCusto(null); }}
         title="Novo custo"
         defaultValue={novoCusto ?? ''}
-        placeholder="Seguro do galpão, Especialização, Alarme…"
+        placeholder="Seguro do galpão, especialização, alarme…"
         onConfirm={(v) => { setNome(v); setNovoCusto(null); }}
       />
     </Dialog>

@@ -484,7 +484,7 @@ export default function ProximasAcoesPage() {
             <p className="text-xs text-muted-foreground">
               {acao.category_key} ·{' '}
               <span className={classeDaData(acao)} title={isAtrasado(acao) ? 'Entrega atrasada' : undefined}>
-                {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : '—'}
+                {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM/yyyy') : ''}
               </span>
             </p>
           </div>
@@ -534,7 +534,7 @@ export default function ProximasAcoesPage() {
         <div className="mt-1.5 flex h-[18px] items-center justify-between gap-1 sm:mt-2 sm:h-[20px]">
           {catBadge(evento, true)}
           <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isAtrasado(acao) ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM') : '—'}
+            {acao.delivery_date ? format(parseISO(acao.delivery_date), 'dd/MM') : ''}
           </span>
         </div>
         {/* Sempre presente, mesmo sem ninguém atribuído: é o que mantém todos

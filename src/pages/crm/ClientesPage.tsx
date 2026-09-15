@@ -29,10 +29,10 @@ type CampoOrdem = 'buffet' | 'nome' | 'contato' | 'status' | 'origem' | 'criado_
 const DICAS: Record<CampoOrdem, [string, string]> = {
   buffet:    ['A → Z', 'Z → A'],
   nome:      ['A → Z', 'Z → A'],
-  contato:   ['Menor número primeiro', 'Maior número primeiro'],
-  status:    ['Lead primeiro', 'Perdido primeiro'],
+  contato:   ['menor número primeiro', 'maior número primeiro'],
+  status:    ['lead primeiro', 'perdido primeiro'],
   origem:    ['A → Z', 'Z → A'],
-  criado_em: ['Mais antigo primeiro', 'Mais recente primeiro'],
+  criado_em: ['mais antigo primeiro', 'mais recente primeiro'],
 };
 
 const CORES_STATUS: Record<Cliente['status'], string> = {
@@ -209,7 +209,7 @@ export default function ClientesPage() {
                         {(c.restricoes?.length > 0 || c.restricoes_obs) && (
                           <span
                             className="inline-flex items-center gap-1 whitespace-nowrap text-amber-600"
-                            title={[c.restricoes?.join(', '), c.restricoes_obs].filter(Boolean).join(' — ')}
+                            title={[c.restricoes?.join(', '), c.restricoes_obs].filter(Boolean).join(' · ')}
                           >
                             <AlertTriangle className="h-3 w-3 shrink-0" />
                             {c.restricoes?.length > 0 ? c.restricoes.join(', ') : 'restrição'}
@@ -234,7 +234,7 @@ export default function ClientesPage() {
                           )}
                         </span>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground"></span>
                       )}
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 sm:table-cell">
@@ -243,7 +243,7 @@ export default function ClientesPage() {
                       </span>
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
-                      {labelDe(ORIGENS, c.origem) || '—'}
+                      {labelDe(ORIGENS, c.origem) || ''}
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{formatData(c.criado_em)}</td>
                   </tr>

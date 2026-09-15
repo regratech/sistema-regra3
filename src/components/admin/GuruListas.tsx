@@ -1,14 +1,18 @@
-// As listas do Guru: clientes e vendas.
+// As listas das plataformas de venda: clientes e vendas.
 //
-// São dados só de leitura, importados do Guru. Nada aqui cria conta, libera
-// acesso ou manda e-mail — é a base para enxergar quem comprou o quê, e o
-// material do painel de análise.
+// São dados só de leitura, que chegam do Guru e da Kirvano. Nada aqui cria
+// conta, libera acesso ou manda e-mail — é a base para enxergar quem comprou o
+// quê, e o material do painel de análise.
 //
-// TUDO É PAGINADO E ORDENADO NO BANCO, de propósito. São 1.976 clientes e 3.421
-// vendas, e a API REST do Supabase corta em 1000 linhas por padrão SEM AVISAR:
-// ordenar no navegador ordenaria só a página visível e daria a impressão de que
-// "o maior valor" é o maior de 50, não de 3.421. Foi exatamente o bug que a
-// contagem de produtos teve hoje.
+// As duas plataformas aparecem JUNTAS, numa base só, e o filtro de origem
+// separa quando alguém precisa. Quem comprou nas duas continua sendo uma linha
+// só na lista de clientes, com as duas origens ao lado: a origem é da VENDA, e
+// forçar uma resposta única por pessoa seria inventar dado.
+//
+// TUDO É PAGINADO E ORDENADO NO BANCO, de propósito. São milhares de linhas e a
+// API REST do Supabase corta em 1000 por padrão SEM AVISAR: ordenar no
+// navegador ordenaria só a página visível e daria a impressão de que "o maior
+// valor" é o maior de 50. Foi exatamente o bug que a contagem de produtos teve.
 import { Fragment, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -18,15 +22,16 @@ import FiltroDropdown from '@/components/FiltroDropdown';
 import BotaoBuscarVendas from '@/components/admin/BotaoBuscarVendas';
 import {
   listarCompradores, listarVendas, opcoesDeVendas, comprasDoCliente,
-  nomeDoStatus, nomeDoMetodo, type OrdemCliente, type OrdemVenda,
+  nomeDoStatus, nomeDoMetodo, nomeDaOrigem, OPCOES_ORIGEM,
+  type OrdemCliente, type OrdemVenda, type Origem,
 } from '@/lib/guru-admin';
 
 const dinheiro = (v: number | null) =>
-  v == null ? '—' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  v == null ? '' : v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 const dia = (iso: string | null) => {
-  if (!iso) return '—';
-  try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return '—'; }
+  if (!iso) return '';
+  try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return ''; }
 };
 
 const CABECALHO =
@@ -58,7 +63,7 @@ function Th<T extends string>({
       <button
         type="button"
         onClick={() => onOrdenar(campo)}
-        title={`Ordenar por ${String(children)}`}
+        title={`Ordenar por ${String(children).toLowerCase()}`}
         className={`mx-auto flex items-center gap-1 rounded transition-colors hover:text-foreground ${
           ativa ? 'text-foreground' : ''
         }`}
@@ -78,7 +83,7 @@ function Paginacao({
   return (
     <div className="flex items-center justify-between gap-2 pt-1">
       <span className="text-[12px] tabular-nums text-muted-foreground">
-        {pagina * porPagina + 1}–{Math.min((pagina + 1) * porPagina, total)} de {total.toLocaleString('pt-BR')}
+        {pagina * porPagina + 1} a {Math.min((pagina + 1) * porPagina, total)} de {total.toLocaleString('pt-BR')}
       </span>
       <div className="flex gap-1">
         <button type="button" disabled={pagina === 0} onClick={() => onMudar(pagina - 1)}
@@ -130,7 +135,7 @@ function ComprasDoCliente({ compradorId }: { compradorId: string }) {
   if (!data?.length) {
     return (
       <p className="py-3 text-[12.5px] text-muted-foreground">
-        Nenhuma compra aprovada — só tentativas que não foram pagas.
+        Nenhuma compra aprovada, só tentativas que não foram pagas.
       </p>
     );
   }
@@ -166,8 +171,8 @@ function ComprasDoCliente({ compradorId }: { compradorId: string }) {
               </td>
               {/* break-words: nome de produto vem com colchetes e caixa alta e
                   às vezes não tem espaço onde quebrar. */}
-              <td className="break-words px-2 py-1.5 text-foreground">{c.produto_nome ?? '—'}</td>
-              <td className="break-words px-2 py-1.5 text-muted-foreground">{c.oferta_nome ?? '—'}</td>
+              <td className="break-words px-2 py-1.5 text-foreground">{c.produto_nome ?? ''}</td>
+              <td className="break-words px-2 py-1.5 text-muted-foreground">{c.oferta_nome ?? ''}</td>
               <td className="whitespace-nowrap px-2 py-1.5 text-muted-foreground">
                 {nomeDoMetodo(c.metodo)}
               </td>
@@ -187,6 +192,10 @@ function ComprasDoCliente({ compradorId }: { compradorId: string }) {
 export function Clientes() {
   const [busca, setBusca] = useState('');
   const [conta, setConta] = useState<string[]>([]);
+  // "Tem ao menos uma compra nesta plataforma". Quem veio do cadastro e nunca
+  // comprou sai da lista assim que uma plataforma é escolhida, que é o
+  // esperado: sem compra não há origem.
+  const [origem, setOrigem] = useState<string[]>([]);
   const [pagina, setPagina] = useState(0);
   // Uma ficha aberta por vez: duas abertas empurram a lista para longe e a
   // comparação, que é o motivo de abrir, se perde.
@@ -195,7 +204,11 @@ export function Clientes() {
   // entrando na base, e o topo dela é a última pessoa que chegou.
   const { campo, asc, ordenar } = useOrdem<OrdemCliente>('cadastro');
 
-  const filtro = { busca, conta: (conta[0] ?? '') as '' | 'sim' | 'nao' };
+  const filtro = {
+    busca,
+    conta: (conta[0] ?? '') as '' | 'sim' | 'nao',
+    origem: (origem[0] ?? '') as '' | Origem,
+  };
 
   const { data, isLoading } = useQuery({
     queryKey: ['guru-compradores', filtro, campo, asc, pagina],
@@ -232,13 +245,23 @@ export function Clientes() {
           title="Filtrar por quem já tem conta no sistema"
           className="sm:w-28"
         />
+        {/* As opções são fixas, não saem da base: assim a Kirvano já aparece
+            aqui antes da primeira venda dela, e não depois. */}
+        <FiltroDropdown
+          opcoes={OPCOES_ORIGEM}
+          valores={origem}
+          onChange={(v) => { setOrigem(v.slice(-1)); setPagina(0); }}
+          rotuloTodos="Origem"
+          title="Filtrar pela plataforma onde a pessoa comprou"
+          className="sm:w-32"
+        />
       </div>
 
       {isLoading && !linhas.length && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
       {!isLoading && !linhas.length && (
         <p className="py-6 text-sm text-muted-foreground">
           {busca ? 'Nenhum cliente com esse termo.'
-            : conta.length ? 'Nenhum cliente com esse filtro.'
+            : conta.length || origem.length ? 'Nenhum cliente com esse filtro.'
             : 'Nenhum cliente importado ainda.'}
         </p>
       )}
@@ -262,6 +285,9 @@ export function Clientes() {
                 className="hidden whitespace-nowrap xl:table-cell">1ª compra</Th>
               <Th campo="recente" atual={campo} asc={asc} onOrdenar={mudarOrdem}
                 className="hidden whitespace-nowrap sm:table-cell">Última</Th>
+              {/* Origem não ordena, só filtra: é lista, e ordenar por lista não
+                  responde pergunta nenhuma. Mesma decisão da coluna Conta. */}
+              <Th className="hidden whitespace-nowrap md:table-cell">Origem</Th>
               <Th className="whitespace-nowrap">Conta</Th>
             </tr>
           </thead>
@@ -286,13 +312,13 @@ export function Clientes() {
                       </span>
                       {/* O e-mail entra embaixo do nome quando a coluna dele sai. */}
                       <span className="block max-w-[150px] truncate text-[11.5px] text-muted-foreground sm:max-w-[220px] lg:hidden">
-                        {c.email ?? '—'}
+                        {c.email ?? ''}
                       </span>
                     </span>
                   </span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 text-muted-foreground lg:table-cell">
-                  <span className="mx-auto block max-w-[240px] truncate">{c.email ?? '—'}</span>
+                  <span className="mx-auto block max-w-[240px] truncate">{c.email ?? ''}</span>
                 </td>
                 {/* Data de cadastro no Guru. Fica "—" enquanto a importação de
                     contatos não roda: melhor vazio do que a data da importação
@@ -321,6 +347,12 @@ export function Clientes() {
                 <td className="hidden whitespace-nowrap px-2 py-2.5 tabular-nums text-muted-foreground sm:table-cell sm:px-3">
                   {dia(c.ultima_compra)}
                 </td>
+                {/* Onde esta pessoa comprou. Quem comprou nas duas plataformas
+                    mostra as duas; quem veio do cadastro e nunca comprou fica
+                    em branco, que é a verdade do dado. */}
+                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 text-muted-foreground md:table-cell">
+                  {c.origens.map(nomeDaOrigem).join(' · ')}
+                </td>
                 <td className="px-2 py-2.5 sm:px-3">
                   {/* Já virou conta no sistema? Hoje ninguém virou: a
                       importação é só de dado, e promover a usuário é ação
@@ -328,13 +360,16 @@ export function Clientes() {
                   <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
                     c.user_id ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground'
                   }`}>
-                    {c.user_id ? 'sim' : 'não'}
+                    {c.user_id ? 'Sim' : 'Não'}
                   </span>
                 </td>
               </tr>
               {aberto === c.comprador_id && (
                 <tr className="border-b border-border/60 bg-muted/30">
-                  <td colSpan={9} className="px-4 pb-3 pt-1 text-left">
+                  {/* Dez, e não nove: a coluna Origem entrou. Este número tem
+                      de acompanhar o cabeçalho, senão a ficha aberta empurra a
+                      tabela e a última coluna sai da linha. */}
+                  <td colSpan={10} className="px-4 pb-3 pt-1 text-left">
                     <ComprasDoCliente compradorId={c.comprador_id} />
                   </td>
                 </tr>
@@ -369,6 +404,7 @@ export function Vendas() {
   const [produto, setProduto] = useState<string[]>([]);
   const [oferta, setOferta] = useState<string[]>([]);
   const [metodo, setMetodo] = useState<string[]>([]);
+  const [origem, setOrigem] = useState<string[]>([]);
   const [pagina, setPagina] = useState(0);
   const { campo, asc, ordenar } = useOrdem<OrdemVenda>('data');
 
@@ -378,6 +414,7 @@ export function Vendas() {
     produto: produto[0] ?? '',
     oferta: oferta[0] ?? '',
     metodo: metodo[0] ?? '',
+    origem: (origem[0] ?? '') as '' | Origem,
   };
 
   const { data, isLoading } = useQuery({
@@ -386,11 +423,12 @@ export function Vendas() {
     placeholderData: keepPreviousData,
   });
 
-  // As opções vêm da base. Só as ofertas dependem do produto escolhido — daí o
-  // produto entrar na chave: trocar de produto refaz a lista de ofertas.
+  // As opções vêm da base. As ofertas dependem do produto escolhido e as três
+  // listas dependem da plataforma — daí os dois entrarem na chave: trocar de
+  // produto refaz a lista de ofertas, e trocar de plataforma refaz as três.
   const { data: opcoes } = useQuery({
-    queryKey: ['guru-opcoes-vendas', filtro.produto],
-    queryFn: () => opcoesDeVendas(filtro.produto),
+    queryKey: ['guru-opcoes-vendas', filtro.produto, filtro.origem],
+    queryFn: () => opcoesDeVendas(filtro.produto, filtro.origem),
     staleTime: 5 * 60 * 1000,
     placeholderData: keepPreviousData,
   });
@@ -416,6 +454,24 @@ export function Vendas() {
           className="col-span-2 sm:w-72"
         />
         <BotaoBuscarVendas />
+        {/* A origem vem ANTES dos outros filtros porque ela recorta os três:
+            escolher a plataforma e continuar vendo produto que só a outra vende
+            seria oferecer um filtro que devolve lista vazia. Por isso trocar de
+            plataforma limpa produto, oferta e pagamento. */}
+        <FiltroDropdown
+          opcoes={OPCOES_ORIGEM}
+          valores={origem}
+          onChange={(v) => {
+            setOrigem(v.slice(-1));
+            setProduto([]);
+            setOferta([]);
+            setMetodo([]);
+            setPagina(0);
+          }}
+          rotuloTodos="Origem"
+          title="Filtrar pela plataforma que vendeu"
+          className="sm:w-32"
+        />
         <FiltroDropdown
           opcoes={lista(opcoes?.produtos)}
           valores={produto}
@@ -489,6 +545,7 @@ export function Vendas() {
               <Th campo="status" atual={campo} asc={asc} onOrdenar={mudarOrdem}
                 className="hidden sm:table-cell">Situação</Th>
               <Th className="hidden sm:table-cell">Pagamento</Th>
+              <Th className="hidden md:table-cell">Origem</Th>
               <Th campo="valor" atual={campo} asc={asc} onOrdenar={mudarOrdem}>Valor</Th>
             </tr>
           </thead>
@@ -502,7 +559,7 @@ export function Vendas() {
                 <td className="px-2 py-2.5 sm:px-3">
                   <span className="mx-auto block max-w-[150px] truncate font-medium text-foreground sm:max-w-[180px]"
                     title={v.comprador_email ?? ''}>
-                    {v.comprador_nome || v.comprador_email || '—'}
+                    {v.comprador_nome || v.comprador_email || ''}
                   </span>
                   {/* O e-mail identifica quando dois clientes têm o mesmo nome,
                       e é por ele que o suporte procura. */}
@@ -515,7 +572,7 @@ export function Vendas() {
                       existem: o que elas diziam entra aqui embaixo do cliente. */}
                   <span className="mx-auto block max-w-[150px] truncate text-[11px] text-muted-foreground sm:hidden"
                     title={v.produto_nome ?? ''}>
-                    {v.produto_nome ?? '—'}
+                    {v.produto_nome ?? ''}
                   </span>
                   <span className={`mt-0.5 inline-block whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-semibold sm:hidden ${
                     COR_STATUS[v.status ?? ''] ?? 'bg-muted text-muted-foreground'
@@ -525,7 +582,7 @@ export function Vendas() {
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 sm:table-cell">
                   <span className="mx-auto block max-w-[230px] truncate text-foreground" title={v.produto_nome ?? ''}>
-                    {v.produto_nome ?? '—'}
+                    {v.produto_nome ?? ''}
                   </span>
                   {/* A oferta entra embaixo do produto quando a coluna dela sai. */}
                   {v.oferta_nome && (
@@ -535,7 +592,7 @@ export function Vendas() {
                   )}
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 text-muted-foreground xl:table-cell">
-                  <span className="mx-auto block max-w-[160px] truncate">{v.oferta_nome ?? '—'}</span>
+                  <span className="mx-auto block max-w-[160px] truncate">{v.oferta_nome ?? ''}</span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 sm:table-cell">
                   <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10.5px] font-semibold ${
@@ -546,6 +603,11 @@ export function Vendas() {
                 </td>
                 <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 text-muted-foreground sm:table-cell">
                   {nomeDoMetodo(v.metodo)}
+                </td>
+                {/* A plataforma que vendeu. Texto simples, sem selo: não é um
+                    estado bom ou ruim, é só de onde a venda veio. */}
+                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 text-muted-foreground md:table-cell">
+                  {nomeDaOrigem(v.origem)}
                 </td>
                 {/* Valor de venda não paga sai riscado: somar na cabeça o que
                     não entrou é o erro mais fácil de cometer olhando uma lista. */}

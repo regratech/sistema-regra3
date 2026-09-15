@@ -206,7 +206,7 @@ export default function ColunasPersonalizadasDialog({
     if (mantidas.length !== rascunho.etapas.length) {
       const fora = rascunho.etapas.length - mantidas.length;
       setRascunho({ ...rascunho, etapas: mantidas });
-      toast.info(`${fora} etapa(s) saíram da seleção — não existem em "${rotuloEscopo(rascunho.escopo)}".`);
+      toast.info(`${fora} etapa(s) saíram da seleção: não existem em "${rotuloEscopo(rascunho.escopo)}".`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rascunho?.escopo, etapasCampanha, etapasOperacao, carregandoA, carregandoB]);

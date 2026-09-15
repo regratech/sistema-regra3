@@ -470,7 +470,7 @@ export default function FaturamentoPage() {
               rotulo="Faturado"
               valor={brl(totais.faturado)}
               detalhe="total faturado"
-              dica="Soma das parcelas de todos os faturamentos deste buffet. É o quanto foi vendido — não necessariamente o que já entrou. Os três números ao lado fecham com ele: recebido + a receber + atrasado."
+              dica="Soma das parcelas de todos os faturamentos deste buffet. É o quanto foi vendido, não necessariamente o que já entrou. Os três números ao lado fecham com ele: recebido + a receber + atrasado."
             />
             <CartaoIndicador
               icone={Banknote}
@@ -478,7 +478,7 @@ export default function FaturamentoPage() {
               valor={brl(totais.recebido)}
               tom={totais.recebido > 0 ? 'pago' : 'neutro'}
               detalhe="já entrou"
-              dica="O dinheiro que efetivamente entrou, somando também as parcelas recebidas pela metade — cada pagamento conta pelo que foi, não pelo que a parcela deveria ser."
+              dica="O dinheiro que efetivamente entrou, somando também as parcelas recebidas pela metade. Cada pagamento conta pelo que foi, não pelo que a parcela deveria ser."
             />
             <CartaoIndicador
               icone={CalendarClock}
@@ -490,7 +490,7 @@ export default function FaturamentoPage() {
               // duas telas.
               tom={totais.aReceber > 0 ? 'pendente' : 'neutro'}
               detalhe="ainda no prazo"
-              dica="O que falta entrar das parcelas que ainda não venceram. Se a parcela recebeu uma parte, só o restante aparece aqui — o que já entrou está em «Recebido»."
+              dica="O que falta entrar das parcelas que ainda não venceram. Se a parcela recebeu uma parte, só o restante aparece aqui. O que já entrou está em «Recebido»."
             />
             <CartaoIndicador
               icone={AlertTriangle}
@@ -498,7 +498,7 @@ export default function FaturamentoPage() {
               valor={brl(totais.atrasado)}
               tom={totais.atrasado > 0 ? 'ruim' : 'neutro'}
               detalhe="venceu e não entrou"
-              dica="O que falta entrar das parcelas já vencidas — inclusive das que receberam só uma parte. Realizar evento de cliente inadimplente é prejuízo quase certo; é o alerta que o método pede que esteja sempre à vista."
+              dica="O que falta entrar das parcelas já vencidas, inclusive das que receberam só uma parte. Realizar evento de cliente inadimplente é prejuízo quase certo; é o alerta que o método pede que esteja sempre à vista."
             />
           </div>
 
@@ -781,7 +781,7 @@ function LinhaReceita({
               informação que se lê junto do NOME do evento, não da data dele.
               Foram para a primeira coluna, onde já estavam no celular. */}
           <span className="hidden text-[12.5px] tabular-nums text-muted-foreground md:flex md:items-center md:justify-center md:border-l md:border-border md:px-3 md:py-2">
-            {receita.data_evento ? format(parseISO(receita.data_evento), 'dd/MM/yyyy') : '—'}
+            {receita.data_evento ? format(parseISO(receita.data_evento), 'dd/MM/yyyy') : ''}
           </span>
 
           <span className="text-right text-[13.5px] font-bold text-foreground md:flex md:items-center md:justify-end md:border-l md:border-border md:px-3 md:py-2">
@@ -1101,7 +1101,7 @@ function BaixaDialog({
           <Campo
             label="Valor recebido"
             className="sm:col-span-2"
-            dica="Quanto entrou AGORA — não o total da parcela. Cada entrada vira uma linha no extrato acima, e o que falta se ajusta sozinho."
+            dica="Quanto entrou agora, não o total da parcela. Cada entrada vira uma linha no extrato acima, e o que falta se ajusta sozinho."
           >
             <div className="flex flex-wrap items-center gap-2">
               {/* A `key` remonta o campo a cada entrada gravada: ele guarda o
@@ -1141,7 +1141,7 @@ function BaixaDialog({
                 onClick={() => preencher(falta)}
                 disabled={falta <= 0}
                 className={atalho}
-                title={`Trazer o que falta — ${brl(falta)}`}
+                title={`Trazer o que falta · ${brl(falta)}`}
                 aria-label="Trazer o que falta"
               >
                 <ArrowDownToLine className="h-3.5 w-3.5" />
@@ -1151,7 +1151,7 @@ function BaixaDialog({
 
           <Campo
             label="Entrou em"
-            dica="O dia em que o dinheiro caiu de fato. Começa em hoje, mas troque se a entrada é mais antiga — é essa data que joga o valor no mês certo do caixa."
+            dica="O dia em que o dinheiro caiu de fato. Começa em hoje, mas troque se a entrada é mais antiga. É essa data que joga o valor no mês certo do caixa."
           >
             <CampoData valor={data} onChange={setData} compacto={false} title="Data do recebimento" />
           </Campo>
@@ -1167,7 +1167,7 @@ function BaixaDialog({
             A busca fica ligada porque digitar "pi" é mais rápido que percorrer
             a lista, mesmo ela sendo curta.
           */}
-          <Campo label="Forma de pagamento" dica="Como o dinheiro entrou. É o que permite casar esta linha com o extrato do banco depois — por isso não dá para pular.">
+          <Campo label="Forma de pagamento" dica="Como o dinheiro entrou. É o que permite casar esta linha com o extrato do banco depois. Por isso não dá para pular.">
             <Selecao
               value={forma}
               onChange={setForma}
@@ -1322,7 +1322,7 @@ function LinhaParcela({
             <button
               type="button"
               onClick={() => onBaixar(parcela, true)}
-              title="Registrar um recebimento — valor, data e forma"
+              title="Registrar um recebimento: valor, data e forma"
               className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-success/10 px-2 text-[12px] font-semibold text-success transition-colors hover:bg-success/20"
             >
               <Banknote className="h-3.5 w-3.5" />

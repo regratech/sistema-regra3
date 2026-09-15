@@ -192,7 +192,7 @@ export default function ReceitaFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-3xl lg:max-w-5xl">
         <DialogHeader>
-          <TituloComDica dica="Faturamento é o que a empresa TEM A RECEBER por um serviço. Ele é dividido em parcelas: cada uma com sua data e seu valor. A soma das parcelas é o valor faturado; o que está com data de recebimento preenchida é o que já entrou no caixa.">
+          <TituloComDica dica="Faturamento é o que a empresa tem a receber por um serviço. Ele é dividido em parcelas: cada uma com sua data e seu valor. A soma das parcelas é o valor faturado; o que está com data de recebimento preenchida é o que já entrou no caixa.">
             {editando ? 'Editar faturamento' : 'Novo faturamento'}
           </TituloComDica>
         </DialogHeader>
@@ -232,7 +232,7 @@ export default function ReceitaFormDialog({
               <Texto
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
-                placeholder="Casamento Ana e Rafael, Coquetel corporativo XYZ…"
+                placeholder="Casamento Ana e Rafael, coquetel corporativo XYZ…"
                 maxLength={140}
               />
             </Campo>

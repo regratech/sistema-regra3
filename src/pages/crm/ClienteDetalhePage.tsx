@@ -148,7 +148,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string | null | undef
   return (
     <div>
       <p className="text-[11.5px] uppercase tracking-wide text-muted-foreground">{rotulo}</p>
-      <p className="text-[13.5px] text-foreground">{valor || '—'}</p>
+      <p className="text-[13.5px] text-foreground">{valor || ''}</p>
     </div>
   );
 }
@@ -157,7 +157,7 @@ function AbaDados({ cliente }: { cliente: NonNullable<ReturnType<typeof useClien
   const endereco = [
     cliente.logradouro && `${cliente.logradouro}${cliente.numero ? `, ${cliente.numero}` : ''}`,
     cliente.complemento, cliente.bairro,
-    cliente.cidade && `${cliente.cidade}${cliente.uf ? ` - ${cliente.uf}` : ''}`,
+    cliente.cidade && `${cliente.cidade}${cliente.uf ? `, ${cliente.uf}` : ''}`,
     cliente.cep,
   ].filter(Boolean).join(' · ');
 
@@ -186,7 +186,7 @@ function AbaDados({ cliente }: { cliente: NonNullable<ReturnType<typeof useClien
           <Linha
             rotulo="LGPD"
             valor={[
-              cliente.consentimento_contato ? 'contato autorizado' : 'contato não autorizado',
+              cliente.consentimento_contato ? 'Contato autorizado' : 'Contato não autorizado',
               cliente.consentimento_imagem ? 'imagem autorizada' : 'imagem não autorizada',
             ].join(' · ')}
           />
@@ -435,7 +435,7 @@ function AbaContatos({
         <Vazio
           icone={UserPlus}
           titulo="Nenhum contato adicional"
-          descricao="Em casamento se fala com a noiva, com a mãe e com a cerimonialista — e se cobra do pai. Cadastre cada um com o papel dele."
+          descricao="Em casamento se fala com a noiva, com a mãe e com a cerimonialista, e se cobra do pai. Cadastre cada um com o papel dele."
         />
       ) : (
         <div className="divide-y divide-border rounded-xl border border-border">
@@ -449,7 +449,7 @@ function AbaContatos({
                   )}
                 </p>
                 <p className="truncate text-[12px] text-muted-foreground">
-                  {[c.papel, c.telefone && mascaraTelefone(c.telefone), c.email].filter(Boolean).join(' · ') || '—'}
+                  {[c.papel, c.telefone && mascaraTelefone(c.telefone), c.email].filter(Boolean).join(' · ') || ''}
                 </p>
               </div>
               {podeEditar && (
@@ -484,7 +484,7 @@ function AbaContatos({
                 onChange={(v) => setForm((f) => ({ ...(f ?? {}), papel: v || null }))}
                 outro={form?.papel_outro ?? ''}
                 onOutroChange={(v) => setForm((f) => ({ ...(f ?? {}), papel_outro: v }))}
-                vazio="—"
+                vazio="Sem papel"
                 options={PAPEIS_CONTATO.map((p) => ({ value: p, label: p }))}
                 rotuloOutro="Qual é o papel?"
               />
@@ -609,7 +609,7 @@ function AbaHistorico({
         <Vazio
           icone={Clock}
           titulo="Sem histórico ainda"
-          descricao="Registre ligações, visitas e propostas aqui. É o histórico que mostra por que o cliente fechou — ou por que esfriou."
+          descricao="Registre ligações, visitas e propostas aqui. É o histórico que mostra por que o cliente fechou ou por que esfriou."
         />
       ) : (
         <ol className="space-y-2">

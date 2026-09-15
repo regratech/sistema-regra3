@@ -1,1 +1,19 @@
 project_id = "gfdabsaqhsupikvpcbge"
+
+# Gancho de envio de e-mail do Supabase Auth. O Auth chama sem JWT e assina o
+# pedido (Standard Webhooks); a função confere a assinatura com
+# SEND_EMAIL_HOOK_SECRET. Com verify_jwt ligado o gateway recusaria o Auth e
+# todo e-mail do Auth falharia.
+[functions.email-auth-hook]
+verify_jwt = false
+
+# Os dois webhooks de venda já estão no ar com verify_jwt desligado (conferido
+# na lista de funções em 14/09/2026): a plataforma chama sem JWT e a porta é o
+# segredo na URL (GURU_URL_SLUG, KIRVANO_URL_SLUG). Ficam anotados aqui porque
+# um `supabase functions deploy` sem nome lê este arquivo, e sem estas linhas
+# publicaria os dois com a verificação ligada: toda venda passaria a ser recusada.
+[functions.guru-webhook]
+verify_jwt = false
+
+[functions.kirvano-webhook]
+verify_jwt = false

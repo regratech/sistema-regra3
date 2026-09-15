@@ -34,8 +34,8 @@ const vazio = (): Endereco => ({
 /** Monta a linha única que vai para o campo. */
 export function montarEndereco(e: Endereco): string {
   const rua = [e.logradouro, e.numero].filter(Boolean).join(', ');
-  const comRua = [rua, e.complemento].filter(Boolean).join(' — ');
-  const cidade = [e.cidade, e.uf].filter(Boolean).join(' - ');
+  const comRua = [rua, e.complemento].filter(Boolean).join(', ');
+  const cidade = [e.cidade, e.uf].filter(Boolean).join('/');
   return [comRua, e.bairro, cidade, e.cep].filter(Boolean).join(', ');
 }
 
@@ -90,7 +90,7 @@ export default function LocalInput({
         // O número é a única coisa que o CEP não sabe: o cursor vai direto pra lá.
         refNumero.current?.focus();
       } else {
-        setAviso('CEP não encontrado — dá para preencher à mão abaixo.');
+        setAviso('CEP não encontrado. Dá para preencher à mão abaixo.');
       }
     } catch {
       setAviso('Não foi possível consultar o CEP agora. Preencha à mão.');

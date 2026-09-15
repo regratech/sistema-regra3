@@ -140,7 +140,7 @@ export default function ClienteForm({
       const dup = await buscarDuplicado(empresaDoRegistro, telefone, documento, cliente?.id);
       if (dup) {
         toast.warning(`Já existe "${dup.nome}" com esse telefone/documento.`, {
-          description: 'O cadastro foi salvo mesmo assim — confira se não ficou duplicado.',
+          description: 'O cadastro foi salvo mesmo assim. Confira se não ficou duplicado.',
         });
       }
 
@@ -385,7 +385,7 @@ export default function ClienteForm({
                   <Selecao
                     value={f.uf ?? ''}
                     onChange={(v) => set('uf', v)}
-                    vazio="—"
+                    vazio="Sem UF"
                     options={UFS.map((u) => ({ value: u, label: u }))}
                   />
                 </Campo>
@@ -409,7 +409,7 @@ export default function ClienteForm({
                     onChange={(v) => set('origem', v || null)}
                     outro={f.origem_outro ?? ''}
                     onOutroChange={(v) => set('origem_outro', v)}
-                    vazio="—"
+                    vazio="Não informado"
                     options={ORIGENS}
                     rotuloOutro="De onde veio?"
                   />
@@ -420,7 +420,7 @@ export default function ClienteForm({
                     <Selecao
                       value={f.indicado_por_cliente_id ?? ''}
                       onChange={(v) => set('indicado_por_cliente_id', v || null)}
-                      vazio="—"
+                      vazio="Não informado"
                       options={opcoesIndicacao}
                     />
                   </Campo>
@@ -431,7 +431,7 @@ export default function ClienteForm({
                     <Selecao
                       value={f.indicado_por_parceiro_id ?? ''}
                       onChange={(v) => set('indicado_por_parceiro_id', v || null)}
-                      vazio="—"
+                      vazio="Não informado"
                       options={(parceiros ?? []).map((p) => ({ value: p.id, label: p.nome }))}
                     />
                   </Campo>
@@ -441,7 +441,7 @@ export default function ClienteForm({
                   <Selecao
                     value={f.responsavel_usuario_id ?? ''}
                     onChange={(v) => set('responsavel_usuario_id', v || null)}
-                    vazio="—"
+                    vazio="Sem responsável"
                     options={(usuarios ?? []).map((u) => ({ value: u.id, label: u.nome }))}
                   />
                 </Campo>

@@ -79,7 +79,7 @@ export default function DoFunilDialog({ open, onOpenChange, negocios, onEscolher
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <TituloComDica dica="São os negócios fechados no funil do CRM que ainda não viraram operação. Escolher um abre o cadastro já preenchido com cliente, data, valor e local — você só confere e escolhe o tipo, que define o checklist. O negócio continua no funil como histórico da venda.">
+          <TituloComDica dica="São os negócios fechados no funil do CRM que ainda não viraram operação. Escolher um abre o cadastro já preenchido com cliente, data, valor e local. Você só confere e escolhe o tipo, que define o checklist. O negócio continua no funil como histórico da venda.">
             Negócios a executar
           </TituloComDica>
         </DialogHeader>
@@ -148,7 +148,7 @@ export default function DoFunilDialog({ open, onOpenChange, negocios, onEscolher
 
                 <span className="shrink-0 text-right">
                   <span className="block text-[13.5px] font-bold text-foreground">
-                    {n.valor_estimado != null ? brl.format(Number(n.valor_estimado)) : '—'}
+                    {n.valor_estimado != null ? brl.format(Number(n.valor_estimado)) : 'Sem valor'}
                   </span>
                   <span className="block text-[11px] text-muted-foreground">valor fechado</span>
                 </span>

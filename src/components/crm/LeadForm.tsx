@@ -193,7 +193,7 @@ export default function LeadForm({
                 <Selecao
                   value={nc.origem}
                   onChange={(v) => setNc({ ...nc, origem: v })}
-                  vazio="—"
+                  vazio="Não informado"
                   options={ORIGENS}
                 />
               </Campo>
@@ -224,7 +224,7 @@ export default function LeadForm({
               <Selecao
                 value={f.tipo_evento_id}
                 onChange={(v) => set('tipo_evento_id', v)}
-                vazio="—"
+                vazio="Sem tipo"
                 options={(tipos ?? []).map((t) => ({ value: t.id, label: t.nome }))}
               />
             </Campo>
@@ -266,7 +266,7 @@ export default function LeadForm({
               <Selecao
                 value={f.responsavel_usuario_id}
                 onChange={(v) => set('responsavel_usuario_id', v)}
-                vazio="—"
+                vazio="Sem responsável"
                 options={(usuarios ?? []).map((u) => ({ value: u.id, label: u.nome }))}
               />
             </Campo>
@@ -282,7 +282,7 @@ export default function LeadForm({
                 onChange={(v) => set('motivo_perda', v)}
                 outro={f.motivo_perda_outro}
                 onOutroChange={(v) => set('motivo_perda_outro', v)}
-                vazio="—"
+                vazio="Escolha o motivo"
                 options={MOTIVOS_PERDA.map((m) => ({ value: m, label: m }))}
                 rotuloOutro="Qual foi o motivo?"
               />

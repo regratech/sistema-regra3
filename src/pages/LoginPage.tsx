@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
-import { supabase } from '@/integrations/supabase/client';
+import { supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { useBarrasEscuras } from '@/hooks/use-barras-escuras';
 import logo from '@/assets/logo-regra3.png';
 
@@ -49,8 +49,13 @@ export default function LoginPage() {
       setMsg({ tipo: 'aviso', texto: 'Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".' });
       return;
     }
+    // O endereço da tela de senha sai do mesmo lugar que o do convite: fora do
+    // https (desenvolvimento) ele aponta para o site no ar, senão o link voltava
+    // para a raiz e a pessoa entrava no sistema sem ver a tela de senha.
+    // `esqueci_senha` é o rótulo que a auditoria (Configurações, E-mails,
+    // Enviados) mostra quando o gancho de envio do Auth está ligado.
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: `${window.location.origin}/redefinir-senha`,
+      redirectTo: urlDaTelaDeSenha(undefined, 'esqueci_senha'),
     });
     if (error) {
       const rl = (error as { code?: string }).code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message);
@@ -104,7 +109,7 @@ export default function LoginPage() {
               <input
                 type="email"
                 id="campo-email"
-                placeholder="voce@regra3.com.br"
+                placeholder="nome@regra3.com.br"
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}

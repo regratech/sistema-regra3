@@ -105,7 +105,7 @@ export default function AFaturarDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <TituloComDica dica="Todo evento do módulo Operações que ainda não virou faturamento — inclusive os que ainda vão acontecer: o sinal e as primeiras parcelas se cobram antes da festa. Escolher um abre o lançamento já preenchido com cliente, data e o valor fechado — dali você ajusta o valor, parcela e escolhe as datas. Nada disso altera a operação.">
+          <TituloComDica dica="Todo evento do módulo Operações que ainda não virou faturamento, inclusive os que ainda vão acontecer: o sinal e as primeiras parcelas se cobram antes da festa. Escolher um abre o lançamento já preenchido com cliente, data e o valor fechado. Dali você ajusta o valor, parcela e escolhe as datas. Nada disso altera a operação.">
             Eventos a faturar
           </TituloComDica>
         </DialogHeader>
@@ -170,7 +170,7 @@ export default function AFaturarDialog({
 
                 <span className="shrink-0 text-right">
                   <span className="block text-[13.5px] font-bold text-foreground">
-                    {op.valor_proposta != null ? brl(Number(op.valor_proposta)) : '—'}
+                    {op.valor_proposta != null ? brl(Number(op.valor_proposta)) : 'Sem valor'}
                   </span>
                   <span className="block text-[11px] text-muted-foreground">valor fechado</span>
                 </span>

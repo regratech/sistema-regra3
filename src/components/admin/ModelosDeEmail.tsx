@@ -8,13 +8,17 @@
 // A pré-visualização roda num `<iframe sandbox>` sem scripts: é o mesmo
 // isolamento que o cliente de e-mail dá, então o que aparece aqui é o que ele
 // vai ver — e nada do HTML colado consegue tocar no resto do sistema.
+//
+// É a subaba "Modelos" de Configurações, E-mails (EmailsAba). O título da tela
+// mora no cabeçalho do sistema e o nome da subaba já diz o que é, por isso
+// aqui não há título próprio: a explicação ficou no "i" ao lado do seletor.
 import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Mail, Eye, RotateCcw, Save, ChevronDown, Check } from 'lucide-react';
+import { Eye, RotateCcw, Save, ChevronDown, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import InfoDica from '@/components/InfoDica';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem,
 } from '@/components/ui/dropdown-menu';
@@ -23,8 +27,8 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import {
-  listarModelos, salvarModelo, htmlVigente, comExemplos, HTML_DE_FABRICA, VARIAVEIS,
-  nuncaSalvo, foiEditado,
+  listarModelos, salvarModelo, htmlVigente, comExemplos, HTML_DE_FABRICA, variaveisDoModelo,
+  foiEditado,
   type ModeloDeEmail,
 } from '@/lib/emails';
 
@@ -69,14 +73,14 @@ export default function ModelosDeEmail() {
   const mudou = assunto !== salvo.assunto || html !== salvo.html;
   const igualAoDeFabrica = html === deFabrica;
   /**
-   * Salvar continua ativo mesmo sem edição enquanto o modelo nunca foi salvo.
+   * Salvar só acende quando algo mudou.
    *
-   * Sem isso a tela ficava num impasse: o texto de fábrica aparecia no editor,
-   * o banco continuava vazio, o envio recusava por "modelo sem conteúdo" — e o
-   * botão que resolveria estava desabilitado exatamente porque nada mudara.
+   * Antes ele ficava aceso também no modelo nunca salvo, porque o envio lia só
+   * o banco e recusava o modelo vazio. Desde o gancho de envio do Auth (14/09/2026)
+   * as Edge Functions usam a cópia de fábrica quando o banco está vazio, então
+   * não existe mais "publicar" um modelo: o padrão já sai como está.
    */
-  const naoPublicado = !!atual && nuncaSalvo(atual);
-  const podeSalvar = mudou || naoPublicado;
+  const podeSalvar = mudou;
 
   const salvar = async () => {
     if (!atual) return;
@@ -93,7 +97,7 @@ export default function ModelosDeEmail() {
         const { [atual.chave]: _fora, ...resto } = r;
         return resto;
       });
-      toast.success('Modelo salvo. Agora ele está disponível para envio.');
+      toast.success('Modelo salvo. Os próximos envios já saem com esta versão.');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao salvar');
     } finally {
@@ -111,21 +115,7 @@ export default function ModelosDeEmail() {
 
   return (
     <div className="flex flex-col gap-3">
-      <h2 className="flex items-center gap-1.5 text-base font-semibold text-foreground">
-        <Mail className="h-5 w-5 shrink-0 text-primary" />
-        Modelos de e-mail
-        <InfoDica rotulo="Sobre os modelos de e-mail">
-          O que a pessoa recebe quando ganha acesso. Edite o HTML e use
-          <strong> Visualizar</strong> para ver o resultado antes de salvar.
-          As variáveis entre chaves são trocadas na hora do envio.
-          <br /><br />
-          <strong>O de recuperar senha é enviado pelo Supabase</strong>, não por nós:
-          editar aqui não muda o que sai. Para valer, o HTML precisa ser colado em
-          Authentication → Email Templates no painel do Supabase.
-        </InfoDica>
-      </h2>
-
-      {/* Dropdown em vez de uma faixa de botões: são três nomes compridos, que
+      {/* Dropdown em vez de uma faixa de botões: são cinco nomes compridos, que
           quebravam em duas linhas e empurravam o formulário para baixo. */}
       <div className="flex flex-wrap items-center gap-2">
         <DropdownMenu>
@@ -153,12 +143,12 @@ export default function ModelosDeEmail() {
                     na tela e ainda não foi para o banco. */}
                 {rascunhos[m.chave] && (
                   <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 text-[10.5px] font-semibold text-amber-700 dark:text-amber-400">
-                    não salvo
+                    Não salvo
                   </span>
                 )}
                 {!rascunhos[m.chave] && foiEditado(m) && (
                   <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10.5px] font-semibold text-muted-foreground">
-                    editado
+                    Editado
                   </span>
                 )}
               </DropdownMenuItem>
@@ -166,22 +156,40 @@ export default function ModelosDeEmail() {
           </DropdownMenuContent>
         </DropdownMenu>
 
+        {/* O recado do gancho mora aqui, e não num texto solto: é a pergunta
+            que o admin faz ao editar ("isto muda o que sai?"), e a resposta
+            depende de uma chave que só existe no painel do Supabase. */}
+        {/* A descrição do modelo aberto também mora aqui: antes era um
+            parágrafo solto embaixo do seletor, contra o padrão do "i". */}
+        <InfoDica rotulo="Sobre os modelos de e-mail">
+          {atual?.descricao && (
+            <>
+              <strong>{atual.nome}</strong>: {atual.descricao}
+              <br /><br />
+            </>
+          )}
+          O que a pessoa recebe do sistema. Edite o HTML e use
+          <strong> Visualizar</strong> para ver o resultado antes de salvar.
+          As variáveis entre chaves são trocadas na hora do envio. O modelo
+          que nunca foi salvo sai com o texto padrão.
+          <br /><br />
+          <strong>Com o gancho de envio do Supabase Auth ligado, são estes modelos que saem de verdade</strong>:
+          convite de usuário, esqueci minha senha, reenvio pelo envelope, Meus dados e troca de e-mail.
+          Até o gancho ser ligado no painel do Supabase, o convite e a recuperação de senha ainda saem
+          dos modelos de lá. O aviãozinho da lista de clientes já sai daqui.
+          <br /><br />
+          Cada envio fica registrado na subaba Enviados.
+        </InfoDica>
+
         {mudou && (
           <span className="text-[12px] text-amber-700 dark:text-amber-400">
             Alterações não salvas.
-          </span>
-        )}
-        {!mudou && naoPublicado && (
-          <span className="text-[12px] text-amber-700 dark:text-amber-400">
-            Ainda não publicado — o envio precisa que você salve uma vez.
           </span>
         )}
       </div>
 
       {atual && (
         <>
-          <p className="text-[12.5px] text-muted-foreground">{atual.descricao}</p>
-
           <div>
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Assunto</label>
             <Input value={assunto} onChange={(e) => editar({ assunto: e.target.value })} maxLength={160} />
@@ -191,7 +199,7 @@ export default function ModelosDeEmail() {
             <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
               <label className="text-xs font-medium text-muted-foreground">HTML</label>
               <div className="flex flex-wrap items-center gap-1.5">
-                {VARIAVEIS.map((v) => (
+                {variaveisDoModelo(atual.chave).map((v) => (
                   <span key={v.token} title={v.descricao}
                     className="cursor-help rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground">
                     {v.token}
@@ -230,9 +238,24 @@ export default function ModelosDeEmail() {
             para dividir. Com a caixa se ajustando ao conteúdo, o iframe caía no
             padrão dele (150px) e a pré-visualização virava uma fatia de e-mail
             com barra de rolagem própria. */}
-        <DialogContent className="glass-strong flex h-[86dvh] flex-col sm:max-w-3xl">
+        {/* Sem foco automático, como no detalhe da subaba Enviados: o primeiro
+            focável passou a ser o "i" do título, e o anel de foco nele ao abrir
+            parecia um aviso aceso. */}
+        <DialogContent
+          className="glass-strong flex h-[86dvh] flex-col sm:max-w-3xl"
+          onOpenAutoFocus={(ev) => ev.preventDefault()}
+        >
+          {/* Título de diálogo de verdade (o Radix avisa quando falta um) e o
+              recado dos exemplos no "i", em vez da linha solta que ficava
+              embaixo da pré-visualização. `whitespace-normal` porque o
+              DialogTitle trunca, e o assunto comprido passava por cima do "i". */}
           <DialogHeader>
-            <span className="text-base font-semibold text-foreground">{assunto || '(sem assunto)'}</span>
+            <TituloComDica
+              className="pr-6 text-base font-semibold leading-snug text-foreground"
+              dica="As variáveis aparecem preenchidas com exemplos. No envio, valem os dados reais."
+            >
+              <span className="min-w-0 whitespace-normal break-words">{assunto || '(Sem assunto)'}</span>
+            </TituloComDica>
           </DialogHeader>
           {/* `sandbox` vazio: sem scripts, sem formulários, sem navegação. O
               HTML aqui é do admin, mas o isolamento é de graça e o resultado é
@@ -243,9 +266,6 @@ export default function ModelosDeEmail() {
             srcDoc={comExemplos(html)}
             className="min-h-0 w-full flex-1 rounded-lg border border-border bg-white"
           />
-          <p className="text-[11.5px] text-muted-foreground">
-            As variáveis aparecem preenchidas com exemplos. No envio, valem os dados reais.
-          </p>
         </DialogContent>
       </Dialog>
     </div>

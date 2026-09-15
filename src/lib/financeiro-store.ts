@@ -446,7 +446,7 @@ export async function salvarReceita(
     // mantém a bandeja "A faturar" honesta. Sem esta tradução o usuário recebe
     // o texto cru do Postgres ("duplicate key value violates…").
     if ((error as { code?: string }).code === '23505' && receita.operacao_id) {
-      throw new Error('Este evento já tem um faturamento lançado — edite o existente em vez de criar outro.');
+      throw new Error('Este evento já tem um faturamento lançado. Edite o existente em vez de criar outro.');
     }
     throw error;
   }

@@ -425,7 +425,7 @@ export default function LancamentoDoMes({
                 <InfoDica rotulo="Sobre: mês encerrado" className="hidden sm:inline-flex">
                   {destravado
                     ? 'A edição deste mês está habilitada: o que você digitar agora sobrescreve os valores já registrados. Clique de novo para bloquear.'
-                    : 'Este mês já acabou, e os lançamentos dele estão bloqueados para preservar o histórico — um clique errado no campo de valor reescreveria um número que ninguém tem mais como conferir. Habilite a edição para corrigir algo.'}
+                    : 'Este mês já acabou e os lançamentos dele estão bloqueados para preservar o histórico: um clique errado no campo de valor reescreveria um número que ninguém tem mais como conferir. Habilite a edição para corrigir algo.'}
                 </InfoDica>
               </span>
             )}
@@ -476,9 +476,9 @@ export default function LancamentoDoMes({
                 {/* Sem o "i" no celular: a faixa do mês tem 320px para o
                     seletor, duas setas, dois botões e o total. */}
                 <InfoDica rotulo="Sobre: resetar o mês" className="hidden sm:inline-flex">
-                  Apaga os valores digitados NESTE mês e as contas que você tirou
-                  dele — tudo volta ao ponto de partida, como se ninguém tivesse
-                  mexido. O cadastro das contas não muda, e os outros meses
+                  Apaga os valores digitados neste mês e as contas que você tirou
+                  dele. Tudo volta ao ponto de partida, como se ninguém tivesse
+                  mexido. O cadastro das contas não muda e os outros meses
                   também não. O mês continua na lista: quem o tira de lá é o "x"
                   do seletor.
                 </InfoDica>
@@ -690,7 +690,7 @@ export default function LancamentoDoMes({
                     <button
                       type="button"
                       onClick={() => onGerenciar()}
-                      title="Gerenciar categorias e sub-custos"
+                      title="Gerenciar categorias e subcustos"
                       className="inline-flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-background hover:text-foreground"
                     >
                       <Settings2 className="h-3.5 w-3.5" />
@@ -766,7 +766,7 @@ export default function LancamentoDoMes({
                   const ciclo = posicaoNoCiclo(c, mes);
                   const vigencia = rotuloJanela(janelaDe(c));
                   const dica = ehParcelado(c.periodicidade)
-                    ? `Parcela ${parcela} de ${Math.max(c.parcelas ?? 1, 1)} — o sistema sabe em que meses ela cai e some sozinha depois da última`
+                    ? `Parcela ${parcela} de ${Math.max(c.parcelas ?? 1, 1)}. O sistema sabe em que meses ela cai e some sozinha depois da última`
                     : [
                         `Chega uma vez por ${rotuloPeriodicidade(c.periodicidade).toLowerCase()}: entra amortizada, ${brl(Number(c.valor))} divididos pelos meses`,
                         vigencia && `Vigência: ${vigencia}`,
@@ -817,7 +817,7 @@ export default function LancamentoDoMes({
                           <button
                             type="button"
                             onClick={() => onEditarCusto(c)}
-                            title={`${c.nome} está sem data de início — sem ela não dá para saber em que mês do ciclo ela está`}
+                            title={`${c.nome} está sem data de início. Sem ela não dá para saber em que mês do ciclo ela está`}
                             className="text-[10.5px] font-semibold text-destructive/70 underline-offset-2 hover:underline"
                           >
                             sem data
@@ -841,7 +841,7 @@ export default function LancamentoDoMes({
                           <button
                             type="button"
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                            title={`Editar ${c.nome} — valor, frequência e vigência`}
+                            title={`Editar ${c.nome}: valor, frequência e vigência`}
                             onClick={() => onEditarCusto(c)}
                           >
                             <Settings2 className="h-3.5 w-3.5" />
@@ -916,7 +916,7 @@ export default function LancamentoDoMes({
         open={resetando}
         onOpenChange={setResetando}
         title={`Resetar ${rotuloMesLongo(mes)}?`}
-        description={'Tudo o que foi digitado neste mês será apagado, e a folha volta ao ponto de partida.\n\nO cadastro das contas e os outros meses não mudam.'}
+        description={'Tudo o que foi digitado neste mês será apagado e a folha volta ao ponto de partida.\n\nO cadastro das contas e os outros meses não mudam.'}
         confirmLabel="Resetar o mês"
         destrutiva
         onConfirm={resetarMes}
@@ -1143,7 +1143,7 @@ function LinhaDoMes({
             tela existe para mostrar.
           */}
           {linha?.observacoes && (
-            <InfoDica rotulo={`Nota de ${rotuloMes(mes)}: ${custo.nome}`} className="h-4 w-4">
+            <InfoDica rotulo={`Nota de ${rotuloMes(mes)} · ${custo.nome}`} className="h-4 w-4">
               {linha.observacoes}
             </InfoDica>
           )}
@@ -1164,7 +1164,7 @@ function LinhaDoMes({
           {ciclo && (
             <span
               className="ml-auto shrink-0 pl-2 tabular-nums text-[10.5px] font-medium text-muted-foreground/80"
-              title={`Parcela ${ciclo.replace('/', ' de ')}${ultimoMes ? ` — a última cai em ${rotuloMes(ultimoMes)}` : ''}`}
+              title={`Parcela ${ciclo.replace('/', ' de ')}${ultimoMes ? `. A última cai em ${rotuloMes(ultimoMes)}` : ''}`}
             >
               {ciclo}
             </span>
@@ -1257,7 +1257,7 @@ function LinhaDoMes({
             <button
               type="button"
               className={acao}
-              title={`Editar ${custo.nome} — valor de referência, nº de parcelas e datas`}
+              title={`Editar ${custo.nome}: valor de referência, nº de parcelas e datas`}
               tabIndex={-1}
               onClick={onEditar}
             >
@@ -1285,7 +1285,7 @@ function LinhaDoMes({
               compacto
               // "—" e não "0,00": o campo vazio aqui quer dizer "a conta ainda não
               // chegou", e um zero de placeholder convidaria a confirmá-lo.
-              placeholder="—"
+              placeholder=""
               // Dentro de uma célula de grade, o canto arredondado do campo
               // padrão vira uma cápsula boiando no quadrado. Aqui ele encolhe
               // para 4px e a borda clareia: o campo passa a parecer a célula
@@ -1341,7 +1341,7 @@ function LinhaDoMes({
                 'text-muted-foreground transition-colors hover:bg-muted hover:text-foreground',
                 !temNumero && 'invisible',
               )}
-              title={`Limpar o valor de ${rotuloMes(mes)} — a conta volta a esperar a fatura`}
+              title={`Limpar o valor de ${rotuloMes(mes)}. A conta volta a esperar a fatura`}
               tabIndex={-1}
               onClick={() => { setInformado(false); setValor(0); gravarValor(null, true); }}
             >
@@ -1372,7 +1372,7 @@ function LinhaDoMes({
                 emBranco ? 'text-muted-foreground/70' : 'font-medium text-foreground',
               )}
               title={emBranco
-                ? `Sem valor informado em ${rotuloMes(mes)} — não entra no total do mês`
+                ? `Sem valor informado em ${rotuloMes(mes)}. Não entra no total do mês`
                 : `${custo.nome} em ${rotuloMes(mes)}`}
             >
               {/*
@@ -1385,7 +1385,7 @@ function LinhaDoMes({
                 conta que varia e ficou sem o número da fatura, a única que o
                 total também deixa de fora.
               */}
-              {emBranco ? '—' : brl(valorDoMes(custo, mes, lanc))}
+              {emBranco ? '' : brl(valorDoMes(custo, mes, lanc))}
             </p>
           )}
         </div>
@@ -1475,7 +1475,7 @@ function LinhaDoMes({
           key={`${custo.id}|${mes}`}
           open
           onOpenChange={setNota}
-          title={`Nota de ${rotuloMes(mes)} — ${custo.nome}`}
+          title={`Nota de ${rotuloMes(mes)} · ${custo.nome}`}
           placeholder="A luz veio alta por causa do evento do dia 14…"
           defaultValue={linha?.observacoes ?? ''}
           onConfirm={gravarNota}

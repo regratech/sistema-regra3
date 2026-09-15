@@ -42,12 +42,12 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   {
     key: 'eventos',
     label: 'Calendário',
-    descricao: 'Calendário de campanhas do buffet: ver, criar e editar eventos. Inclui a lista de Próximas Ações.',
+    descricao: 'Calendário de campanhas do buffet: ver, criar e editar eventos. Inclui a lista de próximas ações.',
     rota: '/eventos',
   },
   {
     key: 'proximas_acoes',
-    label: 'Próximas Ações',
+    label: 'Próximas ações',
     descricao: 'Lista de ações a executar, com responsáveis e prazos.',
     rota: '/proximas-acoes',
     // EMBUTIDA no Calendário (ver comEmbutidas): ver o calendário e executar
@@ -57,12 +57,12 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   {
     key: 'operacoes',
     label: 'Operações',
-    descricao: 'Eventos fechados em execução: cadastro e checklist de cada operação. Inclui as Próximas Ações das operações.',
+    descricao: 'Eventos fechados em execução: cadastro e checklist de cada operação. Inclui as próximas ações das operações.',
     rota: '/operacoes',
   },
   {
     key: 'operacoes_acoes',
-    label: 'Próximas Ações (Operações)',
+    label: 'Próximas ações (operações)',
     descricao: 'Lista de ações das operações, com responsáveis e prazos.',
     rota: '/operacoes-acoes',
     // EMBUTIDA em Operações, pelo mesmo motivo da de cima.
@@ -91,13 +91,13 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   },
   {
     key: 'meus_dados',
-    label: 'Meus Dados',
+    label: 'Meus dados',
     descricao: 'Dados da própria conta: nome, e-mail, foto e senha.',
     rota: '/meus-dados',
   },
   {
     key: 'equipe',
-    label: 'Minha Equipe',
+    label: 'Minha equipe',
     descricao: 'Cadastrar membros, criar logins e definir o papel de cada um.',
     rota: '/configuracoes',
   },

@@ -1,0 +1,109 @@
+// A confirmação do aviãozinho da lista de clientes, com as respostas REAIS do
+// ensaio da migração 20260914180000 (begin/rollback em 14/09/2026).
+//
+// Existe porque a prévia é o único lugar em que o admin fica sabendo, ANTES de
+// enviar, que a pessoa vai entrar sem tela nenhuma. Se um refactor esconder o
+// aviso ou destravar o botão com o envio desligado, o erro só apareceria com
+// cliente real do outro lado.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ClienteOferta, PreviaDeAcesso } from '@/lib/guru-admin';
+
+vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}) }));
+
+const previaDeAcesso = vi.fn<(email: string) => Promise<PreviaDeAcesso>>();
+const enviarEmailPara = vi.fn();
+
+const linha: ClienteOferta = {
+  transacao_id: 't1', comprador_id: 'c1', cadastro_guru: null, nome: 'Teste Teste',
+  email: 'regratech1@gmail.com', telefone: null, produto_nome: 'Mesas & Receitas',
+  oferta_nome: null, tem_conta: false, comprada_em: '2026-09-08T17:23:35+00:00', valor: 1,
+  email_enviado_em: null, origem: 'guru',
+};
+
+vi.mock('@/lib/guru-admin', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/guru-admin')>()),
+  listarClientesOfertas: vi.fn(async () => ({ linhas: [linha], total: 1 })),
+  previaDeAcesso: (email: string) => previaDeAcesso(email),
+  enviarEmailPara: (...args: unknown[]) => enviarEmailPara(...args),
+}));
+
+const { default: ClientesOfertas } = await import('@/components/admin/ClientesOfertas');
+
+const base: PreviaDeAcesso = {
+  email: 'regratech1@gmail.com', tem_conta: false, tem_senha: false, eh_membro_de_equipe: false,
+  grupos: [], produtos_sem_grupo: [], produtos_vencidos: [], produtos_revogados: [], modelo: 'convite',
+};
+
+async function abrirConfirmacao() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={qc}><ClientesOfertas /></QueryClientProvider>);
+  const botao = await screen.findByTitle(/Clique para ver o que seria enviado/);
+  // Com o envio desligado o aviãozinho continua clicável, inclusive para quem
+  // não tem conta: é a prévia que o dono precisa conferir.
+  expect(botao).not.toBeDisabled();
+  fireEvent.click(botao);
+  await screen.findByText('Enviar acesso por e-mail');
+}
+
+describe('confirmação do aviãozinho', () => {
+  beforeEach(() => {
+    previaDeAcesso.mockReset();
+    enviarEmailPara.mockReset();
+  });
+
+  it('sem conta e sem grupo: avisa que ela entra sem tela e trava o envio', async () => {
+    // Resposta real de guru_previa_acesso('regratech1@gmail.com') no ensaio.
+    previaDeAcesso.mockResolvedValue({ ...base, produtos_sem_grupo: ['Mesas & Receitas'] });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.')).toBeInTheDocument();
+    expect(screen.getByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
+    const enviar = screen.getByRole('button', { name: 'Enviar agora' });
+    expect(enviar).toBeDisabled();
+    fireEvent.click(enviar);
+    expect(enviarEmailPara).not.toHaveBeenCalled();
+    expect(previaDeAcesso).toHaveBeenCalledWith('regratech1@gmail.com');
+  });
+
+  it('com senha: aviso de acesso ampliado e os grupos que as compras dão', async () => {
+    // Resposta real para a conta de teste depois da liberação, no ensaio.
+    previaDeAcesso.mockResolvedValue({
+      ...base, email: 'comum@regra3.local', tem_conta: true, tem_senha: true, modelo: 'ampliado',
+      grupos: [{ id: 'd11300e6-1da6-4850-9fb3-c9ce5919d3d6', nome: 'Organização 2026' }],
+      produtos_vencidos: ['Logística e organização para buffet  [on-line]'],
+      produtos_revogados: ['teste Asass LR3'],
+      produtos_sem_grupo: ['Congresso 2024', 'Congresso 2025', 'Teste', 'teste pagarme LR3'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Esta pessoa já tem senha. Vai receber um aviso de acesso ampliado com o botão para entrar.')).toBeInTheDocument();
+    expect(screen.getByText('Organização 2026')).toBeInTheDocument();
+    expect(screen.queryByText(/a pessoa vai entrar sem acesso/)).not.toBeInTheDocument();
+    expect(screen.getByText('Sem grupo definido: Congresso 2024, Congresso 2025, Teste e mais 1.')).toBeInTheDocument();
+    expect(screen.getByText('Acesso revogado: teste Asass LR3.')).toBeInTheDocument();
+  });
+
+  it('conta sem senha: link para criar a senha', async () => {
+    previaDeAcesso.mockResolvedValue({ ...base, tem_conta: true, tem_senha: false });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Esta pessoa já tem conta, mas ainda não criou a senha. Vai receber um link para criar a senha.')).toBeInTheDocument();
+  });
+
+  it('membro de equipe: avisa que as compras não liberam grupo', async () => {
+    previaDeAcesso.mockResolvedValue({
+      ...base, tem_conta: true, tem_senha: true, eh_membro_de_equipe: true, modelo: 'ampliado',
+      grupos: [{ id: 'g', nome: 'Organização 2026' }],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(/Esta pessoa é membro da equipe de outro buffet/)).toBeInTheDocument();
+    expect(screen.queryByText('Grupos de acesso que a pessoa vai ter')).not.toBeInTheDocument();
+  });
+
+  it('função ainda não aplicada no banco: erro amigável e envio travado', async () => {
+    previaDeAcesso.mockRejectedValue({ code: 'PGRST202', message: 'Could not find the function' });
+    await abrirConfirmacao();
+    await waitFor(() => expect(screen.getByText(/falta aplicar no banco a atualização do envio/)).toBeInTheDocument());
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+});

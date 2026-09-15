@@ -1083,18 +1083,18 @@ const BRL_CURTO = new Intl.NumberFormat('pt-BR', {
 });
 
 export const brl = (v: number | null | undefined): string =>
-  v == null || Number.isNaN(v) ? '—' : BRL.format(v);
+  v == null || Number.isNaN(v) ? '' : BRL.format(v);
 
 /** Sem centavos — para os cartões do painel, onde o centavo só polui. */
 export const brlCurto = (v: number | null | undefined): string =>
-  v == null || Number.isNaN(v) ? '—' : BRL_CURTO.format(v);
+  v == null || Number.isNaN(v) ? '' : BRL_CURTO.format(v);
 
 export const pct = (v: number | null | undefined, casas = 1): string =>
-  v == null || Number.isNaN(v) ? '—' : `${v.toFixed(casas).replace('.', ',')}%`;
+  v == null || Number.isNaN(v) ? '' : `${v.toFixed(casas).replace('.', ',')}%`;
 
 /** Número com uma casa, para "2,4 eventos". */
 export const num = (v: number | null | undefined, casas = 1): string =>
-  v == null || Number.isNaN(v) ? '—' : v.toFixed(casas).replace('.', ',');
+  v == null || Number.isNaN(v) ? '' : v.toFixed(casas).replace('.', ',');
 
 /**
  * Texto digitado em campo de dinheiro → número.

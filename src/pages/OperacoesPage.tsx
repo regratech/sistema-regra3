@@ -153,7 +153,7 @@ export default function OperacoesPage() {
     if (!excluir) return;
     try {
       await deleteOperacao(excluir.id);
-      toast.success('Operação excluída — o faturamento dela saiu junto');
+      toast.success('Operação excluída (o faturamento dela saiu junto)');
       setExcluir(null);
       qc.invalidateQueries({ queryKey: ['operacoes'] });
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
@@ -236,8 +236,8 @@ export default function OperacoesPage() {
           {podeEditar && !q && !tipoFiltro && !periodo.de && (
             <p className="mt-1 text-sm text-muted-foreground">
               {pendentesDoFunil > 0
-                ? `Há ${pendentesDoFunil} negócio(s) fechado(s) no funil esperando virar operação — abra “Do funil”.`
-                : 'Fechou um evento? Ele aparece em “Do funil” quando o negócio fecha no CRM — ou crie direto em “Novo”.'}
+                ? `Há ${pendentesDoFunil} negócio(s) fechado(s) no funil esperando virar operação. Abra “Do funil”.`
+                : 'Fechou um evento? Ele aparece em “Do funil” quando o negócio fecha no CRM. Ou crie direto em “Novo”.'}
             </p>
           )}
         </div>
@@ -409,7 +409,7 @@ export default function OperacoesPage() {
         open={!!excluir}
         onOpenChange={(o) => { if (!o) setExcluir(null); }}
         title="Excluir operação"
-        description={`"${excluir?.name ?? ''}" será excluída com o checklist e o FATURAMENTO vinculado (parcelas e recebimentos). O negócio volta para a bandeja "Do funil". Deseja continuar?`}
+        description={`"${excluir?.name ?? ''}" será excluída com o checklist e o faturamento vinculado (parcelas e recebimentos). O negócio volta para a bandeja "Do funil". Deseja continuar?`}
         confirmLabel="Excluir"
         onConfirm={confirmarExclusao}
       />

@@ -118,7 +118,7 @@ export default function MeusDadosPage() {
     if (!user?.email) return;
     setSendingReset(true);
     try {
-      await sendRecoveryEmail(user.email);
+      await sendRecoveryEmail(user.email, 'meus_dados');
       toast.success('Enviamos um link de redefinição para o seu e-mail.');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar o e-mail');
@@ -194,10 +194,10 @@ export default function MeusDadosPage() {
             <div>
               <Label className="mb-2 flex items-center gap-2 text-muted-foreground">
                 <KeyRound className="h-4 w-4" /> Meu acesso
-                <InfoDica rotulo="Sobre: Meu acesso">
+                <InfoDica rotulo="Sobre: meu acesso">
                   Cada produto que você contrata libera um conjunto de telas. O
                   que você enxerga é a soma de todos eles. Um produto com prazo
-                  deixa de valer no dia seguinte ao vencimento — os outros
+                  deixa de valer no dia seguinte ao vencimento. Os outros
                   continuam.
                 </InfoDica>
               </Label>
@@ -222,11 +222,11 @@ export default function MeusDadosPage() {
                             perto ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
                           }`}>
                             <CalendarDays className="h-3.5 w-3.5" />
-                            vale até {format(parseISO(g.expira_em), 'dd/MM/yyyy')}
+                            Vale até {format(parseISO(g.expira_em), 'dd/MM/yyyy')}
                             {perto && dias !== null && ` · ${dias <= 0 ? 'vence hoje' : dias === 1 ? 'amanhã' : `faltam ${dias} dias`}`}
                           </span>
                         ) : (
-                          <span className="text-[13px] text-muted-foreground">sem prazo</span>
+                          <span className="text-[13px] text-muted-foreground">Sem prazo</span>
                         )}
                       </div>
                     );

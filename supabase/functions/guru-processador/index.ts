@@ -132,6 +132,12 @@ interface Config {
 
 interface Evento {
   id: string;
+  /**
+   * 'guru' ou 'kirvano'. Coluna de `calendario.guru_eventos`, gravada pelo
+   * webhook de cada plataforma. Não foi preciso mexer em `guru_pegar_lote`: ela
+   * é RETURNS SETOF da tabela, então a coluna nova entra no retorno sozinha.
+   */
+  origem: string;
   webhook_type: string;
   status_guru: string | null;
   transacao_id: string | null;
@@ -168,7 +174,7 @@ async function conferirNaApi(
   } | null
 > {
   const token = Deno.env.get("GURU_API_TOKEN");
-  if (!token) throw permanente("GURU_API_TOKEN não configurado — sem ele não há como conferir a venda");
+  if (!token) throw permanente("GURU_API_TOKEN não configurado: sem ele não há como conferir a venda");
 
   let resp: Response;
   try {
@@ -181,7 +187,7 @@ async function conferirNaApi(
   }
 
   if (resp.status === 401 || resp.status === 403) {
-    throw permanente(`API do Guru recusou o token (${resp.status}) — gere um token novo`);
+    throw permanente(`API do Guru recusou o token (${resp.status}). Gere um token novo`);
   }
   if (resp.status === 404) throw permanente("Transação não existe na API do Guru");
   if (resp.status === 429) throw transitorio("API do Guru pediu para desacelerar (429)");
@@ -268,9 +274,15 @@ const PAGOU = new Set(["approved", "completed", "paid"]);
  * `dados` é a transação como a API devolveu; quando a conferência está
  * desligada, é o payload podado do webhook — que não traz o id do contato, daí
  * a chave `email:` igual à do importador.
+ *
+ * Sem id de contato (toda venda do Kirvano), a pessoa é procurada pelo e-mail
+ * antes: se ela já existe como contato do Guru, a venda entra direto nessa
+ * linha, e a lista de clientes não ganha a mesma pessoa duas vezes. Decisão do
+ * dono em 14/09/2026 ("junta pelo e-mail"); a regra de qual linha vale mora em
+ * `guru_comprador_por_email`, na migração 20260914130000.
  */
 async function registrarNaBase(
-  admin: SupabaseClient, dados: Record<string, unknown>,
+  admin: SupabaseClient, dados: Record<string, unknown>, origem: string,
 ): Promise<string | null> {
   const contato = obj(dados.contact);
   const produto = obj(dados.product);
@@ -279,9 +291,30 @@ async function registrarNaBase(
   const datas = obj(dados.dates);
 
   const email = texto(contato.email);
-  const compradorId = texto(contato.id) ?? (email ? `email:${email.toLowerCase()}` : null);
+  const contatoId = texto(contato.id);
+  const chaveEmail = email ? `email:${email.toLowerCase()}` : null;
+  let compradorId = contatoId ?? chaveEmail;
   const transacaoId = texto(dados.id);
   if (!transacaoId || !compradorId) return null;
+
+  // Sem id de contato: quem já tem este e-mail? Falhar aqui não é motivo para
+  // perder a venda nem travar nada: cai na chave `email:` de sempre, e a fusão
+  // da próxima venda do Guru ou da próxima varredura do importador junta depois.
+  let outraLinhaExistente = false;
+  if (!contatoId && email) {
+    try {
+      const { data: achado, error: errAchado } = await admin.schema(CAL)
+        .rpc("guru_comprador_por_email", { p_email: email });
+      if (errAchado) {
+        console.error("guru-processador: não achou o comprador pelo e-mail.", errAchado.message);
+      } else if (typeof achado === "string" && achado) {
+        compradorId = achado;
+        outraLinhaExistente = achado !== chaveEmail;
+      }
+    } catch (e) {
+      console.error("guru-processador: não achou o comprador pelo e-mail.", String((e as Error)?.message ?? e));
+    }
+  }
 
   const pepper = Deno.env.get("GURU_DOC_PEPPER") ?? "";
   const docBruto = String(contato.doc ?? "").replace(/\D/g, "");
@@ -292,26 +325,69 @@ async function registrarNaBase(
   let cadastro = dataDeCadastro(contato);
   if (!cadastro && texto(contato.id)) cadastro = await cadastroDoContato(texto(contato.id)!);
 
-  const comprador: Record<string, unknown> = {
-    comprador_id: compradorId,
-    nome: texto(contato.name),
-    email,
-    telefone: texto(contato.phone_number),
-    atualizado_em: new Date().toISOString(),
-  };
-  // Só entra no upsert o que tem valor: mandar null apagaria o que a
-  // importação já preencheu (a data de inscrição, principalmente).
-  if (docHash) comprador.doc_hash = docHash;
-  if (cadastro) comprador.cadastro_guru = cadastro;
+  // A linha achada pelo e-mail é de um contato do Guru que já existe. O upsert
+  // de sempre NÃO serve para ela: ele reescreve nome, e-mail e telefone com o
+  // que veio agora, e o Kirvano não manda telefone, então o telefone que o Guru
+  // gravou viraria nulo (e o nome do Guru, o do checkout do Kirvano). O dado do
+  // Guru vem da API e é o melhor que existe; daqui só se preenche o que estiver
+  // vazio. A linha já existe, então a chave estrangeira da venda está atendida
+  // mesmo quando nem esse preenchimento dá certo.
+  let pularUpsert = false;
+  if (outraLinhaExistente) {
+    const { data: lida, error: errAtual } = await admin.schema(CAL).from("guru_compradores")
+      .select("nome, telefone, doc_hash, cadastro_guru")
+      .eq("comprador_id", compradorId).maybeSingle();
+    const atual = lida as Record<string, unknown> | null;
+    if (errAtual) {
+      console.error("guru-processador: não leu o comprador achado pelo e-mail.", errAtual.message);
+      pularUpsert = true;
+    } else if (atual) {
+      pularUpsert = true;
+      const vazios: Record<string, unknown> = {};
+      if (!texto(atual.nome) && texto(contato.name)) vazios.nome = texto(contato.name);
+      if (!texto(atual.telefone) && texto(contato.phone_number)) vazios.telefone = texto(contato.phone_number);
+      if (!atual.doc_hash && docHash) vazios.doc_hash = docHash;
+      if (!atual.cadastro_guru && cadastro) vazios.cadastro_guru = cadastro;
+      if (Object.keys(vazios).length) {
+        const { error: errVazios } = await admin.schema(CAL).from("guru_compradores")
+          .update({ ...vazios, atualizado_em: new Date().toISOString() })
+          .eq("comprador_id", compradorId);
+        if (errVazios) {
+          console.error("guru-processador: não completou o comprador achado pelo e-mail.", errVazios.message);
+        }
+      }
+    } else if (chaveEmail) {
+      // Sumiu entre a consulta e agora (não deveria: contato do Guru não é
+      // apagado). Volta para a chave `email:` e grava do jeito de sempre.
+      compradorId = chaveEmail;
+    }
+  }
 
-  const { error: errC } = await admin.schema(CAL).from("guru_compradores")
-    .upsert(comprador, { onConflict: "comprador_id", ignoreDuplicates: false });
-  if (errC) throw new Error(`comprador: ${errC.message}`);
+  if (!pularUpsert) {
+    const comprador: Record<string, unknown> = {
+      comprador_id: compradorId,
+      nome: texto(contato.name),
+      email,
+      telefone: texto(contato.phone_number),
+      atualizado_em: new Date().toISOString(),
+    };
+    // Só entra no upsert o que tem valor: mandar null apagaria o que a
+    // importação já preencheu (a data de inscrição, principalmente).
+    if (docHash) comprador.doc_hash = docHash;
+    if (cadastro) comprador.cadastro_guru = cadastro;
+
+    const { error: errC } = await admin.schema(CAL).from("guru_compradores")
+      .upsert(comprador, { onConflict: "comprador_id", ignoreDuplicates: false });
+    if (errC) throw new Error(`comprador: ${errC.message}`);
+  }
 
   const status = (texto(dados.status) ?? "").toLowerCase();
   const { error: errV } = await admin.schema(CAL).from("guru_vendas").upsert({
     transacao_id: transacaoId,
     comprador_id: compradorId,
+    // De onde veio a compra. Sem isto a venda do Kirvano cairia no default
+    // 'guru' da coluna e a coluna Origem da tela de clientes mentiria.
+    origem,
     produto_id: texto(produto.internal_id) ?? texto(produto.id),
     produto_nome: texto(produto.name),
     oferta_id: texto(oferta.id),
@@ -334,6 +410,37 @@ async function registrarNaBase(
   // reprocessamento, e varrer a base inteira a cada venda escreveria 2.000
   // linhas para atualizar uma.
   await admin.schema(CAL).rpc("guru_resumir_compradores", { p_comprador_id: compradorId });
+
+  // Venda do Guru, com id de contato: se esta pessoa já tinha comprado no
+  // Kirvano ANTES de existir como contato do Guru, sobrou uma linha `email:`
+  // dela. A fusão move as vendas de lá para o contato do Guru mais antigo com
+  // este e-mail (quase sempre este mesmo) e apaga a sobra. Não mexe no
+  // `compradorId` desta venda: contato do Guru nunca é fundido em outra linha
+  // (o importador o recriaria). Chamar sem ter o que fundir não faz nada. E
+  // falhar aqui é só a lista com a pessoa duas vezes por mais um tempo: log e
+  // segue, porque a liberação de quem pagou vem logo depois.
+  //
+  // Também roda quando a venda sem id de contato caiu num contato do Guru: uma
+  // linha `email:` que tenha sobrado de uma consulta que falhou antes seria
+  // deixada para trás, já que esta venda foi para a outra linha. Custa uma
+  // chamada que, sem sobra, não escreve nada.
+  if ((contatoId || outraLinhaExistente) && email) {
+    try {
+      const { data: unido, error: errUnir } = await admin.schema(CAL)
+        .rpc("guru_unir_compradores_por_email", { p_email: email });
+      if (errUnir) {
+        console.error("guru-processador: não juntou o comprador pelo e-mail.", errUnir.message);
+      } else if (Number(obj(unido).conflitos ?? 0) > 0) {
+        // A fusão manteve a conta do contato do Guru e descartou a outra. O
+        // retorno é o único registro disso: sem este log ninguém ficaria sabendo.
+        console.error("guru-processador: a fusão pelo e-mail achou contas diferentes nas duas linhas e manteve a do contato do Guru.",
+          JSON.stringify(obj(unido).conflitos_detalhe ?? []));
+      }
+    } catch (e) {
+      console.error("guru-processador: não juntou o comprador pelo e-mail.", String((e as Error)?.message ?? e));
+    }
+  }
+
   return compradorId;
 }
 
@@ -451,7 +558,7 @@ async function criarConta(admin: SupabaseClient, email: string, nome: string): P
       throw transitorio("limite do Auth atingido");
     }
     if (m.includes("already") && (m.includes("regist") || m.includes("exist"))) {
-      throw transitorio("conta apareceu entre a consulta e a criação — reprocessar resolve");
+      throw transitorio("conta apareceu entre a consulta e a criação. Reprocessar resolve");
     }
     throw permanente(`não foi possível criar a conta: ${error?.message ?? "sem detalhe"}`);
   }
@@ -498,9 +605,17 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   let produtos = produtosDoEvento(ev);
   let origem: "corpo" | "api" = "corpo";
 
+  // Venda do Kirvano NÃO é conferida na API do Guru, e este desvio é o que faz
+  // a segunda plataforma caber no mesmo caminho: o id dela não existe lá, a
+  // resposta seria 404, e 404 está classificado como erro PERMANENTE — o evento
+  // iria para revisão e não voltaria sozinho, ou seja, ninguém seria liberado.
+  // O preço é honesto e está registrado: sem a conferência, a única defesa do
+  // Kirvano é o segredo na URL do webhook.
+  const ehKirvano = ev.origem === "kirvano";
+
   // 1. A verdade vem da API.
   let bruto: Record<string, unknown> = obj(ev.payload);
-  if (cfg.conferir_na_api) {
+  if (cfg.conferir_na_api && !ehKirvano) {
     const conf = await conferirNaApi(objetoId);
     if (conf) {
       status = conf.status ?? status;
@@ -524,7 +639,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   const acao = cat?.acao as string | undefined;
   if (!acao) {
     await abrirPendencia(admin, ev.id, "status_desconhecido",
-      `O Guru mandou o status "${status || "(vazio)"}", que não está no catálogo. Ninguém foi liberado.`,
+      `A plataforma mandou o status "${status || "(vazio)"}", que não está no catálogo. Ninguém foi liberado.`,
       { status });
     return "revisao";
   }
@@ -551,7 +666,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   // também são vendas e precisam aparecer na lista. Falhar aqui não trava quem
   // pagou: vai para o log e a varredura do `guru-importar` repõe a linha.
   try {
-    compradorId = await registrarNaBase(admin, bruto);
+    compradorId = await registrarNaBase(admin, bruto, ehKirvano ? "kirvano" : "guru");
   } catch (e) {
     console.error("guru-processador: base de análise não gravou —", String((e as Error)?.message ?? e));
   }
@@ -560,7 +675,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
 
   if (acao === "revisar") {
     await abrirPendencia(admin, ev.id, `status_${status}`,
-      `Venda com status "${status}" — precisa de decisão humana. Nada foi alterado.`, { status });
+      `Venda com status "${status}" precisa de decisão humana. Nada foi alterado.`, { status });
     return "revisao";
   }
 
@@ -608,7 +723,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
 
   if (!liberar.length) {
     await abrirPendencia(admin, ev.id, "produto_nao_mapeado",
-      `Venda de produto sem grupo definido (${bloqueados.join(", ")}). Nenhuma conta foi criada — defina o grupo na aba Guru e libere.`,
+      `Venda de produto sem grupo definido (${bloqueados.join(", ")}). Nenhuma conta foi criada. Defina o grupo em Plataformas, Produtos e libere.`,
       { produtos: produtos.map((p) => p.produtoId), email });
     return "revisao";
   }
@@ -645,7 +760,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
     .select("id").eq("member_user_id", userId).maybeSingle();
   if (ehMembro) {
     await abrirPendencia(admin, ev.id, "comprador_e_membro",
-      "Quem comprou já é membro de equipe de outro buffet, e o acesso dele vem do dono. Decida: promover a dono próprio, ou vincular a compra ao dono da equipe.",
+      "Quem comprou já é membro de equipe de outro buffet, e o acesso dele vem do dono. Decida: promover a dono próprio ou vincular a compra ao dono da equipe.",
       { user_id: userId, email });
     return "revisao";
   }
@@ -656,7 +771,13 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
     const fim = dias ? new Date(agora.getTime() + dias * 86_400_000).toISOString() : null;
     const { error } = await admin.schema(CAL).from("guru_direitos").upsert({
       user_id: userId, produto_id: p.produtoId, oferta_id: p.ofertaId,
-      origem: "guru", origem_id: objetoId, status: "ativo", origem_status: status,
+      // A plataforma fica registrada onde ela é sempre inequívoca: no direito e
+      // na venda. O vínculo em `user_access_groups` continua nascendo 'guru',
+      // que ali significa "veio de uma compra" — o CHECK de lá só aceita
+      // 'manual' e 'guru', e a reconciliação de `guru_sincronizar_grupos` apaga
+      // filtrando por esse valor.
+      origem: ehKirvano ? "kirvano" : "guru",
+      origem_id: objetoId, status: "ativo", origem_status: status,
       inicio: agora.toISOString(), fim,
       verificado_em: origem === "api" ? agora.toISOString() : null,
       atualizado_em: agora.toISOString(),
@@ -764,7 +885,7 @@ Deno.serve(async (req) => {
           api = {
             testado: true, http: r.status, url: `${API_BASE}/products`,
             veredito:
-              r.status === 401 || r.status === 403 ? "TOKEN RECUSADO — gere outro no Guru"
+              r.status === 401 || r.status === 403 ? "token recusado: gere outro no Guru"
               : r.status === 404 ? "token pode estar ok, mas este caminho não existe nesta API"
               : r.ok ? "token funcionando"
               : `resposta inesperada (${r.status})`,

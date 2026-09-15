@@ -449,7 +449,7 @@ export default function ProximasAcoesOperacoesPage() {
             <p className="text-xs text-muted-foreground">
               {a.bloco} ·{' '}
               <span className={classeDaData(a)} title={isAtrasado(a) ? 'Entrega atrasada' : undefined}>
-                {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM/yyyy') : '—'}
+                {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM/yyyy') : 'sem data'}
               </span>
             </p>
           </div>
@@ -495,7 +495,7 @@ export default function ProximasAcoesOperacoesPage() {
         <div className="mt-1.5 flex h-[18px] items-center justify-between gap-1 sm:mt-2 sm:h-[20px]">
           {tipoBadge(op, true)}
           <span className={`shrink-0 text-[10px] font-semibold sm:text-[11px] ${isAtrasado(a) ? 'text-destructive' : 'text-muted-foreground'}`}>
-            {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM') : '—'}
+            {a.delivery_date ? format(parseISO(a.delivery_date), 'dd/MM') : ''}
           </span>
         </div>
         {/* Sempre presente, mesmo sem ninguém atribuído: é o que mantém todos
