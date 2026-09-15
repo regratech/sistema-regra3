@@ -17,3 +17,10 @@ verify_jwt = false
 
 [functions.kirvano-webhook]
 verify_jwt = false
+
+# Webhook do Resend (devolução, reclamação de spam, supressão e entrega). O
+# Resend chama sem JWT e assina o pedido (Svix); a função confere a assinatura
+# com RESEND_WEBHOOK_SECRET. Com verify_jwt ligado o gateway recusaria todo
+# evento, o Resend tentaria de novo por horas e acabaria desativando o webhook.
+[functions.resend-webhook]
+verify_jwt = false

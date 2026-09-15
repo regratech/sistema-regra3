@@ -72,8 +72,15 @@ export const ORIGENS_PELO_LINK: readonly OrigemDeEmail[] = [
   'troca_email',
 ];
 
-/** O que tem na linha `situacao` da auditoria. */
-export type SituacaoDeEnvio = 'enviado' | 'falhou' | 'ignorado';
+/**
+ * O que tem na linha `situacao` da auditoria.
+ *
+ * `bloqueado` é o envio que o sistema recusou antes do provedor (endereço
+ * inválido, domínio que não recebe, lista de bloqueio, conta sem acesso, regras
+ * do aviãozinho); `devolvido` é o que o provedor aceitou e depois contou que
+ * voltou, foi marcado como spam ou já estava suprimido (webhook resend-webhook).
+ */
+export type SituacaoDeEnvio = 'enviado' | 'falhou' | 'ignorado' | 'bloqueado' | 'devolvido';
 
 /**
  * O que o botão do e-mail faz. `login` é link de entrada (o do aviso de acesso
@@ -528,6 +535,483 @@ export async function assinaturaDoGanchoConfere(
     if (casou) return true;
   }
   return false;
+}
+
+// ─── Validação do endereço antes de qualquer envio ───────────────────────────
+//
+// PEDIDO DO DONO (15/09/2026): evitar ao máximo e-mail que volta. O Resend grátis
+// manda 100 por dia, e devolução acima de 4% pode pausar a conta: com 100 envios,
+// 4 devoluções no mesmo dia já bastam. Por isso todo caminho de envio (gancho do
+// Auth, aviãozinho, Novo usuário) confere o endereço ANTES de chamar o provedor.
+//
+// O que mora aqui é só a parte que não precisa de rede (formato, domínio
+// reservado, erro de digitação), para a tela dar o retorno na hora com a mesma
+// regra do servidor. A consulta do domínio no DNS fica em
+// supabase/functions/_shared/dns-email.ts e a lista de bloqueio no banco. O
+// servidor é a trava de verdade: a tela só adianta o recado.
+
+/** Por que um endereço foi recusado sem consultar a rede. */
+export type MotivoDoEndereco =
+  | 'vazio'
+  | 'formato'
+  | 'caractere_invisivel'
+  | 'acento'
+  | 'muito_longo'
+  | 'ip_no_dominio'
+  | 'dominio_sem_ponto'
+  | 'dominio_reservado'
+  | 'dominio_de_teste'
+  | 'endereco_de_exemplo'
+  | 'digitacao'
+  | 'formato_do_provedor';
+
+/** Por que o domínio foi recusado pela consulta do DNS (dns-email.ts). */
+export type MotivoDoDominio = 'dominio_nao_existe' | 'dominio_nao_recebe';
+
+/** Por que o gancho do Auth não mandou, olhando o banco. */
+export type MotivoDaConta = 'endereco_bloqueado' | 'conta_sem_acesso' | 'conta_acesso_vencido';
+
+/**
+ * Por que o aviãozinho não manda. É a lista `motivos_bloqueio` que a RPC
+ * `guru_previa_acesso` devolve (migração 20260915100000), na mesma ordem.
+ */
+export const MOTIVOS_DO_AVIAOZINHO = [
+  'endereco_bloqueado',
+  'membro_de_equipe',
+  'nao_e_comprador',
+  'compras_canceladas',
+  'sem_grupo',
+  'sem_acesso_novo',
+  'envio_recente',
+] as const;
+
+export type MotivoDoAviaozinho = typeof MOTIVOS_DO_AVIAOZINHO[number];
+
+/** O que o Resend contou depois do envio (webhook resend-webhook). */
+export type MotivoDoRetorno = 'devolucao' | 'reclamacao' | 'supressao';
+
+/** Todo `motivo_codigo` que a auditoria pode ter. */
+export type MotivoDeBloqueio =
+  | MotivoDoEndereco
+  | MotivoDoDominio
+  | MotivoDaConta
+  | MotivoDoAviaozinho
+  | MotivoDoRetorno;
+
+/**
+ * A frase de cada motivo, para a tela e para a auditoria.
+ *
+ * Nenhuma frase tem "limit", "rate" nem "email" sem hífen: o criar-usuario
+ * traduz a mensagem do Auth procurando essas palavras, e o motivo do bloqueio
+ * virava "Limite de e-mails atingido" ou "E-mail inválido". As frases de
+ * devolução são as mesmas da função `email_mensagem_do_retorno` da migração
+ * 20260915100000 (conferido por teste).
+ */
+export const MENSAGEM_DO_MOTIVO: Record<MotivoDeBloqueio, string> = {
+  vazio: 'Informe o e-mail.',
+  formato: 'O endereço não está no formato de e-mail. Confira o que foi digitado.',
+  caractere_invisivel: 'O endereço tem um caractere invisível, comum quando ele é copiado de outro lugar. Digite o e-mail de novo.',
+  acento: 'E-mail não pode ter acento nem cedilha.',
+  muito_longo: 'O endereço é longo demais para ser um e-mail de verdade.',
+  ip_no_dominio: 'Depois do @ precisa vir um domínio como gmail.com, não um número de IP.',
+  dominio_sem_ponto: 'O domínio depois do @ está incompleto. Ele precisa ter ponto, como gmail.com.',
+  dominio_reservado: 'O domínio deste endereço é de uso interno e não recebe e-mail de fora.',
+  dominio_de_teste: 'O domínio deste endereço é de teste ou de exemplo. A mensagem iria para o dono do domínio em vez da pessoa.',
+  endereco_de_exemplo: 'Este endereço é de exemplo e pertence a outra pessoa. Use o e-mail real de quem vai receber.',
+  digitacao: 'Parece erro de digitação no domínio do endereço.',
+  formato_do_provedor: 'Este endereço não existe no provedor: confira o que vem antes do @.',
+  dominio_nao_existe: 'O domínio deste endereço não existe. Confira o que vem depois do @.',
+  dominio_nao_recebe: 'O domínio deste endereço não recebe e-mail. Confira o que vem depois do @.',
+  endereco_bloqueado: 'Este endereço está na lista de bloqueio porque uma mensagem anterior voltou ou foi marcada como spam. Um administrador pode liberar em Configurações, E-mails.',
+  conta_sem_acesso: 'A conta não tem acesso a nenhuma tela do sistema, então o link não foi enviado.',
+  conta_acesso_vencido: 'O acesso da conta venceu, então o link não foi enviado.',
+  membro_de_equipe: 'Esta pessoa é membro da equipe de outro buffet. O acesso dela vem do dono da equipe.',
+  nao_e_comprador: 'Este endereço não tem compra paga no Guru nem na Kirvano.',
+  compras_canceladas: 'As compras deste endereço foram canceladas, reembolsadas ou estão em contestação.',
+  sem_grupo: 'Nenhum produto que esta pessoa comprou está ligado a um grupo de acesso com tela, então ela entraria sem ver nada. Ligue os produtos a um grupo e tente de novo.',
+  sem_acesso_novo: 'Esta pessoa já tem conta com senha e as compras não liberam nenhuma tela nova. Não há o que avisar.',
+  envio_recente: 'Uma mensagem do aviãozinho saiu para este endereço há menos de 10 minutos. Espere um pouco antes de mandar de novo.',
+  devolucao: 'A mensagem voltou: o endereço não existe ou não aceita mensagens (devolução definitiva). O endereço entrou na lista de bloqueio.',
+  reclamacao: 'A pessoa marcou a mensagem como spam. O endereço entrou na lista de bloqueio.',
+  supressao: 'O Resend não entregou porque o endereço já estava na lista de supressão dele. O endereço entrou na lista de bloqueio.',
+};
+
+/**
+ * O começo da mensagem de erro que o gancho devolve ao Auth quando bloqueia.
+ * O criar-usuario reconhece o começo e mostra a frase como veio, sem traduzir.
+ */
+export const PREFIXO_DE_BLOQUEIO = 'Envio bloqueado. ';
+
+export type ValidacaoDeEndereco =
+  | {
+    ok: true;
+    /** Minúsculo e sem espaço nas pontas: é assim que o sistema grava. */
+    email: string;
+    dominio: string;
+    /** Endereço aceito, mas estranho (ex.: gm.com). Não trava nada. */
+    aviso?: string;
+    sugestao?: string;
+    /** Nunca presentes quando aceito: existem para a tela ler sem estreitar o tipo. */
+    motivo?: undefined;
+    mensagem?: undefined;
+  }
+  | { ok: false; motivo: MotivoDoEndereco; mensagem: string; sugestao?: string; email?: undefined; aviso?: undefined };
+
+/** O domínio de um endereço (o que vem depois do último @), minúsculo. */
+export function dominioDoEmail(email: string | null | undefined): string {
+  const s = (email ?? '').trim().toLowerCase();
+  const i = s.lastIndexOf('@');
+  return i < 0 ? '' : s.slice(i + 1);
+}
+
+/**
+ * Terminações reservadas que nunca recebem e-mail da internet (RFC 2606,
+ * 6761, 6762, 9476 e o .internal da ICANN). Olhadas no fim do domínio.
+ */
+const TERMINACOES_RESERVADAS = [
+  'local', 'localhost', 'test', 'example', 'invalid', 'internal', 'alt', 'onion', 'home.arpa',
+];
+
+/**
+ * Domínios de teste ou de exemplo que EXISTEM e têm dono. Não voltam: entregam
+ * para um desconhecido (teste.com e teste.com.br têm MX de verdade, conferido em
+ * 15/09/2026). O test.com e os example.* são os mesmos que o Supabase Auth recusa.
+ */
+const DOMINIOS_DE_TESTE = new Set([
+  'example.com', 'example.net', 'example.org', 'test.com', 'teste.com', 'teste.com.br',
+  'exemplo.com', 'exemplo.com.br',
+]);
+
+/**
+ * Provedores de verdade. Nunca contam como erro de digitação, mesmo a uma letra
+ * de outro: ymail.com, mail.com e email.com estão a uma letra de gmail.com, e
+ * uol.com.br a uma de bol.com.br. Os mais comuns aparecem na base de compradores.
+ */
+const PROVEDORES_CONHECIDOS = new Set([
+  'gmail.com', 'googlemail.com', 'hotmail.com', 'hotmail.com.br', 'outlook.com', 'outlook.com.br',
+  'live.com', 'msn.com', 'yahoo.com', 'yahoo.com.br', 'ymail.com', 'rocketmail.com', 'icloud.com',
+  'me.com', 'mac.com', 'uol.com.br', 'bol.com.br', 'terra.com.br', 'ig.com.br', 'globo.com',
+  'globomail.com', 'aol.com', 'mail.com', 'email.com', 'gmx.com', 'protonmail.com', 'proton.me',
+  'zoho.com', 'yandex.com',
+]);
+
+/**
+ * Os provedores comparados letra a letra. Só os de nome comprido: com nome
+ * curto (live, msn, me, bol) uma letra trocada é quase sempre outro domínio que
+ * existe, e o bloqueio travaria gente de verdade.
+ */
+const ALVOS_DE_DIGITACAO = [
+  'gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.br', 'icloud.com',
+  'hotmail.com.br', 'outlook.com.br', 'googlemail.com', 'protonmail.com',
+];
+
+/**
+ * Erros que ficam a mais de uma letra do certo, vistos na base ou comuns no
+ * Brasil. O gmail.com.br tem MX nulo (não recebe) e 4 compradores; o hoail.com é
+ * domínio estacionado; bol.com é uma loja holandesa.
+ */
+const ERROS_DE_DIGITACAO: Record<string, string> = {
+  'gmail.com.br': 'gmail.com',
+  'gmail.con.br': 'gmail.com',
+  'gmail.combr': 'gmail.com',
+  'gmail.com.com': 'gmail.com',
+  'gmial.com.br': 'gmail.com',
+  'gamail.com': 'gmail.com',
+  'hoail.com': 'hotmail.com',
+  'hotmail.com.com': 'hotmail.com',
+  'rotmail.com.br': 'hotmail.com.br',
+  'live.com.br': 'live.com',
+  'bol.com': 'bol.com.br',
+  'icloud.com.br': 'icloud.com',
+  'yahoo.com.br.br': 'yahoo.com.br',
+};
+
+/**
+ * Domínios de verdade a uma letra de um provedor comparado letra a letra. Não
+ * são provedores, mas quem trabalha lá usa o endereço: cloud.com é da Citrix e
+ * wahoo.com de uma empresa de equipamento esportivo (os dois com MX do Google,
+ * conferido em 15/09/2026).
+ */
+const DOMINIOS_REAIS_PERTO_DE_PROVEDOR = new Set(['cloud.com', 'wahoo.com']);
+
+/**
+ * Provedores que não têm versão .com.br. O Brasil acrescenta o ".br" por
+ * costume, e o erro de digitação junto (gmai.com.br) cai em domínio de
+ * terceiro: gmai.com.br tem MX de verdade (uni5.net), e o link de senha iria
+ * para um desconhecido.
+ */
+const PROVEDORES_SEM_COM_BR = ['gmail.com', 'googlemail.com', 'icloud.com', 'protonmail.com'];
+
+/** Terminações que não existem e são o ".com" mal digitado. */
+const TERMINACOES_ERRADAS = new Set(['con', 'cmo', 'ocm', 'vom', 'xom', 'comm', 'coom', 'cpm', 'clm', 'cim', 'copm']);
+
+/**
+ * Os dois domínios só mudam na terminação de país: hotmail.com.ar e
+ * hotmail.com.br, yahoo.com.ar e yahoo.com.br. Não é digitação: a Microsoft e o
+ * Yahoo têm endereço em vários países (hotmail.com.ar, hotmail.com.tr,
+ * outlook.com.gr, yahoo.com.ar recebem, conferido em 15/09/2026). Se a
+ * terminação não existir, o DNS recusa depois.
+ */
+function soMudaOPais(a: string, b: string): boolean {
+  const pa = a.split('.');
+  const pb = b.split('.');
+  return pa.length === pb.length && pa.length >= 3
+    && pa.slice(0, -1).join('.') === pb.slice(0, -1).join('.')
+    && /^[a-z]{2}$/.test(pa[pa.length - 1]) && /^[a-z]{2}$/.test(pb[pb.length - 1]);
+}
+
+/**
+ * Parte antes do @ que é de exemplo. Nos provedores grandes essas contas
+ * existem e são de outra pessoa: o link de senha iria para ela.
+ */
+const LOCAIS_DE_EXEMPLO = new Set([
+  'test', 'teste', 'testes', 'example', 'exemplo', 'someone', 'fulano', 'fulanodetal', 'seuemail',
+  'seu.email', 'email', 'nome', 'usuario', 'user', 'xxx', 'xxxx', 'asdf', 'abc', 'abc123', '123',
+  'naotem', 'nao.tem', 'sememail', 'nenhum',
+]);
+const PROVEDORES_COM_EXEMPLO = new Set([
+  'gmail.com', 'hotmail.com', 'outlook.com', 'yahoo.com', 'yahoo.com.br', 'email.com', 'mail.com',
+  'icloud.com', 'uol.com.br', 'bol.com.br',
+]);
+
+/**
+ * Domínios que existem e recebem, mas que quase sempre são outro domínio mal
+ * digitado. Passam com aviso: gm.com é da General Motors, e o dono dele não
+ * devolve nada.
+ */
+const DOMINIOS_SUSPEITOS: Record<string, string> = {
+  'gm.com': 'gmail.com',
+};
+
+/** Distância entre dois textos contando troca de duas letras vizinhas como um erro só. */
+function distanciaDeDigitacao(a: string, b: string): number {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  const d: number[][] = [];
+  for (let i = 0; i <= a.length; i++) {
+    d.push(new Array<number>(b.length + 1).fill(0));
+    d[i][0] = i;
+  }
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const custo = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + custo);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** O domínio certo, quando o digitado parece erro de um provedor conhecido. */
+function dominioCorrigido(dominio: string): string | null {
+  if (PROVEDORES_CONHECIDOS.has(dominio) || DOMINIOS_REAIS_PERTO_DE_PROVEDOR.has(dominio)) return null;
+  if (ERROS_DE_DIGITACAO[dominio]) return ERROS_DE_DIGITACAO[dominio];
+  let melhor: string | null = null;
+  let menor = 2;
+  for (const alvo of ALVOS_DE_DIGITACAO) {
+    if (soMudaOPais(dominio, alvo)) continue;
+    const dist = distanciaDeDigitacao(dominio, alvo);
+    if (dist < menor) {
+      menor = dist;
+      melhor = alvo;
+    }
+  }
+  if (melhor) return melhor;
+  if (dominio.endsWith('.com.br')) {
+    const semBr = dominio.slice(0, -3);
+    if (!PROVEDORES_CONHECIDOS.has(semBr) && !DOMINIOS_REAIS_PERTO_DE_PROVEDOR.has(semBr)) {
+      const alvo = PROVEDORES_SEM_COM_BR.find((p) => distanciaDeDigitacao(semBr, p) <= 1);
+      if (alvo) return alvo;
+    }
+  }
+  // Só a terminação (ou a penúltima parte antes de um país, como em
+  // empresa.con.br) conta: no meio do nome "cim" ou "cpm" pode ser sigla de
+  // verdade (alunos.cim.escola.com.br).
+  const partes = dominio.split('.');
+  const ultima = partes.length - 1;
+  const trocavel = (p: string, i: number) => i > 0 && TERMINACOES_ERRADAS.has(p)
+    && (i === ultima || (i === ultima - 1 && /^[a-z]{2}$/.test(partes[ultima])));
+  if (partes.some(trocavel)) {
+    const trocado = partes.map((p, i) => (trocavel(p, i) ? 'com' : p)).join('.');
+    if (trocado !== dominio) return trocado;
+  }
+  return null;
+}
+
+/**
+ * Caracteres que não aparecem na tela e quebram o endereço: controle, espaço
+ * sem quebra, hífen suave, os de largura zero e as marcas de direção. Chegam
+ * quando o e-mail é copiado de planilha, PDF ou WhatsApp.
+ */
+function ehInvisivel(codigo: number): boolean {
+  return codigo < 32
+    || (codigo >= 127 && codigo <= 160)
+    || codigo === 0xAD || codigo === 0x34F || codigo === 0x61C
+    || codigo === 0x115F || codigo === 0x1160 || codigo === 0x17B4 || codigo === 0x17B5
+    || (codigo >= 0x180B && codigo <= 0x180E)
+    || (codigo >= 0x2000 && codigo <= 0x200F)
+    || (codigo >= 0x2028 && codigo <= 0x202F)
+    || (codigo >= 0x205F && codigo <= 0x206F)
+    || codigo === 0x3000 || codigo === 0x3164 || codigo === 0xFEFF;
+}
+
+const PARTE_LOCAL = /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+const ROTULO_DE_DOMINIO = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const TERMINACAO_VALIDA = /^([a-z]{2,63}|xn--[a-z0-9-]{1,59})$/;
+
+const recusa = (motivo: MotivoDoEndereco, mensagem?: string, sugestao?: string): ValidacaoDeEndereco =>
+  (sugestao ? { ok: false, motivo, mensagem: mensagem ?? MENSAGEM_DO_MOTIVO[motivo], sugestao }
+    : { ok: false, motivo, mensagem: mensagem ?? MENSAGEM_DO_MOTIVO[motivo] });
+
+/**
+ * Confere um endereço sem rede nenhuma.
+ *
+ * Recusa o que com certeza volta ou vai para a pessoa errada: formato fora do
+ * padrão, caractere invisível, acento, domínio reservado ou de teste, endereço
+ * de exemplo e erro de digitação óbvio num provedor conhecido (com a sugestão
+ * do certo). Aceita `+` e subdomínio, e não diferencia maiúscula.
+ *
+ * O que ela NÃO pega, e fica para o servidor: domínio que não existe ou não
+ * recebe (DNS) e endereço que já voltou (lista de bloqueio).
+ */
+export function validarEndereco(bruto: string | null | undefined): ValidacaoDeEndereco {
+  const email = (bruto ?? '').trim().toLowerCase();
+  if (!email) return recusa('vazio');
+
+  if (Array.from(email).some((c) => ehInvisivel(c.codePointAt(0) ?? 0))) {
+    const limpo = Array.from(email).filter((c) => !ehInvisivel(c.codePointAt(0) ?? 0)).join('');
+    const sugestao = limpo && limpo !== email && validarEndereco(limpo).ok ? limpo : undefined;
+    return recusa('caractere_invisivel', undefined, sugestao);
+  }
+  if (/\s/.test(email)) {
+    const junto = email.replace(/\s+/g, '');
+    return recusa('formato', 'O endereço tem espaço no meio.', validarEndereco(junto).ok ? junto : undefined);
+  }
+  if (Array.from(email).some((c) => (c.codePointAt(0) ?? 0) > 127)) {
+    const semAcento = email.normalize('NFD').replace(/\p{M}/gu, '');
+    return recusa('acento', undefined, validarEndereco(semAcento).ok ? semAcento : undefined);
+  }
+
+  const arrobas = email.split('@').length - 1;
+  if (arrobas === 0) return recusa('formato', 'Falta o @ no endereço.');
+  if (arrobas > 1) return recusa('formato', 'O endereço tem mais de um @.');
+  const [local, dominioBruto] = email.split('@');
+  if (!local) return recusa('formato', 'Falta a parte antes do @.');
+  if (!dominioBruto) return recusa('formato', 'Falta o domínio depois do @.');
+  if (email.length > 254 || local.length > 64 || dominioBruto.length > 253) return recusa('muito_longo');
+
+  if (!PARTE_LOCAL.test(local)) {
+    if (local.startsWith('.') || local.endsWith('.') || local.includes('..')) {
+      return recusa('formato', 'O endereço tem ponto no começo, no fim ou dois pontos seguidos antes do @.');
+    }
+    return recusa('formato', 'O endereço tem um caractere que não pode estar antes do @.');
+  }
+
+  if (dominioBruto.startsWith('[') || /^\d{1,3}(\.\d{1,3}){3}$/.test(dominioBruto)) return recusa('ip_no_dominio');
+
+  // Ponto no fim, vírgula no lugar do ponto e ponto repetido: o certo é óbvio.
+  const arrumado = dominioBruto.replace(/,/g, '.').replace(/\.{2,}/g, '.').replace(/^\.+|\.+$/g, '');
+  const sugerirArrumado = () => {
+    if (arrumado === dominioBruto || !arrumado) return undefined;
+    const outra = validarEndereco(`${local}@${arrumado}`);
+    return outra.ok ? outra.email : outra.sugestao;
+  };
+  const rotulos = dominioBruto.split('.');
+  if (!rotulos.every((r) => ROTULO_DE_DOMINIO.test(r)) && (rotulos.length > 1 || dominioBruto.includes(','))) {
+    return recusa('formato', 'O domínio depois do @ tem caractere inválido ou ponto sobrando.', sugerirArrumado());
+  }
+  if (rotulos.length < 2) {
+    if (TERMINACOES_RESERVADAS.includes(dominioBruto)) {
+      return recusa('dominio_reservado', `O domínio ${dominioBruto} é de uso interno e não recebe e-mail de fora.`);
+    }
+    const alvo = [...PROVEDORES_CONHECIDOS].find((p) => p.replace(/\./g, '') === dominioBruto);
+    return recusa('dominio_sem_ponto', undefined, alvo ? `${local}@${alvo}` : undefined);
+  }
+  const dominio = dominioBruto;
+  const terminacao = rotulos[rotulos.length - 1];
+  if (/^\d+$/.test(terminacao)) return recusa('ip_no_dominio');
+
+  const reservada = TERMINACOES_RESERVADAS.find((t) => dominio === t || dominio.endsWith(`.${t}`));
+  if (reservada) {
+    return recusa('dominio_reservado', `O domínio .${reservada} é de uso interno e não recebe e-mail de fora.`);
+  }
+  if (DOMINIOS_DE_TESTE.has(dominio)) {
+    return recusa('dominio_de_teste', `O domínio ${dominio} é de teste ou de exemplo. A mensagem iria para o dono do domínio em vez da pessoa.`);
+  }
+
+  const corrigido = dominioCorrigido(dominio);
+  if (corrigido) {
+    // A sugestão só é oferecida quando ela mesma passa por esta validação. Sem
+    // isto a tela oferecia um endereço que ela recusa no clique seguinte (um
+    // nome comprido demais para a regra do Gmail, por exemplo).
+    const sugestao = `${local}@${corrigido}`;
+    const vale = validarEndereco(sugestao).ok;
+    return recusa(
+      'digitacao',
+      vale
+        ? `Parece erro de digitação no domínio (${dominio}). Você quis dizer ${sugestao}?`
+        : `Parece erro de digitação no domínio (${dominio}). Confira o que vem depois do @.`,
+      vale ? sugestao : undefined,
+    );
+  }
+  if (!TERMINACAO_VALIDA.test(terminacao)) {
+    return recusa('formato', `A terminação .${terminacao} não existe. Confira o que vem depois do @.`);
+  }
+
+  if (PROVEDORES_COM_EXEMPLO.has(dominio) && LOCAIS_DE_EXEMPLO.has(local.split('+')[0])) {
+    return recusa('endereco_de_exemplo');
+  }
+
+  // Gmail: de 6 a 30 letras ou números, pontos à parte, e o que vem depois do +
+  // é apelido. Traço e sublinhado não existem lá: o endereço volta na certa.
+  if (dominio === 'gmail.com' || dominio === 'googlemail.com') {
+    const base = local.split('+')[0].replace(/\./g, '');
+    if (!/^[a-z0-9]+$/.test(base)) {
+      return recusa('formato_do_provedor', 'Endereço do Gmail só tem letras, números e ponto antes do @.');
+    }
+    if (base.length < 6 || base.length > 30) {
+      return recusa('formato_do_provedor', 'Endereço do Gmail tem de 6 a 30 letras ou números antes do @.');
+    }
+  }
+
+  const suspeito = DOMINIOS_SUSPEITOS[dominio];
+  if (suspeito) {
+    return {
+      ok: true, email, dominio,
+      aviso: `O domínio ${dominio} existe, mas é raro para pessoa física. Confira se não era ${local}@${suspeito}.`,
+      sugestao: `${local}@${suspeito}`,
+    };
+  }
+  return { ok: true, email, dominio };
+}
+
+/**
+ * A regra de "a conta precisa ter acesso" do gancho vale para este pedido?
+ *
+ * O Auth é dividido com o app de precificação, e o gancho vale para o projeto
+ * inteiro. Uma conta de lá não tem vínculo no calendário e teria a recuperação
+ * de senha bloqueada calada. Por isso a regra só vale quando o link volta para
+ * o próprio site ou não tem endereço de volta (painel do Supabase). Forjar o
+ * endereço de volta só consegue mandar um e-mail já validado para uma conta que
+ * existe: o mesmo que acontecia antes desta regra.
+ */
+export function regraDeAcessoVale(redirectTo: string | null | undefined, appUrl: string): boolean {
+  return !(redirectTo ?? '').trim() || ehDoSite(redirectTo, appUrl);
+}
+
+/**
+ * Os motivos da prévia que travam o modelo pedido.
+ *
+ * O aviãozinho da tela usa sempre o "automatico" e todos os motivos valem. O
+ * "recuperar" pedido pelo nome (sem tela que o use hoje) é para quem já tem
+ * senha: "sem acesso novo" não é motivo para negar a senha de volta.
+ */
+export function motivosQueTravam(modelo: string, motivos: readonly string[]): MotivoDoAviaozinho[] {
+  const conhecidos = motivos.filter((m): m is MotivoDoAviaozinho =>
+    (MOTIVOS_DO_AVIAOZINHO as readonly string[]).includes(m));
+  return modelo === 'recuperar' ? conhecidos.filter((m) => m !== 'sem_acesso_novo') : conhecidos;
 }
 
 // ╚══════════════════════ ESPELHO-EMAIL-FIM ══════════════════════╝

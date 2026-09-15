@@ -2,6 +2,7 @@
 // Mantém a mesma API pública que as páginas já consomem.
 import { cal, supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { atualizarColuna, criarColuna, listarColunas } from '@/lib/colunas-store';
+import { validarEndereco } from '@/lib/email-envio';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
 
@@ -1002,20 +1003,36 @@ function mensagemDoErro(v: unknown): string {
   return '';
 }
 
+/**
+ * O erro de uma Edge Function com o que o corpo trouxe além da frase.
+ *
+ * A criar-usuario recusa o endereço antes do convite (formato, erro de
+ * digitação, domínio que não recebe, lista de bloqueio) e manda `codigo` e
+ * `sugestao` junto do `error`. Sem carregar os dois até a tela, o Novo usuário
+ * só mostrava a frase e não conseguia oferecer "usar o endereço certo".
+ */
+export type ErroDaFuncao = Error & { codigo?: string; sugestao?: string | null };
+
 async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promise<any> {
   const { data, error } = await supabase.functions.invoke(fn, { body });
   if (error) {
     let msg = '';
+    let corpo: { codigo?: unknown; sugestao?: unknown } | null = null;
     const ctx: any = (error as any).context;
     if (ctx && typeof ctx.json === 'function') {
-      try { msg = mensagemDoErro(await ctx.json()); } catch { /* corpo já lido ou não-JSON */ }
+      try { corpo = await ctx.json(); msg = mensagemDoErro(corpo); } catch { /* corpo já lido ou não-JSON */ }
     }
     if (!msg) msg = mensagemDoErro(error.message);
     if (!msg) {
       console.error(`[${fn}] erro sem mensagem legível:`, error);
       msg = 'Falha na operação. Tente de novo.';
     }
-    throw new Error(msg);
+    const erro: ErroDaFuncao = new Error(msg);
+    if (corpo && typeof corpo === 'object') {
+      if (typeof corpo.codigo === 'string') erro.codigo = corpo.codigo;
+      if (typeof corpo.sugestao === 'string' && corpo.sugestao) erro.sugestao = corpo.sugestao;
+    }
+    throw erro;
   }
   const msgNoCorpo = data ? mensagemDoErro((data as any).error) : '';
   if (msgNoCorpo) throw new Error(msgNoCorpo);
@@ -1152,11 +1169,31 @@ export async function setMemberCargo(memberId: string, cargoId: string | null): 
 // botão novo que esquecesse de dizer de onde vem apareceria como "Outro".
 // Envelope da lista de usuários e da equipe: 'reenvio_envelope'. O link pedido
 // pela própria pessoa em Meus dados: 'meus_dados'.
+//
+// O ENDEREÇO É CONFERIDO ANTES (pedido do dono em 15/09/2026: evitar e-mail que
+// volta). Com o gancho ligado, recuperação para endereço que não recebe responde
+// "deu certo" sem mandar nada, e o admin do envelope via "enviado" para um
+// endereço como fulano@regra3.local. Conferindo aqui, o motivo aparece na hora e
+// o Auth nem é chamado. Só a parte sem rede (formato, domínio reservado ou de
+// teste, erro de digitação): não diz nada sobre a conta existir.
 export async function sendRecoveryEmail(
   email: string, origem: 'reenvio_envelope' | 'meus_dados',
 ): Promise<void> {
+  const endereco = validarEndereco(email);
+  if (!endereco.ok) {
+    const erro: ErroDaFuncao = new Error(
+      endereco.sugestao && endereco.motivo !== 'digitacao'
+        ? `${endereco.mensagem} Talvez seja ${endereco.sugestao}.`
+        : endereco.mensagem,
+    );
+    erro.codigo = endereco.motivo;
+    erro.sugestao = endereco.sugestao ?? null;
+    throw erro;
+  }
   const redirectTo = urlDaTelaDeSenha(undefined, origem);
-  const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+  // O endereço já normalizado (minúsculo, sem espaço nas pontas), que é como o
+  // sistema grava e como a validação conferiu.
+  const { error } = await supabase.auth.resetPasswordForEmail(endereco.email, { redirectTo });
   if (error) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const rateLimited = (error as any).code === 'over_email_send_rate_limit' || /rate limit/i.test(error.message);

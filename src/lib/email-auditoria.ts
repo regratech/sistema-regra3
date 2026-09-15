@@ -10,10 +10,15 @@
 // lugar deles vem um marcador visível (MARCADOR_LINK, MARCADOR_CODIGO em
 // src/lib/email-envio.ts). Quem abre a auditoria vê o e-mail como saiu, mas não
 // consegue entrar na conta de ninguém com o que está gravado.
+//
+// A LISTA DE BLOQUEIO (migração 20260915100000) também mora aqui: endereço que
+// voltou, que marcou a mensagem como spam ou que o Resend já suprimia não recebe
+// mais nada até um admin liberar. A tela lê por `email_listar_bloqueios` e libera
+// por `email_liberar_endereco`; as duas recusam quem não é admin.
 import { cal } from '@/integrations/supabase/client';
 import {
-  ORIGENS_DE_EMAIL, ROTULO_DA_ORIGEM,
-  type LinkTipo, type OrigemDeEmail, type SituacaoDeEnvio,
+  MENSAGEM_DO_MOTIVO, ORIGENS_DE_EMAIL, ROTULO_DA_ORIGEM,
+  type LinkTipo, type MotivoDeBloqueio, type OrigemDeEmail, type SituacaoDeEnvio,
 } from '@/lib/email-envio';
 
 /**
@@ -45,11 +50,37 @@ export interface EnvioDeEmail {
   provedor_id: string | null;
   link_tipo: LinkTipo | string;
   tem_html: boolean;
+  /**
+   * Migração 20260915100000. Opcionais porque a RPC antiga não manda: a tela
+   * continua abrindo enquanto a atualização do banco não foi aplicada.
+   *
+   * `motivo_codigo` é o código estável do bloqueio ou da devolução; a frase
+   * para gente continua em `erro`.
+   */
+  motivo_codigo?: MotivoDeBloqueio | string | null;
+  /** Quando o Resend contou que entregou (evento email.delivered). */
+  entregue_em?: string | null;
+  /** Quando o Resend contou que voltou, virou spam ou foi suprimido. */
+  devolvido_em?: string | null;
+  /** O endereço está AGORA na lista de bloqueio (não só quando saiu). */
+  endereco_bloqueado?: boolean;
+}
+
+/** O bloqueio ativo de um endereço, como `email_ver_envio` devolve em `bloqueio`. */
+export interface BloqueioAtivo {
+  id: string;
+  motivo: MotivoDaLista | string;
+  detalhe: string | null;
+  criado_em: string;
+  atualizado_em: string;
+  ocorrencias: number;
 }
 
 /** A mesma linha com o corpo, como `email_ver_envio` devolve. */
 export interface EnvioDeEmailComCorpo extends EnvioDeEmail {
   html: string | null;
+  /** O bloqueio ativo do endereço, para o detalhe oferecer o Liberar. */
+  bloqueio?: BloqueioAtivo | null;
 }
 
 /**
@@ -132,10 +163,27 @@ export const ROTULO_DA_SITUACAO: Record<SituacaoDeEnvio, string> = {
   enviado: 'Enviado',
   falhou: 'Falhou',
   ignorado: 'Ignorado',
+  // Migração 20260915100000: recusado antes do provedor, e aceito que voltou.
+  bloqueado: 'Bloqueado',
+  devolvido: 'Devolvido',
 };
 
 export const OPCOES_DE_SITUACAO = (Object.keys(ROTULO_DA_SITUACAO) as SituacaoDeEnvio[])
   .map((s) => ({ value: s, label: ROTULO_DA_SITUACAO[s] }));
+
+/**
+ * O porquê de um envio que não chegou, em linguagem simples.
+ *
+ * A frase gravada em `erro` vale primeiro: é a que o servidor escreveu na hora,
+ * com o detalhe do caso (ex.: "O domínio .local é de uso interno"). Sem ela, a
+ * frase padrão do código; código desconhecido não vira texto técnico na tela.
+ */
+export function motivoDoEnvio(e: Pick<EnvioDeEmail, 'erro' | 'motivo_codigo'>): string {
+  const gravado = (e.erro ?? '').trim();
+  if (gravado) return gravado;
+  const codigo = e.motivo_codigo ?? '';
+  return (codigo && MENSAGEM_DO_MOTIVO[codigo as MotivoDeBloqueio]) || '';
+}
 
 /** O que o botão do e-mail fazia, para o detalhe do envio. */
 export const ROTULO_DO_LINK: Record<LinkTipo, string> = {
@@ -194,4 +242,112 @@ export async function verEnvio(id: string): Promise<EnvioDeEmailComCorpo | null>
   const { data, error } = await rpc().rpc('email_ver_envio', { p_id: id });
   if (error) throw error;
   return (data ?? null) as EnvioDeEmailComCorpo | null;
+}
+
+// ─── Lista de bloqueio ───────────────────────────────────────────────────────
+
+/** A chave do React Query da lista de bloqueio. Liberar invalida esta e a dos envios. */
+export const CHAVE_EMAIL_BLOQUEIOS = ['email-bloqueios'] as const;
+
+/** Por que o endereço entrou na lista (CHECK `email_bloqueios_motivo_valido`). */
+export type MotivoDaLista = 'devolucao' | 'reclamacao' | 'supressao' | 'manual';
+
+export const ROTULO_DO_MOTIVO_DA_LISTA: Record<MotivoDaLista, string> = {
+  devolucao: 'Voltou (devolução definitiva)',
+  reclamacao: 'Marcado como spam',
+  supressao: 'Suprimido pelo Resend',
+  manual: 'Bloqueado por um administrador',
+};
+
+export const rotuloDoMotivoDaLista = (m: string | null | undefined): string =>
+  (m && ROTULO_DO_MOTIVO_DA_LISTA[m as MotivoDaLista]) || m || '';
+
+/** O que a tela mostra: só os ativos (padrão), só os liberados ou todos. */
+export type MostrarBloqueios = 'ativos' | 'liberados' | 'todos';
+
+/** Uma linha de `email_listar_bloqueios`. */
+export interface EnderecoBloqueado {
+  id: string;
+  email: string;
+  motivo: MotivoDaLista | string;
+  detalhe: string | null;
+  /** resend (webhook) ou admin (tela). */
+  origem: string;
+  ocorrencias: number;
+  criado_em: string;
+  atualizado_em: string;
+  criado_por_nome: string | null;
+  liberado_em: string | null;
+  liberado_por_nome: string | null;
+}
+
+export const BLOQUEIOS_POR_PAGINA = 50;
+
+export async function listarBloqueios(
+  mostrar: MostrarBloqueios, busca: string, pagina: number, porPagina = BLOQUEIOS_POR_PAGINA,
+): Promise<{ total: number; linhas: EnderecoBloqueado[] }> {
+  const { data, error } = await rpc().rpc('email_listar_bloqueios', {
+    p_mostrar: mostrar,
+    p_busca: busca.trim() || null,
+    p_limite: porPagina,
+    p_offset: Math.max(0, pagina) * porPagina,
+  });
+  if (error) throw error;
+  const r = (data ?? {}) as { total?: number; linhas?: EnderecoBloqueado[] };
+  return {
+    total: Number(r.total ?? 0),
+    linhas: (r.linhas ?? []).map((l) => ({ ...l, ocorrencias: Number(l.ocorrencias ?? 1) })),
+  };
+}
+
+/**
+ * Os motivos que também estão na lista de supressão do próprio Resend, que vale
+ * para o time inteiro e não expira: liberar só no sistema não faz a mensagem sair.
+ */
+export const MOTIVOS_DO_RESEND: readonly string[] = ['devolucao', 'reclamacao', 'supressao'];
+
+/**
+ * O texto da confirmação de liberar. O primeiro parágrafo é a consequência, o
+ * resto é a ressalva (é assim que o ConfirmDialog separa os dois).
+ *
+ * A ressalva existe porque liberar um endereço que continua errado faz a próxima
+ * mensagem voltar, contar contra a reputação do envio e o endereço entrar na
+ * lista de novo.
+ */
+export function textoDaLiberacao(email: string, motivo: string | null | undefined): string {
+  const doResend = !!motivo && MOTIVOS_DO_RESEND.includes(motivo);
+  return [
+    `${email} volta a receber mensagens do sistema.`,
+    'Libere só se o endereço foi corrigido ou se a pessoa confirmou que ele recebe. Se a próxima mensagem voltar, ela conta contra a reputação do envio e o endereço entra na lista de novo.'
+      + (doResend ? ' O Resend guarda este endereço na lista de supressão dele: remova também na página Suppressions do painel do Resend.' : ''),
+  ].join('\n\n');
+}
+
+export interface ResultadoDaLiberacao {
+  email: string;
+  liberado: boolean;
+  /**
+   * O recado do banco. Quando o endereço voltou, virou spam ou foi suprimido,
+   * ele lembra que o Resend guarda a PRÓPRIA lista de supressão: liberar só
+   * aqui não faz a mensagem sair. Tem de ser mostrado ao admin.
+   */
+  recado: string;
+}
+
+export async function liberarEndereco(email: string): Promise<ResultadoDaLiberacao> {
+  const { data, error } = await rpc().rpc('email_liberar_endereco', { p_email: email });
+  if (error) throw error;
+  const r = (data ?? {}) as Partial<ResultadoDaLiberacao>;
+  return { email: r.email ?? email, liberado: !!r.liberado, recado: r.recado ?? '' };
+}
+
+/** O recado de quando a lista ou o Liberar falha, no mesmo espírito da auditoria. */
+export function mensagemDeErroDoBloqueio(e: unknown): string {
+  const erro = (e ?? {}) as { code?: string; message?: string };
+  const msg = erro.message ?? '';
+  if (erro.code === 'PGRST202' || erro.code === '42883' || /could not find the function|does not exist/i.test(msg)) {
+    return 'A lista de bloqueio ainda não está disponível: falta instalar a atualização do banco.';
+  }
+  if (erro.code === '42501') return 'Apenas administradores podem mexer na lista de bloqueio.';
+  return 'Não foi possível falar com a lista de bloqueio. Tente de novo em instantes.';
 }

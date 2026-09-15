@@ -89,14 +89,14 @@ export default function ConfirmDialog({
             <div className="min-w-0 space-y-1">
               <DialogTitle>{title}</DialogTitle>
               {principal && (
-                <DialogDescription className="leading-relaxed">{principal}</DialogDescription>
+                <DialogDescription className="leading-relaxed [overflow-wrap:anywhere]">{principal}</DialogDescription>
               )}
             </div>
           </div>
         </DialogHeader>
 
         {ressalvas.length > 0 && (
-          <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          <p className="text-[12.5px] leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             {ressalvas.join(' ')}
           </p>
         )}

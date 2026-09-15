@@ -3,7 +3,12 @@ import { Navigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { useIsAdmin } from '@/hooks/use-is-admin';
-import { getAllOwners, getAllMembers, editUser, criarUsuario, sendRecoveryEmail, DbMember, OwnerProfile } from '@/lib/supabase-store';
+import {
+  getAllOwners, getAllMembers, editUser, criarUsuario, sendRecoveryEmail, DbMember, OwnerProfile,
+  type ErroDaFuncao,
+} from '@/lib/supabase-store';
+import { validarEndereco } from '@/lib/email-envio';
+import RecadoDoEndereco from '@/components/RecadoDoEndereco';
 import TeamManager from '@/components/TeamManager';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -58,6 +63,14 @@ export default function AdminPage() {
   const [novoEmail, setNovoEmail] = useState('');
   const [novoGrupo, setNovoGrupo] = useState('');
   const [novoBusy, setNovoBusy] = useState(false);
+  // O endereço é conferido na hora (validarEndereco), mas o recado só aparece
+  // depois que a pessoa sai do campo ou tenta criar: com ele aceso a cada letra,
+  // "maria@g" já era erro antes de terminar de digitar.
+  const [novoEmailTocado, setNovoEmailTocado] = useState(false);
+  // O que só o servidor sabe: domínio que não existe ou não recebe e endereço na
+  // lista de bloqueio. Some quando o e-mail muda.
+  const [novoErroServidor, setNovoErroServidor] = useState<{ mensagem: string; sugestao: string | null } | null>(null);
+  const novoEndereco = validarEndereco(novoEmail);
   // Qual tela mostrar vem da ROTA, não de um estado interno: cada uma tem
   // endereço próprio (/admin/usuarios, /admin/grupos, /admin/guru), aparece no
   // menu lateral e pode ser recarregada ou compartilhada por link.
@@ -95,21 +108,36 @@ export default function AdminPage() {
     setNovoName('');
     setNovoEmail('');
     setNovoGrupo('');
+    setNovoEmailTocado(false);
+    setNovoErroServidor(null);
     setNovoOpen(true);
+  };
+
+  const mudarNovoEmail = (v: string) => {
+    setNovoEmail(v);
+    setNovoErroServidor(null);
   };
 
   const handleCriarUsuario = async () => {
     if (!novoEmail.trim()) { toast.error('Informe o e-mail'); return; }
+    // Endereço que com certeza volta (ou vai para a pessoa errada) nem sai
+    // daqui: o recado com o motivo e a sugestão aparece embaixo do campo.
+    if (!novoEndereco.ok) { setNovoEmailTocado(true); return; }
     if (!novoGrupo) { toast.error('Escolha o grupo de acesso'); return; }
     setNovoBusy(true);
     try {
-      const r = await criarUsuario({ name: novoName.trim(), email: novoEmail.trim(), groupId: novoGrupo });
-      toast.success(`Convite enviado para ${novoEmail.trim()} (grupo ${r.grupo}).`);
+      const r = await criarUsuario({ name: novoName.trim(), email: novoEndereco.email, groupId: novoGrupo });
+      toast.success(`Convite enviado para ${novoEndereco.email} (grupo ${r.grupo}).`);
       setNovoOpen(false);
       qc.invalidateQueries({ queryKey: ['admin-owners'] });
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao criar o usuário');
+      // Com `codigo`, é a criar-usuario recusando o endereço (DNS, lista de
+      // bloqueio ou a mesma validação da tela numa versão mais nova): o motivo
+      // fica colado no campo, com a sugestão, e a janela continua aberta.
+      const erro = e as ErroDaFuncao;
+      if (erro.codigo) setNovoErroServidor({ mensagem: erro.message, sugestao: erro.sugestao ?? null });
+      else toast.error(erro.message || 'Erro ao criar o usuário');
     } finally {
       setNovoBusy(false);
       // O convite fica registrado na auditoria (Configurações, E-mails,
@@ -124,7 +152,14 @@ export default function AdminPage() {
     setRecoveryBusy(o.user_id);
     try {
       await sendRecoveryEmail(o.email, 'reenvio_envelope');
-      toast.success(`E-mail de recuperação enviado para ${o.email}`);
+      // Com o gancho do Auth, recuperação para conta sem acesso a nenhuma tela
+      // (a linha "Sem acesso" desta lista) ou para endereço na lista de bloqueio
+      // responde "deu certo" sem mandar nada, para a tela de entrada não revelar
+      // a conta. Aqui quem lê é o admin: dizer "enviado" seria mentira nesses
+      // casos, então o toast aponta onde conferir.
+      toast.success(`Pedido de recuperação feito para ${o.email}.`, {
+        description: 'Conta sem acesso a nenhuma tela ou endereço bloqueado não recebe o link. Confira em Configurações, E-mails, Enviados.',
+      });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar e-mail');
     } finally {
@@ -483,8 +518,20 @@ export default function AdminPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail (login)</label>
-              <Input type="email" value={novoEmail} onChange={(e) => setNovoEmail(e.target.value)}
+              <Input type="email" value={novoEmail} onChange={(e) => mudarNovoEmail(e.target.value)}
+                onBlur={() => setNovoEmailTocado(true)}
+                aria-invalid={(novoEmailTocado && !!novoEmail.trim() && !novoEndereco.ok) || !!novoErroServidor}
                 placeholder="email@exemplo.com" maxLength={200} />
+              {novoErroServidor ? (
+                <RecadoDoEndereco className="mt-1.5" tipo="erro" mensagem={novoErroServidor.mensagem}
+                  sugestao={novoErroServidor.sugestao} onUsarSugestao={mudarNovoEmail} />
+              ) : novoEmailTocado && novoEmail.trim() && !novoEndereco.ok ? (
+                <RecadoDoEndereco className="mt-1.5" tipo="erro" mensagem={novoEndereco.mensagem}
+                  sugestao={novoEndereco.sugestao} onUsarSugestao={mudarNovoEmail} />
+              ) : novoEndereco.ok && novoEndereco.aviso ? (
+                <RecadoDoEndereco className="mt-1.5" tipo="aviso" mensagem={novoEndereco.aviso}
+                  sugestao={novoEndereco.sugestao} onUsarSugestao={mudarNovoEmail} />
+              ) : null}
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">

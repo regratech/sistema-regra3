@@ -60,6 +60,23 @@
 // recuperação com ?tipo=convite, que é o que cria a senha. A liberação roda de
 // novo e não duplica nada.
 //
+// O QUE TRAVA O ENVIO ANTES DE TUDO (pedido do dono em 15/09/2026: evitar ao
+// máximo e-mail que volta). Nada abaixo gera link, cria conta nem gasta cota:
+//   1. o endereço sem rede (`validarEndereco`: formato, acento, caractere
+//      invisível, domínio reservado ou de teste, erro de digitação) ...... 400
+//   2. o domínio no DNS (não existe, ou não recebe) ...................... 400
+//   3. a lista de bloqueio (já voltou ou foi marcado como spam) ........... 409
+//   4. a situação da pessoa, pela MESMA função da prévia da tela
+//      (`guru_previa_acesso_interna`): não é compradora paga, compras
+//      canceladas, membro de equipe, as compras não dão tela nenhuma, conta
+//      com senha sem acesso novo, envio do aviãozinho nos últimos 10 min ... 409
+//   5. a trava de 10 minutos por endereço (`email_travar_aviaozinho`), que
+//      segura dois cliques ao mesmo tempo sem corrida ...................... 409
+// Todo bloqueio vira linha "bloqueado" em `email_envios`, com o motivo, e volta
+// com `bloqueado: true`, `codigo` e `erro` (a frase). NÃO vira linha em
+// `guru_envio_email`: aquela tabela é das tentativas no provedor e pinta a
+// bolinha da lista de clientes.
+//
 // Segredos:
 //   RESEND_API_KEY   obrigatório — a chave do provedor
 //   RESEND_FROM      obrigatório — remetente verificado, ex.: "Regra 3 <nao-responda@regra3.com.br>"
@@ -69,14 +86,27 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import {
   carregarModelo,
+  checarEnderecos,
   enviarPeloProvedor,
   escaparHtml,
   MARCADOR_LINK,
+  MENSAGEM_DO_MOTIVO,
   montarCorpos,
+  MOTIVOS_DO_AVIAOZINHO,
+  motivosQueTravam,
   preencher,
   provedorConfigurado,
   registrarEnvio,
+  validarEndereco,
+  type MotivoDeBloqueio,
 } from "../_shared/email.ts";
+
+/**
+ * Teto da consulta do domínio no DNS e da lista de bloqueio. Aqui não há os 5 s
+ * do Auth: o admin está olhando, e um pouco mais de espera vale mais que deixar
+ * passar um domínio que não recebe. Falha de consulta continua deixando passar.
+ */
+const TEMPO_DAS_CHECAGENS_MS = 3_000;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -334,6 +364,61 @@ async function liberarAcesso(admin: SupabaseClient, userId: string, email: strin
   }
 }
 
+type LeituraDaPrevia =
+  | { ok: true; motivos: string[]; modelo: string | null }
+  | { ok: false; erro: string };
+
+/**
+ * A situação da pessoa pela MESMA função que a prévia da tela mostra
+ * (`guru_previa_acesso_interna`, migração 20260915100000): o que a janela diz
+ * que trava é exatamente o que trava aqui. A versão da tela
+ * (`guru_previa_acesso`) exige admin por `auth.uid()`, que a service_role não
+ * tem; a interna só roda com a service_role.
+ */
+async function lerPrevia(admin: SupabaseClient, email: string): Promise<LeituraDaPrevia> {
+  try {
+    const { data, error } = await admin.schema(CAL).rpc("guru_previa_acesso_interna", { p_email: email });
+    if (error) return { ok: false, erro: error.message };
+    const r = obj(data);
+    const motivos = Array.isArray(r.motivos_bloqueio) ? r.motivos_bloqueio.map(String) : [];
+    return { ok: true, motivos, modelo: texto(r.modelo) };
+  } catch (e) {
+    return { ok: false, erro: String((e as Error)?.message ?? e) };
+  }
+}
+
+type Trava = { ok: true } | { ok: false; ocupada: boolean; erro?: string };
+
+/**
+ * A trava de 10 minutos por endereço. É um INSERT atômico no banco: dois
+ * cliques ao mesmo tempo não passam os dois, coisa que conferir por SELECT e
+ * depois enviar não garante.
+ */
+async function travar(admin: SupabaseClient, email: string, quem: string): Promise<Trava> {
+  try {
+    const { data, error } = await admin.schema(CAL)
+      .rpc("email_travar_aviaozinho", { p_email: email, p_disparado_por: quem });
+    if (error) return { ok: false, ocupada: false, erro: error.message };
+    return obj(data).travado === true ? { ok: true } : { ok: false, ocupada: true };
+  } catch (e) {
+    return { ok: false, ocupada: false, erro: String((e as Error)?.message ?? e) };
+  }
+}
+
+/**
+ * Solta a trava quando nada saiu (link não gerado, provedor recusou), para o
+ * admin poder tentar de novo na hora. Nunca lança. Quando o provedor NÃO
+ * RESPONDEU a tempo a trava fica: o e-mail pode ter saído.
+ */
+async function destravar(admin: SupabaseClient, email: string): Promise<void> {
+  try {
+    const { error } = await admin.schema(CAL).rpc("email_destravar_aviaozinho", { p_email: email });
+    if (error) console.error("enviar-email: trava não solta:", error.message);
+  } catch (e) {
+    console.error("enviar-email: trava não solta:", String((e as Error)?.message ?? e));
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ erro: "Método não suportado" }, 405);
@@ -351,6 +436,7 @@ Deno.serve(async (req) => {
   const { data: papeis } = await admin.schema(CAL).from("user_roles")
     .select("role").eq("user_id", quem.user.id).eq("role", "admin");
   if (!papeis?.length) return json({ erro: "Não autorizado" }, 401);
+  const quemClicou = quem.user.id;
 
   try {
     const corpo = obj(await req.json().catch(() => ({})));
@@ -358,7 +444,76 @@ Deno.serve(async (req) => {
     const nome = texto(corpo.nome) ?? "";
     const pedido = texto(corpo.modelo) ?? "ampliado";
     const automatico = pedido === "automatico";
-    if (!para || !para.includes("@")) return json({ erro: "E-mail inválido" }, 400);
+    if (!para) return json({ erro: MENSAGEM_DO_MOTIVO.vazio, bloqueado: true, codigo: "vazio" }, 400);
+
+    // Bloqueio: linha "bloqueado" na auditoria (com quem clicou) e a resposta
+    // com o motivo. Nada foi gerado nem enviado até aqui.
+    const bloquear = async (
+      status: number,
+      b: { codigo: MotivoDeBloqueio; mensagem: string; sugestao?: string; modelo?: string | null; outros?: MotivoDeBloqueio[] },
+    ) => {
+      console.error(`enviar-email: bloqueado (${b.codigo})`);
+      await registrarEnvio(admin, {
+        para,
+        para_nome: nome || null,
+        modelo: b.modelo ?? null,
+        origem: "aviaozinho",
+        disparado_por: quemClicou,
+        situacao: "bloqueado",
+        erro: b.mensagem,
+        motivo_codigo: b.codigo,
+        link_tipo: "nenhum",
+      });
+      return json({
+        ok: false,
+        bloqueado: true,
+        codigo: b.codigo,
+        erro: b.mensagem,
+        ...(b.sugestao ? { sugestao: b.sugestao } : {}),
+        motivos: [b.codigo, ...(b.outros ?? [])].map((c) => ({ codigo: c, mensagem: MENSAGEM_DO_MOTIVO[c] })),
+      }, status);
+    };
+
+    // 0. As travas contra devolução (ver o topo), antes de ler a conta: o
+    //    endereço sem rede primeiro, depois DNS, lista e prévia juntos.
+    const endereco = validarEndereco(para);
+    if (!endereco.ok) {
+      return await bloquear(400, { codigo: endereco.motivo, mensagem: endereco.mensagem, sugestao: endereco.sugestao });
+    }
+    const [checagens, previa] = await Promise.all([
+      checarEnderecos(admin, [para], { tempoMs: TEMPO_DAS_CHECAGENS_MS }),
+      lerPrevia(admin, para),
+    ]);
+    const doEndereco = checagens.get(para);
+    if (doEndereco && !doEndereco.ok) {
+      return await bloquear(doEndereco.codigo === "endereco_bloqueado" ? 409 : 400, {
+        codigo: doEndereco.codigo, mensagem: doEndereco.mensagem, sugestao: doEndereco.sugestao,
+      });
+    }
+    if (!previa.ok) {
+      // Sem a prévia não há como saber se a pessoa pode receber. O admin está
+      // olhando: melhor o motivo agora que um e-mail que não devia sair.
+      console.error("enviar-email: prévia não lida:", previa.erro);
+      return json({ erro: "Não foi possível conferir a situação desta pessoa agora. Tente de novo em instantes." }, 500);
+    }
+    // Motivo que este código ainda não conhece (a migração ganhou um novo e a
+    // função não foi publicada de novo) TRAVA: `motivosQueTravam` descarta o
+    // desconhecido, e o servidor é a trava de verdade. A tela faz o mesmo.
+    const desconhecidos = previa.motivos.filter((m) => !(MOTIVOS_DO_AVIAOZINHO as readonly string[]).includes(m));
+    if (desconhecidos.length) {
+      console.error(`enviar-email: bloqueado por motivo desconhecido (${desconhecidos.join(", ").slice(0, 100)})`);
+      const mensagem = "A conferência desta pessoa trouxe um motivo de bloqueio que esta versão do envio não conhece. Nada foi enviado.";
+      await registrarEnvio(admin, {
+        para, para_nome: nome || null, modelo: previa.modelo, origem: "aviaozinho",
+        disparado_por: quemClicou, situacao: "bloqueado", erro: mensagem, link_tipo: "nenhum",
+      });
+      return json({ ok: false, bloqueado: true, erro: mensagem, motivos: [] }, 409);
+    }
+    const travam = motivosQueTravam(pedido, previa.motivos);
+    if (travam.length) {
+      const [primeiro, ...outros] = travam;
+      return await bloquear(409, { codigo: primeiro, mensagem: MENSAGEM_DO_MOTIVO[primeiro], modelo: previa.modelo, outros });
+    }
 
     // 1. Quem é a pessoa. Só leitura: nada é gerado ainda.
     const leitura = await lerConta(admin, para);
@@ -386,12 +541,22 @@ Deno.serve(async (req) => {
       return json({ erro: configuracao.erro, recado: configuracao.recado }, 503);
     }
 
+    // 3b. A trava de 10 minutos, a última recusa possível: depois dela vem o
+    //     link, que é credencial e, no convite, cria a conta.
+    const trava = await travar(admin, para, quemClicou);
+    if (!trava.ok) {
+      if (trava.ocupada) return await bloquear(409, { codigo: "envio_recente", mensagem: MENSAGEM_DO_MOTIVO.envio_recente, modelo: chave });
+      console.error("enviar-email: trava não conferida:", trava.erro);
+      return json({ erro: "Não foi possível conferir o último envio para esta pessoa. Tente de novo em instantes." }, 500);
+    }
+
     // 4. O link do botão, gerado para esta pessoa (ver `montarLink`). A partir
     //    daqui existe credencial, e no convite existe conta.
     const appUrl = (Deno.env.get("APP_URL") ?? "https://regramais.regra3.com.br").replace(/\/+$/, "");
     const link = await montarLink(admin, chave, conta, para, nome, appUrl);
     if (!link.ok) {
       console.error("enviar-email: sem link:", link.erro);
+      await destravar(admin, para);
       return json({ erro: link.erro, recado: link.recado }, link.status);
     }
 
@@ -430,6 +595,7 @@ Deno.serve(async (req) => {
     const envio = await enviarPeloProvedor({ para, assunto, html: corpos.enviar, tempoMs: 20_000 });
     const idDoProvedor = envio.ok ? envio.id : null;
     const erroDoEnvio = envio.ok ? null : envio.erro;
+    if (!envio.ok && envio.motivo !== "tempo") await destravar(admin, para);
 
     // 7. Registra a tentativa — deu certo ou não. A lista de clientes lê daqui.
     //    Nunca falha o pedido por causa do registro: o e-mail já saiu.

@@ -13,10 +13,27 @@
 // Criar conta sem grupo deixaria a pessoa caindo no grupo padrão sem decisão
 // consciente de quem cadastrou.
 //
+// O ENDEREÇO É CONFERIDO ANTES DO CONVITE (pedido do dono em 15/09/2026: evitar
+// e-mail que volta): formato e erro de digitação, domínio no DNS e lista de
+// bloqueio. O gancho confere de novo, mas lá o bloqueio desfaz o convite com uma
+// mensagem curta; aqui o admin recebe o motivo inteiro, com a sugestão do
+// endereço certo, e nada chega ao Auth. O bloqueio vira linha "bloqueado" na
+// subaba Enviados, com quem clicou.
+//
 // Autorização: SOMENTE admin.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { marcarQuemDisparou } from "../_shared/email.ts";
+import {
+  checarEnderecos,
+  marcarQuemDisparou,
+  PREFIXO_DE_BLOQUEIO,
+  registrarEnvio,
+  validarEndereco,
+  type MotivoDeBloqueio,
+} from "../_shared/email.ts";
+
+/** Teto do DNS e da lista de bloqueio. O admin está olhando; falha deixa passar. */
+const TEMPO_DAS_CHECAGENS_MS = 3_000;
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -32,6 +49,9 @@ function json(body: unknown, status = 200) {
 }
 
 function traduz(msg: string): string {
+  // O bloqueio do gancho de envio já vem em português e com o motivo. Sem isto,
+  // "não recebe e-mail" caía no teste de "email" e virava "E-mail inválido.".
+  if ((msg || "").startsWith(PREFIXO_DE_BLOQUEIO)) return msg.slice(PREFIXO_DE_BLOQUEIO.length);
   const m = (msg || "").toLowerCase();
   if (m.includes("already") && (m.includes("regist") || m.includes("exist"))) {
     return "Já existe uma conta com esse e-mail.";
@@ -118,8 +138,13 @@ Deno.serve(async (req) => {
       }
     }
 
-    if (!email) return json({ error: "Informe o e-mail." }, 400);
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: "E-mail inválido." }, 400);
+    // O endereço sem rede, com o motivo e a sugestão do certo (gmial.com vira
+    // "você quis dizer gmail.com?"). Nada é registrado ainda: sem nome e sem
+    // grupo conferidos, isto é um formulário mal preenchido, não um envio.
+    const endereco = validarEndereco(email);
+    if (!endereco.ok) {
+      return json({ error: endereco.mensagem, codigo: endereco.motivo, sugestao: endereco.sugestao ?? null }, 400);
+    }
     if (nome.length > 100) return json({ error: "Nome muito longo." }, 400);
     if (!grupoId) return json({ error: "Escolha o grupo de acesso." }, 400);
 
@@ -129,6 +154,27 @@ Deno.serve(async (req) => {
       .select("id, name").eq("id", grupoId).maybeSingle();
     if (gErr) return json({ error: gErr.message }, 500);
     if (!grupo) return json({ error: "Grupo de acesso não encontrado." }, 400);
+
+    // O domínio no DNS e a lista de bloqueio, logo antes do convite: é ele que
+    // cria a conta e gasta um e-mail da cota.
+    const checagem = (await checarEnderecos(admin, [email], { tempoMs: TEMPO_DAS_CHECAGENS_MS })).get(email);
+    if (checagem && !checagem.ok) {
+      const codigo: MotivoDeBloqueio = checagem.codigo;
+      console.error(`criar-usuario: bloqueado (${codigo})`);
+      await registrarEnvio(admin, {
+        para: email,
+        para_nome: nome || null,
+        modelo: "convite",
+        origem: "convite_usuario",
+        tipo_auth: "invite",
+        disparado_por: caller.user.id,
+        situacao: "bloqueado",
+        erro: checagem.mensagem,
+        motivo_codigo: codigo,
+        link_tipo: "convite",
+      });
+      return json({ error: checagem.mensagem, codigo, sugestao: checagem.sugestao ?? null }, 400);
+    }
 
     // `desde` marca o instante do pedido, com folga para relógio: é por ele que
     // a linha da auditoria gravada pelo gancho é achada logo depois do convite.
@@ -144,7 +190,19 @@ Deno.serve(async (req) => {
       data: { nome: nome || email, app: "calendario", precisa_definir_senha: true },
       redirectTo,
     });
-    if (invErr || !convidado?.user) return json({ error: traduz(invErr?.message ?? "") }, 400);
+    if (invErr || !convidado?.user) {
+      const bruta = invErr?.message ?? "";
+      // O gancho barrou o convite (o DNS dele respondeu diferente do daqui, ou o
+      // endereço entrou na lista neste meio tempo). A linha "bloqueado" que ele
+      // gravou ganha quem clicou, como no convite que sai.
+      if (bruta.startsWith(PREFIXO_DE_BLOQUEIO)) {
+        await marcarQuemDisparou(admin, {
+          para: email, origem: "convite_usuario", disparadoPor: caller.user.id, desde,
+        });
+        return json({ error: traduz(bruta), bloqueado: true }, 400);
+      }
+      return json({ error: traduz(bruta) }, 400);
+    }
 
     const novoId = convidado.user.id;
 

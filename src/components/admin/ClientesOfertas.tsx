@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { useQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
-  AlertTriangle, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Loader2, Send,
+  AlertTriangle, Ban, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ChevronDown, Loader2, Send,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -29,7 +29,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { formatarTelefone } from '@/lib/telefone';
-import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
+import { CHAVE_EMAIL_ENVIOS, dataHoraDeBrasilia, rotuloDoMotivoDaLista } from '@/lib/email-auditoria';
+import {
+  MENSAGEM_DO_MOTIVO, motivosQueTravam, validarEndereco,
+  type MotivoDoAviaozinho, type ValidacaoDeEndereco,
+} from '@/lib/email-envio';
+import { rotuloFuncionalidade } from '@/lib/permissoes';
 import {
   listarClientesOfertas, enviarEmailPara, previaDeAcesso, nomeDaOrigem, OPCOES_ORIGEM,
   type ClienteOferta, type OrdemClienteOferta, type Origem, type PreviaDeAcesso,
@@ -63,29 +68,103 @@ function Aviso({ children }: { children: React.ReactNode }) {
 }
 
 /**
+ * O que trava o envio. Vermelho, e não âmbar como o `Aviso`: aqui não é "olhe
+ * isto", é "não sai". Cada motivo numa linha, na ordem em que o servidor confere.
+ */
+function Bloqueio({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    // `overflow-wrap:anywhere`: a frase de digitação cita o endereço inteiro, e um
+    // endereço comprido vazava da caixa no celular a 375px.
+    <div role="alert"
+      className="rounded-lg border border-destructive/30 bg-destructive/[0.06] px-3 py-2.5 text-[12.5px] leading-relaxed text-destructive [overflow-wrap:anywhere]">
+      <p className="flex items-center gap-1.5 font-semibold">
+        <Ban className="h-4 w-4 shrink-0" />
+        {titulo}
+      </p>
+      <div className="mt-1 space-y-1.5 pl-[22px]">{children}</div>
+    </div>
+  );
+}
+
+/**
+ * O complemento de cada motivo que a frase padrão não tem como saber: a data do
+ * bloqueio, a hora do último envio, onde se liga produto a grupo.
+ */
+function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso): string | null {
+  switch (motivo) {
+    case 'endereco_bloqueado':
+      return previa.endereco_bloqueado
+        // Sem baixar a caixa do rótulo: "Suprimido pelo Resend" tem nome próprio.
+        ? `Na lista desde ${dataHoraDeBrasilia(previa.endereco_bloqueado.criado_em)}. ${rotuloDoMotivoDaLista(previa.endereco_bloqueado.motivo)}.`
+        : null;
+    case 'envio_recente':
+      return previa.envio_recente_em ? `Último envio em ${dataHoraDeBrasilia(previa.envio_recente_em)}.` : null;
+    case 'sem_grupo':
+      // Hoje (15/09/2026) nenhum produto está ligado a grupo, então TODO envio
+      // cai aqui. Sem dizer onde se resolve, o bloqueio parece defeito.
+      return 'O grupo de cada produto se define em Plataformas, Produtos.';
+    default:
+      return null;
+  }
+}
+
+/**
  * O miolo da confirmação do aviãozinho: o que vai acontecer com ESTA pessoa.
  *
  * Existe porque o mesmo clique faz três coisas diferentes conforme a conta
  * (criar conta, criar senha, avisar acesso novo) e pode deixar alguém dentro do
  * sistema sem tela nenhuma. Dizer isso depois do envio não adianta: a conta já
  * foi criada e o e-mail já saiu.
+ *
+ * DESDE 15/09/2026 A PRÉVIA TRAVA (pedido do dono: evitar e-mail que volta e
+ * acesso para quem não devia). Dois lados: o endereço conferido aqui mesmo
+ * (`validarEndereco`: formato, domínio de teste, erro de digitação) e os motivos
+ * que o banco devolve em `motivos_bloqueio`. O servidor recusa pelos mesmos
+ * motivos; a tela só diz antes.
  */
 function PreviaDoEnvio({
-  previa, carregando, erro, jaEnviadoEm,
+  previa, carregando, erro, jaEnviadoEm, endereco,
 }: {
   previa: PreviaDeAcesso | undefined;
   carregando: boolean;
   erro: unknown;
   jaEnviadoEm: string | null;
+  endereco: ValidacaoDeEndereco;
 }) {
+  // O endereço vem primeiro e não espera o banco: é conta de navegador. O e-mail
+  // é o da compra, e não dá para trocar aqui; a sugestão só diz qual deve ser.
+  const linhasDoEndereco = !endereco.ok ? (
+    <>
+      <p>{endereco.mensagem}</p>
+      {endereco.sugestao && endereco.motivo !== 'digitacao' && (
+        <p>O endereço certo deve ser {endereco.sugestao}.</p>
+      )}
+      <p className="text-[12px] opacity-90">
+        O envio vai sempre para o e-mail da compra. Se o endereço estiver errado, corrija o cadastro no Guru ou na Kirvano.
+      </p>
+    </>
+  ) : null;
+  const recadoDoEndereco = linhasDoEndereco ? (
+    <Bloqueio titulo="Envio bloqueado">{linhasDoEndereco}</Bloqueio>
+  ) : endereco.aviso ? (
+    <Aviso>{endereco.aviso}</Aviso>
+  ) : null;
+
   if (carregando) {
     return (
-      <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Consultando a conta e as compras…
-      </p>
+      <div className="space-y-3">
+        {recadoDoEndereco}
+        <p className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Consultando a conta e as compras…
+        </p>
+      </div>
     );
   }
+
+  // Endereço recusado e a prévia não lida: o banco também recusa endereço sem
+  // @, e o segundo recado só repetiria o primeiro em inglês técnico.
+  if (!endereco.ok && (erro || !previa)) return recadoDoEndereco;
 
   if (erro || !previa) {
     // PGRST202 = a função não existe no banco. É o estado enquanto a migração
@@ -102,21 +181,57 @@ function PreviaDoEnvio({
     );
   }
 
-  const oQueAcontece = !previa.tem_conta
-    ? 'Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.'
+  // Os motivos que valem para o aviãozinho, que pede sempre o "automatico".
+  const motivos = motivosQueTravam('automatico', previa.motivos_bloqueio);
+  const bloqueado = !endereco.ok || previa.bloqueado || motivos.length > 0;
+
+  // Com o envio bloqueado, "vai receber" seria mentira: fica só o estado da conta.
+  const estado = !previa.tem_conta
+    ? 'Esta pessoa ainda não tem conta.'
     : !previa.tem_senha
-      ? 'Esta pessoa já tem conta, mas ainda não criou a senha. Vai receber um link para criar a senha.'
-      : 'Esta pessoa já tem senha. Vai receber um aviso de acesso ampliado com o botão para entrar.';
+      ? 'Esta pessoa já tem conta, mas ainda não criou a senha.'
+      : 'Esta pessoa já tem senha.';
+  const efeito = !previa.tem_conta
+    ? 'Vai receber um link para criar a conta e a senha.'
+    : !previa.tem_senha
+      ? 'Vai receber um link para criar a senha.'
+      : 'Vai receber um aviso de acesso ampliado com o botão para entrar.';
 
   return (
     <div className="space-y-3 text-[13px] leading-relaxed">
-      <p className="text-foreground">{oQueAcontece}</p>
+      {endereco.ok && endereco.aviso && <Aviso>{endereco.aviso}</Aviso>}
+
+      {/* Uma caixa só com TODOS os motivos: o do endereço primeiro e depois os
+          do banco. Antes, com o endereço recusado, os do banco sumiam, e o admin
+          corrigia o cadastro para só então descobrir que também faltava grupo.
+          O banco pode dizer "bloqueado" com um motivo que esta versão da tela
+          não conhece: o Enviar trava do mesmo jeito, e a frase é genérica. */}
+      {bloqueado && (
+        <Bloqueio titulo="Envio bloqueado">
+          {linhasDoEndereco}
+          {motivos.map((m) => {
+            const extra = complementoDoMotivo(m, previa);
+            return (
+              <p key={m}>
+                {MENSAGEM_DO_MOTIVO[m]}
+                {extra && <span className="block text-[12px] opacity-90">{extra}</span>}
+              </p>
+            );
+          })}
+          {endereco.ok && motivos.length === 0 && <p>O servidor não libera o envio para esta pessoa agora.</p>}
+        </Bloqueio>
+      )}
+
+      <p className="text-foreground">{bloqueado ? estado : `${estado} ${efeito}`}</p>
 
       {previa.eh_membro_de_equipe ? (
-        <Aviso>
-          Esta pessoa é membro da equipe de outro buffet: o acesso vem do dono da equipe e as compras
-          dela não liberam grupo.
-        </Aviso>
+        // Com o motivo na caixa vermelha, o aviso âmbar só repetiria a frase.
+        !motivos.includes('membro_de_equipe') && (
+          <Aviso>
+            Esta pessoa é membro da equipe de outro buffet: o acesso vem do dono da equipe e as compras
+            dela não liberam grupo.
+          </Aviso>
+        )
       ) : (
         <div className="space-y-1.5">
           <p className="flex items-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
@@ -138,6 +253,9 @@ function PreviaDoEnvio({
                 </span>
               ))}
             </div>
+          ) : motivos.includes('sem_grupo') || motivos.includes('nao_e_comprador') || motivos.includes('compras_canceladas') ? (
+            // A caixa vermelha já diz por que não há grupo; aqui fica só o fato.
+            <p className="text-[12px] text-muted-foreground">Nenhum.</p>
           ) : (
             <Aviso>
               {/* Só a conta que vai nascer agora certamente não tem grupo
@@ -149,6 +267,13 @@ function PreviaDoEnvio({
                   ? 'Nenhum produto que a pessoa comprou tem grupo definido: as compras não liberam acesso a nenhuma tela.'
                   : 'Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.'}
             </Aviso>
+          )}
+          {/* Para quem já tem conta, o que muda de verdade: as telas que ela
+              ainda não abre e passa a abrir. */}
+          {previa.tem_conta && previa.funcionalidades_novas.length > 0 && (
+            <p className="text-[12px] text-muted-foreground">
+              Telas novas para esta pessoa: {previa.funcionalidades_novas.map(rotuloFuncionalidade).join(', ')}.
+            </p>
           )}
         </div>
       )}
@@ -341,12 +466,31 @@ export default function ClientesOfertas() {
     const alvo = enviarPara;
     setEnviarPara(null);
     if (!ENVIO_LIBERADO || !alvo?.email) return;
+    // A mesma trava do botão, conferida de novo no clique: o botão desabilitado
+    // é só apresentação, e um Enter ou um clique duplo no meio da troca de
+    // estado não pode passar por cima do bloqueio. O servidor recusa também.
+    if (!validarEndereco(alvo.email).ok || !previa.data || previa.data.bloqueado
+      || motivosQueTravam('automatico', previa.data?.motivos_bloqueio ?? []).length > 0) return;
     setEnviando(alvo.email);
     try {
       // "automatico": a Edge Function escolhe o e-mail pelo estado da conta, o
       // mesmo que a prévia mostrou (convite para quem não tem senha, acesso
       // ampliado para quem tem) e libera o acesso pelas compras.
       const r = await enviarEmailPara(alvo.email, alvo.nome ?? '', 'automatico');
+      if (!r.ok && r.bloqueado) {
+        // O servidor recusou antes de gerar link, criar conta ou gastar cota
+        // (algo mudou entre a prévia e o clique, ou só ele sabia: o domínio no
+        // DNS). A frase principal vai no título; os outros motivos e a sugestão
+        // vão embaixo. A prévia é consultada de novo na próxima abertura.
+        const outros = (r.motivos ?? []).slice(1).map((m) => m.mensagem).join(' ');
+        toast.error(r.erro ?? 'Envio bloqueado', {
+          description: [r.sugestao && r.codigo !== 'digitacao' ? `O endereço certo deve ser ${r.sugestao}.` : '', outros]
+            .filter(Boolean).join(' ') || undefined,
+          duration: 10_000,
+        });
+        qc.invalidateQueries({ queryKey: ['guru-previa-acesso'] });
+        return;
+      }
       if (!r.ok) {
         toast.error(r.erro ?? 'Não foi possível enviar', { description: r.recado });
         // O provedor pode ter falhado DEPOIS de criar a conta ou de liberar o
@@ -391,6 +535,12 @@ export default function ClientesOfertas() {
   // A chave do React Query é este objeto inteiro, então o filtro novo já
   // invalida a consulta sozinho.
   const filtro = { busca, conta, origem };
+
+  // O endereço de quem está na confirmação, conferido no navegador. Junto com os
+  // motivos da prévia, é o que trava o Enviar: deixou de ser só aviso.
+  const endereco = validarEndereco(enviarPara?.email);
+  const envioBloqueado = !endereco.ok || !!previa.data?.bloqueado
+    || motivosQueTravam('automatico', previa.data?.motivos_bloqueio ?? []).length > 0;
 
   const { data, isLoading } = useQuery({
     queryKey: ['guru-clientes-ofertas', filtro, campo, asc, pagina],
@@ -650,11 +800,12 @@ export default function ClientesOfertas() {
         title="Enviar acesso por e-mail"
         description={`${enviarPara?.nome || 'Cliente sem nome'} · ${enviarPara?.email ?? ''}`}
         confirmLabel="Enviar agora"
-        confirmDisabled={!ENVIO_LIBERADO || !previa.data || previa.isFetching || previa.isError}
+        confirmDisabled={!ENVIO_LIBERADO || !previa.data || previa.isFetching || previa.isError || envioBloqueado}
         onConfirm={confirmarEnvio}
       >
         {enviarPara && (
           <PreviaDoEnvio
+            endereco={endereco}
             previa={previa.data}
             // Reabrir a mesma pessoa traz a prévia antiga do cache enquanto a
             // nova chega. Mostrar a antiga nesse meio tempo diria "ela ainda

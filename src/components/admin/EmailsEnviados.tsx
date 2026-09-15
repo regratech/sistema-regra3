@@ -6,24 +6,34 @@
 // O link de acesso e o código de uso único NÃO são guardados: no corpo eles
 // viram um marcador visível. É credencial, e esta tela é lida por gente.
 //
-// Só lê. Quem grava é o servidor (gancho do Supabase Auth e aviãozinho), e as
-// RPCs recusam quem não é admin. Paginado e filtrado no banco, como as listas
-// das plataformas: a tabela cresce todo dia e filtrar a página no navegador
-// daria a impressão de que o que não está na página não existe.
+// Só lê, fora o Liberar da lista de bloqueio. Quem grava é o servidor (gancho do
+// Supabase Auth, aviãozinho e webhook do Resend), e as RPCs recusam quem não é
+// admin. Paginado e filtrado no banco, como as listas das plataformas: a tabela
+// cresce todo dia e filtrar a página no navegador daria a impressão de que o que
+// não está na página não existe.
+//
+// DESDE 15/09/2026 (pedido do dono: evitar e-mail que volta) a lista tem mais
+// duas situações: "Bloqueado", o que o sistema segurou antes do provedor, e
+// "Devolvido", o que saiu e o Resend contou que voltou. As duas mostram o motivo
+// na própria linha. O endereço na lista de bloqueio se libera no detalhe do envio
+// ou na Lista de bloqueio (EmailsBloqueados.tsx).
 import { useEffect, useState } from 'react';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { Ban, ChevronLeft, ChevronRight } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
+import { BotaoLiberarEndereco, ListaDeBloqueio } from '@/components/admin/EmailsBloqueados';
+import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import type { OrigemDeEmail, SituacaoDeEnvio } from '@/lib/email-envio';
 import { MARCADOR_CODIGO, MARCADOR_LINK } from '@/lib/email-envio';
 import {
   CHAVE_EMAIL_ENVIOS, ENVIOS_POR_PAGINA, OPCOES_DE_ORIGEM, OPCOES_DE_SITUACAO, ROTULO_DA_SITUACAO,
-  dataHoraDeBrasilia, listarEnvios, mensagemDeErroDaAuditoria, rotuloDaOrigem, rotuloDoLink, verEnvio,
+  dataHoraDeBrasilia, listarEnvios, mensagemDeErroDaAuditoria, motivoDoEnvio, rotuloDaOrigem, rotuloDoLink,
+  rotuloDoMotivoDaLista, verEnvio,
   type EnvioDeEmail,
 } from '@/lib/email-auditoria';
 
@@ -37,27 +47,48 @@ const ESPERA_DA_BUSCA_MS = 300;
 const quemDisparou = (e: EnvioDeEmail): string =>
   e.disparado_por_nome || (e.disparado_por ? 'Conta sem perfil' : 'Sem registro');
 
+/** As situações em que a pergunta é "por que não chegou?" e o motivo importa. */
+const SITUACOES_COM_MOTIVO = ['falhou', 'bloqueado', 'devolvido'];
+
+/** O nome do "i" do motivo, que é também o rótulo acessível dele. */
+const ROTULO_DO_MOTIVO: Record<string, string> = {
+  falhou: 'Motivo da falha',
+  bloqueado: 'Motivo do bloqueio',
+  devolvido: 'Motivo da devolução',
+};
+
 /**
- * O selo da situação. O motivo da falha vai no `title` (passar o mouse) e num
- * "i" ao lado (tocar, no celular, onde não existe passar o mouse).
+ * A cor de cada situação. Bloqueado é âmbar: o sistema segurou de propósito,
+ * nada saiu e nenhuma cota foi gasta. Devolvido é laranja: saiu e voltou, e é
+ * isso que conta contra a reputação do envio. Falhou continua vermelho.
  */
-function SeloDaSituacao({ situacao, erro }: { situacao: string; erro: string | null }) {
+const COR_DA_SITUACAO: Record<string, string> = {
+  enviado: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400',
+  falhou: 'bg-destructive/15 text-destructive',
+  bloqueado: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
+  devolvido: 'bg-orange-500/15 text-orange-700 dark:text-orange-400',
+};
+
+/**
+ * O selo da situação. O motivo vai no `title` (passar o mouse) e num "i" ao lado
+ * (tocar, no celular, onde não existe passar o mouse).
+ */
+function SeloDaSituacao({ situacao, motivo }: { situacao: string; motivo: string }) {
   const rotulo = ROTULO_DA_SITUACAO[situacao as SituacaoDeEnvio] ?? situacao;
-  const cor =
-    situacao === 'enviado' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
-      : situacao === 'falhou' ? 'bg-destructive/15 text-destructive'
-      : 'bg-muted text-muted-foreground';
+  const cor = COR_DA_SITUACAO[situacao] ?? 'bg-muted text-muted-foreground';
   const title =
-    situacao === 'falhou' ? (erro ? `Motivo: ${erro}` : 'O motivo não foi registrado.')
+    SITUACOES_COM_MOTIVO.includes(situacao) ? (motivo ? `Motivo: ${motivo}` : 'O motivo não foi registrado.')
       : situacao === 'ignorado' ? 'Aviso do Supabase Auth sem modelo no sistema. Nada foi enviado.'
       : 'O provedor aceitou o e-mail.';
+  // `flex-wrap`: onde a coluna fica justa (borda do md e do lg), o "i" desce
+  // para debaixo do selo em vez de cortar o nome da situação.
   return (
-    <span className="inline-flex max-w-full items-center gap-1">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-1 gap-y-0.5">
       <span title={title} className={cn('truncate rounded-full px-2 py-0.5 text-[11px] font-semibold', cor)}>
         {rotulo}
       </span>
-      {situacao === 'falhou' && erro && (
-        <InfoDica compacto rotulo="Motivo da falha">{erro}</InfoDica>
+      {SITUACOES_COM_MOTIVO.includes(situacao) && motivo && (
+        <InfoDica compacto rotulo={ROTULO_DO_MOTIVO[situacao]}>{motivo}</InfoDica>
       )}
     </span>
   );
@@ -71,6 +102,7 @@ export default function EmailsEnviados() {
   const [buscaAplicada, setBuscaAplicada] = useState('');
   const [pagina, setPagina] = useState(0);
   const [aberto, setAberto] = useState<EnvioDeEmail | null>(null);
+  const [listaDeBloqueio, setListaDeBloqueio] = useState(false);
 
   // Sem a espera, cada letra digitada virava uma consulta, e a lista piscava
   // mostrando o resultado de "m", "ma", "mar" antes de "maria".
@@ -141,8 +173,20 @@ export default function EmailsEnviados() {
           title="Filtrar pela situação do envio"
           className="sm:w-48"
         />
+        {/* A lista de bloqueio abre daqui: é olhando um "Bloqueado" ou um
+            "Devolvido" que nasce a pergunta de quem mais está nela. */}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setListaDeBloqueio(true)}
+          title="Ver os endereços que não recebem mensagens do sistema"
+          className="h-10 min-w-0 gap-1.5 px-3 text-[13px]"
+        >
+          <Ban className="h-4 w-4 shrink-0" />
+          <span className="truncate">Lista de bloqueio</span>
+        </Button>
         {!!total && (
-          <span className="self-center whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
+          <span className="self-center whitespace-nowrap text-right text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
             {total.toLocaleString('pt-BR')} {total === 1 ? 'e-mail' : 'e-mails'}
           </span>
         )}
@@ -172,16 +216,18 @@ export default function EmailsEnviados() {
         // A coluna da data precisa de uns 130px ("14/09/2026 20:53" não
         // quebra): com 17% no md e 14% no lg ela ficava com 120px a 125px na
         // borda de cada faixa, e a hora invadia o nome do destinatário. No
-        // celular o selo cabe em 30%, e o que sobra vai para o nome e a origem.
+        // celular o selo fica com 33%: "Bloqueado" com o "i" do motivo pede uns
+        // 106px e em 30% (103px a 375px) virava "Bloquea...". O que sobra vai
+        // para o nome e a origem.
         <div className="overflow-x-auto rounded-xl border border-border">
           <table className="w-full table-fixed text-sm">
             <thead>
               <tr className={CABECALHO}>
                 <th className="hidden px-2 py-2.5 sm:px-3 md:table-cell md:w-[20%] lg:w-[15%]">Data e hora</th>
-                <th className="w-[70%] px-2 py-2.5 sm:px-3 md:w-[38%] lg:w-[24%]">Destinatário</th>
+                <th className="w-[67%] px-2 py-2.5 sm:px-3 md:w-[38%] lg:w-[24%]">Destinatário</th>
                 <th className="hidden px-2 py-2.5 sm:px-3 lg:table-cell lg:w-[15%]">Modelo</th>
                 <th className="hidden px-2 py-2.5 sm:px-3 md:table-cell md:w-[25%] lg:w-[18%]">Origem</th>
-                <th className="w-[30%] px-2 py-2.5 sm:px-3 md:w-[17%] lg:w-[12%]">Situação</th>
+                <th className="w-[33%] px-2 py-2.5 sm:px-3 md:w-[17%] lg:w-[12%]">Situação</th>
                 <th className="hidden px-2 py-2.5 sm:px-3 lg:table-cell lg:w-[16%]">
                   <span className="inline-flex items-center gap-1">
                     Quem disparou
@@ -214,8 +260,19 @@ export default function EmailsEnviados() {
                     {dataHoraDeBrasilia(e.criado_em)}
                   </td>
                   <td className="px-2 py-2.5 align-top sm:px-3">
-                    <span className="block truncate font-medium text-foreground" title={e.para_nome || e.para}>
-                      {e.para_nome || e.para}
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="truncate font-medium text-foreground" title={e.para_nome || e.para}>
+                        {e.para_nome || e.para}
+                      </span>
+                      {/* O endereço está AGORA na lista de bloqueio, qualquer
+                          que seja a situação desta linha: explica por que o
+                          próximo envio para ele não sai. */}
+                      {e.endereco_bloqueado && (
+                        <span role="img" aria-label="Endereço na lista de bloqueio" title="Endereço na lista de bloqueio"
+                          className="inline-flex shrink-0 text-amber-700 dark:text-amber-400">
+                          <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                        </span>
+                      )}
                     </span>
                     {e.para_nome && (
                       <span className="block truncate text-[11.5px] text-muted-foreground" title={e.para}>
@@ -227,6 +284,14 @@ export default function EmailsEnviados() {
                     <span className="block truncate text-[11.5px] tabular-nums text-muted-foreground md:hidden">
                       {dataHoraDeBrasilia(e.criado_em)} · {rotuloDaOrigem(e.origem)}
                     </span>
+                    {/* O motivo à vista no bloqueado e no devolvido, sem abrir
+                        nada: a lista inteira passa a responder "por que não
+                        chegou". A frase inteira fica no "i" e no detalhe. */}
+                    {(e.situacao === 'bloqueado' || e.situacao === 'devolvido') && motivoDoEnvio(e) && (
+                      <span className="block truncate text-[11.5px] text-amber-800 dark:text-amber-300" title={motivoDoEnvio(e)}>
+                        {motivoDoEnvio(e)}
+                      </span>
+                    )}
                   </td>
                   <td className="hidden px-2 py-2.5 align-top text-muted-foreground sm:px-3 lg:table-cell">
                     <span className="block truncate" title={e.modelo_nome || e.modelo || ''}>
@@ -240,7 +305,7 @@ export default function EmailsEnviados() {
                     <span className="block truncate text-[11.5px] lg:hidden">{e.modelo_nome || e.modelo || ''}</span>
                   </td>
                   <td className="px-2 py-2.5 align-top sm:px-3">
-                    <SeloDaSituacao situacao={e.situacao} erro={e.erro} />
+                    <SeloDaSituacao situacao={e.situacao} motivo={motivoDoEnvio(e)} />
                   </td>
                   <td className="hidden px-2 py-2.5 align-top sm:px-3 lg:table-cell">
                     <span className={cn('block truncate', e.disparado_por_nome ? 'text-foreground' : 'text-muted-foreground')}>
@@ -275,6 +340,7 @@ export default function EmailsEnviados() {
       )}
 
       <DetalheDoEnvio envio={aberto} onFechar={() => setAberto(null)} />
+      <ListaDeBloqueio open={listaDeBloqueio} onOpenChange={setListaDeBloqueio} />
     </div>
   );
 }
@@ -354,7 +420,7 @@ function DetalheDoEnvio({ envio, onFechar }: { envio: EnvioDeEmail | null; onFec
           // mais importa aqui e não pode ser espremido pelos dados.
           <dl className="grid max-h-[38%] shrink-0 grid-cols-2 gap-x-4 gap-y-2 overflow-y-auto sm:grid-cols-4">
             <Dado rotulo="Data e hora">{dataHoraDeBrasilia(linha.criado_em)}</Dado>
-            <Dado rotulo="Situação"><SeloDaSituacao situacao={linha.situacao} erro={linha.erro} /></Dado>
+            <Dado rotulo="Situação"><SeloDaSituacao situacao={linha.situacao} motivo={motivoDoEnvio(linha)} /></Dado>
             <Dado rotulo="Destinatário" largo>
               {linha.para_nome && <span className="block">{linha.para_nome}</span>}
               <span className={cn('block break-all', linha.para_nome && 'text-muted-foreground')}>{linha.para}</span>
@@ -368,13 +434,37 @@ function DetalheDoEnvio({ envio, onFechar }: { envio: EnvioDeEmail | null; onFec
               {linha.provedor || 'Nenhum'}
               {linha.provedor_id && <span className="block font-mono text-[11.5px] text-muted-foreground">{linha.provedor_id}</span>}
             </Dado>
-            {linha.situacao === 'falhou' && (
+            {/* As datas que o Resend conta depois (webhook resend-webhook). */}
+            {linha.entregue_em && <Dado rotulo="Entregue em">{dataHoraDeBrasilia(linha.entregue_em)}</Dado>}
+            {linha.devolvido_em && <Dado rotulo="Devolvido em">{dataHoraDeBrasilia(linha.devolvido_em)}</Dado>}
+            {SITUACOES_COM_MOTIVO.includes(linha.situacao) && (
               <div className="col-span-2 min-w-0 sm:col-span-4">
-                <dt className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">Motivo da falha</dt>
-                <dd className="break-words text-[12.5px] text-destructive">{linha.erro || 'O motivo não foi registrado.'}</dd>
+                <dt className="text-[10.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {ROTULO_DO_MOTIVO[linha.situacao]}
+                </dt>
+                <dd className={cn(
+                  'break-words text-[12.5px]',
+                  linha.situacao === 'falhou' ? 'text-destructive' : 'text-amber-800 dark:text-amber-300',
+                )}>
+                  {motivoDoEnvio(linha) || 'O motivo não foi registrado.'}
+                </dd>
               </div>
             )}
           </dl>
+        )}
+
+        {/* O endereço está na lista de bloqueio AGORA: é daqui que o admin
+            libera, depois de conferir que o endereço foi corrigido. `bloqueio`
+            só vem de `email_ver_envio`, então espera o detalhe carregar. */}
+        {data?.bloqueio && (
+          <div className="flex shrink-0 flex-col gap-2 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300 sm:flex-row sm:items-center sm:justify-between">
+            <p className="min-w-0">
+              <span className="font-semibold">Este endereço está na lista de bloqueio</span> desde{' '}
+              {dataHoraDeBrasilia(data.bloqueio.criado_em)}. {rotuloDoMotivoDaLista(data.bloqueio.motivo)}.
+              {' '}Nenhuma mensagem do sistema sai para ele até ser liberado.
+            </p>
+            <BotaoLiberarEndereco email={data.para} motivo={data.bloqueio.motivo} compacto className="self-start sm:self-center" />
+          </div>
         )}
 
         {isLoading ? (
@@ -393,7 +483,7 @@ function DetalheDoEnvio({ envio, onFechar }: { envio: EnvioDeEmail | null; onFec
           />
         ) : (
           <p className="py-6 text-sm text-muted-foreground">
-            {linha?.situacao === 'ignorado'
+            {linha?.situacao === 'ignorado' || linha?.situacao === 'bloqueado'
               ? 'Nada foi enviado, então não há corpo para mostrar.'
               : 'O corpo deste e-mail não foi guardado.'}
           </p>

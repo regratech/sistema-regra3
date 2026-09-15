@@ -3,9 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { useBarrasEscuras } from '@/hooks/use-barras-escuras';
+import { validarEndereco } from '@/lib/email-envio';
 import logo from '@/assets/logo-regra3.png';
 
-type Msg = { tipo: 'erro' | 'ok' | 'aviso'; texto: string } | null;
+/**
+ * `sugestao` é o endereço provavelmente certo (gmial.com vira gmail.com), com o
+ * botão de usar; `detalhe` é um segundo parágrafo de aviso dentro do recado.
+ */
+type Msg = { tipo: 'erro' | 'ok' | 'aviso'; texto: string; detalhe?: string; sugestao?: string } | null;
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -49,12 +54,24 @@ export default function LoginPage() {
       setMsg({ tipo: 'aviso', texto: 'Digite seu e-mail no campo acima e clique de novo em "Esqueci minha senha".' });
       return;
     }
+    // O endereço é conferido ANTES de pedir o link (pedido do dono em
+    // 15/09/2026: evitar e-mail que volta). Só a parte sem rede: formato, domínio
+    // de teste e erro de digitação, com o endereço certo a um clique. Não revela
+    // nada sobre a conta: a mesma frase sai para quem tem e para quem não tem
+    // conta, porque ela depende só do que foi digitado. O servidor confere de novo
+    // (DNS, lista de bloqueio, acesso) e, se recusar, responde como se tivesse
+    // enviado, então a mensagem de sucesso lá embaixo continua a mesma.
+    const endereco = validarEndereco(email);
+    if (!endereco.ok) {
+      setMsg({ tipo: 'erro', texto: endereco.mensagem, sugestao: endereco.sugestao });
+      return;
+    }
     // O endereço da tela de senha sai do mesmo lugar que o do convite: fora do
     // https (desenvolvimento) ele aponta para o site no ar, senão o link voltava
     // para a raiz e a pessoa entrava no sistema sem ver a tela de senha.
     // `esqueci_senha` é o rótulo que a auditoria (Configurações, E-mails,
     // Enviados) mostra quando o gancho de envio do Auth está ligado.
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(endereco.email, {
       redirectTo: urlDaTelaDeSenha(undefined, 'esqueci_senha'),
     });
     if (error) {
@@ -65,8 +82,22 @@ export default function LoginPage() {
           : { tipo: 'erro', texto: 'Não foi possível enviar o e-mail de recuperação.' }
       );
     } else {
-      setMsg({ tipo: 'ok', texto: 'Se este e-mail tiver uma conta, você receberá um link para redefinir a senha.' });
+      // Domínio que existe mas quase sempre é outro mal digitado (gm.com): o
+      // pedido segue, e o recado lembra de conferir, com o certo a um clique.
+      setMsg({
+        tipo: 'ok',
+        texto: 'Se este e-mail tiver uma conta, você receberá um link para redefinir a senha.',
+        detalhe: endereco.aviso,
+        sugestao: endereco.sugestao,
+      });
     }
+  };
+
+  // Troca o e-mail pelo sugerido e apaga o recado: o próximo clique em
+  // "Esqueci minha senha" já vai com o endereço certo.
+  const usarSugestao = (sugerido: string) => {
+    setEmail(sugerido);
+    setMsg(null);
   };
 
   const preencher = (e: string, p: string) => {
@@ -142,7 +173,17 @@ export default function LoginPage() {
                 </button>
               </div>
 
-              {msg && <div className={`mensagem ${msg.tipo}`}>{msg.texto}</div>}
+              {msg && (
+                <div className={`mensagem ${msg.tipo}`} role={msg.tipo === 'erro' ? 'alert' : 'status'}>
+                  {msg.texto}
+                  {msg.detalhe && <span className="mensagem-detalhe">{msg.detalhe}</span>}
+                  {msg.sugestao && (
+                    <button type="button" className="usar-sugestao" onClick={() => usarSugestao(msg.sugestao!)}>
+                      Usar {msg.sugestao}
+                    </button>
+                  )}
+                </div>
+              )}
 
               <button type="submit" className="btn btn-primario" disabled={loading}>
                 {loading ? 'Entrando…' : 'Entrar'}
@@ -259,10 +300,22 @@ const CSS = `
 .login-regra3 .link-discreto { font-size:13px; font-weight:500; color:var(--ambar-escuro); text-decoration:none; }
 .login-regra3 .link-discreto:hover { text-decoration:underline; }
 
-.login-regra3 .mensagem { margin-top:14px; padding:11px 14px; border-radius:6px; font-size:14px; line-height:1.45; }
+/* overflow-wrap: a frase de erro de digitação cita o endereço inteiro, que é uma
+   palavra só; comprido, ele vazava do recado no celular. */
+.login-regra3 .mensagem { margin-top:14px; padding:11px 14px; border-radius:6px; font-size:14px; line-height:1.45; overflow-wrap:anywhere; }
 .login-regra3 .mensagem.erro { background:#fdeceb; border:1px solid #f2c4bf; color:var(--erro); }
 .login-regra3 .mensagem.ok { background:#e9f7ee; border:1px solid #bfe5cc; color:var(--ok); }
 .login-regra3 .mensagem.aviso { background:#fdf6e7; border:1px solid #f0dcb0; color:#8a6414; }
+/* O segundo parágrafo do recado (ex.: "confira se não era gmail.com") e o botão
+   de usar o endereço sugerido. break-all: o e-mail é uma palavra só e,
+   comprido, empurrava o cartão para fora da tela do celular. */
+.login-regra3 .mensagem-detalhe { display:block; margin-top:6px; color:#8a6414; }
+.login-regra3 .usar-sugestao {
+  display:block; margin-top:8px; padding:5px 10px; border-radius:6px; border:1px solid currentColor;
+  background:transparent; color:inherit; font:600 13.5px/1.35 'Inter',sans-serif; text-align:left;
+  word-break:break-all; cursor:pointer;
+}
+.login-regra3 .usar-sugestao:hover { background:rgba(0,0,0,.04); }
 
 .login-regra3 .teste-rapido { display:flex; align-items:center; gap:8px; margin-top:16px; font-size:12.5px; color:var(--texto-suave); }
 .login-regra3 .teste-rapido button { border:1px solid var(--borda); background:#fffdf9; border-radius:6px; padding:4px 10px; font-size:12.5px; color:var(--texto-suave); cursor:pointer; }

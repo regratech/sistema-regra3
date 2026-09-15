@@ -17,7 +17,7 @@ import {
   MARCADOR_CODIGO, MARCADOR_LINK, ORIGENS_DE_EMAIL, ORIGENS_PELO_LINK, ROTULO_DA_ORIGEM,
   assinaturaDoGanchoConfere, contaSemSenha, destinatariosDoGancho, ehDoSite, escaparHtml,
   linkDaTelaDeSenha, linkDeVerificacao, linkDoGancho, mascarar, modeloDoTipo, montarCorpos,
-  nomeDoUsuario, origemDoGancho, origemDoRedirect, preencher,
+  nomeDoUsuario, origemDoGancho, origemDoRedirect, preencher, validarEndereco,
 } from '@/lib/email-envio';
 import { MODELOS_DE_FABRICA } from '../../supabase/functions/_shared/modelos-de-fabrica';
 // O próprio gerador: o teste compara a cópia com o que ele produziria agora.
@@ -48,6 +48,45 @@ describe('espelho entre src/lib/email-envio.ts e supabase/functions/_shared/emai
     expect(daFuncao).toBe(doModulo);
     // Piso: sem ele, dois blocos vazios passariam por iguais.
     expect(doModulo.length).toBeGreaterThan(8000);
+  });
+});
+
+// Revisão de 15/09/2026: casos conferidos no DNS de verdade (só o domínio saiu).
+describe('validarEndereco: digitação sem travar domínio de verdade', () => {
+  it('provedor de outro país não é erro de digitação do .com.br', () => {
+    // Todos com MX da Microsoft ou do Yahoo. Antes viravam "você quis dizer .com.br?".
+    for (const d of ['yahoo.com.ar', 'hotmail.com.ar', 'outlook.com.ar', 'hotmail.com.tr', 'outlook.com.gr',
+      'hotmail.com.bo', 'hotmail.com.mx', 'yahoo.com.mx', 'outlook.com.au']) {
+      const v = validarEndereco(`maria.silva@${d}`);
+      expect(v.ok, `${d}: ${v.ok ? '' : v.mensagem}`).toBe(true);
+    }
+  });
+
+  it('domínio de empresa a uma letra de um provedor passa', () => {
+    for (const d of ['cloud.com', 'wahoo.com', 'cloud.com.br', 'alunos.cim.escola.com.br', 'cim.org.br']) {
+      const v = validarEndereco(`maria.silva@${d}`);
+      expect(v.ok, `${d}: ${v.ok ? '' : v.mensagem}`).toBe(true);
+    }
+  });
+
+  it('provedor sem .com.br com erro de digitação e .br no fim sugere o certo', () => {
+    // gmai.com.br tem MX de terceiro: o link de senha iria para um desconhecido.
+    for (const [errado, certo] of [['gmai.com.br', 'gmail.com'], ['gmial.com.br', 'gmail.com'], ['gmil.com.br', 'gmail.com'],
+      ['iclod.com.br', 'icloud.com'], ['gmail.com.br', 'gmail.com']] as const) {
+      const v = validarEndereco(`maria.silva@${errado}`);
+      expect(v.ok, errado).toBe(false);
+      if (!v.ok) expect(v.sugestao, errado).toBe(`maria.silva@${certo}`);
+    }
+    expect(validarEndereco('maria.silva@email.com.br').ok).toBe(true);
+    expect(validarEndereco('maria.silva@ymail.com.br').ok).toBe(true);
+  });
+
+  it('terminação ".com" mal digitada continua pega no fim e antes do país', () => {
+    for (const [errado, certo] of [['buffet.con.br', 'buffet.com.br'], ['buffet.cmo', 'buffet.com'], ['hotmail.con', 'hotmail.com']] as const) {
+      const v = validarEndereco(`maria.silva@${errado}`);
+      expect(v.ok, errado).toBe(false);
+      if (!v.ok) expect(v.sugestao, errado).toBe(`maria.silva@${certo}`);
+    }
   });
 });
 
@@ -485,6 +524,12 @@ describe('migração e funções', () => {
     expect(listaDoCheck('email_envios_link_tipo_valido')).toEqual(
       ['codigo', 'confirmacao', 'convite', 'login', 'nenhum', 'recuperacao', 'troca_email']);
     expect(listaDoCheck('email_envios_situacao_valida')).toEqual(['enviado', 'falhou', 'ignorado']);
+    // A 20260915100000 troca o CHECK de situação: vale o dela.
+    const validacao = ler('supabase/migrations/20260915100000_emails_validacao.sql');
+    const m = validacao.match(/constraint email_envios_situacao_valida check \(\w+ in \(([^)]*)\)/);
+    expect(m).not.toBeNull();
+    expect([...m![1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort())
+      .toEqual(['bloqueado', 'devolvido', 'enviado', 'falhou', 'ignorado']);
   });
 
   it('a migração não tem travessão', () => {
@@ -524,8 +569,10 @@ describe('migração e funções', () => {
     const orcamento = numero('ORCAMENTO_MS');
     // 1 s de folga para a partida a frio e a rede, que o relógio da função não vê.
     expect(orcamento).toBeLessThanOrEqual(4_000);
-    // Depois do modelo sobram ao provedor pelo menos 2,5 s (ele usa só o que sobra).
-    expect(numero('TEMPO_DO_MODELO_MS') + 2_500).toBeLessThanOrEqual(orcamento);
+    // Modelo e checagens correm juntos (Promise.all); depois do mais lento dos
+    // dois (o DNS tem 0,1 s de margem no teto) sobram ao provedor pelo menos 2,5 s.
+    expect(Math.max(numero('TEMPO_DO_MODELO_MS'), numero('TEMPO_DAS_CHECAGENS_MS') + 100) + 2_500)
+      .toBeLessThanOrEqual(orcamento);
     // A espera da auditoria sai do que sobrou, nunca soma por cima.
     expect(hook).toMatch(/Math\.min\(ESPERA_DO_REGISTRO_MS, ORCAMENTO_MS - \(Date\.now\(\) - inicio\)\)/);
   });

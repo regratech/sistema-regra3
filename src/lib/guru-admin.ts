@@ -492,6 +492,27 @@ export interface PreviaDeAcesso {
   produtos_revogados: string[];
   /** O e-mail que sai: convite (criar conta ou senha) ou ampliado (entrar). */
   modelo: 'convite' | 'ampliado';
+  // ── Migração 20260915100000: a prévia deixa de só avisar e passa a TRAVAR ──
+  /** Há pelo menos um motivo de bloqueio. O Enviar fica travado. */
+  bloqueado: boolean;
+  /**
+   * Os códigos, na ordem da RPC: endereco_bloqueado, membro_de_equipe,
+   * nao_e_comprador, compras_canceladas, sem_grupo, sem_acesso_novo,
+   * envio_recente. A frase de cada um está em MENSAGEM_DO_MOTIVO. Formato, DNS e
+   * erro de digitação NÃO vêm daqui: a tela confere com `validarEndereco`.
+   */
+  motivos_bloqueio: string[];
+  /** O bloqueio ativo do endereço na lista, ou null. */
+  endereco_bloqueado: {
+    id: string; motivo: string; detalhe: string | null;
+    criado_em: string; atualizado_em: string; ocorrencias: number;
+  } | null;
+  /** A conta já abre alguma tela hoje. */
+  tem_acesso_hoje: boolean;
+  /** Chaves de funcionalidade com tela que as compras dão e a conta ainda não tem. */
+  funcionalidades_novas: string[];
+  /** Hora do envio do aviãozinho nos últimos 10 minutos, ou null. */
+  envio_recente_em: string | null;
 }
 
 export async function previaDeAcesso(email: string): Promise<PreviaDeAcesso> {
@@ -499,6 +520,7 @@ export async function previaDeAcesso(email: string): Promise<PreviaDeAcesso> {
   const { data, error } = await (cal() as any).rpc('guru_previa_acesso', { p_email: email });
   if (error) throw error;
   const p = (data ?? {}) as Partial<PreviaDeAcesso>;
+  const motivos = Array.isArray(p.motivos_bloqueio) ? p.motivos_bloqueio.map(String) : [];
   // Lista ausente vira lista vazia: a tela decide o aviso por `grupos.length`,
   // e um `undefined` ali esconderia justamente o aviso de "sem acesso".
   return {
@@ -511,6 +533,14 @@ export async function previaDeAcesso(email: string): Promise<PreviaDeAcesso> {
     produtos_vencidos: p.produtos_vencidos ?? [],
     produtos_revogados: p.produtos_revogados ?? [],
     modelo: p.modelo === 'ampliado' ? 'ampliado' : 'convite',
+    // `bloqueado` também vale quando só a lista veio: o que trava é o motivo,
+    // e um campo ausente não pode destravar o Enviar.
+    bloqueado: !!p.bloqueado || motivos.length > 0,
+    motivos_bloqueio: motivos,
+    endereco_bloqueado: p.endereco_bloqueado ?? null,
+    tem_acesso_hoje: !!p.tem_acesso_hoje,
+    funcionalidades_novas: p.funcionalidades_novas ?? [],
+    envio_recente_em: p.envio_recente_em ?? null,
   };
 }
 
@@ -537,6 +567,19 @@ export interface ResultadoDoEnvio {
   acesso_liberado?: boolean;
   motivo?: string;
   grupos?: string[];
+  /**
+   * O servidor recusou ANTES de gerar link, criar conta ou chamar o provedor
+   * (migração 20260915100000): endereço inválido, domínio que não recebe, lista
+   * de bloqueio ou a situação da pessoa. Nada saiu e nenhuma cota foi gasta.
+   * A frase principal vem em `erro`.
+   */
+  bloqueado?: boolean;
+  /** O código do primeiro motivo (MotivoDeBloqueio em src/lib/email-envio.ts). */
+  codigo?: string;
+  /** O endereço certo, quando o motivo é erro de digitação ou de formato. */
+  sugestao?: string;
+  /** Todos os motivos, o primeiro é o de `codigo`. */
+  motivos?: Array<{ codigo: string; mensagem: string }>;
 }
 
 /**

@@ -5,6 +5,10 @@
 // enviar, que a pessoa vai entrar sem tela nenhuma. Se um refactor esconder o
 // aviso ou destravar o botão com o envio desligado, o erro só apareceria com
 // cliente real do outro lado.
+//
+// Desde 15/09/2026 (migração 20260915100000) a prévia TRAVA: o endereço é
+// conferido no navegador e os motivos de `motivos_bloqueio` viram a caixa
+// "Envio bloqueado". Os casos de lá estão no fim do arquivo.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -15,12 +19,14 @@ vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({})
 const previaDeAcesso = vi.fn<(email: string) => Promise<PreviaDeAcesso>>();
 const enviarEmailPara = vi.fn();
 
-const linha: ClienteOferta = {
+const linhaPadrao: ClienteOferta = {
   transacao_id: 't1', comprador_id: 'c1', cadastro_guru: null, nome: 'Teste Teste',
   email: 'regratech1@gmail.com', telefone: null, produto_nome: 'Mesas & Receitas',
   oferta_nome: null, tem_conta: false, comprada_em: '2026-09-08T17:23:35+00:00', valor: 1,
   email_enviado_em: null, origem: 'guru',
 };
+// A linha da lista muda por teste: o endereço conferido no navegador é o dela.
+let linha: ClienteOferta = linhaPadrao;
 
 vi.mock('@/lib/guru-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/guru-admin')>()),
@@ -30,10 +36,13 @@ vi.mock('@/lib/guru-admin', async (importOriginal) => ({
 }));
 
 const { default: ClientesOfertas } = await import('@/components/admin/ClientesOfertas');
+const { MENSAGEM_DO_MOTIVO } = await import('@/lib/email-envio');
 
 const base: PreviaDeAcesso = {
   email: 'regratech1@gmail.com', tem_conta: false, tem_senha: false, eh_membro_de_equipe: false,
   grupos: [], produtos_sem_grupo: [], produtos_vencidos: [], produtos_revogados: [], modelo: 'convite',
+  bloqueado: false, motivos_bloqueio: [], endereco_bloqueado: null, tem_acesso_hoje: false,
+  funcionalidades_novas: [], envio_recente_em: null,
 };
 
 async function abrirConfirmacao() {
@@ -49,6 +58,7 @@ async function abrirConfirmacao() {
 
 describe('confirmação do aviãozinho', () => {
   beforeEach(() => {
+    linha = linhaPadrao;
     previaDeAcesso.mockReset();
     enviarEmailPara.mockReset();
   });
@@ -105,5 +115,102 @@ describe('confirmação do aviãozinho', () => {
     await abrirConfirmacao();
     await waitFor(() => expect(screen.getByText(/falta aplicar no banco a atualização do envio/)).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+});
+
+describe('confirmação do aviãozinho: o que trava o envio', () => {
+  beforeEach(() => {
+    linha = linhaPadrao;
+    previaDeAcesso.mockReset();
+    enviarEmailPara.mockReset();
+  });
+
+  it('sem grupo: caixa de bloqueio com o motivo e onde resolver, sem prometer envio', async () => {
+    // O caso de HOJE para todo comprador: nenhum produto está ligado a grupo.
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Envio bloqueado')).toBeInTheDocument();
+    expect(screen.getByText(MENSAGEM_DO_MOTIVO.sem_grupo)).toBeInTheDocument();
+    expect(screen.getByText('O grupo de cada produto se define em Plataformas, Produtos.')).toBeInTheDocument();
+    // Bloqueado, a frase fica só no estado da conta: "vai receber" seria mentira.
+    expect(screen.getByText('Esta pessoa ainda não tem conta.')).toBeInTheDocument();
+    expect(screen.queryByText(/Vai receber/)).not.toBeInTheDocument();
+    // O aviso âmbar de "sem acesso" não repete o que a caixa vermelha já diz.
+    expect(screen.queryByText(/a pessoa vai entrar sem acesso/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('endereço na lista e envio recente: os dois motivos, com data e hora', async () => {
+    previaDeAcesso.mockResolvedValue({
+      ...base, tem_conta: true, tem_senha: true, modelo: 'ampliado',
+      grupos: [{ id: 'g', nome: 'Organização 2026' }],
+      bloqueado: true, motivos_bloqueio: ['endereco_bloqueado', 'envio_recente'],
+      endereco_bloqueado: {
+        id: 'b1', motivo: 'supressao', detalhe: null, criado_em: '2026-09-15T12:30:00+00:00',
+        atualizado_em: '2026-09-15T12:30:00+00:00', ocorrencias: 1,
+      },
+      envio_recente_em: '2026-09-15T14:02:00+00:00',
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(MENSAGEM_DO_MOTIVO.endereco_bloqueado)).toBeInTheDocument();
+    expect(screen.getByText('Na lista desde 15/09/2026 09:30. Suprimido pelo Resend.')).toBeInTheDocument();
+    expect(screen.getByText(MENSAGEM_DO_MOTIVO.envio_recente)).toBeInTheDocument();
+    expect(screen.getByText('Último envio em 15/09/2026 11:02.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('motivo que esta tela não conhece ainda trava, com frase genérica', async () => {
+    previaDeAcesso.mockResolvedValue({ ...base, bloqueado: true, motivos_bloqueio: ['motivo_do_futuro'] });
+    await abrirConfirmacao();
+    expect(await screen.findByText('O servidor não libera o envio para esta pessoa agora.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('erro de digitação no e-mail da compra: bloqueia no navegador e cita o certo', async () => {
+    linha = { ...linhaPadrao, email: 'mariasilva@gmial.com' };
+    previaDeAcesso.mockResolvedValue({ ...base, email: 'mariasilva@gmial.com' });
+    await abrirConfirmacao();
+    expect(await screen.findByText(/Você quis dizer mariasilva@gmail\.com\?/)).toBeInTheDocument();
+    expect(screen.getByText(/corrija o cadastro no Guru ou na Kirvano/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('erro de digitação e sem grupo juntos: uma caixa só com os dois motivos', async () => {
+    // Antes os motivos do banco sumiam enquanto o endereço estava errado, e o
+    // admin só descobria o "sem grupo" depois de corrigir o cadastro.
+    linha = { ...linhaPadrao, email: 'mariasilva@gmial.com' };
+    previaDeAcesso.mockResolvedValue({
+      ...base, email: 'mariasilva@gmial.com', bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(MENSAGEM_DO_MOTIVO.sem_grupo)).toBeInTheDocument();
+    expect(screen.getByText(/Você quis dizer mariasilva@gmail\.com\?/)).toBeInTheDocument();
+    expect(screen.getAllByText('Envio bloqueado')).toHaveLength(1);
+    expect(screen.queryByText('O servidor não libera o envio para esta pessoa agora.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('domínio de teste com a prévia recusando: um recado só, sem o erro técnico', async () => {
+    linha = { ...linhaPadrao, email: 'marinabarbosa.ntnbx@teste.local' };
+    previaDeAcesso.mockRejectedValue({ code: '22023', message: 'E-mail inválido' });
+    await abrirConfirmacao();
+    // O recado aparece já enquanto consulta e continua depois da recusa.
+    await waitFor(() => expect(previaDeAcesso).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByText('Consultando a conta e as compras…')).not.toBeInTheDocument());
+    expect(screen.getByText('O domínio .local é de uso interno e não recebe e-mail de fora.')).toBeInTheDocument();
+    expect(screen.queryByText(/Não foi possível consultar/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('conta com acesso novo: lista as telas que as compras liberam', async () => {
+    previaDeAcesso.mockResolvedValue({
+      ...base, tem_conta: true, tem_senha: true, modelo: 'ampliado', tem_acesso_hoje: true,
+      grupos: [{ id: 'g', nome: 'Organização 2026' }], funcionalidades_novas: ['crm', 'financeiro'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(/^Telas novas para esta pessoa: /)).toBeInTheDocument();
+    expect(screen.queryByText('Envio bloqueado')).not.toBeInTheDocument();
   });
 });

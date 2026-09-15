@@ -265,7 +265,12 @@ export default function TeamManager({
     setRecoveryBusy(member.id);
     try {
       await sendRecoveryEmail(member.email, 'reenvio_envelope');
-      toast.success(`E-mail de recuperação enviado para ${member.email}`);
+      // O gancho de envio responde "ok" mesmo quando não manda nada (conta sem
+      // acesso ou endereço na lista de bloqueio), então a promessa aqui seria
+      // falsa. Quem confirma o que saiu é a subaba Enviados.
+      toast.success(`Pedido de recuperação feito para ${member.email}`, {
+        description: 'Confira o que saiu em Configurações, E-mails, subaba Enviados.',
+      });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao enviar e-mail');
     } finally {

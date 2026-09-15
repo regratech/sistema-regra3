@@ -51,6 +51,29 @@
 // como antes. Tipo sem modelo (os avisos de segurança e qualquer tipo novo)
 // responde {} e só registra "ignorado", para nunca travar um fluxo de lá.
 //
+// CHECAGENS ANTES DO PROVEDOR (pedido do dono em 15/09/2026: evitar ao máximo
+// e-mail que volta). Por tipo de pedido:
+//   . convite (invite): endereço (formato, digitação, domínio no DNS) e lista de
+//     bloqueio. Grupo NÃO é olhado: o criar-usuario grava o grupo DEPOIS do
+//     convite, e durante o gancho a conta ainda nem existe para outra conexão.
+//     Bloqueado = erro para o Auth: a conta não é criada e o admin lê o motivo;
+//   . recuperação e link de entrada (recovery, magiclink): endereço, lista E a
+//     conta precisa ter acesso a alguma tela (`acessoDaConta`). A regra de acesso
+//     só vale quando o link volta para o próprio site ou não tem endereço de
+//     volta (`regraDeAcessoVale`): o app de precificação divide o Auth e as
+//     contas de lá não têm vínculo aqui. Bloqueado = {} para o Auth, e a tela de
+//     entrada continua dizendo "se este e-mail tiver conta você recebe", sem
+//     revelar se a conta existe ou tem acesso. Fica a linha "bloqueado";
+//   . troca de e-mail: o endereço NOVO e a lista. Bloqueado = erro com motivo. Se
+//     só o endereço ATUAL (troca segura) não recebe, o e-mail dele não sai e o do
+//     novo sai: mandar para um endereço que volta só gastaria cota;
+//   . cadastro e código (signup, reauthentication): endereço e lista. Erro com
+//     motivo, que fala do endereço e nunca da conta.
+// As consultas rodam em paralelo com a leitura do modelo, com teto de
+// TEMPO_DAS_CHECAGENS_MS, e falha de consulta deixa passar. "Esqueci minha
+// senha" para e-mail sem conta nem chega aqui: o Auth responde {} antes
+// (recover.go), sem gastar cota.
+//
 // O QUE NUNCA VAI PARA O LOG NEM PARA A AUDITORIA: token, token_hash, link,
 // corpo com o link e `metadata.ip_address`. O corpo guardado é renderizado de
 // novo com "[link de acesso removido]" e "[código removido]".
@@ -63,12 +86,16 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import {
+  acessoDaConta,
   assinaturaDoGanchoConfere,
   carregarModelo,
+  checagemDaConta,
+  checarEnderecos,
   contaSemSenha,
   destinatariosDoGancho,
   enviarPeloProvedor,
   escaparHtml,
+  lerCorpoLimitado,
   linkDoGancho,
   MARCADOR_CODIGO,
   MARCADOR_LINK,
@@ -77,10 +104,13 @@ import {
   nomeDoUsuario,
   origemDoGancho,
   preencher,
+  PREFIXO_DE_BLOQUEIO,
   provedorAtual,
   provedorConfigurado,
   registrarEnvio,
+  regraDeAcessoVale,
   type Destinatario,
+  type MotivoDeBloqueio,
   type RegistroDeEnvio,
 } from "../_shared/email.ts";
 
@@ -91,13 +121,21 @@ import {
  * porque o provedor já aceitou o e-mail e o Auth desfaz o token: a pessoa recebe
  * um link que nasce morto.
  *
- * As partes somadas nunca passam disto: modelo até TEMPO_DO_MODELO_MS, provedor
- * até o que sobrar (no máximo 3 s) e a espera da auditoria só com o que ainda
- * sobrar depois.
+ * As partes somadas nunca passam disto: modelo e checagens juntos, até o maior
+ * dos dois tempos (TEMPO_DO_MODELO_MS, TEMPO_DAS_CHECAGENS_MS mais 0,1 s de
+ * margem do DNS), provedor até o que sobrar (no máximo 3 s) e a espera da
+ * auditoria só com o que ainda sobrar depois.
  */
 const ORCAMENTO_MS = 4_000;
 /** Leitura do modelo no banco; passou disto, vale a cópia de fábrica. */
 const TEMPO_DO_MODELO_MS = 1_200;
+/**
+ * Endereço no DNS, lista de bloqueio e acesso da conta. Rodam JUNTO com a
+ * leitura do modelo, então não somam ao tempo dela: o provedor continua com
+ * pelo menos 2,5 s. Passou disto, a consulta que faltou deixa passar. Cada
+ * consulta de DNS medida levou de 0,22 a 0,69 s com conexão nova.
+ */
+const TEMPO_DAS_CHECAGENS_MS = 1_200;
 /**
  * Quanto a resposta espera a gravação da auditoria antes de seguir sem ela (a
  * gravação continua depois, em waitUntil). Serve para a linha já existir quando
@@ -134,39 +172,11 @@ const motivoSemCredencial = (e: unknown): string => {
   return bruto.replace(/[A-Za-z0-9_\-%.~]{24,}/g, "[...]").slice(0, 300);
 };
 
-/**
- * O Auth manda no máximo 20 kB. A função é pública (sem JWT) e a assinatura só
- * pode ser conferida com o corpo inteiro na mão: sem teto, qualquer um fazia a
- * função segurar na memória o que quisesse mandar antes de ser recusado.
- */
-const LIMITE_DO_CORPO_BYTES = 256_000;
+// O corpo cru com teto (`lerCorpoLimitado`, 256 kB) mora em ../_shared/email.ts
+// desde 15/09/2026: o webhook do Resend confere assinatura do mesmo jeito.
 
-/** O corpo como texto, ou `null` se passar do limite. Mesmos bytes do `req.text()`. */
-async function lerCorpoLimitado(req: Request): Promise<string | null> {
-  const declarado = Number(req.headers.get("content-length") ?? "0");
-  if (declarado > LIMITE_DO_CORPO_BYTES) return null;
-  if (!req.body) return "";
-  const leitor = req.body.getReader();
-  const pedacos: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await leitor.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > LIMITE_DO_CORPO_BYTES) {
-      await leitor.cancel().catch(() => {});
-      return null;
-    }
-    pedacos.push(value);
-  }
-  const bytes = new Uint8Array(total);
-  let pos = 0;
-  for (const p of pedacos) {
-    bytes.set(p, pos);
-    pos += p.byteLength;
-  }
-  return new TextDecoder().decode(bytes);
-}
+/** Os pedidos em que o bloqueio responde {} ao Auth, calado (ver o topo). */
+const TIPOS_QUE_CALAM = ["recovery", "magiclink"];
 
 // Qualquer exceção que escape vira erro no formato do Auth. Sem isto o runtime
 // devolvia um 500 sem JSON (o Auth mostraria "Unexpected status code") e
@@ -298,15 +308,62 @@ async function atender(req: Request): Promise<Response> {
     return erroParaOAuth(500, MSG_FALHA);
   }
 
-  // 4. O modelo. Banco lento ou fora não pode parar o "Esqueci minha senha":
-  //    cai na cópia de fábrica.
-  const carregado = await carregarModelo(admin, escolha.modelo, { seFalhar: "fabrica", tempoMs: TEMPO_DO_MODELO_MS });
+  // 4. As checagens (ver o topo) e o modelo, JUNTOS: nenhuma das duas depende
+  //    da outra, e em série não caberiam nos 5 s do Auth. Banco lento ou fora
+  //    não pode parar o "Esqueci minha senha": o modelo cai na cópia de fábrica
+  //    e a checagem que não respondeu deixa passar.
+  const acessoVale = TIPOS_QUE_CALAM.includes(tipo) && !!userId && regraDeAcessoVale(redirectTo, appUrl);
+  const [checagens, acesso, carregado] = await Promise.all([
+    checarEnderecos(admin, destinatarios.map((d) => d.para), { tempoMs: TEMPO_DAS_CHECAGENS_MS }),
+    acessoVale && userId ? acessoDaConta(admin, userId, TEMPO_DAS_CHECAGENS_MS) : Promise.resolve(null),
+    carregarModelo(admin, escolha.modelo, { seFalhar: "fabrica", tempoMs: TEMPO_DO_MODELO_MS }),
+  ]);
+
+  interface Barrado {
+    destinatario: Destinatario;
+    codigo: MotivoDeBloqueio;
+    mensagem: string;
+  }
+  const barrados: Barrado[] = [];
+  for (const d of destinatarios) {
+    const doEndereco = checagens.get(d.para) ?? { ok: true as const };
+    const veredito = doEndereco.ok ? checagemDaConta(acesso) : doEndereco;
+    if (!veredito.ok) barrados.push({ destinatario: d, codigo: veredito.codigo, mensagem: veredito.mensagem });
+  }
+
+  let paraEnviar = destinatarios;
+  // Os barrados que não pararam o pedido (só o endereço atual da troca segura)
+  // vão para a auditoria junto com os envios, numa gravação só.
+  let barradosQueSeguem: RegistroDeEnvio[] = [];
+  if (barrados.length) {
+    // Só o código no log; o endereço e a frase ficam na auditoria.
+    for (const b of barrados) console.error(`email-auth-hook: bloqueado (${tipo}, ${b.codigo})`);
+    const registrosBarrados: RegistroDeEnvio[] = barrados.map((b) => ({
+      ...base, para: b.destinatario.para, modelo: escolha.modelo, situacao: "bloqueado",
+      link_tipo: escolha.link, erro: b.mensagem, motivo_codigo: b.codigo,
+    }));
+
+    if (TIPOS_QUE_CALAM.includes(tipo)) {
+      await gravar(registrosBarrados);
+      return responder({});
+    }
+    // Na troca segura, o endereço ATUAL que não recebe só perde o próprio e-mail.
+    const soOAtual = tipo === "email_change" && barrados.every((b) => b.destinatario.papel === "atual");
+    if (!soOAtual) {
+      await gravar(registrosBarrados);
+      const principal = barrados.find((b) => b.destinatario.papel !== "atual") ?? barrados[0];
+      return erroParaOAuth(400, `${PREFIXO_DE_BLOQUEIO}${principal.mensagem}`);
+    }
+    barradosQueSeguem = registrosBarrados;
+    paraEnviar = destinatarios.filter((d) => !barrados.some((b) => b.destinatario === d));
+  }
+
   if (!carregado.ok) {
     console.error(`email-auth-hook: modelo "${escolha.modelo}" indisponível:`, carregado.erro);
-    await gravar(destinatarios.map((d) => ({
+    await gravar([...barradosQueSeguem, ...paraEnviar.map((d) => ({
       ...base, para: d.para, modelo: escolha.modelo, situacao: "falhou" as const,
       link_tipo: escolha.link, erro: carregado.erro,
-    })));
+    }))]);
     return erroParaOAuth(500, MSG_FALHA);
   }
   const modelo = carregado.modelo;
@@ -369,8 +426,8 @@ async function atender(req: Request): Promise<Response> {
     return { resultado, registro };
   };
 
-  const envios = await Promise.all(destinatarios.map(enviarUm));
-  await gravar(envios.map((e) => e.registro));
+  const envios = await Promise.all(paraEnviar.map(enviarUm));
+  await gravar([...barradosQueSeguem, ...envios.map((e) => e.registro)]);
 
   const falhas = envios.filter((e) => !e.resultado.ok);
   if (!falhas.length) return responder({});
