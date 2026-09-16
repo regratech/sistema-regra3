@@ -37,7 +37,7 @@ import { dominioRecebeEmail } from "./dns-email.ts";
 /**
  * De onde saiu o e-mail. É o que a subaba Enviados mostra e filtra.
  *
- * `aviaozinho` e `automatico` são gravados direto pelo servidor que envia;
+ * `aviaozinho`, `automatico` e `grupo` são gravados direto pelo servidor que envia;
  * `painel_supabase` e `outro` são deduzidos pelo gancho. As demais chegam
  * declaradas no `?origem=` do endereço de volta (ver `ORIGENS_PELO_LINK`).
  */
@@ -49,6 +49,7 @@ export const ORIGENS_DE_EMAIL = [
   'meus_dados',
   'troca_email',
   'automatico',
+  'grupo',
   'painel_supabase',
   'outro',
 ] as const;
@@ -64,6 +65,7 @@ export const ROTULO_DA_ORIGEM: Record<OrigemDeEmail, string> = {
   meus_dados: 'Meus dados',
   troca_email: 'Troca de e-mail',
   automatico: 'Automático do Guru ou da Kirvano',
+  grupo: 'Envio para grupo',
   painel_supabase: 'Painel do Supabase',
   outro: 'Outro',
 };
@@ -330,11 +332,13 @@ const PARAMETROS_DO_ENDERECO_DE_VOLTA = ['tipo', 'origem'];
 /**
  * O link direto para a tela /redefinir-senha, no formato `?token_hash=&type=`.
  *
- * A tela (RedefinirSenhaPage, estado "confirmar") só gasta o token no clique de
- * Continuar. Robô de antivírus e prévia de e-mail abrem a página mas não
- * clicam, e o link continua valendo; com o /auth/v1/verify eles gastavam o
- * token e a pessoa via "link expirado". Do endereço de volta só passam `tipo` e
- * `origem`, e só quando ele é do próprio site.
+ * Até 15/09/2026 a tela só gastava o token no clique de Continuar, contra robô
+ * de antivírus e prévia de e-mail. O dono pediu para tirar esse passo: agora a
+ * tela (RedefinirSenhaPage) confere o token ao abrir, e quem pega o link gasto
+ * cai no recado de link vencido. O formato continua melhor que o
+ * /auth/v1/verify, que gasta o token até em robô que só baixa a página, sem
+ * rodar o site. Do endereço de volta só passam `tipo` e `origem`, e só quando
+ * ele é do próprio site.
  */
 export function linkDaTelaDeSenha(
   appUrl: string,
@@ -1027,6 +1031,135 @@ export function motivosQueTravam(modelo: string, motivos: readonly string[]): Mo
   return modelo === 'recuperar' ? conhecidos.filter((m) => m !== 'sem_acesso_novo') : conhecidos;
 }
 
+// ── Comunicado para um grupo de acesso ────────────────────────────────────────
+//
+// DECISÃO DO DONO (15/09/2026): o envio em massa para um grupo escolhe entre
+// mensagens prontas. Os comunicados são escritos pelo admin (Configurações,
+// E-mails, Comunicados) e entram na moldura supabase/emails/moldura/comunicado.html.
+// Comunicado NUNCA leva credencial: o texto é de todo mundo do grupo e fica
+// guardado inteiro na auditoria. As regras abaixo são as mesmas dos CHECKs de
+// `calendario.email_comunicados` (migração 20260915235000), para a tela avisar
+// antes do banco recusar.
+
+/** As variáveis que um comunicado pode usar, sem as chaves. */
+export const VARIAVEIS_DO_COMUNICADO = ['Nome', 'PrimeiroNome', 'Email', 'SiteURL'] as const;
+
+export const LIMITES_DO_COMUNICADO = { nome: 80, assunto: 150, texto: 10000 } as const;
+
+export interface PartesDoComunicado {
+  assunto: string;
+  texto: string;
+  comBotao: boolean;
+}
+
+const VARIAVEL = /\{\{\s*\.([A-Za-z_][A-Za-z0-9_]*)\s*\}\}/g;
+const VARIAVEL_PERMITIDA = /\{\{\s*\.(Nome|PrimeiroNome|Email|SiteURL)\s*\}\}/g;
+const VARIAVEIS_DE_CREDENCIAL = ['ConfirmationURL', 'Token', 'TokenHash', 'RedirectTo', 'NewEmail'];
+const LINK_COM_TOKEN = /token(_hash)?(=|%3d)[a-z0-9_.-]{20,}/i;
+
+/**
+ * O que impede o comunicado de ser salvo. Lista vazia quer dizer que pode.
+ *
+ * Qualquer `{{` que sobre depois de tirar as variáveis permitidas é erro, e não
+ * só a variável desconhecida: `{{ nome }}` sem o ponto sairia cru no e-mail de
+ * todo mundo do grupo.
+ */
+export function validarComunicado(p: { nome: string; assunto: string; texto: string }): string[] {
+  const erros: string[] = [];
+  const nome = (p.nome ?? '').trim();
+  const assunto = (p.assunto ?? '').trim();
+  const texto = (p.texto ?? '').trim();
+  if (!nome) erros.push('Dê um nome ao comunicado.');
+  else if (nome.length > LIMITES_DO_COMUNICADO.nome) erros.push(`O nome passa de ${LIMITES_DO_COMUNICADO.nome} caracteres.`);
+  if (!assunto) erros.push('Escreva o assunto do e-mail.');
+  else if (assunto.length > LIMITES_DO_COMUNICADO.assunto) erros.push(`O assunto passa de ${LIMITES_DO_COMUNICADO.assunto} caracteres.`);
+  if (!texto) erros.push('Escreva o texto do e-mail.');
+  else if (texto.length > LIMITES_DO_COMUNICADO.texto) erros.push(`O texto passa de ${LIMITES_DO_COMUNICADO.texto} caracteres.`);
+
+  for (const [campo, valor] of [['assunto', assunto], ['texto', texto]] as const) {
+    const usadas = [...valor.matchAll(VARIAVEL)].map((m) => m[1]);
+    const credenciais = [...new Set(usadas.filter((v) => VARIAVEIS_DE_CREDENCIAL.includes(v)))];
+    const desconhecidas = [...new Set(usadas.filter((v) =>
+      !(VARIAVEIS_DO_COMUNICADO as readonly string[]).includes(v) && !VARIAVEIS_DE_CREDENCIAL.includes(v)))];
+    if (credenciais.length) {
+      erros.push(`Comunicado não pode levar link de acesso nem código: tire {{ .${credenciais[0]} }} do ${campo}.`);
+    }
+    if (desconhecidas.length) {
+      erros.push(`A variável {{ .${desconhecidas[0]} }} do ${campo} não existe. Use {{ .Nome }}, {{ .PrimeiroNome }}, {{ .Email }} ou {{ .SiteURL }}.`);
+    }
+    if (!credenciais.length && !desconhecidas.length && valor.replace(VARIAVEL_PERMITIDA, '').includes('{{')) {
+      erros.push(`O ${campo} tem chaves {{ que não formam uma variável. Escreva como {{ .Nome }}.`);
+    }
+    if (LINK_COM_TOKEN.test(valor)) {
+      erros.push(`O ${campo} tem um link com código de acesso. Comunicado não leva credencial: tire o link.`);
+    }
+  }
+  return erros;
+}
+
+/**
+ * O texto do admin em HTML: escapado, linha em branco separa parágrafo e quebra
+ * simples vira `<br>`. As variáveis sobrevivem ao escape (não têm `< > & " '`)
+ * e são preenchidas depois, já com os valores escapados.
+ */
+export function textoDoComunicadoEmHtml(texto: string): string {
+  return (texto ?? '')
+    .replace(/\r\n?/g, '\n')
+    .trim()
+    .split(/\n[ \t]*\n+/)
+    .map((paragrafo) => paragrafo.trim())
+    .filter(Boolean)
+    .map((paragrafo) =>
+      '<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#374151;">' +
+      paragrafo.split('\n').map((linha) => escaparHtml(linha.trim())).join('<br>') +
+      '</p>')
+    .join('\n');
+}
+
+/** O botão do comunicado. O endereço é o login: não é credencial. */
+export const BOTAO_DO_COMUNICADO =
+  '        <tr>\n' +
+  '          <td align="center" style="padding:6px 32px 28px;">\n' +
+  '            <table cellpadding="0" cellspacing="0" border="0">\n' +
+  '              <tr>\n' +
+  '                <td align="center" style="background:#d38f24;border-radius:10px;">\n' +
+  '                  <a href="{{ .SiteURL }}/login"\n' +
+  '                     style="display:inline-block;padding:14px 30px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;">\n' +
+  '                    Entrar no sistema\n' +
+  '                  </a>\n' +
+  '                </td>\n' +
+  '              </tr>\n' +
+  '            </table>\n' +
+  '          </td>\n' +
+  '        </tr>';
+
+/**
+ * Encaixa o comunicado na moldura. Troca por split/join, NUNCA por
+ * `String.replace`: no texto novo do replace `$&` e `$$` viram outra coisa, e o
+ * texto é o admin quem escreve. Devolve o HTML ainda com as variáveis, para
+ * `montarCorpos` preencher com os dados de cada pessoa.
+ */
+export function montarComunicado(moldura: string, partes: PartesDoComunicado): string {
+  return moldura
+    .split('<!--TITULO-->').join(escaparHtml((partes.assunto ?? '').trim()))
+    .split('<!--CORPO-->').join(textoDoComunicadoEmHtml(partes.texto))
+    .split('<!--BOTAO-->').join(partes.comBotao ? BOTAO_DO_COMUNICADO : '');
+}
+
+/**
+ * Os valores das variáveis do comunicado para uma pessoa. Nome e e-mail vêm do
+ * cadastro, que a própria pessoa edita: vão escapados. Sem nome, "cliente".
+ */
+export function valoresDoComunicado(p: { nome: string | null; email: string; siteUrl: string }): Record<string, string> {
+  const nome = (p.nome ?? '').trim().replace(/\s+/g, ' ');
+  return {
+    Nome: nome ? escaparHtml(nome) : 'cliente',
+    PrimeiroNome: nome ? escaparHtml(nome.split(' ')[0]) : 'cliente',
+    Email: escaparHtml((p.email ?? '').trim()),
+    SiteURL: (p.siteUrl ?? '').replace(/\/+$/, ''),
+  };
+}
+
 // ╚══════════════════════ ESPELHO-EMAIL-FIM ══════════════════════╝
 
 const CAL = "calendario";
@@ -1282,6 +1415,8 @@ export interface RegistroDeEnvio {
   html?: string | null;
   /** `metadata.uuid` do gancho: a retentativa do Auth atualiza a mesma linha. */
   evento_id?: string | null;
+  /** O lote do envio para um grupo (`calendario.email_lotes`). Solto, sem chave estrangeira. */
+  lote_id?: string | null;
 }
 
 /**

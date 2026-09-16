@@ -134,13 +134,14 @@ export default function EmailsEnviados() {
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Celular: dois controles por linha, como no resto do sistema. A busca
-          fica com quase a linha toda (um e-mail não cabe em meia tela) e o
-          período vira só o ícone do calendário ao lado dela, como no
-          Calendário; com o rótulo inteiro, "Todas as datas" era cortado.
+      {/* Celular: a busca fica com quase a linha toda (um e-mail não cabe em
+          meia tela) e o período vira só o ícone do calendário ao lado dela,
+          como no Calendário; com o rótulo inteiro, "Todas as datas" era cortado.
+          Na segunda linha vão Origem, Situação e a Lista de bloqueio só como
+          ícone, para os três caberem juntos (pedido do dono, 15/09/2026).
           Do `sm` para cima o `contents` desfaz a caixa e tudo vira uma faixa. */}
-      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <div className="col-span-2 flex min-w-0 gap-2 sm:contents">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="col-span-3 flex min-w-0 gap-2 sm:contents">
           <CampoBusca
             value={busca}
             onChange={(v) => { setBusca(v); setPagina(0); }}
@@ -179,14 +180,15 @@ export default function EmailsEnviados() {
           type="button"
           variant="outline"
           onClick={() => setListaDeBloqueio(true)}
-          title="Ver os endereços que não recebem mensagens do sistema"
-          className="h-10 min-w-0 gap-1.5 px-3 text-[13px]"
+          title="Lista de bloqueio: os endereços que não recebem mensagens do sistema"
+          aria-label="Lista de bloqueio"
+          className="h-10 w-10 min-w-0 gap-1.5 px-0 text-[13px] sm:w-auto sm:px-3"
         >
           <Ban className="h-4 w-4 shrink-0" />
-          <span className="truncate">Lista de bloqueio</span>
+          <span className="hidden truncate sm:inline">Lista de bloqueio</span>
         </Button>
         {!!total && (
-          <span className="self-center whitespace-nowrap text-right text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
+          <span className="col-span-3 self-center whitespace-nowrap text-right text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
             {total.toLocaleString('pt-BR')} {total === 1 ? 'e-mail' : 'e-mails'}
           </span>
         )}

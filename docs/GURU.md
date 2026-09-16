@@ -152,6 +152,24 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
    `guru_base_manual`, que só existiam para decidir quem ganhava a vaga única —
    na união ninguém disputa e nada rebaixa ninguém.
 
+> **Vencimento por oferta (15/09/2026, migração `20260915210000_ofertas_vencimento.sql`).**
+> Pedido do dono: em Configurações, Grupos de acesso, subaba Ofertas, cada oferta
+> tem **data de vencimento** digitada (o Guru e a Kirvano não têm
+> data de oferta: a API do Guru só dá `created_at`/`updated_at` da oferta, e a
+> Kirvano nem tem API de ofertas). O vencimento **corta o acesso de todo mundo que
+> comprou a oferta**, não importa quando comprou, e vale até o fim do dia em
+> Brasília. A data inicial chegou a entrar e saiu no mesmo dia; a lista ordena
+> pela primeira venda paga (lançadas por último). Precedência do fim de uma venda: vencimento
+> da oferta, depois `duracao_dias` da oferta, depois do produto, depois vitalício.
+> Desde 16/09/2026 a tabela grava na hora, sem botão Salvar: escolher a data ou o
+> grupo pede a prévia (`guru_oferta_salvar` simulando) e, se ninguém com acesso
+> hoje perde ou encurta e a data não está no passado, grava, recalcula o fim dos
+> direitos da oferta e ressincroniza as contas, com Desfazer no aviso. Nos outros
+> casos a prévia abre uma confirmação antes. Oferta já vencida não cria
+> conta: o processador abre a pendência `oferta_vencida`. O vínculo que veio de
+> compra passou a encurtar e a ficar gravado vencido; o manual só é ampliado por
+> compra feita depois da última mudança dele.
+
 2. **Data fim por vínculo, e quem manda é a OFERTA.** `guru_ofertas.duracao_dias`
    vale primeiro; `guru_produtos.duracao_dias` é a rede quando a oferta não tem
    prazo próprio ou a venda vem sem oferta; vazio nos dois = vitalício. Assim

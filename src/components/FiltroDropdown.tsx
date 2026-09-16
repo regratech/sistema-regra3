@@ -20,6 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
+  rotuloOpcaoTodos,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -53,6 +54,12 @@ export default function FiltroDropdown({
    * o "GOLD", o "2 INSC" lá no final.
    */
   envolverTexto?: boolean;
+  /**
+   * O nome da primeira opção do menu, a que limpa o filtro. Sem ele, vale o
+   * `rotuloTodos`, que também é o do botão: numa lista "Origem, Guru, Kirvano"
+   * o "Origem" parecia título, e não a opção de ver tudo (16/09/2026).
+   */
+  rotuloOpcaoTodos?: string;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -158,7 +165,7 @@ export default function FiltroDropdown({
           onSelect={(e) => multi && e.preventDefault()}
           onCheckedChange={() => onChange([])}
         >
-          {rotuloTodos}
+          {rotuloOpcaoTodos ?? rotuloTodos}
         </DropdownMenuCheckboxItem>
         {visiveis.length === 0 && (
           <p className="px-3 py-4 text-center text-[12.5px] text-muted-foreground">Nada encontrado.</p>

@@ -5,7 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  comEmbutidas, getMeuAcesso, TODAS_AS_FUNCIONALIDADES, rotaInicial,
+  comEmbutidas, diasDeCalendarioAte, getMeuAcesso, TODAS_AS_FUNCIONALIDADES, rotaInicial,
   type FuncionalidadeKey,
 } from '@/lib/permissoes';
 
@@ -51,10 +51,8 @@ export function useAcesso(): AcessoAtual {
   ));
 
   const expiraEm = data?.expira_em ?? null;
-  // Arredondado para cima: faltando 6h e meia, ainda é "vence amanhã", não hoje.
-  const diasParaVencer = expiraEm
-    ? Math.ceil((new Date(expiraEm).getTime() - Date.now()) / 86_400_000)
-    : null;
+  // Em dias de calendário de Brasília: no último dia de acesso é 0, "vence hoje".
+  const diasParaVencer = expiraEm ? diasDeCalendarioAte(expiraEm) : null;
 
   return {
     isAdmin,

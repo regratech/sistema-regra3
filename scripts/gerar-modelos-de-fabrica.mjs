@@ -1,5 +1,5 @@
 // Gera supabase/functions/_shared/modelos-de-fabrica.ts a partir de
-// supabase/emails/*.html.
+// supabase/emails/*.html e da moldura dos comunicados (supabase/emails/moldura).
 //
 // Por que existe: a Edge Function não lê arquivo do repositório em tempo de
 // execução (ela é publicada só com a pasta supabase/functions), e o HTML de
@@ -51,7 +51,16 @@ export function gerar() {
     '\n' +
     'export const MODELOS_DE_FABRICA: Record<string, ModeloDeFabrica> = {\n' +
     linhas.join('') +
-    '};\n';
+    '};\n' +
+    '\n' +
+    '// A moldura dos comunicados do envio para um grupo (supabase/emails/moldura).\n' +
+    '// Não é modelo de Configurações, E-mails: o texto de cada comunicado vem do banco.\n' +
+    `export const MOLDURA_DO_COMUNICADO = ${JSON.stringify(lerMoldura())};\n`;
+}
+
+// Numa subpasta para não virar modelo de fábrica (o teste lê só o primeiro nível).
+export function lerMoldura() {
+  return readFileSync(join(raiz, 'supabase', 'emails', 'moldura', 'comunicado.html'), 'utf8').replace(/\r\n/g, '\n');
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

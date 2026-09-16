@@ -8,10 +8,16 @@ import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-const getSession = vi.fn(async () => ({ data: { session: null } }));
+type SessaoFalsa = { access_token: string; user: { id: string; email: string; user_metadata: Record<string, unknown> } };
+const getSession = vi.fn(async (): Promise<{ data: { session: SessaoFalsa | null } }> => ({ data: { session: null } }));
+const signOut = vi.fn(async (_?: { scope?: string }) => ({ error: null }));
+// Link de mentira: o servidor recusa, e a tela cai no recado de link vencido.
+const verifyOtp = vi.fn(async (_: { token_hash: string; type: string }) => ({
+  data: { session: null }, error: new Error('Token has expired or is invalid'),
+}));
 
 vi.mock('@supabase/supabase-js', () => ({
-  createClient: () => ({ auth: { getSession, verifyOtp: vi.fn() }, schema: vi.fn() }),
+  createClient: () => ({ auth: { getSession, verifyOtp, signOut }, schema: vi.fn() }),
 }));
 
 let urlDaTelaDeSenha: typeof import('@/integrations/supabase/client').urlDaTelaDeSenha;
@@ -69,15 +75,51 @@ describe('/redefinir-senha ignora a origem', () => {
     render(<MemoryRouter><RedefinirSenhaPage /></MemoryRouter>);
   };
 
-  it('recuperação com origem cai na confirmação de sempre', async () => {
+  // Sem a tela de Continuar (pedido do dono em 15/09/2026): o token é conferido
+  // ao abrir, com o tipo certo e sem a origem atrapalhar.
+  it('recuperação com origem confere o link na hora', async () => {
+    verifyOtp.mockClear();
     abrir('?origem=esqueci_senha&token_hash=abc&type=recovery');
-    expect(await screen.findByText('Clique em continuar para escolher uma nova senha.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Este link expirou ou já foi usado/)).toBeInTheDocument();
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 'abc', type: 'recovery' });
     expect(screen.getByText('Redefinir senha')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continuar' })).not.toBeInTheDocument();
   });
 
   it('convite com origem continua sendo convite', async () => {
+    verifyOtp.mockClear();
     abrir('?tipo=convite&origem=convite_usuario&token_hash=abc&type=invite');
-    expect(await screen.findByText('Clique em continuar para criar a senha da sua conta.')).toBeInTheDocument();
+    expect(await screen.findByText(/^Este link de convite expirou/)).toBeInTheDocument();
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 'abc', type: 'invite' });
     expect(screen.getByText('Bem-vindo(a) à Regra 3')).toBeInTheDocument();
+  });
+
+  // Pedido do dono em 16/09/2026: link vencido não pode parecer que conectou.
+  describe('link vencido com o navegador já conectado', () => {
+    const sessao = (semSenha: boolean): SessaoFalsa => ({
+      access_token: 'outro',
+      user: { id: 'u1', email: 'dona@exemplo.com.br', user_metadata: semSenha ? { precisa_definir_senha: true } : {} },
+    });
+
+    it('conta com senha: a sessão deste navegador é encerrada e a tela não mostra ninguém conectado', async () => {
+      signOut.mockClear();
+      getSession.mockResolvedValue({ data: { session: sessao(false) } });
+      abrir('?origem=esqueci_senha&token_hash=abc&type=recovery');
+      expect(await screen.findByText(/^Este link expirou ou já foi usado/)).toBeInTheDocument();
+      expect(signOut).toHaveBeenCalledWith({ scope: 'local' });
+      expect(screen.queryByText(/Conectado como/)).not.toBeInTheDocument();
+      expect(screen.queryByText('dona@exemplo.com.br')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Ir para a tela de entrada' })).toBeInTheDocument();
+      getSession.mockResolvedValue({ data: { session: null } });
+    });
+
+    it('conta ainda sem senha (o convidado clicando de novo): continua conectada e vê o formulário', async () => {
+      signOut.mockClear();
+      getSession.mockResolvedValue({ data: { session: sessao(true) } });
+      abrir('?tipo=convite&origem=convite_usuario&token_hash=abc&type=invite');
+      expect(await screen.findByText(/Escolha a senha que você vai usar para entrar/)).toBeInTheDocument();
+      expect(signOut).not.toHaveBeenCalled();
+      getSession.mockResolvedValue({ data: { session: null } });
+    });
   });
 });

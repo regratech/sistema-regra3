@@ -175,8 +175,20 @@ export default function Sidebar() {
   // manda por cima disso (e vale até a próxima navegação para fora).
   const [gruposManuais, setGruposManuais] = React.useState<Record<string, boolean>>({});
   const grupoAberto = (g: Grupo) => gruposManuais[g.label] ?? g.filhos.some((f) => isActive(f.href));
-  const alternarGrupo = (g: Grupo) =>
-    setGruposManuais((m) => ({ ...m, [g.label]: !grupoAberto(g) }));
+  // Ao ABRIR um grupo, a lista rola até ele: o último grupo do menu
+  // (Configurações) abria abaixo da borda e parecia que nada tinha acontecido.
+  const alternarGrupo = (g: Grupo, bloco?: HTMLElement | null) => {
+    const abrindo = !grupoAberto(g);
+    setGruposManuais((m) => ({ ...m, [g.label]: abrindo }));
+    if (abrindo && bloco) {
+      requestAnimationFrame(() => bloco.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+    }
+  };
+
+  // A lista do menu rola sozinha entre a marca e a conta, que ficam paradas.
+  // Sem isto, com vários grupos abertos os itens passavam por baixo da conta e
+  // não havia como chegar neles (pedido do dono em 16/09/2026).
+  const listaQueRola = 'min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain scroll-menu';
 
   // Estilo comum dos itens do rail: ícone centralizado quando colapsado, texto
   // aparecendo quando o rail expande no hover.
@@ -215,7 +227,7 @@ export default function Sidebar() {
           <div key={entrada.label}>
             <button
               type="button"
-              onClick={() => alternarGrupo(entrada)}
+              onClick={(e) => alternarGrupo(entrada, e.currentTarget.parentElement)}
               title={entrada.label}
               className={railItem(algumFilhoAtivo)}
             >
@@ -289,7 +301,7 @@ export default function Sidebar() {
           <div key={entrada.label}>
             <button
               type="button"
-              onClick={() => alternarGrupo(entrada)}
+              onClick={(e) => alternarGrupo(entrada, e.currentTarget.parentElement)}
               className={drawerItem(entrada.filhos.some((f) => isActive(f.href)), 'w-full')}
             >
               <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
@@ -352,7 +364,7 @@ export default function Sidebar() {
       {/* Rail (desktop) — 46px colapsado, expande no hover; logo/ícones centralizados */}
       <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[48px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[248px] hover:shadow-2xl lg:flex', SIDEBAR)}>
         {/* Marca centralizada: selo "3" (colapsado) / logo (expandido) */}
-        <div className="relative flex h-[60px] items-center justify-center pt-2">
+        <div className="relative flex h-[60px] shrink-0 items-center justify-center pt-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary transition-opacity duration-150 group-hover:opacity-0">
             <img src={logoRSelo} alt="Regra 3" className="h-5 w-5 object-contain" />
           </div>
@@ -363,10 +375,10 @@ export default function Sidebar() {
           />
         </div>
 
-        <div className="flex-1 pt-1">{railNav}</div>
+        <div className={cn(listaQueRola, 'pb-2 pt-1')}>{railNav}</div>
 
         {/* Conta do usuário no rodapé do menu (clique no nome → Meus Dados) */}
-        <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
+        <div className="shrink-0 border-t border-[hsl(var(--sidebar-border))] p-2">
           <div className="flex h-9 items-center justify-center px-0 group-hover:justify-start group-hover:px-1">
             <ContaBlock ativo={podeMeusDados} className="flex min-w-0 items-center group-hover:flex-1">
               {avatar}
@@ -389,14 +401,14 @@ export default function Sidebar() {
           <div className={cn('absolute inset-y-0 left-0 flex w-[268px] flex-col border-r animate-in slide-in-from-left duration-200', SIDEBAR)}>
             {/* Logo CENTRALIZADA na faixa: o X sai do fluxo (absolute) para
                 não empurrar a marca para a esquerda. */}
-            <div className="relative flex h-14 items-center justify-center px-3">
+            <div className="relative flex h-14 shrink-0 items-center justify-center px-3">
               <img src={logoRegra3} alt="Regra 3" className="logo-dark h-8 w-auto" />
               <button type="button" onClick={() => setOpen(false)} aria-label="Fechar" className="absolute right-2 rounded-md p-1.5 text-[hsl(var(--sidebar-foreground))] hover:text-white">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="flex-1 pt-1">{drawerNav}</div>
-            <div className="border-t border-[hsl(var(--sidebar-border))] p-2">
+            <div className={cn(listaQueRola, 'pb-2 pt-1')}>{drawerNav}</div>
+            <div className="shrink-0 border-t border-[hsl(var(--sidebar-border))] p-2">
               <div className="flex items-center gap-2.5 px-1.5 py-1">
                 <ContaBlock ativo={podeMeusDados} onClick={() => setOpen(false)} className="flex min-w-0 flex-1 items-center gap-2.5">
                   {avatar}

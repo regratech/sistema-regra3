@@ -14,6 +14,7 @@ import {
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
+import UsuariosDoGrupoDialog from '@/components/admin/UsuariosDoGrupoDialog';
 import InfoDica from '@/components/InfoDica';
 import { ShieldCheck, Plus, Pencil, Trash2, Users, Lock, ChevronRight } from 'lucide-react';
 
@@ -25,6 +26,8 @@ export default function GruposAcesso() {
   const [dialogAberto, setDialogAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<GrupoAcesso | null>(null);
   const [excluir, setExcluir] = useState<GrupoAcesso | null>(null);
+  /** O grupo com a lista de usuários aberta. */
+  const [verUsuarios, setVerUsuarios] = useState<GrupoAcesso | null>(null);
   // Um grupo aberto por vez: com as etiquetas de funcionalidade abertas em
   // todos, a lista volta a ser o paredão que era antes da tabela.
   const [aberto, setAberto] = useState<string | null>(null);
@@ -79,6 +82,10 @@ export default function GruposAcesso() {
       qc.invalidateQueries({ queryKey: ['access-groups'] });
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
       qc.invalidateQueries({ queryKey: ['acesso'] });
+      // As ofertas e os produtos perdem o grupo no banco (ON DELETE SET NULL), e
+      // Plataformas, Produtos e o diálogo de grupo leem os dois do cache.
+      qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] });
+      qc.invalidateQueries({ queryKey: ['guru-produtos'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir');
     }
@@ -162,13 +169,19 @@ export default function GruposAcesso() {
                         ? <span className="italic">Nenhuma</span>
                         : `${liberadas.length} de ${FUNCIONALIDADES_VISIVEIS.length}`}
                     </td>
-                    <td className="hidden px-4 py-2.5 text-center md:table-cell">
-                      <span
-                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground"
-                        title={g.is_default ? 'Mais os buffets que ainda não foram classificados' : undefined}
+                    {/* O número abre a lista de quem tem o grupo (pedido do dono
+                        em 15/09/2026). stopPropagation: senão abriria também o
+                        expandir da linha. */}
+                    <td className="hidden px-4 py-2.5 text-center md:table-cell" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => setVerUsuarios(g)}
+                        className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary"
+                        title={`Ver quem tem o grupo ${g.name}`}
+                        aria-label={`Ver os usuários de ${g.name}`}
                       >
-                        <Users className="h-3 w-3" /> {usoPorGrupo[g.id] ?? 0}{g.is_default ? '+' : ''}
-                      </span>
+                        <Users className="h-3 w-3" /> {usoPorGrupo[g.id] ?? 0}
+                      </button>
                     </td>
                     {/* stopPropagation: editar e excluir são cliques na linha
                         também, e sem isso abririam o expandir junto. */}
@@ -198,6 +211,15 @@ export default function GruposAcesso() {
                         {g.description && (
                           <p className="mb-2 max-w-2xl text-xs text-muted-foreground">{g.description}</p>
                         )}
+                        {/* No celular a coluna de usuários some: a lista abre daqui. */}
+                        <button
+                          type="button"
+                          onClick={() => setVerUsuarios(g)}
+                          className="mb-2 inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] font-medium text-primary transition-colors hover:bg-primary/10 md:hidden"
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                          {(usoPorGrupo[g.id] ?? 0) === 1 ? 'Ver o usuário' : `Ver os ${usoPorGrupo[g.id] ?? 0} usuários`}
+                        </button>
                         {g.is_system && (
                           <p className="mb-2 text-xs italic text-muted-foreground">
                             Grupo fixo do sistema: serve de extremo (tudo e nada) e não muda.
@@ -250,8 +272,10 @@ export default function GruposAcesso() {
       </div>
 
       <p className="mt-3 text-xs text-muted-foreground">
-        {grupos.length} grupo(s). O grupo padrão vale para todo buffet ainda não classificado.
+        {grupos.length} grupo(s). Clique no número de usuários para ver quem tem cada grupo.
       </p>
+
+      <UsuariosDoGrupoDialog grupo={verUsuarios} onOpenChange={(o) => { if (!o) setVerUsuarios(null); }} />
 
       <GrupoAcessoDialog
         open={dialogAberto}

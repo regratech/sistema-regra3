@@ -54,8 +54,51 @@ export interface GuruProduto {
   ids_conhecidos: string[];
 }
 
-/** Um produto só libera acesso quando tem grupo E está ligado. */
-export const produtoPronto = (p: GuruProduto) => !!p.group_id && p.ativo;
+/**
+ * Um produto só libera acesso quando está ligado E tem grupo: o dele ou o de
+ * pelo menos uma oferta dele (a oferta manda, o produto é a rede, como no
+ * guru-processador). Com `exige_oferta_mapeada`, só o grupo da oferta conta.
+ *
+ * `ofertasComGrupo` entrou em 15/09/2026: o dono ligou uma oferta a um grupo
+ * pela tela de grupos, e aqui o produto continuava "sem grupo", com a chave de
+ * ligar travada. Não havia como liberar a venda por esta tela.
+ */
+export const produtoPronto = (p: GuruProduto, ofertasComGrupo = 0) =>
+  p.ativo && (ofertasComGrupo > 0 || (!!p.group_id && !p.exige_oferta_mapeada));
+
+/**
+ * O produto tem de onde tirar grupo: o de uma oferta ou o próprio. Com
+ * `exige_oferta_mapeada`, o próprio não conta, a mesma regra de `produtoPronto`:
+ * sem isto o produto ligado ficava sem o aviso de "sem grupo" e fora de todos os
+ * filtros.
+ */
+export const produtoTemGrupo = (p: GuruProduto, ofertasComGrupo = 0) =>
+  ofertasComGrupo > 0 || (!!p.group_id && !p.exige_oferta_mapeada);
+
+/** A oferta já teve venda paga. Com o banco antigo, qualquer venda conta. */
+export const ofertaTeveVendaPaga = (o: OfertaDoCatalogo) => (o.vendas_pagas ?? o.vendas) > 0;
+
+/**
+ * O que a tela Produtos diz de um produto, contando as ofertas que ele VENDEU.
+ *
+ * `parcial`: só parte das ofertas vendidas tem grupo, e a venda das outras não
+ * libera nada. Acontece quando o produto não tem grupo próprio (a oferta sem
+ * grupo não tem para onde cair) ou exige oferta mapeada. Revisão de 15/09/2026:
+ * sem isto a lista mostrava "liberando" para um produto em que a cliente real
+ * da oferta sem grupo continuava sem acesso.
+ */
+export function situacaoDoProduto(
+  p: GuruProduto,
+  ofertas?: { comGrupo: readonly unknown[]; semGrupo: number },
+): { pronto: boolean; temGrupo: boolean; parcial: boolean } {
+  const comGrupo = ofertas?.comGrupo.length ?? 0;
+  const semGrupo = ofertas?.semGrupo ?? 0;
+  return {
+    pronto: produtoPronto(p, comGrupo),
+    temGrupo: produtoTemGrupo(p, comGrupo),
+    parcial: comGrupo > 0 && semGrupo > 0 && (!p.group_id || p.exige_oferta_mapeada),
+  };
+}
 
 export async function listarProdutos(): Promise<GuruProduto[]> {
   const { data, error } = await cal()
@@ -486,6 +529,19 @@ export interface PreviaDeAcesso {
   grupos: Array<{ id: string; nome: string }>;
   /** Produtos pagos que não liberam nada porque não têm grupo definido. */
   produtos_sem_grupo: string[];
+  /**
+   * Migração 20260915200000: os produtos em que LIGAR resolve. A venda tem grupo
+   * com tela (pela oferta ou pelo produto), está no prazo e sem direito
+   * revogado, e só falta o produto estar ligado em Plataformas, Produtos. Vazio
+   * com o banco antigo.
+   */
+  produtos_desligados: string[];
+  /**
+   * `produtos_sem_grupo` sem as vendas de `produtos_desligados`, recortado no
+   * banco por venda. Não se tira pelo nome aqui: há produtos com o mesmo nome no
+   * Guru e na Kirvano. Com o banco antigo vale `produtos_sem_grupo` inteira.
+   */
+  produtos_sem_grupo_definido: string[];
   /** Produtos pagos cujo prazo de acesso já acabou. */
   produtos_vencidos: string[];
   /** Produtos cujo direito já foi revogado nesta conta (não volta pelo envio). */
@@ -530,6 +586,8 @@ export async function previaDeAcesso(email: string): Promise<PreviaDeAcesso> {
     eh_membro_de_equipe: !!p.eh_membro_de_equipe,
     grupos: p.grupos ?? [],
     produtos_sem_grupo: p.produtos_sem_grupo ?? [],
+    produtos_desligados: p.produtos_desligados ?? [],
+    produtos_sem_grupo_definido: p.produtos_sem_grupo_definido ?? p.produtos_sem_grupo ?? [],
     produtos_vencidos: p.produtos_vencidos ?? [],
     produtos_revogados: p.produtos_revogados ?? [],
     modelo: p.modelo === 'ampliado' ? 'ampliado' : 'convite',
@@ -621,6 +679,18 @@ export interface OfertaDoCatalogo {
   ultima_venda: string | null;
   /** Grupo que esta oferta libera hoje, se algum. */
   group_id: string | null;
+  /**
+   * Vendas pagas desta oferta (migração 20260915200000). null com o banco
+   * antigo: quem lê cai para `vendas`.
+   */
+  vendas_pagas: number | null;
+  // ── Migração 20260915210000: a tabela de ofertas em Grupos de acesso ──
+  /** De qual plataforma é a oferta: 'guru' ou 'kirvano'. null com o banco antigo. */
+  origem?: string | null;
+  primeira_venda_paga?: string | null;
+  ultima_venda_paga?: string | null;
+  /** aaaa-mm-dd. Último dia de acesso de quem comprou (vale até o fim do dia). */
+  data_vencimento?: string | null;
 }
 
 /**
@@ -635,7 +705,89 @@ export async function listarOfertasDoCatalogo(): Promise<OfertaDoCatalogo[]> {
   const { data, error } = await (cal() as any).rpc('guru_ofertas_do_catalogo');
   if (error) throw error;
   return ((data ?? []) as OfertaDoCatalogo[])
-    .map((o) => ({ ...o, vendas: Number(o.vendas ?? 0) }));
+    .map((o) => ({
+      ...o,
+      vendas: Number(o.vendas ?? 0),
+      vendas_pagas: o.vendas_pagas == null ? null : Number(o.vendas_pagas),
+    }));
+}
+
+/** O efeito de salvar uma oferta, da RPC `guru_oferta_salvar`. */
+export interface PreviaDaOferta {
+  oferta_id: string;
+  nome: string;
+  produto_nome: string | null;
+  group_id: string | null;
+  data_vencimento: string | null;
+  vence_em: string | null;
+  ja_vencida: boolean;
+  muda_vencimento: boolean;
+  muda_grupo: boolean;
+  /** Vencimento ou grupo mudam: só então o acesso de quem comprou é recalculado. */
+  muda_acesso: boolean;
+  /** Contas que continuam com acesso, mas com fim mais cedo. */
+  contas_encurtam: number;
+  /** O fim mais próximo entre as contas que encurtam. */
+  primeiro_corte_em: string | null;
+  /** Contas sem acesso hoje por esta oferta que passam a ter. */
+  contas_voltam: number;
+  /** Pessoas com venda paga desta oferta, com ou sem conta. */
+  compradores: number;
+  /** Das de cima, as que pela data nova não têm acesso por esta oferta. */
+  compradores_sem_acesso_pela_data: number;
+  /** Vendas pagas depois do vencimento: pagaram e não vão ter acesso. */
+  vendas_depois_do_vencimento: number;
+  contas_com_acesso_hoje: number;
+  /** Contas que ficam sem o grupo desta oferta no momento em que salvar. */
+  contas_perdem_agora: number;
+  simulado: boolean;
+  resultado: { direitos_alterados: number; contas_sincronizadas: number } | null;
+}
+
+/**
+ * Grupo e vencimento de UMA oferta.
+ *
+ * Com `simular` (padrão) não grava: devolve o efeito, que a tela mostra antes
+ * de liberar o Salvar. Sem, grava, recalcula o fim do acesso de quem já
+ * comprou e ressincroniza as contas (migração 20260915210000).
+ */
+export async function salvarOferta(
+  ofertaId: string,
+  campos: { group_id: string | null; data_vencimento: string | null },
+  simular = true,
+): Promise<PreviaDaOferta> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('guru_oferta_salvar', {
+    p_oferta_id: ofertaId,
+    p_group_id: campos.group_id,
+    p_data_vencimento: campos.data_vencimento,
+    p_simular: simular,
+  });
+  if (error) throw error;
+  const p = (data ?? {}) as Partial<PreviaDaOferta>;
+  const n = (v: unknown) => Number(v ?? 0);
+  return {
+    oferta_id: p.oferta_id ?? ofertaId,
+    nome: p.nome ?? ofertaId,
+    produto_nome: p.produto_nome ?? null,
+    group_id: p.group_id ?? null,
+    data_vencimento: p.data_vencimento ?? null,
+    vence_em: p.vence_em ?? null,
+    ja_vencida: !!p.ja_vencida,
+    muda_vencimento: !!p.muda_vencimento,
+    muda_grupo: !!p.muda_grupo,
+    muda_acesso: p.muda_acesso == null ? !!p.muda_vencimento || !!p.muda_grupo : !!p.muda_acesso,
+    contas_encurtam: n(p.contas_encurtam),
+    primeiro_corte_em: p.primeiro_corte_em ?? null,
+    contas_voltam: n(p.contas_voltam),
+    compradores: n(p.compradores),
+    compradores_sem_acesso_pela_data: n(p.compradores_sem_acesso_pela_data),
+    vendas_depois_do_vencimento: n(p.vendas_depois_do_vencimento),
+    contas_com_acesso_hoje: n(p.contas_com_acesso_hoje),
+    contas_perdem_agora: n(p.contas_perdem_agora),
+    simulado: p.simulado !== false,
+    resultado: p.resultado ?? null,
+  };
 }
 
 /**

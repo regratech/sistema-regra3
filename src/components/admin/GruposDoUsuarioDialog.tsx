@@ -85,7 +85,13 @@ export default function GruposDoUsuarioDialog({
     try {
       await definirDataFim(userId, v.group_id, dia);
       recarregar();
-      toast.success(dia ? `Vale até ${format(parseISO(dia), 'dd/MM/yyyy')}` : 'Passou a não expirar');
+      // A linha de compra vira manual ao receber prazo escolhido aqui: dizer,
+      // senão o selo "Compra" some sem explicação.
+      toast.success(dia ? `Vale até ${format(parseISO(dia), 'dd/MM/yyyy')}` : 'Passou a não expirar', {
+        description: v.origem === 'guru'
+          ? 'O prazo passou a ser manual e não segue mais o vencimento da oferta. Só compras feitas depois desta mudança podem ampliá-lo.'
+          : undefined,
+      });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao mudar o prazo');
     }

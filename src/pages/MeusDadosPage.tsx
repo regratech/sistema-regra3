@@ -11,6 +11,31 @@ import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
 import InfoDica from '@/components/InfoDica';
 import { useAcesso } from '@/hooks/use-acesso';
+import { diasDeCalendarioAte, listarMeuAcesso } from '@/lib/permissoes';
+import { diaEmSP, diaNaTela } from '@/lib/ofertas';
+
+/**
+ * O prazo de um produto: até quando vale, sem prazo, ou quando venceu. O dia é
+ * o de Brasília, como o vencimento é gravado (fim do dia), seja qual for o fuso
+ * do aparelho.
+ */
+function PrazoDoAcesso({ fim, vigente }: { fim: string | null; vigente: boolean }) {
+  if (!vigente) {
+    return <span className="text-[13px] text-destructive">Venceu em {diaNaTela(diaEmSP(fim))}</span>;
+  }
+  if (!fim) return <span className="text-[13px] text-muted-foreground">Sem prazo</span>;
+  const dias = diasDeCalendarioAte(fim);
+  const perto = dias <= 7;
+  return (
+    <span className={`inline-flex items-center gap-1.5 text-[13px] ${
+      perto ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-muted-foreground'
+    }`}>
+      <CalendarDays className="h-3.5 w-3.5" />
+      Vale até {diaNaTela(diaEmSP(fim))}
+      {perto && ` · ${dias <= 0 ? 'vence hoje' : dias === 1 ? 'amanhã' : `faltam ${dias} dias`}`}
+    </span>
+  );
+}
 
 export default function MeusDadosPage() {
   const { user } = useAuth();
@@ -42,11 +67,19 @@ export default function MeusDadosPage() {
   const inited = useRef(false);
   useEffect(() => {
     if (profile !== undefined && !inited.current) {
-      setName(profile?.name || ((user!.user_metadata as any)?.nome ?? ''));
+      setName(profile?.name || ((user!.user_metadata as { nome?: string } | undefined)?.nome ?? ''));
       if (profile?.avatar_url) setAvatarUrl(profile.avatar_url);
       inited.current = true;
     }
   }, [profile, user]);
+
+  // Os produtos comprados e o prazo de cada um. `null` = banco ainda sem a
+  // função: a seção cai na lista de grupos, como era antes.
+  const { data: meuAcesso = null } = useQuery({
+    queryKey: ['meu-acesso', user?.id],
+    enabled: !!user && !acesso.isAdmin,
+    queryFn: listarMeuAcesso,
+  });
 
   const displayName = name || (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || 'Usuário';
   const initial = displayName.charAt(0).toUpperCase();
@@ -195,23 +228,42 @@ export default function MeusDadosPage() {
               <Label className="mb-2 flex items-center gap-2 text-muted-foreground">
                 <KeyRound className="h-4 w-4" /> Meu acesso
                 <InfoDica rotulo="Sobre: meu acesso">
-                  Cada produto que você contrata libera um conjunto de telas. O
-                  que você enxerga é a soma de todos eles. Um produto com prazo
-                  deixa de valer no dia seguinte ao vencimento. Os outros
-                  continuam.
+                  Aqui estão os produtos que você comprou e até quando cada um
+                  vale. Cada produto libera um conjunto de telas, e o que você
+                  enxerga é a soma de todos eles. Um produto com prazo deixa de
+                  valer no dia seguinte ao vencimento. Os outros continuam.
                 </InfoDica>
               </Label>
 
-              {acesso.grupos.length === 0 ? (
+              {meuAcesso ? (
+                // O produto comprado e a data (pedido do dono em 16/09/2026).
+                meuAcesso.length === 0 ? (
+                  <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                    Nenhum produto liberado. Fale com a Regra 3.
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-2">
+                    {meuAcesso.map((item) => (
+                      <div key={`${item.tipo}-${item.nome ?? ''}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-input bg-muted/40 px-3 py-2">
+                        <span className={`text-sm ${item.vigente ? 'text-foreground' : 'text-muted-foreground'}`}>
+                          {item.tipo === 'manual' ? 'Acesso liberado pela Regra 3' : item.nome}
+                        </span>
+                        <PrazoDoAcesso fim={item.fim} vigente={item.vigente} />
+                      </div>
+                    ))}
+                  </div>
+                )
+              ) : acesso.grupos.length === 0 ? (
                 <div className="rounded-md border border-input bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
                   Nenhum produto liberado. Fale com a Regra 3.
                 </div>
               ) : (
+                // Banco ainda sem a função da migração 20260916100000: o jeito
+                // antigo, pelos grupos.
                 <div className="flex flex-col gap-2">
                   {acesso.grupos.map((g) => {
-                    const dias = g.expira_em
-                      ? Math.ceil((new Date(g.expira_em).getTime() - Date.now()) / 86_400_000)
-                      : null;
+                    const dias = g.expira_em ? diasDeCalendarioAte(g.expira_em) : null;
                     const perto = dias !== null && dias <= 7;
                     return (
                       <div key={g.id}

@@ -18,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 export default function CampoData({
   valor, onChange, className, title = 'Data', placeholder = 'Data', compacto = true,
+  disabled = false, fecharAoEscolher = false,
 }: {
   /** aaaa-mm-dd. Vazio = sem data. */
   valor: string;
@@ -27,20 +28,32 @@ export default function CampoData({
   placeholder?: string;
   /** Celular: só o ícone. O rótulo volta a partir do `sm:`. */
   compacto?: boolean;
+  disabled?: boolean;
+  /**
+   * Fecha o calendário ao escolher (dia, Hoje ou Limpar). Para quem GRAVA na
+   * hora, como a tabela de ofertas: com o calendário aberto, cada clique de
+   * correção seria uma gravação a mais.
+   */
+  fecharAoEscolher?: boolean;
 }) {
   const [aberto, setAberto] = React.useState(false);
   const preenchido = !!valor;
   const rotulo = preenchido ? format(parseISO(valor), 'dd/MM/yyyy', { locale: ptBR }) : placeholder;
+  const escolher = (iso: string) => {
+    if (fecharAoEscolher) setAberto(false);
+    onChange(iso);
+  };
 
   return (
-    <Popover open={aberto} onOpenChange={setAberto}>
+    <Popover open={aberto && !disabled} onOpenChange={(v) => setAberto(v && !disabled)}>
       <PopoverTrigger asChild>
         <button
           type="button"
+          disabled={disabled}
           title={preenchido ? `${title}: ${rotulo}` : title}
           className={cn(
             'glass-input flex min-w-0 items-center gap-2 rounded-lg py-2 text-[13.5px] font-medium text-foreground transition-colors',
-            'focus:outline-none focus:ring-2 focus:ring-primary/30',
+            'focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-60',
             compacto ? 'justify-center gap-1 px-2 sm:justify-between sm:gap-2 sm:px-3' : 'justify-between px-3',
             // Preenchido acende a borda — mesmo sinal dos filtros. O `!` é
             // preciso porque `.glass-input` vem depois das utilitárias.
@@ -72,9 +85,15 @@ export default function CampoData({
           locale={ptBR}
           selected={valor ? parseISO(valor) : undefined}
           defaultMonth={valor ? parseISO(valor) : undefined}
-          // Não fecha ao escolher: o calendário só some com clique fora (ou
-          // Esc). Fechar sozinho obrigava a reabrir para corrigir um dia errado.
-          onSelect={(d) => onChange(d ? format(d, 'yyyy-MM-dd') : '')}
+          // Por padrão não fecha ao escolher: o calendário só some com clique
+          // fora (ou Esc), porque fechar sozinho obrigava a reabrir para
+          // corrigir um dia errado. Quem grava na hora pede `fecharAoEscolher`.
+          //
+          // `required` nesse caso: sem ele, clicar no dia já marcado DESMARCA
+          // e apagava a data gravada de quem só abriu para conferir. Para
+          // tirar a data, o Limpar.
+          required={fecharAoEscolher}
+          onSelect={(d) => escolher(d ? format(d, 'yyyy-MM-dd') : '')}
         />
         {/* "Limpar" sempre visível (mesmo sem data escolhida): quem abre o
             calendário por engano precisa de uma saída óbvia — no filtro de
@@ -83,7 +102,7 @@ export default function CampoData({
           {/* "Hoje" em todo calendário do app — aqui ele escolhe o dia de hoje. */}
           <button
             type="button"
-            onClick={() => onChange(format(new Date(), 'yyyy-MM-dd'))}
+            onClick={() => escolher(format(new Date(), 'yyyy-MM-dd'))}
             className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-semibold text-primary transition-colors hover:bg-primary/10"
           >
             <CalendarDays className="h-3.5 w-3.5" /> Hoje
@@ -91,7 +110,7 @@ export default function CampoData({
           {preenchido && <span className="min-w-0 flex-1 truncate text-center text-[12px] text-muted-foreground">{rotulo}</span>}
           <button
             type="button"
-            onClick={() => onChange('')}
+            onClick={() => escolher('')}
             disabled={!preenchido}
             className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12.5px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
           >

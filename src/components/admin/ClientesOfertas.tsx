@@ -12,7 +12,7 @@
 // Paginado e ordenado NO BANCO. São milhares de linhas aprovadas e a API REST
 // do Supabase corta em 1000 por padrão sem avisar — ordenar no navegador
 // ordenaria só a página visível.
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useQuery, keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import {
@@ -20,10 +20,12 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InfoDica from '@/components/InfoDica';
 import CampoBusca from '@/components/CampoBusca';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import BotaoBuscarVendas from '@/components/admin/BotaoBuscarVendas';
+import { useIsMobile } from '@/hooks/use-mobile';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu';
@@ -102,10 +104,37 @@ function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso)
     case 'sem_grupo':
       // Hoje (15/09/2026) nenhum produto está ligado a grupo, então TODO envio
       // cai aqui. Sem dizer onde se resolve, o bloqueio parece defeito.
+      if (previa.produtos_desligados.length > 0) return 'Para ligar, use a chave de cada produto em Plataformas, Produtos.';
+      if (!previa.produtos_sem_grupo_definido.length
+          && (previa.produtos_vencidos.length || previa.produtos_revogados.length)) {
+        return 'O vencimento de cada oferta se define em Grupos de acesso, Ofertas.';
+      }
       return 'O grupo de cada produto se define em Plataformas, Produtos.';
     default:
       return null;
   }
+}
+
+/**
+ * A frase principal de cada motivo. Só o `sem_grupo` muda conforme o caso: com
+ * produto que já tem grupo e está desligado, "nenhum produto está ligado a um
+ * grupo" contradizia o que o admin acabou de fazer (caso de 15/09/2026, oferta
+ * ligada a grupo com o produto desligado).
+ */
+function mensagemDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso): string {
+  const desligados = previa.produtos_desligados;
+  if (motivo !== 'sem_grupo') return MENSAGEM_DO_MOTIVO[motivo];
+  // Tudo o que a pessoa comprou tem grupo, mas venceu ou foi revogado. Com o
+  // vencimento por oferta (migração 20260915210000) este passa a ser um caso
+  // comum, e "nenhum produto está ligado a um grupo" mandaria definir grupo.
+  if (!desligados.length && !previa.produtos_sem_grupo_definido.length
+      && (previa.produtos_vencidos.length || previa.produtos_revogados.length)) {
+    return 'As compras desta pessoa já venceram ou tiveram o acesso revogado, então ela entraria sem ver nada.';
+  }
+  if (!desligados.length) return MENSAGEM_DO_MOTIVO[motivo];
+  return desligados.length === 1
+    ? `O produto ${desligados[0]} já tem grupo de acesso, mas está desligado, então a compra não libera nenhuma tela. Ligue o produto e tente de novo.`
+    : `Os produtos ${resumirNomes(desligados)} já têm grupo de acesso, mas estão desligados, então as compras não liberam nenhuma tela. Ligue os produtos e tente de novo.`;
 }
 
 /**
@@ -184,6 +213,10 @@ function PreviaDoEnvio({
   // Os motivos que valem para o aviãozinho, que pede sempre o "automatico".
   const motivos = motivosQueTravam('automatico', previa.motivos_bloqueio);
   const bloqueado = !endereco.ok || previa.bloqueado || motivos.length > 0;
+  // Sem os desligados em que ligar resolve, que ganham linha própria. O recorte
+  // vem pronto do banco, por venda: tirar pelo nome aqui escondia um produto
+  // homônimo de outra plataforma que de fato não tem grupo.
+  const semGrupo = previa.produtos_sem_grupo_definido;
 
   // Com o envio bloqueado, "vai receber" seria mentira: fica só o estado da conta.
   const estado = !previa.tem_conta
@@ -213,7 +246,7 @@ function PreviaDoEnvio({
             const extra = complementoDoMotivo(m, previa);
             return (
               <p key={m}>
-                {MENSAGEM_DO_MOTIVO[m]}
+                {mensagemDoMotivo(m, previa)}
                 {extra && <span className="block text-[12px] opacity-90">{extra}</span>}
               </p>
             );
@@ -261,11 +294,15 @@ function PreviaDoEnvio({
               {/* Só a conta que vai nascer agora certamente não tem grupo
                   nenhum. A que já existe pode ter grupo posto à mão, então a
                   frase fala só do que as compras dão. */}
-              {previa.tem_senha
-                ? 'Nenhum produto que a pessoa comprou tem grupo definido: o e-mail não libera acesso novo.'
+              {/* Com produto desligado, "não tem grupo definido" desmentia o
+                  grupo que o admin pôs; a frase passa a falar do que falta. */}
+              {`${previa.produtos_desligados.length > 0
+                ? 'Nenhum produto que a pessoa comprou está ligado e com grupo definido'
+                : 'Nenhum produto que a pessoa comprou tem grupo definido'}${previa.tem_senha
+                ? ': o e-mail não libera acesso novo.'
                 : previa.tem_conta
-                  ? 'Nenhum produto que a pessoa comprou tem grupo definido: as compras não liberam acesso a nenhuma tela.'
-                  : 'Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.'}
+                  ? ': as compras não liberam acesso a nenhuma tela.'
+                  : ': a pessoa vai entrar sem acesso a nenhuma tela.'}`}
             </Aviso>
           )}
           {/* Para quem já tem conta, o que muda de verdade: as telas que ela
@@ -280,11 +317,14 @@ function PreviaDoEnvio({
 
       {/* O detalhe do que NÃO libera fica miúdo: é o que o admin precisa para
           corrigir (em Plataformas, Produtos), não para decidir o envio. */}
-      {(previa.produtos_sem_grupo.length > 0 || previa.produtos_vencidos.length > 0
-        || previa.produtos_revogados.length > 0) && (
+      {(semGrupo.length > 0 || previa.produtos_desligados.length > 0
+        || previa.produtos_vencidos.length > 0 || previa.produtos_revogados.length > 0) && (
         <div className="space-y-0.5 text-[12px] text-muted-foreground">
-          {previa.produtos_sem_grupo.length > 0 && (
-            <p>Sem grupo definido: {resumirNomes(previa.produtos_sem_grupo)}.</p>
+          {semGrupo.length > 0 && (
+            <p>Sem grupo definido: {resumirNomes(semGrupo)}.</p>
+          )}
+          {previa.produtos_desligados.length > 0 && (
+            <p>Com grupo, mas desligado: {resumirNomes(previa.produtos_desligados)}.</p>
           )}
           {previa.produtos_vencidos.length > 0 && (
             <p>Prazo de acesso vencido: {resumirNomes(previa.produtos_vencidos)}.</p>
@@ -314,6 +354,98 @@ const dia = (iso: string | null) => {
   if (!iso) return '';
   try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return ''; }
 };
+
+/**
+ * O e-mail com um ponto de quebra antes do @. Na tabela do computador nada é
+ * cortado, e sem isto um endereço comprido quebrava no meio do nome da pessoa.
+ */
+function EmailQuebravel({ email }: { email: string | null }) {
+  if (!email) return null;
+  const arroba = email.indexOf('@');
+  if (arroba <= 0) return <>{email}</>;
+  return <>{email.slice(0, arroba)}<wbr />{email.slice(arroba)}</>;
+}
+
+/** Uma informação do pop-up: rótulo pequeno em cima, valor embaixo. */
+function Campo({ rotulo, children }: { rotulo: string; children: React.ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{rotulo}</dt>
+      <dd className="mt-0.5 text-[13.5px] text-foreground [overflow-wrap:anywhere]">{children || 'Sem informação'}</dd>
+    </div>
+  );
+}
+
+/**
+ * As informações de uma linha, sem corte. Servem ao pop-up (computador) e à
+ * linha aberta do celular, para os dois mostrarem a mesma coisa.
+ *
+ * `noCelular`: a linha aberta fica debaixo do nome truncado, então o e-mail
+ * entra inteiro; e a conta no Regra+ já está na coluna do lado, não repete.
+ */
+function DadosDoCliente({ linha, noCelular = false }: { linha: ClienteOferta; noCelular?: boolean }) {
+  return (
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+      {noCelular && (
+        <div className="col-span-2">
+          <Campo rotulo="E-mail">{linha.email}</Campo>
+        </div>
+      )}
+      <div className="col-span-2">
+        <Campo rotulo="Telefone">{formatarTelefone(linha.telefone)}</Campo>
+      </div>
+      <div className="col-span-2">
+        <Campo rotulo="Produto">{linha.produto_nome}</Campo>
+      </div>
+      <div className="col-span-2">
+        <Campo rotulo="Oferta">{linha.oferta_nome}</Campo>
+      </div>
+      {/* Sem o valor (pedido do dono em 16/09/2026): na venda da Kirvano ele
+          saía "Sem informação". */}
+      <Campo rotulo="Origem">{nomeDaOrigem(linha.origem)}</Campo>
+      <Campo rotulo="Compra">{dia(linha.comprada_em)}</Campo>
+      <Campo rotulo="Inscrição">{dia(linha.cadastro_guru)}</Campo>
+      {!noCelular && <Campo rotulo="Conta no Regra+">{linha.tem_conta ? 'Sim' : 'Não'}</Campo>}
+      <Campo rotulo="E-mail de acesso">
+        {linha.email_enviado_em ? `Enviado em ${dia(linha.email_enviado_em)}` : 'Nunca enviado'}
+      </Campo>
+    </dl>
+  );
+}
+
+/**
+ * Tudo o que a linha tem, sem corte, no computador: um clique na linha abre
+ * isto (pedido do dono em 15/09/2026). No celular a linha abre embaixo dela
+ * mesma, com as mesmas informações (pedido de 16/09/2026).
+ */
+function DetalheDoCliente({ linha, onOpenChange }: {
+  linha: ClienteOferta | null;
+  onOpenChange: (aberto: boolean) => void;
+}) {
+  return (
+    <Dialog open={!!linha} onOpenChange={onOpenChange}>
+      {/* O foco vai para a própria caixa, e não para o X: sem foco nenhum lá
+          dentro, o Radix não prendia o Tab e ele saía para o Enviar da linha
+          que ficou atrás do pop-up. */}
+      <DialogContent className="overflow-y-auto focus:outline-none sm:max-w-lg" onOpenAutoFocus={(ev) => {
+        ev.preventDefault();
+        (ev.currentTarget as HTMLElement | null)?.focus();
+      }}>
+        {linha && (
+          <>
+            <DialogHeader className="pr-6 text-left">
+              <DialogTitle className="[overflow-wrap:anywhere]">{linha.nome || 'Cliente sem nome'}</DialogTitle>
+              <DialogDescription className="[overflow-wrap:anywhere]">
+                {linha.email || 'Sem e-mail'}
+              </DialogDescription>
+            </DialogHeader>
+            <DadosDoCliente linha={linha} />
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 const CABECALHO =
   'border-b border-border bg-muted/50 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground';
@@ -441,6 +573,19 @@ export default function ClientesOfertas() {
    * errado numa lista de milhares de linhas não tem desfazer.
    */
   const [enviarPara, setEnviarPara] = useState<ClienteOferta | null>(null);
+  /** A linha aberta no pop-up de detalhes (computador). */
+  const [detalhe, setDetalhe] = useState<ClienteOferta | null>(null);
+  /**
+   * A linha aberta embaixo dela mesma (celular). No celular só cabem nome,
+   * Regra+ e Enviar (pedido do dono em 16/09/2026); o resto aparece ao abrir.
+   * Uma por vez: duas abertas empurram a lista para longe.
+   */
+  const celular = useIsMobile();
+  const [aberta, setAberta] = useState<string | null>(null);
+  const abrirLinha = (l: ClienteOferta) => {
+    if (celular) setAberta((a) => (a === l.transacao_id ? null : l.transacao_id));
+    else setDetalhe(l);
+  };
   const [enviando, setEnviando] = useState<string | null>(null);
   const qc = useQueryClient();
 
@@ -563,12 +708,14 @@ export default function ClientesOfertas() {
       {/* O contador é indivisível (`shrink-0 whitespace-nowrap`): sem isso ele
           era o primeiro a ser espremido quando faltava espaço, e colado na
           borda direita era o primeiro a ser cortado. */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* No celular, busca, Origem e o ícone de atualizar dividem a primeira
+          linha (pedido do dono em 15/09/2026) e o contador desce sozinho. */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:flex sm:flex-wrap">
         <CampoBusca
           value={busca}
           onChange={(v) => { setBusca(v); setPagina(0); }}
           placeholder="Buscar por nome, e-mail, telefone, produto ou oferta..."
-          className="min-w-[220px] flex-1 sm:max-w-96"
+          className="sm:min-w-[220px] sm:max-w-96 sm:flex-1"
         />
         {/* O filtro de plataforma fica À VISTA, e não só no cabeçalho da coluna
             Origem: no celular a coluna some e o filtro sumia junto. É o mesmo
@@ -579,15 +726,20 @@ export default function ClientesOfertas() {
           valores={origem ? [origem] : []}
           onChange={(v) => { setOrigem((v.slice(-1)[0] ?? '') as '' | Origem); setPagina(0); }}
           rotuloTodos="Origem"
+          // A opção que limpa se chama "Todos" (pedido do dono em 16/09/2026).
+          rotuloOpcaoTodos="Todos"
           title="Filtrar pela plataforma onde a pessoa comprou"
-          className="sm:w-32"
+          // Largura fixa também no celular, do tamanho do "Kirvano" (o nome
+          // mais comprido): com a largura vinda do texto, escolher Guru
+          // encolhia o botão e a busca ao lado mudava de tamanho (16/09/2026).
+          className="w-28 sm:w-32"
         />
-        <BotaoBuscarVendas />
+        <BotaoBuscarVendas compacto />
         {!!total && (
           // `ml-auto` empurra para a direita; `shrink-0 whitespace-nowrap`
           // garante que ele não é espremido nem quebrado ao chegar lá — sem os
           // dois, colado na borda, era o primeiro a ser cortado.
-          <span className="ml-auto shrink-0 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">
+          <span className="col-span-3 shrink-0 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
             {total.toLocaleString('pt-BR')} {total === 1 ? 'compra aprovada' : 'compras aprovadas'}
           </span>
         )}
@@ -603,65 +755,83 @@ export default function ClientesOfertas() {
         </p>
       )}
 
-      {/* `table-fixed` + largura em % no próprio `<th>`: a tabela passa a valer
-          exatamente a largura do pai em qualquer tela, e a rolagem lateral
-          deixa de existir por construção. Com a largura vindo do conteúdo, ela
-          pedia ~1140px e o container nunca dá mais que 1138 — numa janela de
-          1100 sobram 975, e a última coluna saía da tela.
+      {/* Duas regras de largura, uma por tela.
+
+          Celular: `table-fixed` com largura em % no `<th>`. São só três
+          colunas (Nome, Regra+ e Enviar) e elas somam 100%: a tabela vale a
+          largura da tela e não rola para o lado.
+
+          Do `md` para cima: `table-auto` e NADA cortado (pedido do dono em
+          16/09/2026, "conseguir ver completo as infos"). Datas, telefone,
+          origem e as duas colunas de ação não quebram e ficam do tamanho
+          delas; nome, e-mail, produto e oferta quebram linha e dividem o que
+          sobra na proporção do texto de cada um. Antes a largura era em % fixo
+          com o texto cortado em uma ou duas linhas; a largura pelo conteúdo
+          tinha sido abandonada porque, com o texto sem quebrar, a tabela
+          pedia ~1140px. Quebrando, o mínimo dela fica bem abaixo disso.
 
           Largura no `<th>` e não em `<colgroup>` porque aqui as colunas somem
           por breakpoint: o `<col>` não some junto com o `hidden` da célula e o
           mapeamento coluna→célula desanda. */}
       <div className="overflow-x-auto rounded-xl border border-border">
-        <table className="w-full table-fixed text-sm">
+        <table className="w-full table-fixed text-sm md:table-auto">
           <thead>
             <tr className={CABECALHO}>
               <Th campo="compra" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="hidden w-[12%] whitespace-nowrap md:table-cell xl:w-[10%]">Compra</Th>
+                className="hidden whitespace-nowrap md:table-cell">Compra</Th>
+              {/* Inscrição só do lg: num tablet (768px) os 90px dela deixavam o
+                  produto com 130px e até sete linhas. Ela continua no pop-up. */}
               <Th campo="inscricao" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="hidden w-[12%] whitespace-nowrap md:table-cell xl:w-[10%]">Inscrição</Th>
-              {/* As larguras abaixo foram REBALANCEADAS para a coluna Origem
-                  caber: as somas por breakpoint continuam as mesmas de antes
-                  (106% no celular, 104% no md e 102% no xl). Acrescentar 6%
-                  sem tirar de ninguém empurraria a última coluna para fora da
-                  tela, que foi o defeito que a largura fixa resolveu.
-                  No md: Nome 24 → 23, Telefone 14 → 11 e Produto 24 → 22.
-                  No xl: Produto 16 → 15, E-mail 15 → 13 e Oferta 12 → 9. */}
+                className="hidden whitespace-nowrap lg:table-cell">Inscrição</Th>
+              {/* No celular são só três colunas (Nome, Regra+ e Enviar) e elas
+                  somam 100%. Produto saiu de lá: com ele os rótulos Regra+ e
+                  Enviar ficavam um em cima do outro. */}
               <Th campo="nome" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="w-[40%] md:w-[23%] xl:w-[13%]">Nome</Th>
-              <Th className="hidden w-[13%] xl:table-cell">E-mail</Th>
-              <Th className="hidden w-[11%] whitespace-nowrap md:table-cell">Telefone</Th>
+                className="w-[48%] whitespace-nowrap md:w-auto xl:w-[12%]">Nome</Th>
+              {/* E-mail e telefone numa coluna só. Com tudo inteiro (sem
+                  cortar), os 130px do telefone numa coluna própria faziam o
+                  e-mail quebrar em até cinco linhas. Abaixo do xl os dois
+                  ficam debaixo do nome. */}
+              <Th className="hidden whitespace-nowrap xl:table-cell xl:w-[17%]">Contato</Th>
               <Th campo="produto" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="w-[40%] md:w-[22%] xl:w-[15%]">Produto</Th>
+                className="hidden whitespace-nowrap md:table-cell xl:w-[18%]">Produto</Th>
               <Th campo="oferta" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="hidden w-[9%] xl:table-cell">Oferta</Th>
+                className="hidden whitespace-nowrap xl:table-cell xl:w-[18%]">Oferta</Th>
               {/* Origem fecha o bloco do que foi comprado (Produto, Oferta,
                   Origem) e deixa Regra+ e Enviar juntas no fim, que são as duas
                   de ação. Não ordena: ordenar por plataforma não responde
                   pergunta nenhuma. O filtro dela mora na barra de cima, à vista
-                  também no celular, onde a coluna some e a origem vai para a
-                  terceira linha do cartão. */}
-              <Th className="hidden w-[6%] whitespace-nowrap md:table-cell">Origem</Th>
+                  também no celular, onde a coluna some e a origem aparece ao
+                  abrir a linha. */}
+              <Th className="hidden whitespace-nowrap md:table-cell">Origem</Th>
               <FiltroDaColuna
                 rotulo="Regra+"
                 opcoes={[{ value: 'sim', label: 'Sim' }, { value: 'nao', label: 'Não' }]}
                 valor={conta}
                 onChange={(v) => { setConta(v as '' | 'sim' | 'nao'); setPagina(0); }}
-                className="w-[12%] whitespace-nowrap md:w-[10%] xl:w-[8%]"
+                className="w-[26%] whitespace-nowrap md:w-auto"
               />
-              {/* 14% no celular: com 10% o rótulo "Enviar" mais a seta de
-                  ordenação não cabiam na célula e escapavam pela direita — a
-                  única coisa que ainda saía da tela nesta tabela. */}
+              {/* 26% no celular: o rótulo "Enviar" mais a seta de ordenação
+                  precisam de uns 70px, e com menos escapavam pela direita (em 320px, 26% dá 75px). */}
               <Th campo="email" atual={campo} asc={asc} onOrdenar={ordenar}
-                className="w-[14%] whitespace-nowrap md:w-[8%] xl:w-[7%]">Enviar</Th>
+                className="w-[26%] whitespace-nowrap md:w-auto">Enviar</Th>
             </tr>
           </thead>
           <tbody>
             {linhas.map((l) => (
               // A chave é a transação: o mesmo cliente repete de propósito, uma
               // linha por oferta comprada.
-              <tr key={l.transacao_id}
-                className="border-b border-border/60 transition-colors last:border-0 hover:bg-primary/[0.03]">
+              <Fragment key={l.transacao_id}>
+              <tr
+                onClick={() => abrirLinha(l)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirLinha(l); } }}
+                tabIndex={0}
+                title={celular ? undefined : 'Ver os dados completos'}
+                aria-expanded={celular ? aberta === l.transacao_id : undefined}
+                className={cn(
+                  'cursor-pointer border-b border-border/60 transition-colors last:border-0 hover:bg-primary/[0.03] focus:outline-none focus-visible:bg-primary/[0.05]',
+                  celular && aberta === l.transacao_id && 'border-b-0 bg-primary/[0.04]',
+                )}>
                 {/* A data da COMPRA é a que sempre existe, e é por ela que a
                     lista abre ordenada — "quem comprou por último" é a pergunta
                     do dia. A inscrição pode estar vazia: ela vem do cadastro do
@@ -669,52 +839,75 @@ export default function ClientesOfertas() {
                 <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top tabular-nums text-foreground md:table-cell">
                   {dia(l.comprada_em)}
                 </td>
-                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top tabular-nums text-muted-foreground md:table-cell">
+                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top tabular-nums text-muted-foreground lg:table-cell">
                   {dia(l.cadastro_guru)}
                 </td>
                 <td className="px-2 py-2.5 sm:px-3 align-top">
-                  <span className="block truncate font-medium text-foreground" title={l.nome ?? ''}>
-                    {l.nome || ''}
-                  </span>
-                  {/* O e-mail volta para debaixo do nome quando a coluna dele
-                      sai — mesmo arranjo da lista de clientes das plataformas. */}
-                  <span className="block truncate text-[11.5px] text-muted-foreground xl:hidden"
-                    title={l.email ?? ''}>
-                    {l.email || ''}
-                  </span>
-                  {/* No celular, data da compra, telefone e origem viram a
-                      terceira linha do cartão. Juntos na MESMA linha para não
-                      virar quatro — e é a data da compra, não a de inscrição,
-                      porque essa sempre existe. */}
-                  <span className="block truncate text-[11.5px] tabular-nums text-muted-foreground md:hidden">
-                    {dia(l.comprada_em)} · {formatarTelefone(l.telefone) || 'sem telefone'}
-                    {' · '}{nomeDaOrigem(l.origem)}
+                  <span className="flex items-start gap-1.5">
+                    {/* A seta só existe no celular: é o sinal de que a linha
+                        abre. No computador o clique abre o pop-up. */}
+                    <ChevronRight aria-hidden className={cn(
+                      'mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform md:hidden',
+                      aberta === l.transacao_id && 'rotate-90',
+                    )} />
+                    <span className="min-w-0 flex-1">
+                      {/* Aberta, o nome quebra em vez de cortar: no celular não
+                          há pop-up nem `title` que o toque mostre, e era o único
+                          lugar em que o nome inteiro não aparecia. */}
+                      {/* Do md para cima nada é cortado (16/09/2026). */}
+                      <span className={cn(
+                        'block font-medium text-foreground',
+                        celular && aberta === l.transacao_id
+                          ? '[overflow-wrap:anywhere]'
+                          : 'truncate md:min-w-[9rem] md:overflow-visible md:whitespace-normal md:break-words',
+                      )} title={l.nome ?? ''}>
+                        {l.nome || ''}
+                      </span>
+                      {/* O e-mail volta para debaixo do nome quando a coluna dele
+                          sai, mesmo arranjo da lista de clientes das plataformas. */}
+                      <span className="block truncate text-[11.5px] text-muted-foreground md:overflow-visible md:whitespace-normal md:[overflow-wrap:anywhere] xl:hidden"
+                        title={l.email ?? ''}>
+                        <EmailQuebravel email={l.email} />
+                      </span>
+                      {/* E o telefone também, entre o md e o xl. */}
+                      {l.telefone && (
+                        <span className="hidden whitespace-nowrap text-[11.5px] tabular-nums text-muted-foreground md:block xl:hidden">
+                          {formatarTelefone(l.telefone)}
+                        </span>
+                      )}
+                    </span>
                   </span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 align-top text-muted-foreground xl:table-cell">
-                  <span className="block truncate" title={l.email ?? ''}>{l.email || ''}</span>
+                  {/* Largura mínima: o e-mail comum cabe em uma linha e o
+                      comprido quebra antes do @, não no meio do nome. */}
+                  {/* Fonte menor que a do nome (pedido do dono em 16/09/2026),
+                      no tamanho da oferta. */}
+                  <span className="block min-w-[12rem] text-[12px] leading-[15px] [overflow-wrap:anywhere]">
+                    <EmailQuebravel email={l.email} />
+                  </span>
+                  {l.telefone && (
+                    <span className="mt-0.5 block whitespace-nowrap text-[11.5px] leading-[14px] tabular-nums">
+                      {formatarTelefone(l.telefone)}
+                    </span>
+                  )}
                 </td>
-                <td className="hidden whitespace-nowrap px-2 py-2.5 sm:px-3 align-top tabular-nums text-muted-foreground md:table-cell">
-                  {formatarTelefone(l.telefone) || ''}
-                </td>
-                <td className="px-2 py-2.5 sm:px-3 align-top">
-                  {/* Duas linhas porque o que distingue um produto do outro mora
-                      no FIM da string — o ano, o lote, o BLACK. Os campeões de
-                      venda compartilham os primeiros ~40 caracteres, e cortar
-                      numa linha imprimia a mesma frase em dezenas de linhas
-                      seguidas. Altura fixa para a lista continuar sendo grade. */}
-                  <span className="line-clamp-2 h-[30px] break-words text-[12.5px] leading-[15px] text-foreground"
-                    title={l.produto_nome ?? ''}>
+                <td className="hidden px-2 py-2.5 sm:px-3 align-top md:table-cell">
+                  {/* Fonte do tamanho do contato (16/09/2026): produto como o
+                      e-mail, oferta como o telefone.
+                      Inteiro, quebrando linha: o que distingue um produto do
+                      outro mora no FIM do nome (o ano, o lote, o BLACK), e os
+                      campeões de venda dividem os primeiros ~40 caracteres. Cortado
+                      em duas linhas, dezenas de linhas diziam a mesma coisa. */}
+                  <span className="block break-words text-[12px] leading-[15px] text-foreground">
                     {l.produto_nome || ''}
                   </span>
-                  <span className="block truncate text-[11.5px] text-muted-foreground xl:hidden"
-                    title={l.oferta_nome ?? ''}>
+                  <span className="mt-0.5 block break-words text-[11.5px] leading-[14px] text-muted-foreground xl:hidden">
                     {l.oferta_nome || ''}
                   </span>
                 </td>
                 <td className="hidden px-2 py-2.5 sm:px-3 align-top text-muted-foreground xl:table-cell">
-                  <span className="line-clamp-2 h-[30px] break-words text-[12px] leading-[15px]"
-                    title={l.oferta_nome ?? ''}>
+                  <span className="block break-words text-[11.5px] leading-[14px]">
                     {l.oferta_nome || ''}
                   </span>
                 </td>
@@ -746,7 +939,10 @@ export default function ClientesOfertas() {
                       mostra a prévia e trava o botão de enviar. */}
                   <button
                     type="button"
-                    onClick={() => setEnviarPara(l)}
+                    // Sem o `stopPropagation` o clique subia para a linha e
+                    // abria o pop-up de detalhes junto com a confirmação.
+                    onClick={(e) => { e.stopPropagation(); setEnviarPara(l); }}
+                    onKeyDown={(e) => e.stopPropagation()}
                     disabled={!l.email || enviando === l.email}
                     title={!ENVIO_LIBERADO
                       ? 'Envio desligado até ser liberado. Clique para ver o que seria enviado.'
@@ -767,6 +963,20 @@ export default function ClientesOfertas() {
                   </button>
                 </td>
               </tr>
+              {/* Só no celular, onde a tabela tem três colunas: o colSpan
+                  precisa ser esse número. Com table-fixed, um colSpan maior que
+                  as colunas visíveis cria colunas vazias que roubam largura das
+                  de verdade (o mesmo defeito que a lista de usuários teve). */}
+              {celular && aberta === l.transacao_id && (
+                <tr className="border-b border-border/60 bg-primary/[0.04] last:border-0">
+                  <td colSpan={3} className="px-3 pb-3 pt-0">
+                    <div className="rounded-lg border border-border/60 bg-background p-3">
+                      <DadosDoCliente linha={l} noCelular />
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -789,6 +999,8 @@ export default function ClientesOfertas() {
           </div>
         </div>
       )}
+
+      <DetalheDoCliente linha={detalhe} onOpenChange={(o) => { if (!o) setDetalhe(null); }} />
 
       {/* O nome e o e-mail no texto de propósito: quem confirma precisa ver
           para QUEM vai, não só que "vai enviar um e-mail". O resto é a prévia,

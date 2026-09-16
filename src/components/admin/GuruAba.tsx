@@ -37,11 +37,14 @@ import { Button } from '@/components/ui/button';
 import { Clientes, Vendas } from '@/components/admin/GuruListas';
 import { listarGrupos } from '@/lib/permissoes';
 import {
-  ignorarEvento, listarEventos, listarPendencias, listarProdutos, produtoPronto,
+  ignorarEvento, listarEventos, listarOfertasDoCatalogo, listarPendencias, listarProdutos,
   nomeDoStatus, nomeDaOrigem, numerosDoGuru, OPCOES_ORIGEM, reprocessarEvento,
-  resolverPendencia, resumoDosProdutos, salvarProduto,
-  type GuruProduto, type Origem,
+  resolverPendencia, resumoDosProdutos, salvarProduto, situacaoDoProduto, ofertaTeveVendaPaga,
+  type GuruProduto, type OfertaDoCatalogo, type Origem,
 } from '@/lib/guru-admin';
+
+/** Lista vazia fixa enquanto o catálogo carrega: `= []` mudaria a cada render. */
+const SEM_OFERTAS: OfertaDoCatalogo[] = [];
 
 type Sub = 'produtos' | 'clientes' | 'vendas' | 'eventos' | 'pendencias';
 
@@ -131,6 +134,37 @@ function Produtos() {
   const { data: produtos = [], isLoading } = useQuery({ queryKey: ['guru-produtos'], queryFn: listarProdutos });
   const { data: grupos = [] } = useQuery({ queryKey: ['access-groups'], queryFn: listarGrupos });
   const { data: resumo = {} } = useQuery({ queryKey: ['guru-resumo-produtos'], queryFn: resumoDosProdutos });
+  // As ofertas de cada produto, com e sem grupo. A oferta ganha grupo pela tela
+  // de grupos de acesso, e sem olhar para elas aqui o produto parecia sem grupo e
+  // a chave de ligar ficava travada (caso de 15/09/2026).
+  //
+  // Sai do catálogo das VENDAS, e não de `guru_ofertas`, porque importa também
+  // a oferta que vendeu e nunca ganhou grupo: a liberação é por venda (grupo da
+  // oferta, senão o do produto), e um produto com grupo em só uma das ofertas
+  // libera só essa. "Mesas & Receitas" tem a oferta de teste com grupo e a da
+  // cliente real sem.
+  const { data: catalogo = SEM_OFERTAS } = useQuery({
+    queryKey: ['guru-ofertas-catalogo'],
+    queryFn: listarOfertasDoCatalogo,
+    staleTime: 5 * 60 * 1000,
+  });
+  const ofertasPorProduto = useMemo(() => {
+    const porProduto = new Map<string, { comGrupo: OfertaDoCatalogo[]; semGrupo: number }>();
+    for (const o of catalogo) {
+      if (!o.produto_id) continue;
+      const atual = porProduto.get(o.produto_id) ?? { comGrupo: [], semGrupo: 0 };
+      // Grupo que não está na lista carregada (excluído há pouco, com o
+      // catálogo ainda no cache) não conta. Enquanto a lista carrega, vale o
+      // que o catálogo diz.
+      const grupoValido = !!o.group_id && (grupos.length === 0 || grupos.some((g) => g.id === o.group_id));
+      if (grupoValido) atual.comGrupo.push(o);
+      // Só oferta com venda paga conta como "sem grupo": a que só teve boleto
+      // expirado não deixa ninguém sem acesso.
+      else if (ofertaTeveVendaPaga(o)) atual.semGrupo += 1;
+      porProduto.set(o.produto_id, atual);
+    }
+    return porProduto;
+  }, [catalogo, grupos]);
 
   const salvar = async (p: GuruProduto, campos: Parameters<typeof salvarProduto>[1], recado: string) => {
     setSalvando(p.produto_id);
@@ -150,16 +184,17 @@ function Produtos() {
     return produtos.filter((p) => {
       if (termo && !p.nome.toLowerCase().includes(termo) && !p.produto_id.includes(termo)) return false;
       if (!filtro.length) return true;
-      const pronto = produtoPronto(p);
+      const { pronto, temGrupo, parcial } = situacaoDoProduto(p, ofertasPorProduto.get(p.produto_id));
       if (filtro.includes('liberando') && pronto) return true;
-      if (filtro.includes('sem_grupo') && !p.group_id) return true;
-      if (filtro.includes('desligado') && p.group_id && !p.ativo) return true;
+      // O parcial também é "sem grupo": tem oferta vendida que não libera nada.
+      if (filtro.includes('sem_grupo') && (!temGrupo || parcial)) return true;
+      if (filtro.includes('desligado') && temGrupo && !p.ativo) return true;
       if (filtro.includes('esperando') && (resumo[p.produto_id]?.esperando ?? 0) > 0) return true;
       if (filtro.includes('vendeu_90d') && resumo[p.produto_id]?.recente) return true;
       if (filtro.includes('nunca_vendeu') && !resumo[p.produto_id]) return true;
       return false;
     });
-  }, [produtos, busca, filtro, resumo]);
+  }, [produtos, busca, filtro, resumo, ofertasPorProduto]);
 
   return (
     <div className="flex flex-col gap-3">
@@ -195,7 +230,9 @@ function Produtos() {
 
       <div className="flex flex-col gap-2">
         {visiveis.map((p) => {
-          const pronto = produtoPronto(p);
+          const ofertasDele = ofertasPorProduto.get(p.produto_id);
+          const pelaOferta = ofertasDele?.comGrupo ?? [];
+          const { pronto, temGrupo, parcial } = situacaoDoProduto(p, ofertasDele);
           const esperando = resumo[p.produto_id]?.esperando ?? 0;
           return (
             <div key={p.produto_id}
@@ -203,8 +240,11 @@ function Produtos() {
                 esperando ? 'border-amber-300/70 bg-amber-50/50 dark:bg-amber-950/20' : 'border-border/70 bg-card'
               }`}>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {/* Âmbar quando libera só por parte das ofertas: o verde dizia
+                    "liberando" para um produto em que a venda da oferta sem
+                    grupo continua sem acesso. */}
                 {pronto
-                  ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ? <CheckCircle2 className={`h-4 w-4 shrink-0 ${parcial ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`} />
                   : <CircleSlash className="h-4 w-4 shrink-0 text-muted-foreground" />}
                 <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-foreground" title={p.nome}>
                   {p.nome || p.produto_id}
@@ -268,9 +308,11 @@ function Produtos() {
                 </div>
 
                 <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+                  {/* Travada só para LIGAR sem grupo nenhum. Desligar vale sempre:
+                      antes, um produto ligado sem grupo não tinha como voltar. */}
                   <Switch
                     checked={p.ativo}
-                    disabled={salvando === p.produto_id || !p.group_id}
+                    disabled={salvando === p.produto_id || (!temGrupo && !p.ativo)}
                     onCheckedChange={(v) => salvar(p, { ativo: v },
                       v ? 'Produto liberando acesso' : 'Produto desligado')}
                   />
@@ -280,9 +322,27 @@ function Produtos() {
 
               {/* Só aparece quando é a informação que falta: o admin ligou a
                   chave sem escolher o grupo, e nada aconteceria. */}
-              {!p.group_id && p.ativo && (
+              {!temGrupo && p.ativo && (
                 <p className="mt-1.5 text-[12px] text-amber-700 dark:text-amber-400">
                   Ligado, mas sem grupo: continua sem liberar nada.
+                </p>
+              )}
+
+              {/* O grupo que vem pela oferta (tela Grupos de acesso). Sem esta
+                  linha o produto parecia sem grupo, mesmo liberando. */}
+              {pelaOferta.length > 0 && (
+                <p className={`mt-1.5 text-[12px] [overflow-wrap:anywhere] ${
+                  p.ativo && !parcial ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400'
+                }`}>
+                  {pelaOferta.length === 1 ? 'Grupo pela oferta: ' : 'Grupos pelas ofertas: '}
+                  {pelaOferta.slice(0, 2).map((o) =>
+                    `${(o.nome ?? '').replace(/\s+/g, ' ').trim() || 'oferta sem nome'} libera ${grupos.find((g) => g.id === o.group_id)?.name ?? 'grupo removido'}`,
+                  ).join('; ')}
+                  {pelaOferta.length > 2 && `; mais ${pelaOferta.length - 2} ${pelaOferta.length - 2 === 1 ? 'oferta' : 'ofertas'} com grupo`}.
+                  {parcial && (ofertasDele?.semGrupo === 1
+                    ? ' Uma oferta vendida deste produto continua sem grupo.'
+                    : ` ${ofertasDele?.semGrupo} ofertas vendidas deste produto continuam sem grupo.`)}
+                  {!p.ativo && ' Com o produto desligado, nenhuma venda libera acesso.'}
                 </p>
               )}
             </div>

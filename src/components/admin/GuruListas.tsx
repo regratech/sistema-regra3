@@ -142,11 +142,39 @@ function ComprasDoCliente({ compradorId }: { compradorId: string }) {
 
   return (
     <div className="py-1">
+      {/* No celular a tabela vira lista: as cinco colunas somam mais de 300px
+          só nas larguras fixas (data, pagamento, valor), e numa tela de 360px
+          o que sobrava para produto e oferta era uma letra por linha, com os
+          títulos das colunas um por cima do outro. */}
+      {/* `sticky left-0` com a largura presa à tela: a tabela de fora rola
+          para o lado em tela muito estreita, e sem isto metade da ficha ficava
+          escondida à direita junto com a coluna Conta. */}
+      <ul className="sticky left-0 flex max-w-[calc(100vw-2.75rem)] flex-col gap-2 sm:hidden">
+        {data.map((c) => (
+          <li key={c.transacao_id} className="rounded-lg border border-border/60 bg-background/60 p-2.5">
+            {/* break-words: nome de produto vem com colchetes e caixa alta e
+                às vezes não tem espaço onde quebrar. */}
+            <p className="break-words text-[12.5px] font-medium text-foreground">{c.produto_nome ?? ''}</p>
+            {c.oferta_nome && (
+              <p className="break-words text-[11.5px] text-muted-foreground">{c.oferta_nome}</p>
+            )}
+            <p className="mt-1 flex items-baseline justify-between gap-2 text-[11.5px] text-muted-foreground">
+              <span className="min-w-0 truncate tabular-nums">
+                {dia(c.criada_em)} · {nomeDoMetodo(c.metodo)}
+              </span>
+              <span className="whitespace-nowrap font-semibold tabular-nums text-foreground">
+                {dinheiro(c.valor)}
+              </span>
+            </p>
+          </li>
+        ))}
+      </ul>
+
       {/* `table-fixed` + colgroup: sem isso, um nome de produto comprido
           empurra a tabela de dentro, que empurra a de fora, e a última coluna
           (Conta) sai da tela. Com largura fixa o nome quebra em duas linhas e
           nada estoura. Produto e oferta dividem o espaço que sobra. */}
-      <table className="w-full table-fixed text-[12.5px]">
+      <table className="hidden w-full table-fixed text-[12.5px] sm:table">
         <colgroup>
           <col className="w-[68px]" />
           <col className="w-[32%]" />
@@ -369,7 +397,7 @@ export function Clientes() {
                   {/* Dez, e não nove: a coluna Origem entrou. Este número tem
                       de acompanhar o cabeçalho, senão a ficha aberta empurra a
                       tabela e a última coluna sai da linha. */}
-                  <td colSpan={10} className="px-4 pb-3 pt-1 text-left">
+                  <td colSpan={10} className="px-2 pb-3 pt-1 text-left sm:px-4">
                     <ComprasDoCliente compradorId={c.comprador_id} />
                   </td>
                 </tr>

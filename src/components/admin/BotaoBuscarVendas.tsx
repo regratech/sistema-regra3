@@ -17,7 +17,11 @@ import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { importarVendas } from '@/lib/guru-admin';
 
-export default function BotaoBuscarVendas({ dias = 30 }: { dias?: number }) {
+/**
+ * `compacto`: no celular vira só o ícone, para caber na linha da busca. Pedido
+ * do dono em 15/09/2026 na lista Clientes; do `sm` para cima o rótulo volta.
+ */
+export default function BotaoBuscarVendas({ dias = 30, compacto = false }: { dias?: number; compacto?: boolean }) {
   const qc = useQueryClient();
   const [buscando, setBuscando] = useState(false);
 
@@ -55,14 +59,15 @@ export default function BotaoBuscarVendas({ dias = 30 }: { dias?: number }) {
       variant="outline" size="sm"
       onClick={buscar}
       disabled={buscando}
-      className="h-10 shrink-0 gap-2"
+      aria-label={buscando ? 'Atualizando' : 'Atualizar'}
+      className={compacto ? 'h-10 w-10 shrink-0 gap-2 px-0 sm:w-auto sm:px-3' : 'h-10 shrink-0 gap-2'}
       title={`Procura no Guru as vendas dos últimos ${dias} dias que ainda não estão aqui, com a data de inscrição de quem for novo. Não cria conta nem manda e-mail.`}
     >
-      <RefreshCw className={`h-4 w-4 ${buscando ? 'animate-spin' : ''}`} />
+      <RefreshCw className={`h-4 w-4 shrink-0 ${buscando ? 'animate-spin' : ''}`} />
       {/* "Atualizar" e não "Buscar vendas novas": o botão fica ao lado de uma
           lista, e o que ele faz do ponto de vista de quem olha é atualizar o
           que está ali. O detalhe do que ele vai buscar está no `title`. */}
-      {buscando ? 'Atualizando…' : 'Atualizar'}
+      <span className={compacto ? 'hidden sm:inline' : undefined}>{buscando ? 'Atualizando…' : 'Atualizar'}</span>
     </Button>
   );
 }

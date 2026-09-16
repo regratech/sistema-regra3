@@ -40,7 +40,8 @@ const { MENSAGEM_DO_MOTIVO } = await import('@/lib/email-envio');
 
 const base: PreviaDeAcesso = {
   email: 'regratech1@gmail.com', tem_conta: false, tem_senha: false, eh_membro_de_equipe: false,
-  grupos: [], produtos_sem_grupo: [], produtos_vencidos: [], produtos_revogados: [], modelo: 'convite',
+  grupos: [], produtos_sem_grupo: [], produtos_sem_grupo_definido: [], produtos_desligados: [], produtos_vencidos: [], produtos_revogados: [],
+  modelo: 'convite',
   bloqueado: false, motivos_bloqueio: [], endereco_bloqueado: null, tem_acesso_hoje: false,
   funcionalidades_novas: [], envio_recente_em: null,
 };
@@ -65,7 +66,9 @@ describe('confirmação do aviãozinho', () => {
 
   it('sem conta e sem grupo: avisa que ela entra sem tela e trava o envio', async () => {
     // Resposta real de guru_previa_acesso('regratech1@gmail.com') no ensaio.
-    previaDeAcesso.mockResolvedValue({ ...base, produtos_sem_grupo: ['Mesas & Receitas'] });
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
+    });
     await abrirConfirmacao();
     expect(await screen.findByText('Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.')).toBeInTheDocument();
     expect(screen.getByText('Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.')).toBeInTheDocument();
@@ -85,6 +88,7 @@ describe('confirmação do aviãozinho', () => {
       produtos_vencidos: ['Logística e organização para buffet  [on-line]'],
       produtos_revogados: ['teste Asass LR3'],
       produtos_sem_grupo: ['Congresso 2024', 'Congresso 2025', 'Teste', 'teste pagarme LR3'],
+      produtos_sem_grupo_definido: ['Congresso 2024', 'Congresso 2025', 'Teste', 'teste pagarme LR3'],
     });
     await abrirConfirmacao();
     expect(await screen.findByText('Esta pessoa já tem senha. Vai receber um aviso de acesso ampliado com o botão para entrar.')).toBeInTheDocument();
@@ -128,7 +132,8 @@ describe('confirmação do aviãozinho: o que trava o envio', () => {
   it('sem grupo: caixa de bloqueio com o motivo e onde resolver, sem prometer envio', async () => {
     // O caso de HOJE para todo comprador: nenhum produto está ligado a grupo.
     previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Mesas & Receitas'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
+      bloqueado: true, motivos_bloqueio: ['sem_grupo'],
     });
     await abrirConfirmacao();
     expect(await screen.findByText('Envio bloqueado')).toBeInTheDocument();
@@ -140,6 +145,65 @@ describe('confirmação do aviãozinho: o que trava o envio', () => {
     // O aviso âmbar de "sem acesso" não repete o que a caixa vermelha já diz.
     expect(screen.queryByText(/a pessoa vai entrar sem acesso/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('oferta com grupo e produto desligado: diz que falta ligar, não que falta grupo', async () => {
+    // Resposta real de guru_previa_acesso('regratech1@gmail.com') com a migração
+    // 20260915200000: o dono ligou a oferta "Mesas & Receitas (teste)" ao grupo
+    // e o produto continuou desligado. A janela dizia "nenhum produto está
+    // ligado a um grupo", o que parecia defeito.
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_desligados: ['Mesas & Receitas'],
+      bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(
+      'O produto Mesas & Receitas já tem grupo de acesso, mas está desligado, então a compra não libera nenhuma tela. Ligue o produto e tente de novo.',
+    )).toBeInTheDocument();
+    expect(screen.getByText('Para ligar, use a chave de cada produto em Plataformas, Produtos.')).toBeInTheDocument();
+    expect(screen.queryByText(MENSAGEM_DO_MOTIVO.sem_grupo)).not.toBeInTheDocument();
+    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
+    expect(screen.queryByText(/^Sem grupo definido/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
+  });
+
+  it('um desligado e um sem grupo de verdade: cada um na sua linha', async () => {
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_sem_grupo: ['Congresso 2025', 'Mesas & Receitas'], produtos_sem_grupo_definido: ['Congresso 2025'],
+      produtos_desligados: ['Mesas & Receitas'],
+      bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Sem grupo definido: Congresso 2025.')).toBeInTheDocument();
+    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
+  });
+
+  it('compra vencida: diz que venceu e onde se muda o vencimento, não que falta grupo', async () => {
+    // Com o vencimento por oferta (migração 20260915210000), comprador de oferta
+    // vencida cai em sem_grupo porque nada libera tela. A frase padrão mandaria
+    // definir grupo num produto que já tem.
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_vencidos: ['A Escalada'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText(
+      'As compras desta pessoa já venceram ou tiveram o acesso revogado, então ela entraria sem ver nada.',
+    )).toBeInTheDocument();
+    expect(screen.getByText('O vencimento de cada oferta se define em Grupos de acesso, Ofertas.')).toBeInTheDocument();
+    expect(screen.queryByText(MENSAGEM_DO_MOTIVO.sem_grupo)).not.toBeInTheDocument();
+    expect(screen.getByText('Prazo de acesso vencido: A Escalada.')).toBeInTheDocument();
+  });
+
+  it('homônimo de outra plataforma sem grupo: aparece nas duas linhas, sem sumir', async () => {
+    // 'Mesas & Receitas' existe no Guru (oferta de teste com grupo) e na Kirvano
+    // (sem grupo). O banco recorta por venda; tirar pelo nome escondia o da Kirvano.
+    previaDeAcesso.mockResolvedValue({
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
+      produtos_desligados: ['Mesas & Receitas'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+    });
+    await abrirConfirmacao();
+    expect(await screen.findByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
+    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
   });
 
   it('endereço na lista e envio recente: os dois motivos, com data e hora', async () => {

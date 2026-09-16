@@ -147,9 +147,10 @@ export interface ProdutoKirvano {
   /** O que a venda vende de fato; os demais são order bump. */
   principal: boolean;
   /**
-   * Já prefixado: 'kirvano:<offer_id>'. Nulo quando o Kirvano não manda
-   * oferta, e aí NÃO se inventa id: um id falso criaria em `guru_ofertas` uma
-   * oferta fantasma, espelho do produto, na tela de mapeamento.
+   * Já prefixado: 'kirvano:<offer_id>'. Quando o Kirvano não manda oferta, é o
+   * id do PRODUTO ('kirvano:<id do produto>'): o produto faz as vezes de oferta
+   * (decisão do dono em 15/09/2026). Até então ficava nulo, e a venda não tinha
+   * como ganhar vencimento nem grupo por oferta.
    */
   ofertaId: string | null;
   /**
@@ -324,12 +325,14 @@ export function produtosDoKirvano(payload: unknown): ProdutoKirvano[] {
     const id = str(i.id) || str(i.product_id) || apelidoDoNome(nome);
     if (!id) continue;
     const bump = i.is_order_bump === true || str(i.is_order_bump).toLowerCase() === 'true';
-    // A oferta vem no mesmo item. Sem ela, o nome do produto faz as vezes de
-    // oferta (decisão do dono); o id fica nulo de propósito (ver ProdutoKirvano).
+    // A oferta vem no mesmo item. Sem ela, O PRODUTO É A OFERTA: mesmo id e
+    // mesmo nome (decisão do dono em 15/09/2026, para a venda sem oferta poder
+    // ganhar vencimento e grupo na tabela de Ofertas). Antes o id ficava nulo e
+    // a venda não aparecia em lugar nenhum por oferta.
     const idOferta = str(i.offer_id);
     lidos.push({
       produtoId: PREFIXO + id, nome, bump,
-      ofertaId: idOferta ? PREFIXO + idOferta : null,
+      ofertaId: idOferta ? PREFIXO + idOferta : PREFIXO + id,
       ofertaNome: str(i.offer_name) || nome,
     });
   }

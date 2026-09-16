@@ -8,7 +8,7 @@
 // O catálogo abaixo vive no código porque cada chave corresponde a uma tela
 // existente. O banco guarda apenas as chaves escolhidas em cada grupo
 // (calendario.access_groups.features).
-import { format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { cal } from '@/integrations/supabase/client';
 
@@ -369,6 +369,17 @@ export function diaDoVencimento(dataFim: string | null): string {
   return `${ano}-${mes}-${dia}`;
 }
 
+/**
+ * Dias de CALENDÁRIO, em Brasília, de hoje até o dia do vencimento: 0 = vence
+ * hoje, 1 = amanhã. O prazo vale até o fim do dia, então no último dia de acesso
+ * a resposta é 0. A conta antiga (horas restantes divididas por 24, arredondada
+ * para cima) dizia "vence amanhã" durante o último dia inteiro e nunca "hoje"
+ * (revisão de 15/09/2026, ao ligar o vencimento por oferta).
+ */
+export function diasDeCalendarioAte(dataFim: string, agora: Date = new Date()): number {
+  return differenceInCalendarDays(parseISO(diaDoVencimento(dataFim)), parseISO(diaDoVencimento(agora.toISOString())));
+}
+
 /** Acrescenta um grupo. `dia` em aaaa-mm-dd, vazio = sem prazo. Só admin. */
 export async function adicionarGrupo(
   userId: string, groupId: string, dia = '',
@@ -405,14 +416,22 @@ export async function removerTodosOsGrupos(userId: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Muda só o prazo de um vínculo. `dia` vazio = passa a não expirar. */
+/**
+ * Muda o prazo de um vínculo. `dia` vazio = passa a não expirar.
+ *
+ * O vínculo passa a ser MANUAL, mesmo o que veio de compra (origem 'guru'):
+ * prazo que o admin escolhe é decisão dele, e a sincronização das compras grava
+ * a data calculada nas linhas de compra. Sem virar manual, a mudança feita aqui
+ * era desfeita no próximo evento da pessoa ou no próximo salvar da oferta
+ * (revisão de 15/09/2026). Manual, a compra só consegue ampliar o prazo.
+ */
 export async function definirDataFim(
   userId: string, groupId: string, dia: string,
 ): Promise<void> {
   const { error } = await cal()
     .from('user_access_groups' as never)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ data_fim: dia ? fimDoDiaEmSP(dia) : null } as any)
+    .update({ data_fim: dia ? fimDoDiaEmSP(dia) : null, origem: 'manual', origem_id: null } as any)
     .eq('user_id', userId).eq('group_id', groupId);
   if (error) throw error;
 }
@@ -428,6 +447,72 @@ export interface EventoDeAcesso {
   data_fim: string | null;
   data_fim_ant: string | null;
   ocorrido_em: string;
+}
+
+/** Uma conta de um grupo de acesso, da RPC `grupo_listar_usuarios`. */
+export interface UsuarioDoGrupo {
+  user_id: string;
+  nome: string;
+  email: string;
+  telefone: string | null;
+  origem: 'manual' | 'guru';
+  data_inicio: string | null;
+  /** null = sem prazo. */
+  data_fim: string | null;
+  vigente: boolean;
+  conta_criada_em: string | null;
+  /** null = nunca entrou. */
+  ultimo_acesso: string | null;
+  tem_senha: boolean;
+  email_confirmado: boolean;
+  /** Membros da equipe desta conta (herdam o grupo dela). */
+  equipe: number;
+  compras_pagas: number;
+  ultima_compra: string | null;
+  /** O endereço está na lista de bloqueio de e-mail. */
+  endereco_bloqueado: boolean;
+}
+
+/**
+ * As contas de um grupo (vigentes e vencidas), com as informações principais.
+ * RPC porque último acesso e senha moram em auth.users (migração 20260915212000).
+ */
+export async function listarUsuariosDoGrupo(groupId: string): Promise<UsuarioDoGrupo[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('grupo_listar_usuarios', { p_group_id: groupId });
+  if (error) throw error;
+  return ((data ?? []) as UsuarioDoGrupo[]).map((u) => ({
+    ...u,
+    equipe: Number(u.equipe ?? 0),
+    compras_pagas: Number(u.compras_pagas ?? 0),
+  }));
+}
+
+/** Uma linha de "Meu acesso": um produto comprado, ou o acesso liberado à mão. */
+export interface ItemDoMeuAcesso {
+  tipo: 'compra' | 'manual';
+  /** O produto. Nulo no acesso manual. */
+  nome: string | null;
+  /** Até quando vale (fim do dia). Nulo = sem prazo. */
+  fim: string | null;
+  /** Falso = a compra já venceu. */
+  vigente: boolean;
+}
+
+/**
+ * Os produtos que a própria conta comprou, com o prazo (migração
+ * 20260916100000). Pedido do dono em 16/09/2026: Meus dados mostra o produto e
+ * a data, não o nome do grupo de acesso. Devolve `null` enquanto a função não
+ * existe no banco, para a tela cair no jeito antigo sem quebrar.
+ */
+export async function listarMeuAcesso(): Promise<ItemDoMeuAcesso[] | null> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('meu_acesso_por_compras');
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null;
+    throw error;
+  }
+  return ((data ?? []) as ItemDoMeuAcesso[]).map((i) => ({ ...i, vigente: !!i.vigente }));
 }
 
 /** A linha do tempo do acesso de uma pessoa, do mais recente para o mais antigo. */

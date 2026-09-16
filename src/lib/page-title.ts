@@ -35,8 +35,8 @@ export function getPageTitle(path: string): string {
     path.startsWith('/admin/usuarios') ? 'Usuários' :
     path.startsWith('/admin/grupos') ? 'Grupos de acesso' :
     path.startsWith('/admin/clientes') ? 'Clientes' :
-    // E-mails tem duas subabas (Modelos e Enviados): o título é o da tela, e a
-    // faixa de subabas diz qual das duas está aberta.
+    // E-mails tem três subabas (Modelos, Comunicados e Enviados): o título é o
+    // da tela, e a faixa de subabas diz qual delas está aberta.
     path.startsWith('/admin/emails') ? 'E-mails' :
     // Estas telas mostram as DUAS plataformas de venda (Guru e Kirvano), então
     // o nome de nenhuma delas cabe no título: dizer "do Guru" numa lista que

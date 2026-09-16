@@ -1,4 +1,4 @@
-import { useState, useMemo, Fragment } from 'react';
+import { useState, useMemo, useEffect, Fragment } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -20,7 +20,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 // ChamadosAdmin e WhatsAppAdmin ficam de fora por enquanto (decisão de
 // 02/09/2026): os componentes continuam prontos — para voltar, é só devolver o
 // TabsContent e a entrada no menu lateral.
-import GruposAcesso from '@/components/admin/GruposAcesso';
+import GruposAba from '@/components/admin/GruposAba';
 import ClientesOfertas from '@/components/admin/ClientesOfertas';
 import EmailsAba from '@/components/admin/EmailsAba';
 import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
@@ -43,11 +43,43 @@ type SortKey = 'recent' | 'name' | 'members';
 /** As telas de Configurações, na mesma ordem do menu lateral. */
 const ABAS = ['usuarios', 'grupos', 'clientes', 'emails', 'guru'];
 
+const TELA_SM = '(min-width: 640px)';
+const TELA_LG = '(min-width: 1024px)';
+const contarColunas = () =>
+  typeof window === 'undefined' || !window.matchMedia ? 7
+    : window.matchMedia(TELA_LG).matches ? 7
+      : window.matchMedia(TELA_SM).matches ? 5 : 3;
+
+/**
+ * Quantas colunas a lista de usuários mostra agora: 3 no celular, 5 do `sm`, 7
+ * do `lg`. A linha aberta (a equipe) ocupa a largura toda com `colSpan`, e ele
+ * PRECISA ser esse número. Com `table-fixed` no celular, um `colSpan={7}` sobre
+ * 3 colunas visíveis criava 4 colunas vazias que dividiam a largura com as de
+ * verdade, e a lista encolhia para um terço da tela ao abrir alguém.
+ */
+function useColunasDaLista() {
+  const [n, setN] = useState(contarColunas);
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const sm = window.matchMedia(TELA_SM);
+    const lg = window.matchMedia(TELA_LG);
+    const atualizar = () => setN(contarColunas());
+    sm.addEventListener('change', atualizar);
+    lg.addEventListener('change', atualizar);
+    return () => {
+      sm.removeEventListener('change', atualizar);
+      lg.removeEventListener('change', atualizar);
+    };
+  }, []);
+  return n;
+}
+
 export default function AdminPage() {
   const { isAdmin, loading } = useIsAdmin();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
   const [sort, setSort] = useState<SortKey>('recent');
+  const colunas = useColunasDaLista();
   const [open, setOpen] = useState<Set<string>>(new Set());
 
   const [editTarget, setEditTarget] = useState<OwnerProfile | null>(null);
@@ -309,7 +341,7 @@ export default function AdminPage() {
         </TabsContent>
 
         <TabsContent value="grupos" className="pt-4">
-          <GruposAcesso />
+          <GruposAba />
         </TabsContent>
 
         <TabsContent value="usuarios" className="pt-4">
@@ -337,7 +369,7 @@ export default function AdminPage() {
               </thead>
               <tbody>
                 {visible.length === 0 ? (
-                  <tr><td colSpan={7} className="px-4 py-10 text-center text-muted-foreground">Nenhum usuário encontrado.</td></tr>
+                  <tr><td colSpan={colunas} className="px-4 py-10 text-center text-muted-foreground">Nenhum usuário encontrado.</td></tr>
                 ) : (
                   visible.map((o) => {
                     const count = membersByOwner[o.user_id]?.length ?? 0;
@@ -450,7 +482,7 @@ export default function AdminPage() {
                         </tr>
                         {opened && (
                           <tr className="bg-muted/20">
-                            <td colSpan={7} className="px-4 py-4">
+                            <td colSpan={colunas} className="px-4 py-4">
                               <TeamManager
                                 ownerId={o.user_id}
                                 filter={q}

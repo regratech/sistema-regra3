@@ -22,11 +22,19 @@ interface Props {
   className?: string;
   placeholder?: string;
   disabled?: boolean;
+  /**
+   * Mostra no topo uma opção que TIRA o grupo (onChange('')), com este rótulo.
+   * A tabela de ofertas precisa dela: sem, uma oferta ligada a grupo por engano
+   * não tinha como voltar a não dar grupo nenhum por ali.
+   */
+  rotuloSemGrupo?: string;
+  /** Rótulo acessível do botão, quando o placeholder não diz o que se escolhe. */
+  ariaLabel?: string;
 }
 
 export default function GrupoPicker({
   grupos, value, onChange, onCriarNovo, className,
-  placeholder = 'Escolha o grupo…', disabled,
+  placeholder = 'Escolha o grupo…', disabled, rotuloSemGrupo, ariaLabel,
 }: Props) {
   const [aberto, setAberto] = useState(false);
   const atual = grupos.find((g) => g.id === value) ?? null;
@@ -40,7 +48,7 @@ export default function GrupoPicker({
     <Popover open={aberto} onOpenChange={setAberto}>
       <PopoverTrigger asChild>
         <button
-          type="button" role="combobox" aria-expanded={aberto} disabled={disabled}
+          type="button" role="combobox" aria-expanded={aberto} disabled={disabled} aria-label={ariaLabel}
           className={cn(
             'glass-input flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-[12.5px] font-medium text-foreground transition-colors hover:border-primary/40 focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50',
             className,
@@ -63,6 +71,12 @@ export default function GrupoPicker({
           <CommandList>
             <CommandEmpty>Nenhum grupo com esse nome.</CommandEmpty>
             <CommandGroup>
+              {rotuloSemGrupo && (
+                <CommandItem value={rotuloSemGrupo} onSelect={() => escolher('')}>
+                  <Check className={cn('mr-2 h-4 w-4 shrink-0', !value ? 'opacity-100' : 'opacity-0')} />
+                  <span className="truncate text-muted-foreground">{rotuloSemGrupo}</span>
+                </CommandItem>
+              )}
               {grupos.map((g) => (
                 <CommandItem key={g.id} value={g.name} onSelect={() => escolher(g.id)}>
                   <Check className={cn('mr-2 h-4 w-4 shrink-0', value === g.id ? 'opacity-100' : 'opacity-0')} />

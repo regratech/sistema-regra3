@@ -500,21 +500,46 @@ async function garantirProduto(admin: SupabaseClient, p: ProdutoDoEvento) {
   }
 }
 
-/** O grupo e o prazo que valem: a oferta manda, o produto é a rede. */
-async function resolverAcesso(admin: SupabaseClient, p: ProdutoDoEvento) {
+/**
+ * O instante em que vence a oferta com vencimento no dia `dia` (aaaa-mm-dd): o
+ * fim do dia em Brasília, a mesma conta de `calendario.guru_fim_do_vencimento`
+ * e de `fimDoDiaEmSP` no front.
+ */
+function fimDoVencimento(dia: string): string {
+  return `${dia}T23:59:59.999-03:00`;
+}
+
+/**
+ * O grupo e o prazo que valem: a oferta manda, o produto é a rede.
+ *
+ * O fim do acesso (migração 20260915210000): o VENCIMENTO da oferta, quando
+ * existe, igual para todo mundo que comprou; senão os dias da oferta, senão os
+ * do produto, contados de agora; senão vitalício. Oferta já vencida não fica
+ * pronta: sem isto a conta era criada e o convite ia para a fila de alguém que
+ * nasceria sem acesso nenhum.
+ */
+async function resolverAcesso(admin: SupabaseClient, p: ProdutoDoEvento, agora: Date) {
   const { data: prod } = await admin.schema(CAL).from("guru_produtos")
     .select("group_id, ativo, duracao_dias, exige_oferta_mapeada, nome")
     .eq("produto_id", p.produtoId).maybeSingle();
   const { data: of } = p.ofertaId
     ? await admin.schema(CAL).from("guru_ofertas")
-        .select("group_id, duracao_dias").eq("oferta_id", p.ofertaId).maybeSingle()
+        .select("group_id, duracao_dias, data_vencimento").eq("oferta_id", p.ofertaId).maybeSingle()
     : { data: null };
 
   const groupId = of?.group_id ?? prod?.group_id ?? null;
   const dias = of?.duracao_dias ?? prod?.duracao_dias ?? null;
+  const vencimento = (of?.data_vencimento as string | null | undefined) ?? null;
+  const fim = vencimento
+    ? fimDoVencimento(vencimento)
+    : dias ? new Date(agora.getTime() + dias * 86_400_000).toISOString() : null;
   const exigeOferta = !!prod?.exige_oferta_mapeada;
-  const pronto = !!prod?.ativo && !!groupId && (!exigeOferta || !!of?.group_id);
-  return { groupId, dias, pronto, nome: prod?.nome ?? p.nome };
+  // Na mesma ordem de `guru_acessos_por_compras`: desligado, sem grupo e oferta
+  // não mapeada vêm ANTES de vencido. Senão a pendência mandava mudar o
+  // vencimento de um produto que nem está ligado, e depois de mudar abria outra.
+  const configurado = !!prod?.ativo && !!groupId && (!exigeOferta || !!of?.group_id);
+  const vencida = configurado && !!vencimento && new Date(fim!).getTime() <= agora.getTime();
+  return { groupId, fim, vencimento, vencida, pronto: configurado && !vencida, nome: prod?.nome ?? p.nome };
 }
 
 // ── Contas ────────────────────────────────────────────────────────────────
@@ -713,12 +738,34 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   // aparece na tela para o admin decidir o que libera.
   for (const p of produtos) await garantirProduto(admin, p);
 
-  const liberar: Array<{ p: ProdutoDoEvento; groupId: string; dias: number | null }> = [];
+  const agora = new Date();
+  const liberar: Array<{ p: ProdutoDoEvento; groupId: string; fim: string | null }> = [];
   const bloqueados: string[] = [];
+  const vencidas: Array<{ nome: string; vencimento: string; ofertaId: string | null }> = [];
   for (const p of produtos) {
-    const r = await resolverAcesso(admin, p);
-    if (r.pronto && r.groupId) liberar.push({ p, groupId: r.groupId, dias: r.dias });
+    const r = await resolverAcesso(admin, p, agora);
+    if (r.pronto && r.groupId) liberar.push({ p, groupId: r.groupId, fim: r.fim });
+    else if (r.vencida && r.vencimento) vencidas.push({ nome: r.nome || p.produtoId, vencimento: r.vencimento, ofertaId: p.ofertaId });
     else bloqueados.push(r.nome || p.produtoId);
+  }
+
+  // Pagou uma oferta que já venceu. Pendência própria, e não "sem grupo": o
+  // produto está configurado, e quem resolve é mudar o vencimento (ou devolver
+  // o dinheiro), não definir grupo. Abre SEMPRE que houver oferta vencida,
+  // inclusive num pedido em que o principal libera e só o order bump venceu:
+  // senão quem pagou o bump ficava sem ele e ninguém sabia. No pedido misto ela
+  // só é gravada no FIM, depois de liberar o resto: gravada antes, cada nova
+  // tentativa de um erro passageiro (limite do Auth, falha na sincronização)
+  // repetia a pendência, e o texto "o resto foi liberado" saía antes de ser.
+  const dia = (iso: string) => iso.split("-").reverse().join("/");
+  const pendenciaDasVencidas = (resto: string) => abrirPendencia(admin, ev.id, "oferta_vencida",
+    `Venda ${liberar.length ? "com" : "de"} oferta vencida (${vencidas.map((v) => `${v.nome}, vencida em ${dia(v.vencimento)}`).join("; ")}). ${resto}`,
+    { ofertas: vencidas.map((v) => v.ofertaId), vencimentos: vencidas.map((v) => v.vencimento), email });
+
+  if (vencidas.length && !liberar.length) {
+    await pendenciaDasVencidas(
+      "Nenhuma conta foi criada. Se ela ainda deve liberar acesso, mude o vencimento em Grupos de acesso, Ofertas e libere.");
+    if (!bloqueados.length) return "revisao";
   }
 
   if (!liberar.length) {
@@ -765,10 +812,9 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
     return "revisao";
   }
 
-  // Os direitos. Um por (usuário, produto, transação).
-  const agora = new Date();
-  for (const { p, dias } of liberar) {
-    const fim = dias ? new Date(agora.getTime() + dias * 86_400_000).toISOString() : null;
+  // Os direitos. Um por (usuário, produto, transação). O fim já veio pronto de
+  // `resolverAcesso`: o vencimento da oferta ou os dias contados de agora.
+  for (const { p, fim } of liberar) {
     const { error } = await admin.schema(CAL).from("guru_direitos").upsert({
       user_id: userId, produto_id: p.produtoId, oferta_id: p.ofertaId,
       // A plataforma fica registrada onde ela é sempre inequívoca: no direito e
@@ -787,6 +833,12 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
 
   const { error: errSync } = await admin.schema(CAL).rpc("guru_sincronizar_grupos", { p_user_id: userId });
   if (errSync) throw transitorio(`falha ao sincronizar grupos: ${errSync.message}`);
+
+  // O resto do pedido já foi liberado: agora sim a pendência da oferta vencida.
+  if (vencidas.length) {
+    await pendenciaDasVencidas(
+      "O resto do pedido foi liberado, a oferta vencida não. Se ela ainda deve liberar acesso, mude o vencimento em Grupos de acesso, Ofertas e reprocesse.");
+  }
 
   // Cliente que já existia não recebe convite de novo — ele já tem senha. O
   // aviso de "acesso ampliado" também só entra na fila.

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { Lock, Eye, EyeOff } from 'lucide-react';
+import InfoDica from '@/components/InfoDica';
 
 // Página de destino de dois e-mails: o de recuperação de senha e o convite de
 // boas-vindas (usuário novo criado pelo admin, pelo Guru ou pela Kirvano). O
@@ -85,7 +86,6 @@ function limparDaUrl(...nomes: string[]) {
 
 type Estado =
   | 'carregando'
-  | 'confirmar'   // link com token_hash: só vale depois do clique
   | 'formulario'
   | 'sem-link';   // link vencido, já usado, inválido ou tela aberta sem link
 
@@ -105,6 +105,22 @@ export default function RedefinirSenhaPage() {
   // No modo estrito do React o efeito roda duas vezes; a troca do `code` é de
   // uso único e não pode ir duas vezes ao servidor.
   const iniciou = useRef(false);
+
+  /**
+   * Link vencido ou já usado: a sessão que já estava aberta neste navegador é
+   * encerrada (só neste navegador), para a tela não mostrar alguém "conectado"
+   * como se o link tivesse entrado na conta (pedido do dono em 16/09/2026).
+   *
+   * A exceção é a conta que ainda NÃO tem senha: quase sempre é a própria
+   * pessoa do convite clicando no e-mail pela segunda vez, e encerrar a sessão
+   * dela a deixaria sem como criar a senha.
+   */
+  const encerrarSessaoSeTemSenha = async (s: Session | null): Promise<Session | null> => {
+    if (!s || s.user?.user_metadata?.precisa_definir_senha === true) return s;
+    esquecerLink();
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    return null;
+  };
 
   const decidir = (s: Session | null, veioDoLink: boolean) => {
     setSession(s);
@@ -140,16 +156,18 @@ export default function RedefinirSenhaPage() {
       const { data } = await supabase.auth.getSession();
       let s = data.session;
       let veioDoLink = false;
+      let falhou = false;
+      const marcarFalha = () => { falhou = true; setLinkFalhou(true); };
 
       if (erroNoLink) {
         // Vencido ou já usado. Nunca oferece o formulário por causa do link,
         // mesmo com outra sessão aberta no navegador.
-        setLinkFalhou(true);
+        marcarFalha();
       } else if (tokenDoHash) {
         // Fluxo implícito (o nosso): a sessão do link tem exatamente o token do
         // hash. Qualquer outra é uma sessão que já estava aberta antes.
         veioDoLink = !!s && s.access_token === tokenDoHash;
-        if (!veioDoLink) setLinkFalhou(true);
+        if (!veioDoLink) marcarFalha();
       } else if (codeOriginal) {
         if (!codeNaUrl && s) {
           // O supabase-js (fluxo pkce) já trocou o code e apagou da URL.
@@ -164,20 +182,26 @@ export default function RedefinirSenhaPage() {
             s = r.data.session;
             veioDoLink = true;
           } else {
-            setLinkFalhou(true);
+            marcarFalha();
           }
         }
       } else if (tokenHash && tipoOtp) {
-        // Link no formato `?token_hash=`: o token só é gasto no clique. Robô de
-        // antivírus ou prévia do e-mail abre a página mas não clica, e o link
-        // continua valendo para a pessoa.
-        setSession(s);
-        setEstado('confirmar');
+        // Link no formato `?token_hash=`: conferido na hora, sem a tela de
+        // "Continuar" que havia antes (o dono pediu para tirar em 15/09/2026:
+        // quem clica no e-mail quer ir direto para a senha). O preço: um robô de
+        // antivírus que abre o link com navegador de verdade gasta o token, e a
+        // pessoa cai no recado de link vencido, com o caminho para pedir outro.
+        await confirmarLink();
         return;
       }
 
+      if (falhou) s = await encerrarSessaoSeTemSenha(s);
       decidir(s, veioDoLink);
     })();
+    // Roda uma vez só, ao abrir (a trava `iniciou` garante): o token é de uso
+    // único, e reconferir quando `confirmarLink` muda de identidade gastaria a
+    // chamada à toa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const confirmarLink = async () => {
@@ -196,8 +220,10 @@ export default function RedefinirSenhaPage() {
     limparDaUrl('token_hash', 'type');
     if (error || !data.session) {
       setLinkFalhou(true);
-      // Sem sessão do link: a que estava aberta não ganha o formulário.
-      decidir((await supabase.auth.getSession()).data.session, false);
+      // Sem sessão do link: a que estava aberta não ganha o formulário (e,
+      // se tem senha, é encerrada).
+      const anterior = (await supabase.auth.getSession()).data.session;
+      decidir(await encerrarSessaoSeTemSenha(anterior), false);
       return;
     }
     decidir(data.session, true);
@@ -253,66 +279,46 @@ export default function RedefinirSenhaPage() {
         </h1>
 
         {estado === 'carregando' && (
-          <p className="text-sm text-muted-foreground">Carregando…</p>
+          <p className="text-sm text-muted-foreground">{confirmando ? 'Conferindo o link…' : 'Carregando…'}</p>
         )}
 
-        {estado === 'confirmar' && (
-          <>
-            <p className="mb-5 mt-2 text-sm text-muted-foreground">
-              {convite
-                ? 'Clique em continuar para criar a senha da sua conta.'
-                : 'Clique em continuar para escolher uma nova senha.'}
-            </p>
-            <Button onClick={confirmarLink} disabled={confirmando} className="w-full">
-              {confirmando ? 'Conferindo o link…' : 'Continuar'}
-            </Button>
-          </>
-        )}
-
+        {/* Curto de propósito (pedido do dono em 16/09/2026): uma frase, o que
+            fazer e o botão. O porquê do link vencido e a regra de segurança
+            ficam no "i". */}
         {estado === 'sem-link' && (
-          <div className="mt-2 space-y-3 text-sm text-muted-foreground">
-            {linkFalhou ? (
-              <p>
-                {convite ? 'Este link de convite' : 'Este link'} expirou ou já foi usado. Isso acontece quando
-                o prazo do link termina ou quando ele já foi aberto antes, às vezes pelo próprio programa de e-mail.
-              </p>
-            ) : !session && (
-              <p>Para {convite ? 'criar' : 'trocar'} a senha, abra o link que chegou no seu e-mail.</p>
-            )}
+          <div className="mt-2 space-y-4 text-sm text-muted-foreground">
+            <p className="flex items-start gap-1.5">
+              <span>
+                {linkFalhou
+                  ? `${convite ? 'Este link de convite' : 'Este link'} expirou ou já foi usado.`
+                  : `Para ${convite ? 'criar' : 'trocar'} a senha, abra o link que chegou no seu e-mail.`}
+              </span>
+              <InfoDica compacto rotulo="Sobre o link do e-mail" className="mt-0.5">
+                O link do e-mail vale por pouco tempo e uma vez só. Às vezes o próprio programa de e-mail abre o
+                link antes da pessoa, e ele chega aqui já usado. Por segurança, esta tela só troca a senha pelo
+                link. {session ? 'Se o link era para outra pessoa, saia desta conta e peça um link novo para ela. ' : ''}
+                Em caso de dúvida, escreva para {linkSuporte}.
+              </InfoDica>
+            </p>
 
             {session?.user?.email ? (
               <>
                 <p>
-                  Você está conectado neste navegador como{' '}
-                  <span className="font-medium text-foreground">{session.user.email}</span>.
-                  Por segurança, esta tela só troca a senha pelo link que chega no e-mail.
+                  Conectado como <span className="font-medium text-foreground">{session.user.email}</span>.
                 </p>
-                {linkFalhou && (
-                  <p>
-                    Se o link era para outra pessoa, saia desta conta e peça um link novo para ela. Em caso de
-                    dúvida, escreva para {linkSuporte}.
-                  </p>
-                )}
-                <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                <div className="flex flex-col gap-2 sm:flex-row">
                   <Button variant="outline" className="flex-1" onClick={sairDestaConta}>Sair desta conta</Button>
                   <Button className="flex-1" onClick={() => navigate('/', { replace: true })}>Voltar ao sistema</Button>
                 </div>
               </>
             ) : (
               <>
-                {convite ? (
-                  <p>
-                    O que fazer: escreva para {linkSuporte} pedindo um novo convite. Se você já criou a sua
-                    senha, é só entrar normalmente.
-                  </p>
-                ) : (
-                  <p>
-                    O que fazer: na tela de entrada, digite o seu e-mail e clique em{' '}
-                    {'"Esqueci minha senha"'} para receber um link novo. Se o e-mail não chegar, escreva
-                    para {linkSuporte}.
-                  </p>
-                )}
-                <Button className="mt-2 w-full" onClick={() => navigate('/login', { replace: true })}>
+                <p>
+                  {convite
+                    ? <>Peça um novo convite para {linkSuporte}. Se já criou a senha, é só entrar.</>
+                    : <>Peça outro em {'"Esqueci minha senha"'}, na tela de entrada.</>}
+                </p>
+                <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>
                   Ir para a tela de entrada
                 </Button>
               </>

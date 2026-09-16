@@ -40,6 +40,12 @@ interface ConfirmDialogProps {
    * ação está desligada; Cancelar continua sempre ativo.
    */
   confirmDisabled?: boolean;
+  /**
+   * false: o botão da ação NÃO fecha a caixa; quem chama fecha quando a ação
+   * terminar. Para a gravação que demora e precisa mostrar "Salvando…" com a
+   * caixa aberta (tabela de ofertas). Padrão: fecha no clique, como sempre.
+   */
+  fecharAoConfirmar?: boolean;
 }
 
 /**
@@ -59,6 +65,7 @@ export default function ConfirmDialog({
   destrutiva = false,
   children,
   confirmDisabled = false,
+  fecharAoConfirmar = true,
 }: ConfirmDialogProps) {
   /*
     O primeiro parágrafo é a CONSEQUÊNCIA; o resto é a ressalva.
@@ -129,7 +136,7 @@ export default function ConfirmDialog({
             variant={destrutiva ? 'destructive' : 'default'}
             className={cn('flex-1 sm:flex-none', destrutiva && 'gap-1.5')}
             disabled={confirmDisabled}
-            onClick={() => { onConfirm(); onOpenChange(false); }}
+            onClick={() => { onConfirm(); if (fecharAoConfirmar) onOpenChange(false); }}
           >
             {confirmLabel}
           </Button>

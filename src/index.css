@@ -179,6 +179,23 @@
     background-color: hsl(220 10% 72%);
   }
 
+  /* A mesma ideia para o menu lateral, que tem fundo escuro: a barra clara do
+     `.scroll-fino` brilharia demais ali. */
+  .scroll-menu {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--sidebar-foreground) / 0.3) transparent;
+  }
+  .scroll-menu::-webkit-scrollbar {
+    width: 6px;
+  }
+  .scroll-menu::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .scroll-menu::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--sidebar-foreground) / 0.3);
+    border-radius: 999px;
+  }
+
   /* Superfície comum de TODO menu suspenso do app (popover, dropdown, combos).
      Fica num só lugar para que lista de filtro, seletor de cliente e menu de
      ações tenham a mesma cara — dropdown com sombra diferente em cada tela é o

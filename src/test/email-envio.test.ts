@@ -517,7 +517,15 @@ describe('migração e funções', () => {
   };
 
   it('o CHECK de origem é a lista do módulo', () => {
-    expect(listaDoCheck('email_envios_origem_valida')).toEqual([...ORIGENS_DE_EMAIL].sort());
+    // Vale a migração mais nova que redefine o CHECK (a 20260915235000 pôs "grupo").
+    const ultima = readdirSync(join(RAIZ, 'supabase', 'migrations'))
+      .filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort()
+      .map((f) => ler(`supabase/migrations/${f}`))
+      .filter((sql) => /constraint email_envios_origem_valida check/.test(sql))
+      .pop()!;
+    const m = ultima.match(/constraint email_envios_origem_valida check \(\w+ in \(([^)]*)\)/);
+    expect(m).not.toBeNull();
+    expect([...m![1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort()).toEqual([...ORIGENS_DE_EMAIL].sort());
   });
 
   it('o CHECK de link_tipo e de situação conhecem os valores do módulo', () => {

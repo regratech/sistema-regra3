@@ -272,7 +272,7 @@ describe('produtosDoKirvano — products é LISTA, e order bump é produto próp
     };
     expect(produtosDoKirvano(sóBump)[0]).toEqual({
       produtoId: 'kirvano:a', nome: 'A', principal: true,
-      ofertaId: null, ofertaNome: 'A',
+      ofertaId: 'kirvano:a', ofertaNome: 'A',
     });
   });
 
@@ -453,8 +453,8 @@ describe('a poda — regressão de LGPD e do pedido do dono', () => {
   it('a oferta do Kirvano é guardada, e sem oferta vale o nome do produto', () => {
     // Decisão do dono em 14/09/2026: a coluna Oferta não fica em branco para o
     // Kirvano. Com oferta no payload, ela entra com id prefixado; sem oferta, o
-    // nome do produto faz as vezes de oferta e o id fica nulo (sem oferta
-    // fantasma na tela de mapeamento).
+    // produto faz as vezes de oferta, com o id e o nome dele (decisão de
+    // 15/09/2026, para a venda poder ganhar vencimento e grupo por oferta).
     const [principal, bump] = produtosDoKirvano(VENDA_APROVADA);
     expect(principal.ofertaId).toBe('kirvano:uuid-oferta');
     expect(principal.ofertaNome).toBe('Oferta que não deve virar produto');
@@ -462,7 +462,7 @@ describe('a poda — regressão de LGPD e do pedido do dono', () => {
 
     const semOferta = produtosDoKirvano({ products: [{ id: 'p', name: 'Mesas & Receitas' }] })[0];
     expect(semOferta.ofertaNome).toBe('Mesas & Receitas');
-    expect(semOferta.ofertaId).toBeNull();
+    expect(semOferta.ofertaId).toBe('kirvano:p');
   });
 
   it('o que o dono pediu continua lá', () => {
@@ -515,7 +515,7 @@ describe('normalizarParaGuru — o payload do Kirvano vestido de Guru', () => {
       id: 'kirvano:uuid-oferta', name: 'Oferta que não deve virar produto',
     });
     const semOferta = normalizarParaGuru({ sale_id: 'X', products: [{ id: 'p', name: 'Mesas & Receitas' }] }, AGORA);
-    expect(campo(semOferta.product).offer).toEqual({ id: null, name: 'Mesas & Receitas' });
+    expect(campo(semOferta.product).offer).toEqual({ id: 'kirvano:p', name: 'Mesas & Receitas' });
   });
 
   it('dates.created_at NUNCA sai nulo, nem sem data no payload', () => {
