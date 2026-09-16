@@ -6,11 +6,48 @@
 //
 // A união é a regra central e a mais fácil de escrever errado: até 03/09/2026 o
 // sistema ESCOLHIA um grupo vencedor, e a segunda compra apagava a primeira.
-import { describe, it, expect } from 'vitest';
+//
+// O ARQUIVO RODA EM UTC. As datas de vencimento valem no fuso de Brasília, que
+// é o fuso da máquina do dono: lá, o código que formatasse no fuso do aparelho
+// daria o mesmo dia e os casos de data passariam sem provar nada. O fuso é
+// trocado antes dos imports (vi.hoisted) e volta no fim.
+import { describe, it, expect, vi, afterAll } from 'vitest';
+import { createElement } from 'react';
+import { render, screen } from '@testing-library/react';
 import {
-  diaDoVencimento, fimDoDiaEmSP, recadoDeAcessoEncerrado, unirFuncionalidades,
+  diaDoVencimento, diasDeCalendarioAte, fimDoDiaEmSP, recadoDeAcessoEncerrado, unirFuncionalidades,
   vinculoVigente, type GrupoAcesso, type StatusDeAcesso, type Vinculo,
 } from '@/lib/permissoes';
+import type { AcessoAtual } from '@/hooks/use-acesso';
+import AvisoDeVencimento from '@/components/AvisoDeVencimento';
+
+const fusoDaMaquina = vi.hoisted(() => {
+  const antes = process.env.TZ;
+  process.env.TZ = 'UTC';
+  return antes;
+});
+afterAll(() => {
+  if (fusoDaMaquina === undefined) delete process.env.TZ;
+  else process.env.TZ = fusoDaMaquina;
+});
+
+// O aviso de vencimento lê só o acesso já calculado; o resto do hook (sessão,
+// banco) não interessa aqui.
+const acessoDoAviso = vi.hoisted(() => ({
+  isAdmin: false, loading: false,
+  expiraEm: null as string | null, diasParaVencer: null as number | null,
+  grupos: [] as AcessoAtual['grupos'],
+}));
+vi.mock('@/hooks/use-acesso', () => ({ useAcesso: () => acessoDoAviso }));
+
+describe('o fuso destes testes', () => {
+  it('não é o de Brasília, senão os casos de data não provam nada', () => {
+    // 23:59 de 12/09 em Brasília.
+    const instante = new Date('2026-09-13T02:59:59.999Z');
+    expect(instante.getTimezoneOffset()).toBe(0);
+    expect(instante.getDate()).toBe(13);
+  });
+});
 
 const grupo = (id: string, features: string[]): GrupoAcesso => ({
   id, slug: id, name: id, description: '',
@@ -107,6 +144,18 @@ describe('data fim — o dia inteiro conta', () => {
   it('sem data devolve vazio', () => {
     expect(diaDoVencimento(null)).toBe('');
   });
+
+  it('os dias até vencer contam o calendário de Brasília', () => {
+    // O fim (23:59 em Brasília) já é o dia seguinte em UTC. Contado no fuso do
+    // aparelho, o último dia de acesso viraria "amanhã".
+    const manha = new Date('2026-09-12T12:00:00Z'); // 09:00 de 12/09 em Brasília
+    expect(diasDeCalendarioAte('2026-09-12T23:59:59.999-03:00', manha)).toBe(0);
+    expect(diasDeCalendarioAte('2026-09-13T23:59:59.999-03:00', manha)).toBe(1);
+    // 22:00 de 12/09 em Brasília já é 13/09 em UTC: continua "vence hoje" e não
+    // "venceu ontem".
+    const noite = new Date('2026-09-13T01:00:00Z');
+    expect(diasDeCalendarioAte('2026-09-12T23:59:59.999-03:00', noite)).toBe(0);
+  });
 });
 
 describe('recadoDeAcessoEncerrado — o que a pessoa lê na tela de login', () => {
@@ -123,19 +172,30 @@ describe('recadoDeAcessoEncerrado — o que a pessoa lê na tela de login', () =
     expect(recadoDeAcessoEncerrado({ ...base, motivo: 'sem_sessao' })).toBeNull();
   });
 
-  it('vencido diz O QUE venceu e QUANDO', () => {
+  it('vencido diz QUANDO, sem o nome do grupo', () => {
+    // Decisão do dono de 16/09/2026: o grupo é um nome interno; o que venceu
+    // para a pessoa é o acesso ao sistema.
     const recado = recadoDeAcessoEncerrado({
       tem_acesso: false, motivo: 'vencido',
       venceu_em: '2026-09-12T23:59:59.999-03:00',
       grupos: [{ nome: 'Organização 2026', venceu_em: '2026-09-12T23:59:59.999-03:00' }],
     });
-    expect(recado).toContain('Organização 2026');
-    expect(recado).toContain('12/09/2026');
+    expect(recado).toMatch(/^Seu acesso ao sistema venceu em 12\/09\/2026\./);
+    expect(recado).not.toContain('Organização 2026');
     expect(recado).toContain('Regra 3');
   });
 
-  it('com vários grupos vencidos não escolhe um nome', () => {
-    // Dizer "seu acesso a X venceu" quando venceram três é meia informação.
+  it('a data é o dia em Brasília, qualquer que seja o formato gravado', () => {
+    // 23:59 de 12/09 em Brasília é 02:59 de 13/09 em UTC, o fuso deste arquivo:
+    // formatar no fuso do aparelho daria 13/09.
+    const recado = recadoDeAcessoEncerrado({
+      tem_acesso: false, motivo: 'vencido', venceu_em: '2026-09-13T02:59:59.999+00:00',
+    });
+    expect(recado).toContain('12/09/2026');
+    expect(recado).not.toContain('13/09/2026');
+  });
+
+  it('com vários grupos vencidos também não cita nome', () => {
     const recado = recadoDeAcessoEncerrado({
       tem_acesso: false, motivo: 'vencido',
       venceu_em: '2026-09-12T23:59:59.999-03:00',
@@ -146,6 +206,7 @@ describe('recadoDeAcessoEncerrado — o que a pessoa lê na tela de login', () =
     });
     expect(recado).toContain('Seu acesso ao sistema');
     expect(recado).toContain('12/09/2026');
+    expect(recado).not.toContain('Planilhas');
   });
 
   it('vencido sem data ainda dá um recado utilizável', () => {
@@ -158,5 +219,47 @@ describe('recadoDeAcessoEncerrado — o que a pessoa lê na tela de login', () =
     const recado = recadoDeAcessoEncerrado(base);
     expect(recado).toContain('ainda não tem acesso');
     expect(recado).not.toContain('venceu');
+  });
+});
+
+describe('AvisoDeVencimento: a data do aviso e o "parte do seu acesso"', () => {
+  const FIM = '2026-09-30T23:59:59.999-03:00';
+  const grupoQueVence = { id: 'g1', nome: 'Organização 2026', slug: 'organizacao-2026', expira_em: FIM };
+
+  const mostrar = (acesso: Partial<typeof acessoDoAviso>) => {
+    Object.assign(acessoDoAviso, {
+      isAdmin: false, loading: false, expiraEm: FIM, diasParaVencer: 5, grupos: [grupoQueVence],
+    }, acesso);
+    render(createElement(AvisoDeVencimento));
+    return screen.getByRole('status');
+  };
+
+  it('23:59 do último dia não vira o dia seguinte no fuso do aparelho', () => {
+    // Em UTC este instante já é 01/10.
+    expect(new Date(FIM).getDate()).toBe(1);
+    const aviso = mostrar({});
+    expect(aviso).toHaveTextContent('Seu acesso ao sistema vence em 5 dias (30 de setembro).');
+    expect(aviso).not.toHaveTextContent(/outubro/);
+    expect(aviso).not.toHaveTextContent('Organização 2026');
+  });
+
+  it('o fim gravado em UTC também aparece como o dia de Brasília', () => {
+    const emUtc = '2026-10-01T02:59:59.999+00:00';
+    const aviso = mostrar({ expiraEm: emUtc, grupos: [{ ...grupoQueVence, expira_em: emUtc }] });
+    expect(aviso).toHaveTextContent('(30 de setembro)');
+  });
+
+  // "Parte" conta só os grupos que meu_acesso devolve. Com a migração
+  // 20260916121000 eles são só os que abrem tela: um grupo sem tela vigente não
+  // segura a sessão e não pode virar "o restante continua valendo".
+  it('outro grupo vigente com outro fim: parte do acesso', () => {
+    const aviso = mostrar({ grupos: [{ ...grupoQueVence, id: 'g2', expira_em: null }, grupoQueVence] });
+    expect(aviso).toHaveTextContent('Parte do seu acesso vence em 5 dias (30 de setembro). O restante continua valendo.');
+  });
+
+  it('só o grupo que vence: o acesso ao sistema inteiro', () => {
+    const aviso = mostrar({});
+    expect(aviso).toHaveTextContent('Depois dessa data o sistema fecha, mesmo com a página aberta.');
+    expect(aviso).not.toHaveTextContent('Parte do seu acesso');
   });
 });

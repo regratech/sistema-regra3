@@ -27,7 +27,6 @@ import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import GruposDoUsuarioDialog from '@/components/admin/GruposDoUsuarioDialog';
-import GuruAba from '@/components/admin/GuruAba';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import {
   adicionarGrupo, listarGrupos, getVinculosDosUsuarios, removerTodosOsGrupos,
@@ -40,8 +39,12 @@ import CampoBusca from '@/components/CampoBusca';
 
 type SortKey = 'recent' | 'name' | 'members';
 
-/** As telas de Configurações, na mesma ordem do menu lateral. */
-const ABAS = ['usuarios', 'grupos', 'clientes', 'emails', 'guru'];
+/**
+ * As telas de Configurações, na mesma ordem do menu lateral. A aba "guru"
+ * (Plataformas) saiu por decisão do dono de 16/09/2026: o acesso de quem compra
+ * vem só do grupo e do vencimento da oferta, definidos em Grupos de acesso.
+ */
+const ABAS = ['usuarios', 'grupos', 'clientes', 'emails'];
 
 const TELA_SM = '(min-width: 640px)';
 const TELA_LG = '(min-width: 1024px)';
@@ -104,8 +107,8 @@ export default function AdminPage() {
   const [novoErroServidor, setNovoErroServidor] = useState<{ mensagem: string; sugestao: string | null } | null>(null);
   const novoEndereco = validarEndereco(novoEmail);
   // Qual tela mostrar vem da ROTA, não de um estado interno: cada uma tem
-  // endereço próprio (/admin/usuarios, /admin/grupos, /admin/guru), aparece no
-  // menu lateral e pode ser recarregada ou compartilhada por link.
+  // endereço próprio (/admin/usuarios, /admin/grupos, /admin/clientes), aparece
+  // no menu lateral e pode ser recarregada ou compartilhada por link.
   const { aba: abaDaRota } = useParams();
   const aba = ABAS.includes(abaDaRota ?? '') ? abaDaRota! : 'usuarios';
 
@@ -289,8 +292,8 @@ export default function AdminPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       {/* Tabs sem TabsList: a troca de tela é o menu lateral. A faixa de abas
-          saiu daqui porque era navegação escondida — quem estava em Usuários
-          não via que existia a tela do Guru. O componente fica só pelo
+          saiu daqui porque era navegação escondida: quem estava em Usuários
+          não via que existia a tela de Clientes. O componente fica só pelo
           TabsContent, que é quem esconde o que não é da rota atual. */}
       <Tabs value={aba}>
         {/* Cabeçalho fixo — os filtros continuam à mão ao rolar a lista.
@@ -334,10 +337,6 @@ export default function AdminPage() {
 
         <TabsContent value="emails" className="pt-4">
           <EmailsAba />
-        </TabsContent>
-
-        <TabsContent value="guru" className="pt-4">
-          <GuruAba />
         </TabsContent>
 
         <TabsContent value="grupos" className="pt-4">

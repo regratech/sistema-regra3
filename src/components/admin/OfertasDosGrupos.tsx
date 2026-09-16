@@ -40,7 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { listarGrupos, type GrupoAcesso } from '@/lib/permissoes';
 import {
-  listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, salvarOferta,
+  listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, processarVendasParadas, salvarOferta,
   type OfertaDoCatalogo, type PreviaDaOferta,
 } from '@/lib/guru-admin';
 import {
@@ -329,6 +329,9 @@ export default function OfertasDosGrupos() {
     const recalculadas = r.resultado?.contas_sincronizadas ?? 0;
     if (recalculadas === 1) frases.push('1 conta teve o acesso recalculado.');
     else if (recalculadas > 1) frases.push(`${recalculadas} contas tiveram o acesso recalculado.`);
+    const reenfileiradas = r.reenfileiradas ?? 0;
+    if (reenfileiradas === 1) frases.push('1 venda parada voltou para a fila.');
+    else if (reenfileiradas > 1) frases.push(`${reenfileiradas} vendas paradas voltaram para a fila.`);
     const mudou = (Object.keys(antes) as Array<keyof CamposDaOferta>).filter((k) => campos[k] !== antes[k]);
     const nome = nomeDaOferta(o);
     toast.success(frases.join(' '), {
@@ -336,9 +339,34 @@ export default function OfertasDosGrupos() {
       action: { label: 'Desfazer', onClick: () => { void desfazer(id, mudou, antes, campos, nome); } },
     });
 
+    // A venda que voltou para a fila só anda quando o processador roda. Não há
+    // rotina periódica: sem este empurrão ela esperaria a próxima venda chegar.
+    // Não trava a linha (o lote pode levar alguns segundos) e a gravação já
+    // valeu, então a falha aqui é só um aviso.
+    if (reenfileiradas > 0) {
+      void processarVendasParadas().then((p) => {
+        if (p.ok) {
+          // O lote cria contas e dá grupos: as listas de usuários e de
+          // clientes precisam reler. A de Configurações, Usuários (contas e
+          // equipes) também: a AdminPage continua montada ao trocar de aba e
+          // não relê no foco, então a conta nova só apareceria recarregando.
+          qc.invalidateQueries({ queryKey: ['user-access-groups'] });
+          qc.invalidateQueries({ queryKey: ['guru-clientes-ofertas'] });
+          qc.invalidateQueries({ queryKey: ['admin-owners'] });
+          qc.invalidateQueries({ queryKey: ['admin-all-members'] });
+          return;
+        }
+        // Não promete liberar: a venda volta a ser conferida, e só é liberada
+        // se a oferta dela tiver grupo e estiver no prazo.
+        toast.warning(
+          `Não foi possível processar agora: ${reenfileiradas === 1 ? 'a venda desta oferta será conferida' : 'as vendas desta oferta serão conferidas'} de novo quando chegar a próxima venda.`,
+          { description: p.erro },
+        );
+      });
+    }
+
     // Tudo o que mostra oferta, grupo ou acesso precisa reler.
     qc.invalidateQueries({ queryKey: CHAVE_CATALOGO });
-    qc.invalidateQueries({ queryKey: ['guru-produtos'] });
     qc.invalidateQueries({ queryKey: ['user-access-groups'] });
     qc.invalidateQueries({ queryKey: ['acesso'] });
   };
@@ -518,8 +546,10 @@ export default function OfertasDosGrupos() {
           <InfoDica compacto rotulo="Como funciona o vencimento das ofertas">
             As plataformas não informam data de oferta, então o vencimento é definido aqui. O vencimento vale
             para todo mundo que comprou a oferta, não importa quando comprou: o acesso que ela dá vale até o fim
-            desse dia e acaba depois dele. Sem vencimento, vale o prazo em dias da oferta ou do produto. Sem prazo, o acesso não vence. Quem também tem o grupo por prazo manual continua com ele.
-            Escolher a data ou o grupo já grava e vale também para quem já comprou. Se alguém que tem acesso
+            desse dia e acaba depois dele. Sem vencimento, o acesso não vence. Quem também tem o grupo por prazo manual continua com ele.
+            Escolher a data ou o grupo já grava. Quem já tem acesso por essa oferta tem o prazo recalculado
+            e as vendas que estavam paradas por falta de grupo ou por vencimento voltam para a fila e são
+            processadas em seguida. Se alguém que tem acesso
             hoje fosse perder o acesso ou ficar com ele mais curto, ou se a data escolhida já passou, o sistema
             mostra quantas pessoas são afetadas e pede confirmação antes. Nenhum e-mail é enviado. Lançadas por último ordena pela primeira venda paga
             de cada oferta.
@@ -808,8 +838,10 @@ function PreviaDaMudanca({
               : `O vencimento é daqui a ${faltam === 1 ? '1 dia' : `${faltam} dias`}: confira a data antes de confirmar.`}
           </p>
         )}
+        {/* Desde a decisão do dono de 16/09/2026 o prazo em dias (da oferta ou
+            do produto) não conta mais: sem data, a oferta não tem prazo. */}
         {!previa.data_vencimento && (
-          <p>Sem vencimento, vale o prazo em dias da oferta ou do produto. Sem prazo, o acesso não vence.</p>
+          <p>Sem vencimento, o acesso não vence.</p>
         )}
         {previa.contas_perdem_agora > 0 && !(previa.muda_vencimento && previa.ja_vencida) && (
           <p className="font-medium text-amber-700 dark:text-amber-400">

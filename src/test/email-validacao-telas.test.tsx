@@ -38,7 +38,6 @@ vi.mock('@/components/TeamManager', () => ({ default: () => null }));
 vi.mock('@/components/admin/GruposAcesso', () => ({ default: () => null }));
 vi.mock('@/components/admin/ClientesOfertas', () => ({ default: () => null }));
 vi.mock('@/components/admin/EmailsAba', () => ({ default: () => null }));
-vi.mock('@/components/admin/GuruAba', () => ({ default: () => null }));
 vi.mock('@/components/admin/GrupoAcessoDialog', () => ({ default: () => null }));
 vi.mock('@/components/admin/GruposDoUsuarioDialog', () => ({ default: () => null }));
 vi.mock('@/components/admin/GrupoPicker', () => ({

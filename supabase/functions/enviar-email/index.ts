@@ -350,10 +350,12 @@ async function liberarAcesso(admin: SupabaseClient, userId: string, email: strin
       produtos_sem_grupo: produtosSemGrupo,
       // "sem_grupo" diz só que as COMPRAS não deram grupo. A conta que já existia
       // pode ter grupo posto à mão, então a frase não afirma que ela ficou sem
-      // tela nenhuma (a prévia faz a mesma distinção).
+      // tela nenhuma (a prévia faz a mesma distinção). Desde a decisão do dono
+      // de 16/09/2026 quem dá o grupo é a oferta, até o vencimento dela: a frase
+      // fala em oferta e diz onde se confere, já que a aba Plataformas saiu.
       motivo: r.motivo === "e_membro_de_equipe"
         ? "Ela é membro da equipe de outro buffet: o acesso vem do dono da equipe e as compras dela não liberam grupo."
-        : "Nenhum produto que ela comprou tem grupo definido: as compras não liberaram acesso a nenhuma tela.",
+        : "Nenhuma oferta que ela comprou dá grupo de acesso dentro do prazo: as compras não liberaram acesso a nenhuma tela. Confira o grupo e o vencimento das ofertas em Configurações, Grupos de acesso, Ofertas.",
     };
   } catch (e) {
     console.error("enviar-email: acesso pelas compras não liberado:", String((e as Error)?.message ?? e));

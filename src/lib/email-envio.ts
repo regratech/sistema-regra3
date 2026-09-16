@@ -632,7 +632,10 @@ export const MENSAGEM_DO_MOTIVO: Record<MotivoDeBloqueio, string> = {
   membro_de_equipe: 'Esta pessoa é membro da equipe de outro buffet. O acesso dela vem do dono da equipe.',
   nao_e_comprador: 'Este endereço não tem compra paga no Guru nem na Kirvano.',
   compras_canceladas: 'As compras deste endereço foram canceladas, reembolsadas ou estão em contestação.',
-  sem_grupo: 'Nenhum produto que esta pessoa comprou está ligado a um grupo de acesso com tela, então ela entraria sem ver nada. Ligue os produtos a um grupo e tente de novo.',
+  // Decisão do dono de 16/09/2026: quem dá o grupo é a oferta, até o vencimento
+  // dela, e ligar o produto deixou de existir junto com a aba Plataformas. A
+  // compra toda vencida também cai aqui, por isso a frase fala do prazo.
+  sem_grupo: 'Nenhuma oferta que esta pessoa comprou dá um grupo de acesso com tela dentro do prazo, então ela entraria sem ver nada. Confira o grupo e o vencimento da oferta em Configurações, Grupos de acesso, Ofertas e tente de novo.',
   sem_acesso_novo: 'Esta pessoa já tem conta com senha e as compras não liberam nenhuma tela nova. Não há o que avisar.',
   envio_recente: 'Uma mensagem do aviãozinho saiu para este endereço há menos de 10 minutos. Espere um pouco antes de mandar de novo.',
   devolucao: 'A mensagem voltou: o endereço não existe ou não aceita mensagens (devolução definitiva). O endereço entrou na lista de bloqueio.',

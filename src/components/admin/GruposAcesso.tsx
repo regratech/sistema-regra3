@@ -82,10 +82,9 @@ export default function GruposAcesso() {
       qc.invalidateQueries({ queryKey: ['access-groups'] });
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
       qc.invalidateQueries({ queryKey: ['acesso'] });
-      // As ofertas e os produtos perdem o grupo no banco (ON DELETE SET NULL), e
-      // Plataformas, Produtos e o diálogo de grupo leem os dois do cache.
+      // As ofertas perdem o grupo no banco (ON DELETE SET NULL), e a tabela de
+      // Ofertas e o diálogo de grupo leem o catálogo do cache.
       qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] });
-      qc.invalidateQueries({ queryKey: ['guru-produtos'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir');
     }

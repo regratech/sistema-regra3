@@ -4,7 +4,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
-import { useAcesso } from "@/hooks/use-acesso";
+import { useAcesso, useStatusDaSessao, useVigiaDoAcesso } from "@/hooks/use-acesso";
 import { useAcoesAoVivo } from "@/hooks/use-acoes-ao-vivo";
 import type { FuncionalidadeKey } from "@/lib/permissoes";
 import { lazy, Suspense } from "react";
@@ -88,12 +88,26 @@ function ProtectedRoute({
   return <>{children}</>;
 }
 
+// Com sessão, o login manda para a tela inicial. A exceção é a conta comum sem
+// nenhuma tela cujo prazo venceu: mandá-la para /sem-acesso a prendia fora do
+// login, e ela nunca lia o recado com a data. Ela fica aqui enquanto a vigia
+// (useVigiaDoAcesso) encerra a sessão, e o recado aparece nesta mesma tela.
 function PublicRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const acesso = useAcesso();
-  if (loading || (!!user && acesso.loading)) return <FullSpinner />;
-  if (user) return <Navigate to={acesso.rotaInicial} replace />;
-  return <>{children}</>;
+  const status = useStatusDaSessao(acesso);
+  if (loading) return <FullSpinner />;
+  if (!user) return <>{children}</>;
+  // Conta sem senha vai sempre para a tela de senha, vencida ou não. Sem isto a
+  // vencida ficava no login com a sessão aberta: a vigia não encerra a sessão
+  // dessa conta (ver AppRoutes) e ela não tem senha para entrar.
+  if (precisaDefinirSenha(user)) return <Navigate to="/redefinir-senha" replace />;
+  if (acesso.loading) return <FullSpinner />;
+  if (acesso.semTela) {
+    if (status.isPending) return <FullSpinner />;
+    if (status.data?.motivo === 'vencido') return <>{children}</>;
+  }
+  return <Navigate to={acesso.rotaInicial} replace />;
 }
 
 // Raiz do site: cada grupo tem uma tela inicial diferente — quem não vê
@@ -120,12 +134,21 @@ function precisaDefinirSenha(user: { user_metadata?: Record<string, unknown> } |
   return user?.user_metadata?.precisa_definir_senha === true;
 }
 
-function AppRoutes() {
+// Exportado para os testes montarem as rotas com o roteador e o cache deles.
+export function AppRoutes() {
   const { user } = useAuth();
-  const acesso = useAcesso();
   const location = useLocation();
   const telaDeAuth = ROTAS_DE_AUTH.some((p) => location.pathname.startsWith(p));
   const comApp = !!user && !telaDeAuth;
+
+  // Prazo vencido com a página aberta encerra a sessão (decisão do dono de
+  // 16/09/2026). Ficam de fora a tela de senha e a conta que ainda não criou a
+  // senha: é a sessão do link que permite salvar a senha. Salvar já encerra a
+  // sessão por conta própria. Só a rota não bastava: numa passagem por outra
+  // rota (voltar no navegador, endereço digitado) a vigia agia antes de o
+  // ProtectedRoute devolver a conta para cá. O convidado perdia a tela de criar
+  // a senha. Depois de criar a senha, o login barra quem venceu.
+  useVigiaDoAcesso(!location.pathname.startsWith('/redefinir-senha') && !precisaDefinirSenha(user));
 
   // Um ouvinte de ações para o app inteiro: mudou numa aba, aparece na outra
   // (e no navegador do colega) sem ninguém recarregar a página.
@@ -181,7 +204,10 @@ function AppRoutes() {
               com um item do menu — sem isso, entrar por `/admin` deixaria o
               menu sem nada aceso. */}
           <Route path="/admin" element={<Navigate to="/admin/usuarios" replace />} />
-          <Route path="/admin/guru" element={<Navigate to="/admin/guru/produtos" replace />} />
+          {/* A aba Plataformas saiu (decisão do dono de 16/09/2026). Link
+              salvo para qualquer tela antiga dela cai em Clientes, onde ficou
+              o que sobrou das plataformas. */}
+          <Route path="/admin/guru/*" element={<Navigate to="/admin/clientes" replace />} />
           <Route path="/admin/:aba" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="/admin/:aba/:secao" element={<ProtectedRoute><AdminPage /></ProtectedRoute>} />
           <Route path="/gerenciar-eventos" element={<ProtectedRoute><GerenciarEventosPage /></ProtectedRoute>} />

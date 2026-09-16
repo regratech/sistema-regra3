@@ -2,7 +2,8 @@
 // que isso soma na prática.
 //
 // Antes existia um seletor só, porque o banco guardava um grupo por pessoa. Com
-// produto = grupo, a segunda compra apagaria a primeira — então agora são
+// cada compra dando um grupo (pela oferta, desde a decisão do dono de
+// 16/09/2026), a segunda compra apagaria a primeira. Por isso agora são
 // vários, e o que a pessoa enxerga é a UNIÃO de todos os vigentes. Esta tela
 // mostra essa união explicitamente ("Acesso efetivo"), porque é a pergunta que
 // o admin realmente faz: *o que essa pessoa está vendo hoje?*
@@ -172,7 +173,7 @@ export default function GruposDoUsuarioDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <TituloComDica dica="Cada produto comprado libera um grupo, e o que a pessoa enxerga é a soma de todos os grupos vigentes. Comprar um produto menor nunca tira o que um maior já liberou. Um grupo com prazo deixa de contar no dia seguinte ao vencimento, sozinho.">
+            <TituloComDica dica="Cada oferta comprada libera um grupo e o que a pessoa enxerga é a soma de todos os grupos vigentes. Comprar uma oferta menor nunca tira o que uma maior já liberou. Um grupo com prazo deixa de contar no dia seguinte ao vencimento, sozinho.">
               Acessos de {nome}
             </TituloComDica>
           </DialogHeader>

@@ -18,6 +18,23 @@ que aquele produto libera — sem ninguém da Regra 3 tocar em nada.
 > bloqueia por decisão de projeto. Os [pré-requisitos](#pré-requisitos-que-travam-o-desenho)
 > continuam sendo o caminho crítico.
 
+> **Atualização de 16/09/2026: a aba Plataformas sai e o produto deixa de mandar.**
+> Decisão do dono: fica só o que está em Configurações e o sistema não depende
+> de ligar ou não o produto. O acesso de uma compra paga é o **grupo da oferta**
+> (Configurações, Grupos de acesso, Ofertas) até o **vencimento da oferta** (fim
+> do dia em Brasília; sem vencimento, sem prazo). Grupo, prazo em dias, "ligado"
+> e "exige oferta mapeada" do produto não contam mais em lugar nenhum, nem os
+> dias da oferta (migração `20260916120000_acesso_so_pela_oferta.sql`). Venda
+> sem oferta não libera. Produto fora do catálogo não bloqueia: a linha em
+> `guru_produtos` nasce sozinha quando a chave estrangeira pede. Produto nunca
+> é apagado (o CASCADE levaria as ofertas junto). Acabou o prazo, acabou o
+> acesso: o login barra e a sessão que estava aberta é encerrada
+> (`20260916121000_status_de_acesso_vencido.sql`). Onde este documento fala em
+> Plataformas, em produto ligado, em de-para de produto ou em grupo do produto,
+> vale esta atualização. A venda parada por oferta sem grupo ou vencida volta
+> sozinha para a fila quando a oferta ganha grupo ou muda de vencimento (ver
+> [A venda parada volta para a fila](#a-venda-parada-volta-para-a-fila-16092026)).
+
 ## Como está montado
 
 ```
@@ -28,11 +45,11 @@ que aquele produto libera — sem ninguém da Regra 3 tocar em nada.
         │ poda o payload, hash do CPF   ── responde 200 SEMPRE que o segredo confere
         ▼
    calendario.guru_eventos  (a fila — payload cru guardado antes de interpretar)
-        │ empurrão imediato do webhook, e só ele: não há cron
+        │ empurrão do webhook (e da tela de Ofertas ao salvar): não há cron
         ▼
    Edge Function `guru-processador`  ──consulta──▶  API v2 do Guru
         │ service_role                                (a VERDADE da venda)
-        ├──▶ guru_produtos    produto → grupo de acesso (o admin edita em /admin)
+        ├──▶ guru_ofertas     oferta → grupo e vencimento (Configurações, Grupos de acesso)
         ├──▶ guru_direitos    um direito por produto comprado
         └──▶ guru_aplicar_grupo(user_id) ──▶ calendario.user_access_groups
                                                       │
@@ -61,11 +78,19 @@ Três peças, cada uma com um papel só:
   com as pastas do repositório. Consequência prática: evento que cair em erro
   transitório recebe `proxima_em` com backoff, mas **não volta sozinho**, fica
   parado até outra venda empurrar a fila ou alguém chamar o processador à mão. O
-  mesmo vale para `guru_destravar`, que existe e ninguém agenda. Vale para as
-  duas plataformas, Guru e Kirvano.
-- **`guru-processador`** é o cérebro: confere na API, resolve produto → grupo,
-  cria ou migra a conta, calcula o acesso, manda o e-mail. Roda com
-  `service_role` e nunca é chamada de fora.
+  mesmo vale para `guru_destravar` (que existe e ninguém agenda). A venda que
+  volta para a fila quando uma oferta ganha grupo ou muda de vencimento
+  (16/09/2026) é a exceção: a tela de Ofertas (a tabela e o diálogo do grupo)
+  chama o processador logo depois de salvar. Tudo isso vale para as duas
+  plataformas, Guru e Kirvano.
+- **`guru-processador`** é o cérebro: confere na API, resolve oferta → grupo,
+  cria ou migra a conta, calcula o acesso e põe o e-mail na fila (não envia).
+  Roda com `service_role` e a porta tem duas chaves: o segredo
+  `GURU_PROCESSADOR_SECRET` no cabeçalho `x-guru-secret` (o webhook; é a única
+  chave dos modos `testar`, `catalogo` e `destravar`) e o JWT de um admin, só
+  no modo `processar` (a tela de Ofertas). O gateway exige JWT válido nas duas
+  (a função não está em `supabase/config.toml`, então fica com `verify_jwt`
+  ligado). O webhook manda a service key.
 
 ## Decisões registradas
 
@@ -113,6 +138,9 @@ Nove decisões sustentam o desenho — vale conhecer antes de mexer.
    acesso está sendo preparado". Mesma disciplina da tela de criar usuário, que
    já recusa cadastro sem grupo — cadastrar alguém sem decidir o que essa pessoa
    enxerga é dar a chave sem saber de qual porta.
+   Desde 16/09/2026 a trava é da OFERTA: venda de oferta sem grupo não cria
+   conta e abre pendência. O produto continua sendo cadastrado sozinho, mas só
+   como catálogo (id e nome), sem papel nenhum no acesso.
 
 7. **Identidade em `auth.users`, nunca em `profiles`** (03/09/2026). A policy
    `profiles_own` deixa o cliente escrever no próprio perfil, e a coluna de
@@ -159,8 +187,10 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
 > Kirvano nem tem API de ofertas). O vencimento **corta o acesso de todo mundo que
 > comprou a oferta**, não importa quando comprou, e vale até o fim do dia em
 > Brasília. A data inicial chegou a entrar e saiu no mesmo dia; a lista ordena
-> pela primeira venda paga (lançadas por último). Precedência do fim de uma venda: vencimento
-> da oferta, depois `duracao_dias` da oferta, depois do produto, depois vitalício.
+> pela primeira venda paga (lançadas por último). O fim de uma venda é só o
+> vencimento da oferta; sem vencimento, sem prazo. Até 16/09/2026 a precedência
+> seguia com `duracao_dias` da oferta e depois do produto; a decisão do dono de
+> 16/09/2026 tirou os dois (migração `20260916120000`).
 > Desde 16/09/2026 a tabela grava na hora, sem botão Salvar: escolher a data ou o
 > grupo pede a prévia (`guru_oferta_salvar` simulando) e, se ninguém com acesso
 > hoje perde ou encurta e a data não está no passado, grava, recalcula o fim dos
@@ -170,10 +200,11 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
 > compra passou a encurtar e a ficar gravado vencido; o manual só é ampliado por
 > compra feita depois da última mudança dele.
 
-2. **Data fim por vínculo, e quem manda é a OFERTA.** `guru_ofertas.duracao_dias`
-   vale primeiro; `guru_produtos.duracao_dias` é a rede quando a oferta não tem
-   prazo próprio ou a venda vem sem oferta; vazio nos dois = vitalício. Assim
-   "Turma Light 6 meses" e "Turma Completa 12 meses" convivem no mesmo produto.
+2. **Data fim por vínculo, e quem manda é a OFERTA.** Desde 16/09/2026 é só o
+   vencimento da oferta (`guru_ofertas.data_vencimento`); os dias da oferta e do
+   produto (`duracao_dias`) não contam mais. Sem vencimento não há prazo. Venda
+   sem oferta não libera, porque não tem onde ter grupo. Assim ofertas com prazos
+   diferentes convivem no mesmo produto, cada uma com a sua data.
    ⚠ Confirmar num POST real se `product.offer.id` vem sempre preenchido — a doc
    do Guru mostra o campo no exemplo e **não** na tabela de campos.
 
@@ -181,8 +212,8 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
    **nunca** nos diz a duração do acesso: ele manda status de venda, não
    configuração de produto (não existe evento de catálogo). A duração é dado
    NOSSO, digitado na tela. Ao salvar a oferta, o sistema recalcula a data fim
-   de todos os vínculos dela — data da compra + a nova duração, na hora, sem
-   cron. **Trava obrigatória:** a tela mostra o efeito antes de salvar ("37
+   de todos os vínculos dela, na hora e sem cron: desde 16/09/2026 a data fim é o
+   vencimento novo da oferta. **Trava obrigatória:** a tela mostra o efeito antes de salvar ("37
    clientes: 31 ganham 180 dias, 6 perdem 90 — e 2 perdem o acesso hoje"),
    porque digitar 1 no lugar de 12 corta a base no mesmo segundo.
 
@@ -250,8 +281,8 @@ nenhuma leitura aberta — o mapa comercial não vaza para o cliente.
 |---|---|
 | `guru_eventos` | A fila. Chave de idempotência **de negócio** (tipo + objeto + status + ciclo), payload podado, origem do dado (`corpo`\|`api`), tentativas, erro, resolução |
 | `guru_objeto` | Estado por objeto do Guru — a "lápide" que barra evento atrasado. Atualização monotônica |
-| `guru_produtos` | O de-para que o admin edita: produto → grupo, prioridade, ativo, modo de senha |
-| `guru_ofertas` | Segundo nível, quando um produto diferencia acesso por oferta |
+| `guru_produtos` | Catálogo de produtos (id e nome). Desde 16/09/2026 grupo, prazo, "ligado" e "exige oferta" daqui não contam para acesso e nenhuma tela os edita; a linha nasce sozinha quando a oferta ou o direito pede e nunca é apagada |
+| `guru_ofertas` | O que dá acesso: grupo e vencimento de cada oferta, editados em Configurações, Grupos de acesso, Ofertas |
 | `guru_direitos` | Um por (usuário, produto, transação). Status, início, fim, até quando auditar |
 | `guru_pendencias` | Só os casos ambíguos, com ação sugerida |
 | `guru_envio_email` | Registro de envio com id do provedor. Índice único garante **um convite automático por pessoa** |
@@ -263,8 +294,9 @@ e a base manual; sem nenhum, vai para "Nenhum" — **nunca apaga**) e
 `guru_user_por_email(email)` (`SECURITY DEFINER`, lê `auth.users`).
 
 Estado das extensões em 14/09/2026: `pg_net` está **instalada** (0.20.4) e
-`pg_cron` **não está**. É por isso que a fila só anda no empurrão do webhook, e
-não a cada minuto.
+`pg_cron` **não está**. É por isso que a fila só anda quando o processador é
+chamado (empurrão do webhook, tela de Ofertas ao salvar ou à mão) e não a cada
+minuto.
 
 ### Correções obrigatórias no que já existe
 
@@ -299,6 +331,11 @@ com autenticação. Promover um comprador a usuário é outra ação, explícita
 
 Números da carga: 3.421 vendas, 1.976 compradores, 2.330 pagas, R$ 3.927.012 de
 faturamento, período 10/23 → 09/26.
+
+> **Desde 16/09/2026 essas telas saíram do sistema** (decisão do dono: fica só o
+> que está em Configurações). O endereço `/admin/guru` leva para Configurações,
+> Clientes. Os dois parágrafos abaixo ficam como histórico. As pendências abertas
+> pelo processador continuam em `guru_pendencias`, agora sem tela própria.
 
 O Guru é um **grupo próprio no menu lateral**, como CRM e Financeiro, com as
 cinco telas dentro: Produtos, Clientes, Vendas, Eventos e Pendências
@@ -419,7 +456,7 @@ passa a significar "o caminho da venda", não a plataforma.
         │ do Guru
         ▼
    calendario.guru_eventos   (a MESMA fila, com a coluna `origem` = 'kirvano')
-        │ empurrão imediato, e não há cron
+        │ empurrão imediato (e da tela de Ofertas ao salvar): não há cron
         ▼
    Edge Function `guru-processador`   ── pula a conferência na API do Guru
         │                                quando `origem` = 'kirvano'
@@ -575,9 +612,9 @@ da venda em `GET /transactions/{id}` antes de liberar e antes de revogar (decis�
 3). O Kirvano **não tem API de conferência documentada**, então para ele a única
 defesa é o segredo no fim da URL. Quem descobrir esse segredo consegue criar
 conta e direito mandando um POST. Três coisas seguram o estrago: o segredo é
-longo e aleatório, nada é liberado enquanto o produto não estiver mapeado e
-ligado, e nenhum e-mail sai. É um degrau abaixo do Guru, e foi aceito com essa
-ressalva.
+longo e aleatório, nada é liberado enquanto a oferta não tiver grupo (desde
+16/09/2026 o produto ligado não é mais freio) e nenhum e-mail sai. É um
+degrau abaixo do Guru e foi aceito com essa ressalva.
 
 ### Passo a passo no painel do Kirvano
 
@@ -597,12 +634,14 @@ URL pronta para colar e não precisa mexer no Supabase.
 6. Em **Produto**, escolha os produtos da escola que devem liberar acesso.
 7. Em **Evento**, marque apenas **Compra aprovada** (SALE_APPROVED).
 8. Salve e abra **Ver logs**, que é onde a plataforma mostra os eventos enviados.
-9. Depois da primeira venda, confira duas telas: Configurações, Clientes, onde a
-   compra aparece com a coluna Origem dizendo Kirvano, e Plataformas, Produtos, onde o
-   produto novo aparece com a tarja de venda esperando.
-10. O produto nasce **desligado e sem grupo**, de propósito. Escolha o grupo de
-    acesso, ligue a chave e mande reprocessar a venda que ficou esperando. A
-    partir daí toda venda daquele produto libera sozinha.
+9. Depois da primeira venda, confira Configurações, Clientes, onde a compra
+   aparece com a coluna Origem dizendo Kirvano.
+10. A oferta nasce **sem grupo** de propósito e a venda fica esperando. Em
+    Configurações, Grupos de acesso, Ofertas, escolha o grupo de acesso (e o
+    vencimento, se a oferta tiver prazo). Quem já comprou é liberado pelo
+    aviãozinho em Configurações, Clientes. A partir daí toda venda daquela
+    oferta libera sozinha. Não há chave de "ligar o produto" (saiu em
+    16/09/2026).
 
 Uma dúvida que só a primeira venda real responde: em qual cabeçalho HTTP o Token
 viaja. A documentação não diz e não há assinatura HMAC documentada, então a
@@ -626,6 +665,75 @@ compra: o botão Novo usuário do painel (`criar-usuario`, que usa
 `inviteUserByEmail`) e o "esqueci minha senha" da tela de login. Criar uma conta
 à mão para testar o fluxo do Kirvano dispararia um e-mail real.
 
+## A venda parada volta para a fila (16/09/2026)
+
+Venda paga de oferta sem grupo não cria conta: o processador abre a pendência
+`produto_nao_mapeado` e deixa o evento em `revisao`, que não volta sozinho.
+Venda de oferta vencida faz o mesmo com a pendência `oferta_vencida`. No pedido
+misto (o principal libera e o order bump não) o evento também fica em `revisao`
+com a pendência aberta; o processador antigo o deixava `concluido`. Quem
+devolvia esses eventos à fila era o botão de reprocessar da aba Plataformas, que
+saiu.
+
+Desde a migração `20260916120000_acesso_so_pela_oferta.sql` isso é automático:
+
+- `guru_oferta_salvar` e `guru_ofertas_do_grupo_definir` chamam
+  `guru_reenfileirar_por_oferta(p_ofertas text[])`, uma função interna sem
+  grant para ninguém, com a lista das ofertas que mudaram e podem liberar:
+  - o salvar passa a própria oferta, só gravando de verdade, com grupo ou
+    vencimento diferente, com grupo e sem vencimento ou com vencimento no
+    futuro. Tirar o grupo ou pôr vencimento no passado não devolve nada;
+  - o diálogo do grupo passa as ofertas que entraram no grupo (vindas de outro,
+    de nenhum, ou novas), só as que não venceram. A que só sai do grupo ou já
+    estava nele não entra na lista.
+- Ela devolve para `pendente` (com `proxima_em` agora e sem erro) o evento em
+  `revisao` ou `concluido` (o pedido misto gravado pelo processador antigo) que
+  tenha pendência aberta desses dois tipos e seja de uma das ofertas da lista.
+  Também marca essas pendências como resolvidas, com quem resolveu e quando. O
+  salvar da oferta devolve a quantidade na chave `reenfileiradas`; o diálogo do
+  grupo continua devolvendo só o total de ofertas.
+- Filtra pela oferta (revisão de 16/09/2026): sem o filtro, dar grupo a uma
+  oferta devolvia todas as vendas paradas; cada gravação repetia a conferência
+  na API do Guru e o vaivém das pendências. O evento é da oferta quando ela está
+  na coluna `oferta_id`, em `product.offer.id` ou em `offer` de algum item de
+  `items[]` do payload (texto; objeto com `id` também é aceito). A oferta do
+  Kirvano é comparada com o prefixo `kirvano:`, como está gravada. O pedido
+  misto volta inteiro e o processador reabre a pendência do que continuar sem
+  grupo ou vencido. A pendência de um evento em outra situação (sendo
+  processado, já na fila, ignorado) fica aberta.
+- A lápide (`guru_objeto`) desses eventos recua um microssegundo. Sem isso
+  `guru_avancar_objeto` veria o mesmo status com a mesma data, trataria como
+  entrega atrasada e o evento terminaria `ignorado`, sem liberar ninguém (o
+  reprocessar da aba antiga tinha esse defeito). Só recua quando o estado
+  gravado é o do próprio evento e não há reembolso; a passada do processador
+  grava a data de volta.
+
+O que continua valendo:
+
+- Não há cron: a fila só anda quando o processador é chamado. Por isso a tela
+  de Ofertas (a tabela e o diálogo do grupo, por `processarVendasParadas`)
+  chama o processador logo depois de salvar, com o JWT do admin. O processador
+  aceita esse JWT só no modo `processar`; os outros modos continuam só com o
+  segredo. Se essa chamada falhar, a venda devolvida espera a próxima venda ou
+  uma chamada à mão.
+- Reprocessar um evento regrava o `inicio` do direito com a hora da nova
+  passada. O aviso de acesso ampliado entra na fila uma vez por evento (o
+  processador confere se o evento já pôs e-mail na fila). A fila não envia nada
+  sozinha. A conta que o próprio processador criou numa passada anterior
+  sem o convite na fila recebe o convite no lugar do aviso de ampliado.
+- A migração não devolve nada ao ser aplicada. As 6 vendas paradas de
+  16/09/2026 voltam depois que o guru-processador novo for publicado, cada uma
+  quando a oferta dela ganhar grupo, ou rodando
+  `select calendario.guru_reenfileirar_por_oferta(array['<id da oferta>']);` no
+  SQL do Supabase e chamando o processador em seguida.
+- Se uma oferta mudar entre a migração e o processador novo, o processador
+  antigo reabre a pendência (ele ainda exige produto ligado) e nada se perde.
+- Ordem de publicação: migração, processador, telas. Com a ordem trocada
+  (processador novo antes da migração), a sincronização antiga não dá o grupo e
+  a venda fica em erro transitório, sem concluir, até o processador ser chamado
+  de novo depois da migração. A tela nova depende do processador novo: o antigo
+  só aceita o segredo e recusa o JWT do admin.
+
 ## Ciclo de vida
 
 | Evento | Decisão | Automático? |
@@ -635,7 +743,8 @@ compra: o botão Novo usuário do painel (`criar-usuario`, que usa
 | Parcelado no cartão | Igual a venda aprovada — parcelamento **não é** recorrência | sim |
 | Cliente já existe | **Migração**: não convida de novo, grava direito e recalcula | sim |
 | Segunda compra / order bump | Acrescenta direito; grupo = maior prioridade entre os ativos | sim |
-| Produto não mapeado | Bloqueia, abre pendência, avisa o cliente | mapeamento humano |
+| Oferta sem grupo (antes, "produto não mapeado") | Bloqueia e abre pendência; quando a oferta ganha grupo, a venda volta para a fila | grupo escolhido pelo admin em Configurações, Grupos de acesso, Ofertas; depois é automático |
+| Oferta vencida | Não cria conta nem dá acesso (pendência `oferta_vencida`); quem já tinha perde no fim do dia do vencimento | sim |
 | Reembolso | Revoga aquele direito e recalcula; sem nenhum, vai para "Nenhum". **A conta nunca é apagada** | sim |
 | Reembolso apenas solicitado | **Não revoga** — marca "em risco" e audita todo dia | revisão humana |
 | Chargeback | Revoga na hora; recompra do mesmo documento não provisiona sozinha | revisão na recompra |
@@ -647,7 +756,7 @@ compra: o botão Novo usuário do painel (`criar-usuario`, que usa
 | Compra feita com outro e-mail | Ação "trocar o e-mail de acesso desta compra" — invalida o convite anterior e reemite | revisão humana |
 | Status irrelevantes (abandono, recusa) | Grava e ignora — **respondendo 200** | sim |
 | Guru desativou nosso webhook | Alerta imediato, por canal independente da VPS | sim |
-| Admin trocou o grupo de um produto | Recalcula em massa os direitos ativos, com prévia ("N mudam: X sobem, Y descem") | confirmação do admin |
+| Admin trocou o grupo ou o vencimento de uma oferta | Recalcula os direitos dela e ressincroniza as contas; a prévia pede confirmação quando alguém perde ou encurta o acesso; se a oferta ficou com grupo e sem vencimento passado, a venda parada dela volta para a fila | confirmação do admin |
 
 ## Segredos
 
@@ -658,7 +767,7 @@ compra: o botão Novo usuário do painel (`criar-usuario`, que usa
 | `GURU_URL_SLUG` ou header próprio | `guru-webhook` | Segredo do endpoint — qual dos dois depende do painel (ver pré-requisitos) |
 | `GURU_USER_TOKEN` | **só** `guru-processador` | Conferência na API, backfill, catálogo. **Nunca na função pública** |
 | `GURU_DOC_PEPPER` | ambas | Hash do CPF |
-| `GURU_PROCESSADOR_SECRET` | ambas | Autentica o empurrão da fila |
+| `GURU_PROCESSADOR_SECRET` | ambas | Autentica o empurrão da fila e é a única chave dos modos `testar`, `catalogo` e `destravar`. A tela entra só no modo `processar`, com o JWT do admin |
 | `RESEND_API_KEY` (ou equivalente) | `guru-processador` | E-mail de boas-vindas e alertas |
 | `APP_URL` | `guru-processador` | Destino do link. Fixar o domínio real **antes** de ligar |
 | `KIRVANO_URL_SLUG` | `kirvano-webhook` | **Obrigatório.** O segredo no fim da URL colada no painel do Kirvano. Sem ele a função devolve 503 e não grava nada |
@@ -695,16 +804,17 @@ em seguida.
 
 ## Problemas comuns
 
-**"Cliente pagou e não recebeu acesso."** Em `/admin` → Plataformas → Eventos,
-buscar pelo e-mail dele. O que a linha mostra:
+**"Cliente pagou e não recebeu acesso."** Desde 16/09/2026 a aba Plataformas
+não existe mais. Em Configurações, Clientes, buscar pelo e-mail dele: a compra
+aparece ali e a prévia do aviãozinho diz o motivo.
 
 | Situação | O que fazer |
 |---|---|
-| Não aparece nada | O webhook não chegou. Conferir na aba de atividades do Guru se o POST saiu e com qual resposta |
-| Situação "pendente" há minutos | O processador não rodou. Botão **Reprocessar** |
-| Erro "produto não mapeado" | Aba Produtos → escolher o grupo → o botão de liberar mostra antes quantas vendas sobem e quantas já foram reembolsadas |
-| Erro de identidade | Aba Pendências: o caso está lá, com as ações de um clique |
-| Tudo verde, mas o cliente não achou o e-mail | Botão **Reenviar boas-vindas**. Se houver devolução, ela aparece na própria linha |
+| Não aparece nada | O webhook não chegou. Conferir na aba de atividades do Guru (ou em Ver logs, no Kirvano) se o POST saiu e com qual resposta |
+| A oferta está sem grupo | Configurações, Grupos de acesso, Ofertas: escolher o grupo. A venda parada volta sozinha para a fila e a própria tela chama o processador, que cria a conta. Se a tela avisar que não foi possível processar agora, a venda anda na próxima venda ou com o processador chamado à mão |
+| A oferta venceu | É a regra: acabou o prazo, acabou o acesso. Para dar mais tempo, mudar o vencimento da oferta (vale para todos que compraram; a venda parada volta para a fila) ou dar acesso manual à pessoa |
+| Evento parado, com erro ou com pendência de identidade | Não há mais tela para isso: ver `guru_eventos` e `guru_pendencias` no banco. O de oferta sem grupo ou vencida volta sozinho quando a oferta muda |
+| Tudo certo, mas o cliente não achou o e-mail | Reenviar pelo aviãozinho em Configurações, Clientes. Se o endereço devolveu, a prévia do aviãozinho mostra o endereço bloqueado |
 
 **"O cliente diz que a senha do Guru não funciona."** Não é a mesma conta
 (decisão 9). Ele precisa do link do e-mail de boas-vindas para definir a senha do
@@ -724,8 +834,8 @@ disjuntor de volume; backfill dos alunos que já compraram; devolução de e-mai
 abrindo pendência.
 
 **Fase 3 — recorrência e polimento.** Assinaturas completas, **só se a Regra 3
-vender recorrência pelo Guru**; rotina de catálogo (produto novo aparece na tela
-antes da primeira venda); modo senha-do-telefone por produto, se for a decisão do
+vender recorrência pelo Guru**; rotina de catálogo (oferta nova aparece em
+Configurações antes da primeira venda); modo senha-do-telefone por produto, se for a decisão do
 dono; expurgo do payload cru preservando dado de negócio e prova de aceite.
 
 **Fora de escopo por enquanto:** SSO com o Guru (ver decisão 9) e vínculo

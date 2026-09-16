@@ -1,8 +1,12 @@
 // Aviso de que o acesso está para vencer, dentro do sistema.
 //
-// Aparece nos 7 dias que antecedem o vencimento mais próximo. Depois que vence,
-// a pessoa não entra mais — o recado passa a ser dado na tela de login, com a
+// Aparece nos 7 dias que antecedem o vencimento mais próximo. Prazo vencido =
+// sem acesso ao sistema (decisão do dono de 16/09/2026): no instante do
+// vencimento a sessão aberta é encerrada e o login passa a dar o recado com a
 // data. Este aqui existe justamente para que aquele nunca seja uma surpresa.
+//
+// Sem nome de grupo, que é um nome interno: o que a pessoa perde é o acesso ao
+// sistema, ou parte dele quando outro acesso continua valendo.
 //
 // Fica no topo do conteúdo (e não flutuando) de propósito: some ao rolar, como
 // qualquer outro conteúdo. É um recado para ser lido uma vez por dia, não um
@@ -11,6 +15,7 @@ import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { CalendarClock } from 'lucide-react';
 import { useAcesso } from '@/hooks/use-acesso';
+import { diaDoVencimento } from '@/lib/permissoes';
 
 const DIAS_DE_AVISO = 7;
 
@@ -20,12 +25,15 @@ export default function AvisoDeVencimento() {
   if (loading || isAdmin || !expiraEm || diasParaVencer === null) return null;
   if (diasParaVencer > DIAS_DE_AVISO || diasParaVencer < 0) return null;
 
-  const quando = format(parseISO(expiraEm), "dd 'de' MMMM", { locale: ptBR });
-  // Quem tem mais de um grupo perde só o que vence — dizer "seu acesso vence"
-  // seria mentira para quem continua com os outros.
-  const oQueVence = grupos.filter((g) => g.expira_em === expiraEm);
-  const nomes = oQueVence.map((g) => g.nome).join(', ');
-  const parcial = grupos.length > oQueVence.length;
+  // O dia em Brasília, onde o prazo vale até o fim do dia: no fuso do aparelho,
+  // 23:59 do último dia podia aparecer como o dia seguinte.
+  const quando = format(parseISO(diaDoVencimento(expiraEm)), "dd 'de' MMMM", { locale: ptBR });
+  // Quem tem outro acesso que continua perde só uma parte: dizer "seu acesso
+  // ao sistema vence" seria mentira para essa pessoa. `grupos` e `expiraEm`
+  // vêm de meu_acesso, que desde a migração 20260916121000 só conta grupo que
+  // abre alguma tela: um grupo sem tela vigente (o "Nenhum") não segura a
+  // sessão no vencimento e por isso não pode virar "o restante".
+  const parcial = grupos.some((g) => g.expira_em !== expiraEm);
 
   const prazo =
     diasParaVencer <= 0 ? 'hoje'
@@ -40,12 +48,12 @@ export default function AvisoDeVencimento() {
       <CalendarClock className="h-4 w-4 shrink-0" />
       <span>
         <strong className="font-semibold">
-          {nomes ? `Seu acesso a ${nomes} vence ${prazo}` : `Seu acesso vence ${prazo}`}
+          {parcial ? `Parte do seu acesso vence ${prazo}` : `Seu acesso ao sistema vence ${prazo}`}
         </strong>
         {' '}({quando}).
         {parcial
-          ? ' Os outros produtos que você tem continuam valendo.'
-          : ' Depois dessa data você não conseguirá entrar no sistema.'}
+          ? ' O restante continua valendo.'
+          : ' Depois dessa data o sistema fecha, mesmo com a página aberta.'}
         {' '}Para renovar, fale com a Regra 3.
       </span>
     </div>

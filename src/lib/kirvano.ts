@@ -224,8 +224,11 @@ export function camposDoComprador(payload: unknown): CompradorKirvano {
  * O apelido estável de um produto quando ele vem sem id.
  *
  * É plano B, e frágil de propósito ser dito em voz alta: o nome muda quando
- * alguém renomeia o produto no checkout, e aí o de-para para grupo de acesso
- * quebra em silêncio (a venda vai para pendência, que é o sintoma visível).
+ * alguém renomeia o produto no checkout. Sem `offer_id` o produto faz as vezes
+ * de oferta, então o id da oferta muda junto, e o grupo definido para ela em
+ * Configurações, Grupos de acesso, Ofertas deixa de valer em silêncio para as
+ * vendas novas (elas caem numa oferta nova, sem grupo, e vão para pendência,
+ * que é o sintoma visível).
  */
 function apelidoDoNome(nome: string): string {
   return nome

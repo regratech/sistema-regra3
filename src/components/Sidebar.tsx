@@ -11,7 +11,7 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, ShoppingBag, Package, Inbox, Mail } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -131,33 +131,17 @@ export default function Sidebar() {
   const navItems: Entrada[] = [
     ...NAV.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
       .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
-    // As cinco telas das plataformas de venda são um módulo, não uma tela: por
-    // isso viraram grupo próprio, como CRM e Financeiro, em vez de um terceiro
-    // nível dentro de Configurações — o rail é estreito e não comporta submenu
-    // de submenu.
-    //
-    // O grupo se chamava "Guru". Com a Kirvano entrando nas MESMAS tabelas e
-    // nas mesmas telas, o nome de uma das duas no menu diria que a outra não
-    // está ali. "Plataformas" serve às duas e à terceira, se um dia houver.
-    ...(isAdmin
-      ? [{
-          label: 'Plataformas',
-          icon: ShoppingBag,
-          filhos: [
-            { label: 'Produtos', href: '/admin/guru/produtos', icon: Package, soAdmin: true },
-            { label: 'Clientes', href: '/admin/guru/clientes', icon: Users, soAdmin: true },
-            { label: 'Vendas', href: '/admin/guru/vendas', icon: Receipt, soAdmin: true },
-            { label: 'Eventos', href: '/admin/guru/eventos', icon: Inbox, soAdmin: true },
-            { label: 'Pendências', href: '/admin/guru/pendencias', icon: ListChecks, soAdmin: true },
-          ],
-        }]
-      : []),
+    // O grupo "Plataformas" (produtos, clientes, vendas, eventos e pendências
+    // das plataformas de venda) saiu do menu por decisão do dono de 16/09/2026:
+    // o acesso de quem compra passa a depender só do grupo e do vencimento da
+    // oferta, que ficam em Configurações, Grupos de acesso. O endereço antigo
+    // /admin/guru/* leva para Configurações, Clientes (ver App.tsx).
     ...(isMember || (!isAdmin && !pode('equipe'))
       ? []
       : [isAdmin
           // As telas do admin eram abas dentro de /admin. Viraram submenu pelo
-          // mesmo motivo das do CRM: aba é navegação escondida — quem estava
-          // em Usuários não via que existia a tela do Guru.
+          // mesmo motivo das do CRM: aba é navegação escondida, e quem estava
+          // em Usuários não via que existia a tela de Clientes.
           ? {
               label: 'Configurações',
               icon: Settings,

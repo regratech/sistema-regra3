@@ -5,16 +5,28 @@
 // acesso (ou com acesso de graça), então as contas de dia são testadas no limite
 // do fuso, e a tela é testada no ponto que protege o cliente: nada grava sem a
 // prévia do banco, e o que tira acesso de quem tem hoje só grava depois da
-// confirmação. O resto grava na hora (pedido do dono em 16/09/2026).
+// confirmação. O resto grava na hora (pedido do dono em 16/09/2026). A gravação
+// que devolve venda parada para a fila chama o processador na sequência, porque
+// não há rotina periódica. A falha dele não desfaz a gravação.
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { format } from 'date-fns';
-import type { OfertaDoCatalogo, PreviaDaOferta } from '@/lib/guru-admin';
+import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
+import type { OfertaDoCatalogo, PreviaDaOferta, ResultadoDoProcessamento } from '@/lib/guru-admin';
 import type { GrupoAcesso } from '@/lib/permissoes';
 
-vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}) }));
+// O cliente de mentira só responde o que as funções de verdade de guru-admin
+// usam nos testes delas: a Edge Function e a RPC de gravar a oferta.
+const banco = vi.hoisted(() => ({
+  invoke: vi.fn<(nome: string, opcoes: unknown) => Promise<{ data: unknown; error: unknown }>>(),
+  rpc: vi.fn<(nome: string, args: unknown) => Promise<{ data: unknown; error: unknown }>>(),
+}));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: { functions: { invoke: (nome: string, opcoes: unknown) => banco.invoke(nome, opcoes) } },
+  cal: () => ({ rpc: (nome: string, args: unknown) => banco.rpc(nome, args) }),
+}));
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
@@ -38,11 +50,13 @@ const vencida: OfertaDoCatalogo = {
 
 let catalogo: OfertaDoCatalogo[] = [base, vencida];
 const salvarOferta = vi.fn<(id: string, campos: unknown, simular?: boolean) => Promise<PreviaDaOferta>>();
+const processarVendasParadas = vi.fn<() => Promise<ResultadoDoProcessamento>>();
 
 vi.mock('@/lib/guru-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/guru-admin')>()),
   listarOfertasDoCatalogo: vi.fn(async () => catalogo),
   salvarOferta: (id: string, campos: unknown, simular?: boolean) => salvarOferta(id, campos, simular),
+  processarVendasParadas: () => processarVendasParadas(),
 }));
 vi.mock('@/lib/permissoes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissoes')>()),
@@ -55,8 +69,15 @@ const {
 const { diasDeCalendarioAte } = await import('@/lib/permissoes');
 const { default: OfertasDosGrupos } = await import('@/components/admin/OfertasDosGrupos');
 const guruAdmin = await import('@/lib/guru-admin');
+// As versões de verdade, para os testes delas: o módulo acima troca as duas
+// por dublês para a tabela.
+const guruAdminReal = await vi.importActual<typeof import('@/lib/guru-admin')>('@/lib/guru-admin');
 
 const ESPERA = { timeout: 8000 };
+
+/** As chaves que a tela mandou reler, em JSON para comparar arrays. */
+const chavesRelidas = (espiao: { mock: { calls: unknown[][] } }) =>
+  espiao.mock.calls.map(([filtro]) => JSON.stringify((filtro as { queryKey?: unknown } | undefined)?.queryKey));
 
 const previaPadrao: PreviaDaOferta = {
   oferta_id: base.oferta_id, nome: 'Mesas & Receitas (teste)', produto_nome: 'Mesas & Receitas',
@@ -168,10 +189,82 @@ describe('as contas de dia do vencimento', () => {
   });
 });
 
+describe('venda parada de volta à fila: as funções de guru-admin', () => {
+  const { processarVendasParadas: processarDeVerdade, salvarOferta: salvarDeVerdade } = guruAdminReal;
+
+  beforeEach(() => {
+    banco.invoke.mockReset();
+    banco.rpc.mockReset();
+  });
+
+  it('chama o processador no modo processar e devolve ok', async () => {
+    banco.invoke.mockResolvedValue({ data: { ok: true, processados: 2 }, error: null });
+    await expect(processarDeVerdade()).resolves.toEqual({ ok: true });
+    expect(banco.invoke).toHaveBeenCalledTimes(1);
+    expect(banco.invoke).toHaveBeenCalledWith('guru-processador', { body: { modo: 'processar' } });
+  });
+
+  it('resposta com quantas vendas ficaram na fila: continua ok e chama uma vez só', async () => {
+    // O processador repete os lotes sozinho; o número que sobrou não muda a tela.
+    for (const corpo of [
+      { ok: true, pegos: 40, processados: 38, restantes: 5 },
+      { ok: true, pegos: 20, na_fila: 3, lotes: 2 },
+      { ok: true, restantes: null },
+    ]) {
+      banco.invoke.mockReset();
+      banco.invoke.mockResolvedValue({ data: corpo, error: null });
+      await expect(processarDeVerdade(), JSON.stringify(corpo)).resolves.toEqual({ ok: true });
+      expect(banco.invoke).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('nunca lança: cada falha vira ok false com uma frase para o admin', async () => {
+    const casos: Array<[string, () => void, string]> = [
+      ['404', () => banco.invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError({ status: 404 }) }),
+        'O processador de vendas ainda não está publicado.'],
+      ['rede', () => banco.invoke.mockResolvedValue({ data: null, error: new FunctionsFetchError(new TypeError('Failed to fetch')) }),
+        'Sem conexão com o processador de vendas.'],
+      ['relay', () => banco.invoke.mockResolvedValue({ data: null, error: new FunctionsRelayError({ status: 502 }) }),
+        'Sem conexão com o processador de vendas.'],
+      ['401', () => banco.invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError({ status: 401 }) }),
+        'O processador de vendas não aceitou o pedido desta tela.'],
+      ['500', () => banco.invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError({ status: 500 }) }),
+        'O processador de vendas respondeu com erro (500).'],
+      ['fetch que lança', () => banco.invoke.mockRejectedValue(new TypeError('Failed to fetch')),
+        'Sem conexão com o processador de vendas.'],
+      ['erro qualquer que lança', () => banco.invoke.mockRejectedValue(new Error('boom')),
+        'Não foi possível chamar o processador de vendas.'],
+      ['resposta sem ok', () => banco.invoke.mockResolvedValue({ data: { erro: 'erro interno' }, error: null }),
+        'O processador de vendas não confirmou o processamento.'],
+      ['resposta em texto', () => banco.invoke.mockResolvedValue({ data: 'ok', error: null }),
+        'O processador de vendas não confirmou o processamento.'],
+    ];
+    for (const [caso, preparar, frase] of casos) {
+      banco.invoke.mockReset();
+      preparar();
+      await expect(processarDeVerdade(), caso).resolves.toEqual({ ok: false, erro: frase });
+    }
+  });
+
+  it('a gravação da oferta traz quantas vendas voltaram para a fila e 0 com o banco anterior', async () => {
+    banco.rpc.mockResolvedValueOnce({ data: { ...previaPadrao, simulado: false, reenfileiradas: '3' }, error: null });
+    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, data_vencimento: null }, false))
+      .resolves.toMatchObject({ reenfileiradas: 3, simulado: false });
+    expect(banco.rpc).toHaveBeenCalledWith('guru_oferta_salvar', expect.objectContaining({ p_simular: false }));
+    // A prévia padrão não tem a chave: é a resposta do banco anterior.
+    expect('reenfileiradas' in previaPadrao).toBe(false);
+    banco.rpc.mockResolvedValueOnce({ data: { ...previaPadrao, simulado: false }, error: null });
+    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, data_vencimento: null }, false))
+      .resolves.toMatchObject({ reenfileiradas: 0 });
+  });
+});
+
 describe('tabela de ofertas', { timeout: 20_000 }, () => {
   beforeEach(() => {
     catalogo = [base, vencida];
     salvarOferta.mockReset();
+    processarVendasParadas.mockReset();
+    processarVendasParadas.mockResolvedValue({ ok: true });
     toast.success.mockReset();
     toast.error.mockReset();
     toast.warning.mockReset();
@@ -196,6 +289,8 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       muda_vencimento: c.data_vencimento !== (atual.data_vencimento ?? null),
       simulado: simular !== false,
       resultado: simular === false ? { direitos_alterados: 0, contas_sincronizadas: 0 } : null,
+      // Só a gravação devolve venda para a fila; a simulação responde 0.
+      reenfileiradas: simular === false ? (previa.reenfileiradas ?? 0) : 0,
     };
     if (simular === false) gravarNoCatalogo(id, campos);
     return resposta;
@@ -469,6 +564,125 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     expect(combo).toHaveTextContent('Organização 2026');
     expect(toast.success).toHaveBeenCalledWith('Grupo salvo: Organização 2026. 2 contas tiveram o acesso recalculado.',
       expect.anything());
+  });
+
+  it('vendas paradas de volta à fila: o salvo conta quantas e o processador roda depois, sem travar a linha', async () => {
+    let soltarProcessador: (p: ResultadoDoProcessamento) => void = () => {};
+    processarVendasParadas.mockImplementation(() => new Promise((ok) => { soltarProcessador = ok; }));
+    responder({ ...previaPadrao, reenfileiradas: 2 });
+    abrir();
+    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
+    const leituras = vi.mocked(guruAdmin.listarOfertasDoCatalogo).mock.calls.length;
+    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      'Grupo salvo: Organização 2026. 2 vendas paradas voltaram para a fila.',
+      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
+    expect(acaoDoAviso(0).label).toBe('Desfazer');
+    expect(processarVendasParadas).toHaveBeenCalledTimes(1);
+    // Depois da gravação de verdade, nunca na prévia.
+    expect(salvarOferta.mock.calls.map((c) => c[2])).toEqual([true, false]);
+    expect(processarVendasParadas.mock.invocationCallOrder[0])
+      .toBeGreaterThan(salvarOferta.mock.invocationCallOrder[1]);
+
+    // O processador ainda não respondeu e a linha já está livre.
+    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' });
+    await waitFor(() => expect(combo).not.toBeDisabled(), ESPERA);
+    expect(combo).toHaveTextContent('Organização 2026');
+    expect(screen.queryAllByLabelText('Gravando Mesas & Receitas (teste)')).toHaveLength(0);
+    // A gravação terminou (a lista foi relida) sem esperar o lote.
+    await waitFor(() => expect(vi.mocked(guruAdmin.listarOfertasDoCatalogo).mock.calls.length)
+      .toBeGreaterThan(leituras), ESPERA);
+
+    // A lista de Configurações, Usuários só relê depois que o lote rodou.
+    const releituras = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    try {
+      soltarProcessador({ ok: true });
+      await waitFor(() => expect(chavesRelidas(releituras)).toEqual(expect.arrayContaining([
+        '["user-access-groups"]', '["guru-clientes-ofertas"]', '["admin-owners"]', '["admin-all-members"]',
+      ])), ESPERA);
+    } finally {
+      releituras.mockRestore();
+    }
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(processarVendasParadas).toHaveBeenCalledTimes(1);
+  });
+
+  it('com confirmação: a caixa fecha sem esperar o processador', async () => {
+    processarVendasParadas.mockImplementation(() => new Promise(() => {}));
+    responder({
+      ...previaPadrao, contas_com_acesso_hoje: 3, contas_encurtam: 2,
+      primeiro_corte_em: '2026-12-01T02:59:59.999Z', reenfileiradas: 2,
+    });
+    abrir();
+    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    // A prévia não devolve nada para a fila: nada a processar ainda.
+    expect(processarVendasParadas).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+    expect(processarVendasParadas).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith(
+      'Grupo salvo: Organização 2026. 2 vendas paradas voltaram para a fila.', expect.anything());
+  });
+
+  it('uma venda parada de volta: a frase vai no singular', async () => {
+    responder({ ...previaPadrao, reenfileiradas: 1 });
+    abrir();
+    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      'Grupo salvo: Organização 2026. 1 venda parada voltou para a fila.', expect.anything()), ESPERA);
+    expect(processarVendasParadas).toHaveBeenCalledTimes(1);
+  });
+
+  it('nenhuma venda de volta à fila: não chama o processador nem fala em fila', async () => {
+    responder({ ...previaPadrao, reenfileiradas: 0 });
+    abrir();
+    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Grupo salvo: Organização 2026.', expect.anything()), ESPERA);
+    await new Promise((ok) => setTimeout(ok, 0));
+    expect(processarVendasParadas).not.toHaveBeenCalled();
+    expect(toast.warning).not.toHaveBeenCalled();
+  });
+
+  it('processador fora do ar: a gravação vale, o salvo sai igual e o aviso diz quando a venda anda', async () => {
+    processarVendasParadas.mockResolvedValue({ ok: false, erro: 'O processador de vendas ainda não está publicado.' });
+    responder({ ...previaPadrao, reenfileiradas: 2 });
+    abrir();
+    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    // Não promete liberar: a venda só volta a ser conferida.
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      'Não foi possível processar agora: as vendas desta oferta serão conferidas de novo quando chegar a próxima venda.',
+      { description: 'O processador de vendas ainda não está publicado.' }), ESPERA);
+    expect(String(vi.mocked(toast.warning).mock.calls[0][0])).not.toMatch(/liberad/);
+    expect(toast.success).toHaveBeenCalledWith(
+      'Grupo salvo: Organização 2026. 2 vendas paradas voltaram para a fila.', expect.anything());
+    expect(toast.error).not.toHaveBeenCalled();
+    // Nada foi desfeito nem gravado de novo: a oferta fica com o grupo novo.
+    expect(salvarOferta).toHaveBeenCalledTimes(2);
+    expect(catalogo.find((o) => o.oferta_id === base.oferta_id)?.group_id).toBe(grupo.id);
+    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' });
+    await waitFor(() => expect(combo).not.toBeDisabled(), ESPERA);
+    expect(combo).toHaveTextContent('Organização 2026');
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it('processador fora do ar com uma venda de volta: o aviso vai no singular e a lista de usuários não relê', async () => {
+    processarVendasParadas.mockResolvedValue({ ok: false, erro: 'Sem conexão com o processador de vendas.' });
+    responder({ ...previaPadrao, reenfileiradas: 1 });
+    const releituras = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+    try {
+      abrir();
+      await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+      await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+        'Não foi possível processar agora: a venda desta oferta será conferida de novo quando chegar a próxima venda.',
+        { description: 'Sem conexão com o processador de vendas.' }), ESPERA);
+      expect(chavesRelidas(releituras)).not.toContain('["admin-owners"]');
+      expect(chavesRelidas(releituras)).not.toContain('["admin-all-members"]');
+    } finally {
+      releituras.mockRestore();
+    }
   });
 
   it('com filtro, a linha gravada não some da tela até mexer no filtro de novo', async () => {

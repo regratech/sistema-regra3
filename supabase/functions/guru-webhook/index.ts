@@ -303,8 +303,9 @@ Deno.serve(async (req) => {
       return json({ erro: "não foi possível registrar" }, 500);
     }
 
-    // Empurra a fila sem segurar a resposta. Se falhar, não faz diferença: a
-    // rotina periódica pega o evento pendente do mesmo jeito.
+    // Empurra a fila sem segurar a resposta. Se falhar, o evento espera o
+    // próximo empurrão (outra venda ou a tela de Ofertas ao salvar): não há
+    // rotina periódica.
     const segredoProc = Deno.env.get("GURU_PROCESSADOR_SECRET");
     if (!duplicado && segredoProc) {
       EdgeRuntime.waitUntil(

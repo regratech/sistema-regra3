@@ -1,8 +1,9 @@
 // Configurações → Clientes: quem comprou o quê, com o contato ao lado.
 //
-// UMA LINHA POR OFERTA APROVADA. O mesmo cliente aparece quantas vezes comprou
-// — é essa a pergunta que a tela responde ("quem tem direito a quê"), diferente
-// da lista de clientes das plataformas, que é uma linha por pessoa com o resumo.
+// UMA LINHA POR OFERTA APROVADA. O mesmo cliente aparece quantas vezes comprou,
+// porque é essa a pergunta que a tela responde ("quem tem direito a quê"). A
+// lista de uma linha por pessoa ficava na aba Plataformas, que saiu por decisão
+// do dono de 16/09/2026.
 //
 // Só o que foi pago: tentativa recusada não dá direito a nada.
 //
@@ -58,8 +59,8 @@ const resumirNomes = (nomes: string[]): string =>
     ? nomes.join(', ')
     : `${nomes.slice(0, 3).join(', ')} e mais ${nomes.length - 3}`;
 
-/** Aviso que precisa ser lido antes de confirmar. Âmbar, como as pendências
- *  da aba Plataformas: não é erro, é "olhe isto". */
+/** Aviso que precisa ser lido antes de confirmar. Âmbar: não é erro, é
+ *  "olhe isto". */
 function Aviso({ children }: { children: React.ReactNode }) {
   return (
     <p className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 text-[12.5px] leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300">
@@ -89,8 +90,18 @@ function Bloqueio({ titulo, children }: { titulo: string; children: React.ReactN
 }
 
 /**
- * O complemento de cada motivo que a frase padrão não tem como saber: a data do
- * bloqueio, a hora do último envio, onde se liga produto a grupo.
+ * Tudo o que a pessoa comprou tem grupo, mas venceu ou foi revogado. Com o
+ * vencimento por oferta (migração 20260915210000) este passa a ser um caso
+ * comum. O `sem_grupo` dele pede outra frase: mandar definir grupo não
+ * resolve.
+ */
+const soVencidasOuRevogadas = (previa: PreviaDeAcesso): boolean =>
+  !previa.produtos_sem_grupo.length
+  && (previa.produtos_vencidos.length > 0 || previa.produtos_revogados.length > 0);
+
+/**
+ * O complemento de cada motivo que a frase principal não tem como saber: a data
+ * do bloqueio, a hora do último envio, onde se muda o vencimento da oferta.
  */
 function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso): string | null {
   switch (motivo) {
@@ -102,14 +113,15 @@ function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso)
     case 'envio_recente':
       return previa.envio_recente_em ? `Último envio em ${dataHoraDeBrasilia(previa.envio_recente_em)}.` : null;
     case 'sem_grupo':
-      // Hoje (15/09/2026) nenhum produto está ligado a grupo, então TODO envio
-      // cai aqui. Sem dizer onde se resolve, o bloqueio parece defeito.
-      if (previa.produtos_desligados.length > 0) return 'Para ligar, use a chave de cada produto em Plataformas, Produtos.';
-      if (!previa.produtos_sem_grupo_definido.length
-          && (previa.produtos_vencidos.length || previa.produtos_revogados.length)) {
-        return 'O vencimento de cada oferta se define em Grupos de acesso, Ofertas.';
-      }
-      return 'O grupo de cada produto se define em Plataformas, Produtos.';
+      // Desde a decisão do dono de 16/09/2026 só a oferta dá grupo: produto
+      // ligado deixou de existir e a aba Plataformas saiu. A frase padrão
+      // (MENSAGEM_DO_MOTIVO.sem_grupo) já diz onde conferir o grupo e o
+      // vencimento; repetir o caminho logo abaixo só fazia o admin ler duas
+      // vezes a mesma coisa. Fica só o complemento da frase de vencido ou
+      // revogado, que não diz onde se resolve.
+      return soVencidasOuRevogadas(previa)
+        ? 'O vencimento de cada oferta se define em Grupos de acesso, Ofertas.'
+        : null;
     default:
       return null;
   }
@@ -117,24 +129,18 @@ function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso)
 
 /**
  * A frase principal de cada motivo. Só o `sem_grupo` muda conforme o caso: com
- * produto que já tem grupo e está desligado, "nenhum produto está ligado a um
- * grupo" contradizia o que o admin acabou de fazer (caso de 15/09/2026, oferta
- * ligada a grupo com o produto desligado).
+ * tudo o que a pessoa comprou já vencido ou revogado, a frase padrão mandaria
+ * definir grupo, e isso não resolve.
+ *
+ * Até 16/09/2026 havia também a frase do produto com grupo e desligado. Saiu
+ * com a decisão do dono daquele dia: só a oferta dá grupo e não existe mais
+ * produto a ligar.
  */
 function mensagemDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso): string {
-  const desligados = previa.produtos_desligados;
-  if (motivo !== 'sem_grupo') return MENSAGEM_DO_MOTIVO[motivo];
-  // Tudo o que a pessoa comprou tem grupo, mas venceu ou foi revogado. Com o
-  // vencimento por oferta (migração 20260915210000) este passa a ser um caso
-  // comum, e "nenhum produto está ligado a um grupo" mandaria definir grupo.
-  if (!desligados.length && !previa.produtos_sem_grupo_definido.length
-      && (previa.produtos_vencidos.length || previa.produtos_revogados.length)) {
+  if (motivo === 'sem_grupo' && soVencidasOuRevogadas(previa)) {
     return 'As compras desta pessoa já venceram ou tiveram o acesso revogado, então ela entraria sem ver nada.';
   }
-  if (!desligados.length) return MENSAGEM_DO_MOTIVO[motivo];
-  return desligados.length === 1
-    ? `O produto ${desligados[0]} já tem grupo de acesso, mas está desligado, então a compra não libera nenhuma tela. Ligue o produto e tente de novo.`
-    : `Os produtos ${resumirNomes(desligados)} já têm grupo de acesso, mas estão desligados, então as compras não liberam nenhuma tela. Ligue os produtos e tente de novo.`;
+  return MENSAGEM_DO_MOTIVO[motivo];
 }
 
 /**
@@ -213,10 +219,7 @@ function PreviaDoEnvio({
   // Os motivos que valem para o aviãozinho, que pede sempre o "automatico".
   const motivos = motivosQueTravam('automatico', previa.motivos_bloqueio);
   const bloqueado = !endereco.ok || previa.bloqueado || motivos.length > 0;
-  // Sem os desligados em que ligar resolve, que ganham linha própria. O recorte
-  // vem pronto do banco, por venda: tirar pelo nome aqui escondia um produto
-  // homônimo de outra plataforma que de fato não tem grupo.
-  const semGrupo = previa.produtos_sem_grupo_definido;
+  const semGrupo = previa.produtos_sem_grupo;
 
   // Com o envio bloqueado, "vai receber" seria mentira: fica só o estado da conta.
   const estado = !previa.tem_conta
@@ -271,10 +274,9 @@ function PreviaDoEnvio({
             Grupos de acesso que a pessoa vai ter
             <InfoDica compacto rotulo="Como os grupos são calculados">
               Saem das compras pagas desta pessoa, pela mesma regra da liberação automática:
-              o produto precisa estar ligado e ter grupo definido (o grupo da oferta vale
-              primeiro, o do produto depois) e a compra precisa estar dentro do prazo de
-              acesso. Compra reembolsada, cancelada ou contestada não conta. Acesso
-              revogado não volta pelo envio.
+              a oferta comprada precisa ter grupo definido em Grupos de acesso, Ofertas e o
+              vencimento dela não pode ter passado. Compra reembolsada, cancelada ou
+              contestada não conta. Acesso revogado não volta pelo envio.
             </InfoDica>
           </p>
           {previa.grupos.length > 0 ? (
@@ -294,11 +296,9 @@ function PreviaDoEnvio({
               {/* Só a conta que vai nascer agora certamente não tem grupo
                   nenhum. A que já existe pode ter grupo posto à mão, então a
                   frase fala só do que as compras dão. */}
-              {/* Com produto desligado, "não tem grupo definido" desmentia o
-                  grupo que o admin pôs; a frase passa a falar do que falta. */}
-              {`${previa.produtos_desligados.length > 0
-                ? 'Nenhum produto que a pessoa comprou está ligado e com grupo definido'
-                : 'Nenhum produto que a pessoa comprou tem grupo definido'}${previa.tem_senha
+              {/* Fala da oferta, que é o único lugar que dá grupo desde a
+                  decisão do dono de 16/09/2026. */}
+              {`Nenhuma oferta que a pessoa comprou tem grupo definido${previa.tem_senha
                 ? ': o e-mail não libera acesso novo.'
                 : previa.tem_conta
                   ? ': as compras não liberam acesso a nenhuma tela.'
@@ -316,15 +316,12 @@ function PreviaDoEnvio({
       )}
 
       {/* O detalhe do que NÃO libera fica miúdo: é o que o admin precisa para
-          corrigir (em Plataformas, Produtos), não para decidir o envio. */}
-      {(semGrupo.length > 0 || previa.produtos_desligados.length > 0
+          corrigir (em Grupos de acesso, Ofertas), não para decidir o envio. */}
+      {(semGrupo.length > 0
         || previa.produtos_vencidos.length > 0 || previa.produtos_revogados.length > 0) && (
         <div className="space-y-0.5 text-[12px] text-muted-foreground">
           {semGrupo.length > 0 && (
             <p>Sem grupo definido: {resumirNomes(semGrupo)}.</p>
-          )}
-          {previa.produtos_desligados.length > 0 && (
-            <p>Com grupo, mas desligado: {resumirNomes(previa.produtos_desligados)}.</p>
           )}
           {previa.produtos_vencidos.length > 0 && (
             <p>Prazo de acesso vencido: {resumirNomes(previa.produtos_vencidos)}.</p>
@@ -488,7 +485,7 @@ function Th({
  * Fica aqui, e não no `FiltroDropdown` da barra de cima, por dois motivos: o
  * filtro pertence à coluna que ele filtra (menos um controle solto para
  * procurar), e são três opções fixas — o campo de busca que o dropdown padrão
- * traz no topo só faria sentido numa lista comprida, como a de produtos.
+ * traz no topo só faria sentido numa lista comprida.
  */
 function FiltroDaColuna({
   rotulo, opcoes, valor, onChange, className = '',
@@ -593,7 +590,7 @@ export default function ClientesOfertas() {
    * A prévia de quem está na confirmação: conta, senha, grupos, avisos.
    *
    * Busca de novo a cada abertura (`staleTime: 0`): entre um clique e outro a
-   * pessoa pode ter criado a senha, ou o admin pode ter posto grupo no produto,
+   * pessoa pode ter criado a senha, ou o admin pode ter posto grupo na oferta,
    * e a janela precisa dizer o que vai acontecer AGORA. Sem `retry`: se a função
    * não existe no banco, o erro amigável aparece na hora em vez de três tentativas
    * depois.
@@ -718,9 +715,8 @@ export default function ClientesOfertas() {
           className="sm:min-w-[220px] sm:max-w-96 sm:flex-1"
         />
         {/* O filtro de plataforma fica À VISTA, e não só no cabeçalho da coluna
-            Origem: no celular a coluna some e o filtro sumia junto. É o mesmo
-            controle da lista Clientes das plataformas, com as mesmas opções
-            fixas (o Kirvano aparece antes da primeira venda dele). */}
+            Origem: no celular a coluna some e o filtro sumia junto. As opções
+            são fixas (o Kirvano aparece antes da primeira venda dele). */}
         <FiltroDropdown
           opcoes={OPCOES_ORIGEM}
           valores={origem ? [origem] : []}
@@ -864,7 +860,7 @@ export default function ClientesOfertas() {
                         {l.nome || ''}
                       </span>
                       {/* O e-mail volta para debaixo do nome quando a coluna dele
-                          sai, mesmo arranjo da lista de clientes das plataformas. */}
+                          sai. */}
                       <span className="block truncate text-[11.5px] text-muted-foreground md:overflow-visible md:whitespace-normal md:[overflow-wrap:anywhere] xl:hidden"
                         title={l.email ?? ''}>
                         <EmailQuebravel email={l.email} />

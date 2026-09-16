@@ -1,9 +1,15 @@
-// A aba Guru do /admin: o de-para produto → grupo de acesso.
+// Funções do admin para as compras das plataformas de venda (Guru e Kirvano):
+// buscar vendas novas, a prévia e o envio do aviãozinho em Configurações,
+// Clientes, e o grupo e o vencimento de cada oferta em Configurações, Grupos de
+// acesso, Ofertas.
 //
-// É a peça que faz a integração existir. Enquanto um produto não tiver grupo
-// definido E estiver ligado, a venda dele NÃO libera nada: cai em pendência
-// esperando esta tela. É de propósito — provisionar sem alguém ter decidido o
-// que aquele produto abre é dar a chave sem saber de qual porta.
+// Decisão do dono de 16/09/2026: a aba Plataformas saiu e o acesso de quem
+// compra depende só do grupo e do vencimento da OFERTA. Produto ligado, grupo
+// do produto e prazo em dias deixaram de contar, e as funções que só serviam
+// àquela aba (produtos, fila de eventos, pendências, vendas, ficha do cliente
+// e números da base) saíram daqui. Oferta sem grupo não libera nada, de
+// propósito: provisionar sem alguém ter decidido o que aquela oferta abre é dar
+// a chave sem saber de qual porta.
 //
 // Todas as tabelas aqui são só do admin (RLS), então nenhuma destas funções
 // devolve dado para cliente.
@@ -21,7 +27,7 @@ import { cal, supabase } from '@/integrations/supabase/client';
  *
  * A origem mora na VENDA, nunca no comprador: quem compra nas duas plataformas
  * não teria resposta única para "de onde veio esta pessoa". Por isso a lista de
- * compradores devolve `origens`, no plural.
+ * Clientes mostra a origem em cada compra, que é uma linha própria.
  */
 export type Origem = 'guru' | 'kirvano';
 
@@ -36,437 +42,6 @@ export const OPCOES_ORIGEM: Array<{ value: Origem; label: string }> = [
  *  não conheço aparece como veio, em vez de virar "Guru" por engano. */
 export const nomeDaOrigem = (o: string | null | undefined): string =>
   o === 'kirvano' ? 'Kirvano' : o === 'guru' ? 'Guru' : (o ?? '');
-
-// ── Produtos ──────────────────────────────────────────────────────────────
-
-export interface GuruProduto {
-  produto_id: string;
-  nome: string;
-  group_id: string | null;
-  /** Dias de acesso a partir da compra. null = vitalício. */
-  duracao_dias: number | null;
-  ativo: boolean;
-  exige_oferta_mapeada: boolean;
-  ao_reembolsar: 'revogar' | 'manter' | 'revisar';
-  senha_inicial: 'convite' | 'telefone';
-  vendas: number;
-  visto_em: string;
-  ids_conhecidos: string[];
-}
-
-/**
- * Um produto só libera acesso quando está ligado E tem grupo: o dele ou o de
- * pelo menos uma oferta dele (a oferta manda, o produto é a rede, como no
- * guru-processador). Com `exige_oferta_mapeada`, só o grupo da oferta conta.
- *
- * `ofertasComGrupo` entrou em 15/09/2026: o dono ligou uma oferta a um grupo
- * pela tela de grupos, e aqui o produto continuava "sem grupo", com a chave de
- * ligar travada. Não havia como liberar a venda por esta tela.
- */
-export const produtoPronto = (p: GuruProduto, ofertasComGrupo = 0) =>
-  p.ativo && (ofertasComGrupo > 0 || (!!p.group_id && !p.exige_oferta_mapeada));
-
-/**
- * O produto tem de onde tirar grupo: o de uma oferta ou o próprio. Com
- * `exige_oferta_mapeada`, o próprio não conta, a mesma regra de `produtoPronto`:
- * sem isto o produto ligado ficava sem o aviso de "sem grupo" e fora de todos os
- * filtros.
- */
-export const produtoTemGrupo = (p: GuruProduto, ofertasComGrupo = 0) =>
-  ofertasComGrupo > 0 || (!!p.group_id && !p.exige_oferta_mapeada);
-
-/** A oferta já teve venda paga. Com o banco antigo, qualquer venda conta. */
-export const ofertaTeveVendaPaga = (o: OfertaDoCatalogo) => (o.vendas_pagas ?? o.vendas) > 0;
-
-/**
- * O que a tela Produtos diz de um produto, contando as ofertas que ele VENDEU.
- *
- * `parcial`: só parte das ofertas vendidas tem grupo, e a venda das outras não
- * libera nada. Acontece quando o produto não tem grupo próprio (a oferta sem
- * grupo não tem para onde cair) ou exige oferta mapeada. Revisão de 15/09/2026:
- * sem isto a lista mostrava "liberando" para um produto em que a cliente real
- * da oferta sem grupo continuava sem acesso.
- */
-export function situacaoDoProduto(
-  p: GuruProduto,
-  ofertas?: { comGrupo: readonly unknown[]; semGrupo: number },
-): { pronto: boolean; temGrupo: boolean; parcial: boolean } {
-  const comGrupo = ofertas?.comGrupo.length ?? 0;
-  const semGrupo = ofertas?.semGrupo ?? 0;
-  return {
-    pronto: produtoPronto(p, comGrupo),
-    temGrupo: produtoTemGrupo(p, comGrupo),
-    parcial: comGrupo > 0 && semGrupo > 0 && (!p.group_id || p.exige_oferta_mapeada),
-  };
-}
-
-export async function listarProdutos(): Promise<GuruProduto[]> {
-  const { data, error } = await cal()
-    .from('guru_produtos' as never)
-    .select('produto_id, nome, group_id, duracao_dias, ativo, exige_oferta_mapeada, ao_reembolsar, senha_inicial, vendas, visto_em, ids_conhecidos')
-    .order('nome', { ascending: true });
-  if (error) throw error;
-  return (data ?? []) as unknown as GuruProduto[];
-}
-
-export async function salvarProduto(
-  produtoId: string,
-  campos: Partial<Pick<GuruProduto, 'group_id' | 'duracao_dias' | 'ativo' | 'exige_oferta_mapeada' | 'ao_reembolsar'>>,
-): Promise<void> {
-  const { error } = await cal()
-    .from('guru_produtos' as never)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ ...campos, atualizado_em: new Date().toISOString() } as any)
-    .eq('produto_id', produtoId);
-  if (error) throw error;
-}
-
-// ── Ofertas ───────────────────────────────────────────────────────────────
-
-export interface GuruOferta {
-  oferta_id: string;
-  produto_id: string;
-  nome: string;
-  group_id: string | null;
-  duracao_dias: number | null;
-}
-
-export async function listarOfertas(): Promise<GuruOferta[]> {
-  const { data, error } = await cal()
-    .from('guru_ofertas' as never)
-    .select('oferta_id, produto_id, nome, group_id, duracao_dias');
-  if (error) throw error;
-  return (data ?? []) as unknown as GuruOferta[];
-}
-
-// ── Fila de eventos ───────────────────────────────────────────────────────
-
-export interface GuruEvento {
-  id: string;
-  evento_chave: string;
-  webhook_type: string;
-  /** Quem mandou o evento: 'guru' ou 'kirvano'. É coluna da tabela, então a
-   *  leitura pela API REST já a devolve, sem RPC. */
-  origem: string;
-  status_guru: string | null;
-  transacao_id: string | null;
-  produto_id: string | null;
-  produto_nome: string | null;
-  contato_email: string | null;
-  situacao: string;
-  erro: string | null;
-  erro_tipo: string | null;
-  tentativas: number;
-  recebido_em: string;
-  processado_em: string | null;
-  user_id: string | null;
-}
-
-/**
- * `busca` casa por e-mail ou por id de transação — as duas formas como o
- * suporte pergunta. `origem` recorta por plataforma: a fila é a mesma para as
- * duas, e quando uma delas está entregando errado é por aqui que se isola.
- */
-export async function listarEventos(busca = '', origem: '' | Origem = ''): Promise<GuruEvento[]> {
-  let q = cal()
-    .from('guru_eventos' as never)
-    .select('id, evento_chave, webhook_type, origem, status_guru, transacao_id, produto_id, produto_nome, contato_email, situacao, erro, erro_tipo, tentativas, recebido_em, processado_em, user_id')
-    .order('recebido_em', { ascending: false })
-    .limit(200);
-
-  const termo = busca.trim().toLowerCase();
-  if (termo) q = q.or(`contato_email_norm.ilike.%${termo}%,transacao_id.ilike.%${termo}%`);
-  // Igualdade exata: o domínio é fechado pelo CHECK da coluna.
-  if (origem) q = q.eq('origem', origem);
-
-  const { data, error } = await q;
-  if (error) throw error;
-  return (data ?? []) as unknown as GuruEvento[];
-}
-
-/**
- * Devolve o evento para a fila. O processador só pega o que está `pendente`,
- * então zerar a situação É o reprocessamento.
- */
-export async function reprocessarEvento(id: string): Promise<void> {
-  const { error } = await cal()
-    .from('guru_eventos' as never)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ situacao: 'pendente', proxima_em: new Date().toISOString(), erro: null, erro_tipo: null } as any)
-    .eq('id', id);
-  if (error) throw error;
-}
-
-/** Tira o evento da fila sem processar. Fica no log, com a marca de quem desistiu. */
-export async function ignorarEvento(id: string, motivo = 'ignorado pelo admin'): Promise<void> {
-  const { error } = await cal()
-    .from('guru_eventos' as never)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ situacao: 'ignorado', resolucao: motivo, resolvido_em: new Date().toISOString() } as any)
-    .eq('id', id);
-  if (error) throw error;
-}
-
-// ── Pendências ────────────────────────────────────────────────────────────
-
-export interface GuruPendencia {
-  id: string;
-  evento_id: string | null;
-  tipo: string;
-  resumo: string;
-  situacao: string;
-  criado_em: string;
-}
-
-export async function listarPendencias(): Promise<GuruPendencia[]> {
-  const { data, error } = await cal()
-    .from('guru_pendencias' as never)
-    .select('id, evento_id, tipo, resumo, situacao, criado_em')
-    .eq('situacao', 'aberta')
-    .order('criado_em', { ascending: false })
-    .limit(100);
-  if (error) throw error;
-  return (data ?? []) as unknown as GuruPendencia[];
-}
-
-export async function resolverPendencia(id: string): Promise<void> {
-  const { error } = await cal()
-    .from('guru_pendencias' as never)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ situacao: 'resolvida', resolvido_em: new Date().toISOString() } as any)
-    .eq('id', id);
-  if (error) throw error;
-}
-
-// ── O que cada produto já vendeu de verdade ───────────────────────────────
-
-export interface ResumoDoProduto {
-  produto_id: string;
-  /** Vendas em que o dinheiro entrou e ficou. */
-  pagas: number;
-  /** Todas as tentativas, inclusive recusadas e reembolsadas. */
-  total: number;
-  ultima_venda: string | null;
-  /** Vendas paradas esperando este produto ser mapeado. */
-  esperando: number;
-  /** Vendeu nos últimos 90 dias: é o que a Regra 3 vende HOJE. */
-  recente: boolean;
-}
-
-/**
- * Resumo de vendas por produto, contado NO BANCO.
- *
- * O catálogo tem mais de uma centena de produtos, das duas plataformas, e só
- * uma parte é do que a Regra 3 vende hoje: o resto é lote antigo, cópia, teste
- * e evento que já passou. Sem esse número na tela, escolher o que mapear é
- * adivinhação.
- *
- * A contagem é feita por RPC, não trazendo as linhas: a API REST corta em 1000
- * linhas por padrão SEM AVISAR, e com 2.330 vendas pagas a versão anterior
- * recebia só as mais antigas e dizia que nenhum produto vendia há 90 dias,
- * quando eram 16. Contagem truncada em silêncio é pior que contagem nenhuma.
- */
-export async function resumoDosProdutos(): Promise<Record<string, ResumoDoProduto>> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (cal() as any).rpc('guru_resumo_produtos');
-  if (error) throw error;
-
-  const noventaDias = Date.now() - 90 * 86_400_000;
-  const mapa: Record<string, ResumoDoProduto> = {};
-  ((data ?? []) as Array<Omit<ResumoDoProduto, 'recente'>>).forEach((r) => {
-    mapa[r.produto_id] = {
-      ...r,
-      pagas: Number(r.pagas), total: Number(r.total), esperando: Number(r.esperando),
-      recente: !!r.ultima_venda && new Date(r.ultima_venda).getTime() >= noventaDias,
-    };
-  });
-  return mapa;
-}
-
-// ── Clientes das plataformas (quem comprou) ───────────────────────────────
-
-export interface GuruComprador {
-  comprador_id: string;
-  nome: string | null;
-  email: string | null;
-  telefone: string | null;
-  compras: number;
-  compras_pagas: number;
-  valor_total: number;
-  primeira_compra: string | null;
-  ultima_compra: string | null;
-  /** Quando virou contato no Guru. Nulo até a importação de contatos rodar. */
-  cadastro_guru: string | null;
-  user_id: string | null;
-  /**
-   * Onde esta pessoa já comprou. É LISTA, e nunca nula: quem comprou nas duas
-   * plataformas tem as duas, e escolher uma seria mentir. Vazia é quem veio do
-   * cadastro e ainda não comprou nada.
-   */
-  origens: string[];
-}
-
-export type OrdemCliente =
-  'valor' | 'recente' | 'compras' | 'tentativas' | 'nome' | 'primeira' | 'cadastro';
-
-const POR_PAGINA = 50;
-
-/** O que está marcado nos filtros da lista de clientes. */
-export interface FiltroClientes {
-  busca?: string;
-  /** 'sim' = já virou usuário do sistema; 'nao' = ainda não. Vazio = todos. */
-  conta?: '' | 'sim' | 'nao';
-  /** Tem ao menos uma compra nesta plataforma. Vazio = todas. */
-  origem?: '' | Origem;
-}
-
-/**
- * Lista paginada de compradores.
- *
- * Busca, ordenação, filtro e contagem acontecem NO BANCO. Trazer a base inteira
- * para filtrar no navegador seria mais lento e, pior, silenciosamente truncado:
- * a API REST corta em 1000 linhas por padrão sem avisar.
- *
- * Vai por RPC, e não mais pela leitura direta da tabela, por causa do filtro de
- * origem: a origem mora na VENDA, e pela API REST separar pessoa por plataforma
- * exigiria juntar com as vendas, o que duplica quem comprou duas vezes e
- * estraga a contagem que numera as páginas. A função devolve as mesmas colunas
- * de antes, mais `origens`, e o total viaja em cada linha.
- */
-export async function listarCompradores(
-  filtro: FiltroClientes = {}, ordem: OrdemCliente = 'valor', pagina = 0, asc?: boolean,
-): Promise<{ linhas: GuruComprador[]; total: number }> {
-  // Cada coluna tem a direção que faz sentido por padrão (dinheiro do maior
-  // para o menor, nome de A a Z); clicar de novo no cabeçalho inverte.
-  // "Tentativas" é toda transação, paga ou não: é a que mostra cartão
-  // recusado, boleto vencido e desistência.
-  const padraoAsc: Record<OrdemCliente, boolean> = {
-    valor: false, recente: false, compras: false, tentativas: false,
-    primeira: false, cadastro: false, nome: true,
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (cal() as any).rpc('guru_listar_compradores', {
-    p_busca: (filtro.busca ?? '').trim(), p_conta: filtro.conta ?? '',
-    p_ordem: ordem, p_asc: asc ?? padraoAsc[ordem],
-    p_limite: POR_PAGINA, p_offset: pagina * POR_PAGINA,
-    p_origem: filtro.origem ?? '',
-  });
-  if (error) throw error;
-
-  const linhas = (data ?? []) as Array<GuruComprador & { total: number }>;
-  return {
-    // Os números vêm como numeric/bigint e podem chegar como texto: somar ou
-    // formatar um deles sem converter daria "R$ 1.234,56" virando erro.
-    linhas: linhas.map((l) => ({
-      ...l,
-      compras: Number(l.compras ?? 0),
-      compras_pagas: Number(l.compras_pagas ?? 0),
-      valor_total: Number(l.valor_total ?? 0),
-      origens: l.origens ?? [],
-    })),
-    // Sem linha nenhuma o total é zero: a função só devolve a contagem junto
-    // com os resultados.
-    total: linhas.length ? Number(linhas[0].total) : 0,
-  };
-}
-
-// ── Vendas ────────────────────────────────────────────────────────────────
-
-export interface GuruVenda {
-  transacao_id: string;
-  comprador_id: string | null;
-  comprador_nome: string | null;
-  comprador_email: string | null;
-  produto_nome: string | null;
-  oferta_nome: string | null;
-  status: string | null;
-  pagou: boolean;
-  valor: number | null;
-  metodo: string | null;
-  criada_em: string | null;
-  /** A plataforma que vendeu: 'guru' ou 'kirvano'. */
-  origem: string;
-}
-
-export type OrdemVenda = 'data' | 'valor' | 'produto' | 'cliente' | 'status';
-
-/**
- * Vendas com o nome do comprador.
- *
- * Vai por RPC porque o nome mora em outra tabela e a busca precisa casar
- * produto OU cliente na mesma consulta: pela API REST, juntar as duas amarra a
- * busca a uma delas só. A contagem total vem junto, na própria linha, para o
- * número nunca ficar dessincronizado da página que ele descreve.
- */
-/** O que está marcado nos filtros da tela. Vazio quer dizer "todos". */
-export interface FiltroVendas {
-  busca?: string;
-  status?: string;
-  produto?: string;
-  oferta?: string;
-  metodo?: string;
-  /** A plataforma que vendeu. Vazio = as duas. */
-  origem?: '' | Origem;
-}
-
-export async function listarVendas(
-  filtro: FiltroVendas = {}, pagina = 0, ordem: OrdemVenda = 'data', asc?: boolean,
-): Promise<{ linhas: GuruVenda[]; total: number }> {
-  const padraoAsc: Record<OrdemVenda, boolean> = {
-    data: false, valor: false, produto: true, cliente: true, status: true,
-  };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (cal() as any).rpc('guru_listar_vendas', {
-    p_busca: (filtro.busca ?? '').trim(), p_status: filtro.status ?? '',
-    p_produto: filtro.produto ?? '', p_oferta: filtro.oferta ?? '',
-    p_metodo: filtro.metodo ?? '',
-    p_ordem: ordem, p_asc: asc ?? padraoAsc[ordem],
-    p_limite: POR_PAGINA, p_offset: pagina * POR_PAGINA,
-    // Origem é filtro, nunca ordenação: é a mesma decisão da coluna Regra+.
-    p_origem: filtro.origem ?? '',
-  });
-  if (error) throw error;
-
-  const linhas = (data ?? []) as Array<GuruVenda & { total: number }>;
-  return {
-    linhas: linhas.map((l) => ({ ...l, valor: l.valor == null ? null : Number(l.valor) })),
-    // Sem linha nenhuma, o total é zero: a função só devolve a contagem junto
-    // com os resultados.
-    total: linhas.length ? Number(linhas[0].total) : 0,
-  };
-}
-
-/** Uma compra da ficha do cliente. */
-export interface CompraDoCliente {
-  transacao_id: string;
-  produto_nome: string | null;
-  oferta_nome: string | null;
-  valor: number | null;
-  metodo: string | null;
-  status: string | null;
-  pagou: boolean;
-  criada_em: string | null;
-}
-
-/**
- * O que a pessoa comprou de verdade, da mais recente para a mais antiga.
- *
- * Só o que foi PAGO. Tentativa recusada aparecia aqui repetida (o cliente tenta
- * o mesmo cartão três vezes e viram três linhas iguais) e enchia a ficha sem
- * dizer nada novo — a coluna "Tentativas" da lista já conta isso.
- */
-export async function comprasDoCliente(compradorId: string): Promise<CompraDoCliente[]> {
-  const { data, error } = await cal()
-    .from('guru_vendas' as never)
-    .select('transacao_id, produto_nome, oferta_nome, valor, metodo, status, pagou, criada_em')
-    .eq('comprador_id', compradorId)
-    .eq('pagou', true)
-    .order('criada_em', { ascending: false, nullsFirst: false })
-    .limit(200);
-  if (error) throw error;
-  return ((data ?? []) as unknown as CompraDoCliente[])
-    .map((c) => ({ ...c, valor: c.valor == null ? null : Number(c.valor) }));
-}
 
 // ── Buscar vendas novas ───────────────────────────────────────────────────
 
@@ -527,21 +102,17 @@ export interface PreviaDeAcesso {
   eh_membro_de_equipe: boolean;
   /** Grupos distintos que as compras pagas dão. Vazio = entra sem acesso. */
   grupos: Array<{ id: string; nome: string }>;
-  /** Produtos pagos que não liberam nada porque não têm grupo definido. */
+  /**
+   * Produtos pagos que não liberam nada porque a oferta comprada não tem grupo
+   * definido (Grupos de acesso, Ofertas).
+   *
+   * Desde a decisão do dono de 16/09/2026 o banco não separa mais produto
+   * desligado: `produtos_desligados` vem sempre vazia e
+   * `produtos_sem_grupo_definido` é igual a esta lista. As duas chaves só
+   * continuam na resposta para a versão anterior da tela não quebrar, e esta
+   * versão não as lê.
+   */
   produtos_sem_grupo: string[];
-  /**
-   * Migração 20260915200000: os produtos em que LIGAR resolve. A venda tem grupo
-   * com tela (pela oferta ou pelo produto), está no prazo e sem direito
-   * revogado, e só falta o produto estar ligado em Plataformas, Produtos. Vazio
-   * com o banco antigo.
-   */
-  produtos_desligados: string[];
-  /**
-   * `produtos_sem_grupo` sem as vendas de `produtos_desligados`, recortado no
-   * banco por venda. Não se tira pelo nome aqui: há produtos com o mesmo nome no
-   * Guru e na Kirvano. Com o banco antigo vale `produtos_sem_grupo` inteira.
-   */
-  produtos_sem_grupo_definido: string[];
   /** Produtos pagos cujo prazo de acesso já acabou. */
   produtos_vencidos: string[];
   /** Produtos cujo direito já foi revogado nesta conta (não volta pelo envio). */
@@ -586,8 +157,6 @@ export async function previaDeAcesso(email: string): Promise<PreviaDeAcesso> {
     eh_membro_de_equipe: !!p.eh_membro_de_equipe,
     grupos: p.grupos ?? [],
     produtos_sem_grupo: p.produtos_sem_grupo ?? [],
-    produtos_desligados: p.produtos_desligados ?? [],
-    produtos_sem_grupo_definido: p.produtos_sem_grupo_definido ?? p.produtos_sem_grupo ?? [],
     produtos_vencidos: p.produtos_vencidos ?? [],
     produtos_revogados: p.produtos_revogados ?? [],
     modelo: p.modelo === 'ampliado' ? 'ampliado' : 'convite',
@@ -742,6 +311,12 @@ export interface PreviaDaOferta {
   contas_perdem_agora: number;
   simulado: boolean;
   resultado: { direitos_alterados: number; contas_sincronizadas: number } | null;
+  /**
+   * Vendas paradas por esta oferta (sem grupo ou vencida) que a gravação
+   * devolveu para a fila (migração 20260916120000). 0 na simulação, quando o
+   * grupo e o vencimento não mudaram e com o banco anterior, que não tem a chave.
+   */
+  reenfileiradas?: number;
 }
 
 /**
@@ -787,6 +362,7 @@ export async function salvarOferta(
     contas_perdem_agora: n(p.contas_perdem_agora),
     simulado: p.simulado !== false,
     resultado: p.resultado ?? null,
+    reenfileiradas: n(p.reenfileiradas),
   };
 }
 
@@ -806,7 +382,63 @@ export async function definirOfertasDoGrupo(
   return Number(data ?? 0);
 }
 
+// ── Vendas paradas de volta à fila ────────────────────────────────────────
+
+export interface ResultadoDoProcessamento {
+  ok: boolean;
+  /** Frase para o admin quando não deu certo. Nunca é o erro cru. */
+  erro?: string;
+}
+
+/** O que dizer quando o processador não respondeu como devia. */
+function erroDoProcessador(e: unknown): string {
+  const erro = e as { name?: string; context?: { status?: unknown } } | null;
+  const status = typeof erro?.context?.status === 'number' ? erro.context.status : null;
+  if (status === 404) return 'O processador de vendas ainda não está publicado.';
+  if (erro?.name === 'FunctionsFetchError' || erro?.name === 'FunctionsRelayError' || e instanceof TypeError) {
+    return 'Sem conexão com o processador de vendas.';
+  }
+  if (status === 401 || status === 403) return 'O processador de vendas não aceitou o pedido desta tela.';
+  if (status) return `O processador de vendas respondeu com erro (${status}).`;
+  return 'Não foi possível chamar o processador de vendas.';
+}
+
+/**
+ * Pede ao processador para andar com a fila agora.
+ *
+ * Gravar o grupo ou o vencimento de uma oferta devolve para a fila as vendas
+ * que estavam paradas por ela (`guru_reenfileirar_por_oferta`, migração
+ * 20260916120000). Só que não existe rotina periódica: sem este empurrão, a
+ * venda devolvida só andaria quando chegasse a próxima venda pelo webhook. Até
+ * lá, o cliente que pagou ficaria esperando sem ninguém saber.
+ *
+ * NUNCA lança: quando isto roda, a gravação da oferta já deu certo. Uma falha
+ * aqui só adia a conferência para a próxima venda, e quem chama decide se avisa.
+ *
+ * Uma chamada basta: o próprio processador repete os lotes até a fila esvaziar
+ * ou o tempo acabar. Os números que ele devolve (inclusive quantas vendas
+ * ficaram na fila) não mudam nada na tela; só o `ok` é lido.
+ */
+export async function processarVendasParadas(): Promise<ResultadoDoProcessamento> {
+  try {
+    const { data, error } = await supabase.functions.invoke('guru-processador', {
+      body: { modo: 'processar' },
+    });
+    if (error) return { ok: false, erro: erroDoProcessador(error) };
+    // O processador responde `{ ok: true, ... }`. Qualquer outra coisa (corpo
+    // vazio, texto, `ok` ausente) não prova que a fila andou.
+    const corpo = (data && typeof data === 'object' ? data : {}) as { ok?: unknown };
+    if (corpo.ok !== true) return { ok: false, erro: 'O processador de vendas não confirmou o processamento.' };
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, erro: erroDoProcessador(e) };
+  }
+}
+
 // ── Clientes por oferta ───────────────────────────────────────────────────
+
+/** Tamanho da página da lista de Clientes: o banco pagina, a tela só pede. */
+const POR_PAGINA = 50;
 
 export type OrdemClienteOferta =
   'inscricao' | 'nome' | 'produto' | 'oferta' | 'compra' | 'conta' | 'email';
@@ -866,121 +498,3 @@ export async function listarClientesOfertas(
     total: linhas.length ? Number(linhas[0].total) : 0,
   };
 }
-
-/** As listas que abastecem os filtros de produto, oferta e pagamento. */
-export interface OpcoesDeVendas {
-  produtos: string[];
-  ofertas: string[];
-  metodos: string[];
-}
-
-/**
- * As opções saem da base, não de uma lista fixa no código: produto e oferta
- * novos aparecem no filtro sozinhos, venham de qual plataforma vierem.
- *
- * `produto` recorta as ofertas: são centenas, e oferta só faz sentido depois de
- * escolhido o produto. `origem` recorta as três listas: com a plataforma já
- * escolhida, oferecer produto que só a outra vende é oferecer filtro que
- * devolve lista vazia.
- *
- * A origem em si NÃO vem daqui: a tela monta as duas opções sozinha, senão o
- * filtro do Kirvano só apareceria depois da primeira venda dele.
- */
-export async function opcoesDeVendas(produto = '', origem: '' | Origem = ''): Promise<OpcoesDeVendas> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (cal() as any).rpc('guru_opcoes_vendas', {
-    p_produto: produto, p_origem: origem,
-  });
-  if (error) throw error;
-  const o = (data ?? {}) as Partial<OpcoesDeVendas>;
-  return {
-    produtos: o.produtos ?? [],
-    ofertas: o.ofertas ?? [],
-    metodos: o.metodos ?? [],
-  };
-}
-
-/** Os números do topo: o retrato da base em uma linha. */
-export interface NumerosDoGuru {
-  clientes: number;
-  vendas: number;
-  pagas: number;
-  faturamento: number;
-  ticket: number;
-  clientes_recorrentes: number;
-  primeira_venda: string | null;
-  ultima_venda: string | null;
-}
-
-export async function numerosDoGuru(): Promise<NumerosDoGuru> {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (cal() as any).rpc('guru_numeros');
-  if (error) throw error;
-  const n = (data ?? {}) as Record<string, unknown>;
-  return {
-    clientes: Number(n.clientes ?? 0),
-    vendas: Number(n.vendas ?? 0),
-    pagas: Number(n.pagas ?? 0),
-    faturamento: Number(n.faturamento ?? 0),
-    ticket: Number(n.ticket ?? 0),
-    clientes_recorrentes: Number(n.clientes_recorrentes ?? 0),
-    primeira_venda: (n.primeira_venda as string) ?? null,
-    ultima_venda: (n.ultima_venda as string) ?? null,
-  };
-}
-
-// ── Como o status do Guru aparece na tela ─────────────────────────────────
-
-/**
- * O nome técnico que o Guru manda, traduzido para o que a pessoa lê.
- *
- * O banco guarda sempre o valor original (`approved`, `waiting_payment`): é ele
- * que o catálogo `guru_status` usa para decidir liberar ou revogar, e traduzir
- * na gravação quebraria essa ligação. A tradução mora aqui, na borda, e é a
- * MESMA palavra usada nos filtros — status em inglês na coluna e português no
- * filtro fazia a tela parecer dois sistemas.
- */
-const NOME_DO_STATUS: Record<string, string> = {
-  approved: 'Aprovada',
-  completed: 'Completa',
-  paid: 'Paga',
-  refunded: 'Reembolsada',
-  chargeback: 'Chargeback',
-  dispute: 'Reembolso solicitado',
-  canceled: 'Cancelada',
-  expired: 'Expirada',
-  waiting_payment: 'Aguardando pagamento',
-  billet_printed: 'Boleto impresso',
-  pending: 'Pendente',
-  analysis: 'Em análise',
-  processing: 'Processando',
-  scheduled: 'Agendada',
-  started: 'Iniciada',
-  abandoned: 'Abandonada',
-  rejected: 'Rejeitada',
-  failed: 'Falhou',
-  transferred: 'Transferida',
-  trial: 'Trial',
-  active: 'Ativa',
-  pastdue: 'Atrasada',
-  blocked: 'Bloqueada',
-};
-
-/** Status desconhecido aparece como veio: melhor um nome estranho que um vazio. */
-export const nomeDoStatus = (s: string | null | undefined): string =>
-  !s ? 'Sem status' : (NOME_DO_STATUS[s.toLowerCase()] ?? s);
-
-/** Mesma ideia do status: o banco guarda `billet`, a tela mostra "Boleto". */
-const NOME_DO_METODO: Record<string, string> = {
-  credit_card: 'Cartão de crédito',
-  pix: 'Pix',
-  billet: 'Boleto',
-  bank_slip: 'Boleto',
-  paypal: 'PayPal',
-  debit_card: 'Cartão de débito',
-  free: 'Gratuito',
-  other: 'Outro',
-};
-
-export const nomeDoMetodo = (m: string | null | undefined): string =>
-  !m ? '' : (NOME_DO_METODO[m.toLowerCase()] ?? m);

@@ -6,15 +6,18 @@
 -- são nome interno da Regra 3 e não dizem nada a quem comprou.
 --
 -- As tabelas de compras são só do admin (RLS), então a conta lê por esta
--- função, que olha apenas o próprio e-mail. A regra do prazo é a mesma da
--- liberação (`guru_acessos_por_compras`): vencimento da oferta, depois o prazo
--- em dias da oferta, depois o do produto, depois sem prazo.
+-- função, que olha apenas o próprio e-mail. A regra do grupo e do prazo é a
+-- mesma da liberação, porque esta função só lê `guru_acessos_por_compras`.
+-- Desde a decisão do dono de 16/09/2026 (migração 20260916120000, que muda só a
+-- base, não esta função) a regra é: o grupo da oferta até o vencimento da
+-- oferta. Sem vencimento não há prazo. Não depende mais de o produto estar
+-- ligado, nem de grupo ou de dias no produto.
 --
 -- Entram:
 --   compra   produto de compra paga que LIBERA acesso hoje, ou que já liberou e
 --            venceu (para a pessoa entender por que perdeu a tela). Compra de
---            produto desligado ou sem grupo não entra: ela não dá acesso a nada,
---            e listar daria a entender que dá.
+--            oferta sem grupo não entra: ela não dá acesso a nada e listar daria
+--            a entender que dá.
 --   manual   uma linha só para o acesso liberado à mão pela Regra 3 (cortesia,
 --            aluno antigo), sem o nome do grupo.
 --

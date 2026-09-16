@@ -44,8 +44,12 @@
 //     GET /transactions/{id} antes de liberar. O Kirvano não tem API de
 //     conferência documentada, então para ele o segredo da URL é a única
 //     defesa. Três coisas seguram o estrago: o segredo é longo e aleatório,
-//     nada é liberado enquanto o produto não estiver mapeado e ligado na aba
-//     Guru, e nenhum e-mail sai.
+//     nada é liberado enquanto a oferta não tiver grupo definido em
+//     Configurações, Grupos de acesso, Ofertas (e nem depois do vencimento
+//     dela), e nenhum e-mail sai. Até 16/09/2026 a barreira era o produto
+//     ligado na aba Plataformas; pela decisão do dono dessa data a aba saiu e
+//     vale só a oferta. Por isso pôr grupo numa oferta do Kirvano abre acesso
+//     para qualquer chamada que tenha o segredo da URL e aquele id.
 //
 // Segredos (Supabase → Edge Functions → Secrets):
 //   KIRVANO_URL_SLUG         OBRIGATÓRIO — o segredo que vai no fim da URL
@@ -283,8 +287,11 @@ export function camposDoComprador(payload: unknown): CompradorKirvano {
  * O apelido estável de um produto quando ele vem sem id.
  *
  * É plano B, e frágil de propósito ser dito em voz alta: o nome muda quando
- * alguém renomeia o produto no checkout, e aí o de-para para grupo de acesso
- * quebra em silêncio (a venda vai para pendência, que é o sintoma visível).
+ * alguém renomeia o produto no checkout. Sem `offer_id` o produto faz as vezes
+ * de oferta, então o id da oferta muda junto, e o grupo definido para ela em
+ * Configurações, Grupos de acesso, Ofertas deixa de valer em silêncio para as
+ * vendas novas (elas caem numa oferta nova, sem grupo, e vão para pendência,
+ * que é o sintoma visível).
  */
 function apelidoDoNome(nome: string): string {
   return nome

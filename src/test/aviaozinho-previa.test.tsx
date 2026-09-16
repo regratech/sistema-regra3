@@ -9,12 +9,18 @@
 // Desde 15/09/2026 (migração 20260915100000) a prévia TRAVA: o endereço é
 // conferido no navegador e os motivos de `motivos_bloqueio` viram a caixa
 // "Envio bloqueado". Os casos de lá estão no fim do arquivo.
+//
+// Desde a decisão do dono de 16/09/2026 só a oferta dá grupo: os casos de
+// produto desligado saíram e nenhum texto pode mandar a pessoa para a aba
+// Plataformas, que não existe mais.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ClienteOferta, PreviaDeAcesso } from '@/lib/guru-admin';
 
-vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}) }));
+// `rpc` só serve ao teste da leitura da prévia (previaDeAcesso de verdade).
+const rpc = vi.fn();
+vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({ rpc }) }));
 
 const previaDeAcesso = vi.fn<(email: string) => Promise<PreviaDeAcesso>>();
 const enviarEmailPara = vi.fn();
@@ -40,7 +46,7 @@ const { MENSAGEM_DO_MOTIVO } = await import('@/lib/email-envio');
 
 const base: PreviaDeAcesso = {
   email: 'regratech1@gmail.com', tem_conta: false, tem_senha: false, eh_membro_de_equipe: false,
-  grupos: [], produtos_sem_grupo: [], produtos_sem_grupo_definido: [], produtos_desligados: [], produtos_vencidos: [], produtos_revogados: [],
+  grupos: [], produtos_sem_grupo: [], produtos_vencidos: [], produtos_revogados: [],
   modelo: 'convite',
   bloqueado: false, motivos_bloqueio: [], endereco_bloqueado: null, tem_acesso_hoje: false,
   funcionalidades_novas: [], envio_recente_em: null,
@@ -57,7 +63,9 @@ async function abrirConfirmacao() {
   await screen.findByText('Enviar acesso por e-mail');
 }
 
-describe('confirmação do aviãozinho', () => {
+// Tempo maior que o padrão: a máquina ocupada (testes em paralelo) passava dos
+// 5 segundos no primeiro render, sem nada de errado na tela.
+describe('confirmação do aviãozinho', { timeout: 20_000 }, () => {
   beforeEach(() => {
     linha = linhaPadrao;
     previaDeAcesso.mockReset();
@@ -67,11 +75,11 @@ describe('confirmação do aviãozinho', () => {
   it('sem conta e sem grupo: avisa que ela entra sem tela e trava o envio', async () => {
     // Resposta real de guru_previa_acesso('regratech1@gmail.com') no ensaio.
     previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'],
     });
     await abrirConfirmacao();
     expect(await screen.findByText('Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.')).toBeInTheDocument();
-    expect(screen.getByText('Nenhum produto que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma oferta que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.')).toBeInTheDocument();
     expect(screen.getByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
     const enviar = screen.getByRole('button', { name: 'Enviar agora' });
     expect(enviar).toBeDisabled();
@@ -88,7 +96,6 @@ describe('confirmação do aviãozinho', () => {
       produtos_vencidos: ['Logística e organização para buffet  [on-line]'],
       produtos_revogados: ['teste Asass LR3'],
       produtos_sem_grupo: ['Congresso 2024', 'Congresso 2025', 'Teste', 'teste pagarme LR3'],
-      produtos_sem_grupo_definido: ['Congresso 2024', 'Congresso 2025', 'Teste', 'teste pagarme LR3'],
     });
     await abrirConfirmacao();
     expect(await screen.findByText('Esta pessoa já tem senha. Vai receber um aviso de acesso ampliado com o botão para entrar.')).toBeInTheDocument();
@@ -122,7 +129,7 @@ describe('confirmação do aviãozinho', () => {
   });
 });
 
-describe('confirmação do aviãozinho: o que trava o envio', () => {
+describe('confirmação do aviãozinho: o que trava o envio', { timeout: 20_000 }, () => {
   beforeEach(() => {
     linha = linhaPadrao;
     previaDeAcesso.mockReset();
@@ -130,15 +137,20 @@ describe('confirmação do aviãozinho: o que trava o envio', () => {
   });
 
   it('sem grupo: caixa de bloqueio com o motivo e onde resolver, sem prometer envio', async () => {
-    // O caso de HOJE para todo comprador: nenhum produto está ligado a grupo.
+    // O caso de HOJE para quase todo comprador: quase nenhuma oferta tem grupo.
     previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
+      ...base, produtos_sem_grupo: ['Mesas & Receitas'],
       bloqueado: true, motivos_bloqueio: ['sem_grupo'],
     });
     await abrirConfirmacao();
     expect(await screen.findByText('Envio bloqueado')).toBeInTheDocument();
-    expect(screen.getByText(MENSAGEM_DO_MOTIVO.sem_grupo)).toBeInTheDocument();
-    expect(screen.getByText('O grupo de cada produto se define em Plataformas, Produtos.')).toBeInTheDocument();
+    // A frase padrão já diz onde conferir: o caminho aparece uma vez só.
+    expect(MENSAGEM_DO_MOTIVO.sem_grupo).toContain('Grupos de acesso, Ofertas');
+    const motivo = screen.getByText(MENSAGEM_DO_MOTIVO.sem_grupo);
+    expect(motivo.textContent).toBe(MENSAGEM_DO_MOTIVO.sem_grupo);
+    expect(screen.queryByText(/se define em Grupos de acesso/)).not.toBeInTheDocument();
+    expect(screen.getByRole('alert').textContent?.match(/Grupos de acesso, Ofertas/g)).toHaveLength(1);
+    expect(screen.queryByText(/Plataformas/)).not.toBeInTheDocument();
     // Bloqueado, a frase fica só no estado da conta: "vai receber" seria mentira.
     expect(screen.getByText('Esta pessoa ainda não tem conta.')).toBeInTheDocument();
     expect(screen.queryByText(/Vai receber/)).not.toBeInTheDocument();
@@ -147,41 +159,10 @@ describe('confirmação do aviãozinho: o que trava o envio', () => {
     expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
   });
 
-  it('oferta com grupo e produto desligado: diz que falta ligar, não que falta grupo', async () => {
-    // Resposta real de guru_previa_acesso('regratech1@gmail.com') com a migração
-    // 20260915200000: o dono ligou a oferta "Mesas & Receitas (teste)" ao grupo
-    // e o produto continuou desligado. A janela dizia "nenhum produto está
-    // ligado a um grupo", o que parecia defeito.
-    previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_desligados: ['Mesas & Receitas'],
-      bloqueado: true, motivos_bloqueio: ['sem_grupo'],
-    });
-    await abrirConfirmacao();
-    expect(await screen.findByText(
-      'O produto Mesas & Receitas já tem grupo de acesso, mas está desligado, então a compra não libera nenhuma tela. Ligue o produto e tente de novo.',
-    )).toBeInTheDocument();
-    expect(screen.getByText('Para ligar, use a chave de cada produto em Plataformas, Produtos.')).toBeInTheDocument();
-    expect(screen.queryByText(MENSAGEM_DO_MOTIVO.sem_grupo)).not.toBeInTheDocument();
-    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
-    expect(screen.queryByText(/^Sem grupo definido/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
-  });
-
-  it('um desligado e um sem grupo de verdade: cada um na sua linha', async () => {
-    previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Congresso 2025', 'Mesas & Receitas'], produtos_sem_grupo_definido: ['Congresso 2025'],
-      produtos_desligados: ['Mesas & Receitas'],
-      bloqueado: true, motivos_bloqueio: ['sem_grupo'],
-    });
-    await abrirConfirmacao();
-    expect(await screen.findByText('Sem grupo definido: Congresso 2025.')).toBeInTheDocument();
-    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
-  });
-
   it('compra vencida: diz que venceu e onde se muda o vencimento, não que falta grupo', async () => {
     // Com o vencimento por oferta (migração 20260915210000), comprador de oferta
     // vencida cai em sem_grupo porque nada libera tela. A frase padrão mandaria
-    // definir grupo num produto que já tem.
+    // definir grupo numa oferta que já tem.
     previaDeAcesso.mockResolvedValue({
       ...base, produtos_vencidos: ['A Escalada'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
     });
@@ -194,16 +175,37 @@ describe('confirmação do aviãozinho: o que trava o envio', () => {
     expect(screen.getByText('Prazo de acesso vencido: A Escalada.')).toBeInTheDocument();
   });
 
-  it('homônimo de outra plataforma sem grupo: aparece nas duas linhas, sem sumir', async () => {
-    // 'Mesas & Receitas' existe no Guru (oferta de teste com grupo) e na Kirvano
-    // (sem grupo). O banco recorta por venda; tirar pelo nome escondia o da Kirvano.
-    previaDeAcesso.mockResolvedValue({
-      ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: ['Mesas & Receitas'],
-      produtos_desligados: ['Mesas & Receitas'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+  it('banco anterior à decisão de 16/09/2026: a chave de produto desligado não aparece na tela', async () => {
+    // A resposta real de guru_previa_acesso('regratech1@gmail.com') com a
+    // migração 20260915200000: oferta com grupo e produto desligado. Até o banco
+    // novo ser aplicado ela ainda pode chegar assim, e a tela não pode mandar
+    // ligar produto nem citar Plataformas.
+    rpc.mockResolvedValue({
+      data: {
+        ...base, produtos_sem_grupo: ['Mesas & Receitas'], produtos_sem_grupo_definido: [],
+        produtos_desligados: ['Mesas & Receitas'], bloqueado: true, motivos_bloqueio: ['sem_grupo'],
+      },
+      error: null,
     });
+    const { previaDeAcesso: lerPrevia } = await vi.importActual<typeof import('@/lib/guru-admin')>('@/lib/guru-admin');
+    const lida = await lerPrevia('regratech1@gmail.com');
+    expect(rpc).toHaveBeenCalledWith('guru_previa_acesso', { p_email: 'regratech1@gmail.com' });
+    expect(lida.produtos_sem_grupo).toEqual(['Mesas & Receitas']);
+    expect(lida).not.toHaveProperty('produtos_desligados');
+    expect(lida).not.toHaveProperty('produtos_sem_grupo_definido');
+
+    previaDeAcesso.mockResolvedValue(lida);
     await abrirConfirmacao();
-    expect(await screen.findByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
-    expect(screen.getByText('Com grupo, mas desligado: Mesas & Receitas.')).toBeInTheDocument();
+    expect(await screen.findByText(MENSAGEM_DO_MOTIVO.sem_grupo)).toBeInTheDocument();
+    expect(screen.queryByText(/se define em Grupos de acesso/)).not.toBeInTheDocument();
+    expect(screen.getByRole('alert').textContent?.match(/Grupos de acesso, Ofertas/g)).toHaveLength(1);
+    expect(screen.getByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
+    // "O envio está desligado até ser liberado" é a trava do envio e continua;
+    // o que não pode aparecer é a frase do produto desligado.
+    expect(screen.queryByText(/mas desligado|está desligado, então/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Ligue o produto|Para ligar/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Plataformas/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar agora' })).toBeDisabled();
   });
 
   it('endereço na lista e envio recente: os dois motivos, com data e hora', async () => {

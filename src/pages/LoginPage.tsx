@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
@@ -19,9 +19,22 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<Msg>(null);
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { signIn, avisoDeSaida, limparAvisoDeSaida, retirarRecadoGuardado } = useAuth();
   // Tela escura → barras do celular escuras (a de navegação ficava branca).
   useBarrasEscuras();
+
+  // Recado de quem teve a sessão encerrada: prazo vencido, no login ou com a
+  // página aberta (decisão do dono de 16/09/2026). Vem do contexto porque esta
+  // tela é montada de novo no meio do encerramento; lido uma vez, sai de lá.
+  // Sem ele, vale o que outra aba guardou ao encerrar a sessão: o signOut
+  // derruba todas as abas, mas o recado só existia na que encerrou.
+  useEffect(() => {
+    const recado = avisoDeSaida ?? retirarRecadoGuardado?.() ?? null;
+    if (!recado) return;
+    setPassword('');
+    setMsg({ tipo: 'aviso', texto: recado });
+    limparAvisoDeSaida?.();
+  }, [avisoDeSaida, limparAvisoDeSaida, retirarRecadoGuardado]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

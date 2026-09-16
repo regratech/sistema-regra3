@@ -1,9 +1,9 @@
-// "Buscar vendas novas" — o mesmo botão em dois lugares.
+// "Buscar vendas novas", o botão Atualizar de Configurações, Clientes.
 //
-// Componente próprio, e não copiado nas duas telas, porque o que ele faz é
-// sutil: reinicia a janela de importação, encadeia as chamadas até terminar e
-// invalida meia dúzia de caches. Duas cópias disso viram duas verdades no dia
-// em que uma for corrigida.
+// Morava em dois lugares até a aba Plataformas sair (decisão do dono de
+// 16/09/2026); ficou só em Clientes. Continua componente próprio porque o que
+// ele faz é sutil: reinicia a janela de importação, encadeia as chamadas até
+// terminar e invalida os caches que mostram venda.
 //
 // Por que ele existe: o webhook só entrega o que acontece DEPOIS de cadastrado,
 // e a importação de histórico é um retrato de um instante. Venda feita entre as
@@ -31,14 +31,12 @@ export default function BotaoBuscarVendas({ dias = 30, compacto = false }: { dia
       const r = await importarVendas(dias);
       if (!r.ok) throw new Error(r.erro || 'O Guru não respondeu');
 
-      // Tudo o que mostra venda ou cliente na tela precisa reler.
+      // Tudo o que mostra venda na tela precisa reler: a lista de Clientes e o
+      // catálogo de ofertas (venda nova pode trazer oferta nova para Grupos de
+      // acesso, Ofertas).
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ['guru-vendas'] }),
-        qc.invalidateQueries({ queryKey: ['guru-compradores'] }),
         qc.invalidateQueries({ queryKey: ['guru-clientes-ofertas'] }),
-        qc.invalidateQueries({ queryKey: ['guru-numeros'] }),
-        qc.invalidateQueries({ queryKey: ['guru-resumo-produtos'] }),
-        qc.invalidateQueries({ queryKey: ['guru-opcoes-vendas'] }),
+        qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] }),
       ]);
 
       const novas = r.importadas_nesta_chamada ?? 0;

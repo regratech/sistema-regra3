@@ -463,3 +463,31 @@ describe('migração 20260915100000 e funções', () => {
     expect(webhook).not.toContain('api.resend.com');
   });
 });
+
+// Decisão do dono de 16/09/2026: a aba Plataformas saiu e o acesso vem só da
+// oferta (grupo e vencimento). As frases que o servidor grava na auditoria e
+// devolve para a tela não podem mais mandar ligar produto nem ir a Plataformas.
+describe('sem a aba Plataformas', () => {
+  // Só o que vira texto visível: comentário pode contar a história.
+  const semComentarios = (texto: string) => texto.split('\n')
+    .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+    .map((l) => l.replace(/\s\/\/\s.*$/, ''))
+    .join('\n');
+
+  it('a frase do sem_grupo fala da oferta e aponta para Grupos de acesso, Ofertas', () => {
+    const frase = MENSAGEM_DO_MOTIVO.sem_grupo;
+    expect(frase).toContain('Configurações, Grupos de acesso, Ofertas');
+    expect(frase).toContain('vencimento');
+    expect(frase).not.toMatch(/produto|plataformas|ligu|ligad/i);
+  });
+
+  it('nenhuma frase do módulo nem do aviãozinho manda para Plataformas ou fala em produto ligado', () => {
+    for (const [codigo, frase] of Object.entries(MENSAGEM_DO_MOTIVO)) {
+      expect(frase, codigo).not.toMatch(/plataformas|produto.{0,20}ligad|ligue o/i);
+    }
+    const aviao = semComentarios(ler('supabase/functions/enviar-email/index.ts'));
+    expect(aviao).not.toMatch(/Plataformas/);
+    expect(aviao).not.toContain('Nenhum produto');
+    expect(aviao).toContain('Configurações, Grupos de acesso, Ofertas');
+  });
+});

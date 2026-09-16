@@ -8,8 +8,7 @@
 // O catálogo abaixo vive no código porque cada chave corresponde a uma tela
 // existente. O banco guarda apenas as chaves escolhidas em cada grupo
 // (calendario.access_groups.features).
-import { differenceInCalendarDays, format, parseISO } from 'date-fns';
-import { ptBR } from 'date-fns/locale';
+import { differenceInCalendarDays, parseISO } from 'date-fns';
 import { cal } from '@/integrations/supabase/client';
 
 export type FuncionalidadeKey =
@@ -188,15 +187,17 @@ export interface StatusDeAcesso {
   tem_acesso: boolean;
   motivo: 'ok' | 'admin' | 'vencido' | 'sem_acesso' | 'sem_sessao';
   venceu_em?: string | null;
+  /** Os grupos vencidos. Não vão para o recado: o nome do grupo é interno. */
   grupos?: Array<{ nome: string; venceu_em: string }>;
 }
 
 /**
- * Pergunta ao banco se a sessão recém-criada vale alguma coisa.
+ * Pergunta ao banco se a sessão vale alguma coisa.
  *
- * Chamada no instante entre o login e o logout de quem não tem mais acesso: é
- * a única janela em que dá para descobrir POR QUE o acesso acabou, porque a
- * resposta depende de estar autenticado.
+ * Chamada no instante entre o login e o logout de quem não tem mais acesso, e
+ * pela vigia da sessão aberta (useVigiaDoAcesso) quando a conta fica sem tela:
+ * a resposta depende de estar autenticado, então só dá para descobrir POR QUE
+ * o acesso acabou enquanto a sessão existe.
  */
 export async function getStatusDeAcesso(): Promise<StatusDeAcesso> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -221,17 +222,24 @@ export function recadoDeAcessoEncerrado(status: StatusDeAcesso): string | null {
   if (status.motivo === 'sem_sessao') return null;
 
   if (status.motivo === 'vencido') {
-    const quando = status.venceu_em
-      ? format(parseISO(status.venceu_em), "dd/MM/yyyy", { locale: ptBR })
-      : null;
-    const umSo = status.grupos?.length === 1 ? status.grupos[0].nome : null;
-    const oQue = umSo ? `Seu acesso a ${umSo}` : 'Seu acesso ao sistema';
+    // Sem nome de grupo (decisão do dono de 16/09/2026): o grupo é um nome
+    // interno, e o que acabou para a pessoa é o acesso ao sistema. A data é o
+    // último dia de acesso no fuso de Brasília, onde o prazo vale até o fim do
+    // dia; no fuso do aparelho, 23:59 de 12/09 podia virar 13/09.
+    const quando = diaEmTexto(status.venceu_em);
     return quando
-      ? `${oQue} venceu em ${quando}. Para voltar a usar, fale com a Regra 3.`
-      : `${oQue} venceu. Para voltar a usar, fale com a Regra 3.`;
+      ? `Seu acesso ao sistema venceu em ${quando}. Para voltar a usar, fale com a Regra 3.`
+      : 'Seu acesso ao sistema venceu. Para voltar a usar, fale com a Regra 3.';
   }
 
   return 'Sua conta ainda não tem acesso liberado. Fale com a Regra 3 para liberar.';
+}
+
+/** dd/mm/aaaa do dia em Brasília; null sem data ou com data inválida. */
+function diaEmTexto(instante: string | null | undefined): string | null {
+  if (!instante || Number.isNaN(new Date(instante).getTime())) return null;
+  const [ano, mes, dia] = diaDoVencimento(instante).split('-');
+  return `${dia}/${mes}/${ano}`;
 }
 
 export async function listarGrupos(): Promise<GrupoAcesso[]> {

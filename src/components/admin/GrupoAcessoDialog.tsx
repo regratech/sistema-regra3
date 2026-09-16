@@ -3,16 +3,15 @@
 // Fica fora da tela de grupos porque dois lugares precisam dele: a aba "Grupos
 // de acesso" e o seletor de grupo da lista de usuários (que oferece "criar novo"
 // sem tirar o admin do meio da classificação).
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  FUNCIONALIDADES_VISIVEIS, criarGrupo, atualizarGrupo, listarGrupos,
+  FUNCIONALIDADES_VISIVEIS, criarGrupo, atualizarGrupo,
   type FuncionalidadeKey, type GrupoAcesso,
 } from '@/lib/permissoes';
 import {
-  listarOfertasDoCatalogo, definirOfertasDoGrupo, listarProdutos, salvarProduto,
-  type GuruProduto, type OfertaDoCatalogo,
+  listarOfertasDoCatalogo, definirOfertasDoGrupo, processarVendasParadas, type OfertaDoCatalogo,
 } from '@/lib/guru-admin';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
@@ -23,21 +22,10 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 
-// Listas vazias FIXAS enquanto as consultas carregam. Com `= []` no
-// destructuring nasce uma lista nova a cada render, e o efeito que marca as
-// ofertas do grupo (dependente do catálogo) regravava o estado em laço até a
-// consulta chegar.
+// Lista vazia FIXA enquanto o catálogo carrega. Com `= []` no destructuring
+// nasce uma lista nova a cada render, e o efeito que marca as ofertas do grupo
+// (dependente do catálogo) regravava o estado em laço até a consulta chegar.
 const SEM_OFERTAS: OfertaDoCatalogo[] = [];
-const SEM_PRODUTOS: GuruProduto[] = [];
-const SEM_GRUPOS: GrupoAcesso[] = [];
-
-/** O nome da oferta sem os espaços dobrados que vêm da plataforma. */
-const nomeDaOferta = (o: OfertaDoCatalogo) =>
-  (o.nome || o.produto_nome || o.oferta_id).replace(/\s+/g, ' ').trim();
-
-/** "A", "A e B", "A, B e C". */
-const juntar = (itens: string[]) =>
-  itens.length <= 1 ? (itens[0] ?? '') : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
 
 interface Props {
   open: boolean;
@@ -82,83 +70,16 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
     if (open) qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] });
   }, [open, qc]);
 
-  // Os produtos, para saber quais das ofertas escolhidas estão com o produto
-  // DESLIGADO. A liberação exige o produto ligado (guru-processador e a prévia
-  // do aviãozinho), e ligar a oferta ao grupo sem ligar o produto não liberava
-  // nada, sem aviso nenhum (caso de 15/09/2026).
-  const { data: produtos = SEM_PRODUTOS } = useQuery({
-    queryKey: ['guru-produtos'],
-    queryFn: listarProdutos,
-    enabled: open,
-  });
-  // Os nomes dos grupos, para o aviso dizer o que mais passa a liberar.
-  const { data: grupos = SEM_GRUPOS } = useQuery({
-    queryKey: ['access-groups'],
-    queryFn: listarGrupos,
-    enabled: open,
-  });
-  /** As ofertas que já estavam no grupo quando o diálogo abriu. */
-  const [ofertasAoAbrir, setOfertasAoAbrir] = useState<string[]>([]);
-  /**
-   * A caixa de ligar de cada produto, quando o admin mexeu nela; sem entrada,
-   * vale o padrão. Uma caixa POR PRODUTO: com uma só, marcar para um produto
-   * valia também para o que entrasse na lista depois, inclusive um que amplia o
-   * acesso, e não havia como ligar um sem religar o outro.
-   */
-  const [ligarEscolhido, setLigarEscolhido] = useState<Record<string, boolean>>({});
-
-  /**
-   * Os produtos desligados das ofertas escolhidas, com o que ligar cada um faz.
-   *
-   * Ligar vale para o PRODUTO inteiro, não só para a oferta deste grupo
-   * (revisão de 15/09/2026): o grupo próprio do produto passa a valer para as
-   * outras ofertas dele, e as ofertas dele ligadas a outros grupos passam a
-   * liberar também. As duas coisas vão no aviso.
-   */
-  const produtosDesligados = useMemo(() => {
-    const escolhidas = catalogo.filter((o) => ofertas.includes(o.oferta_id) && o.produto_id);
-    // "grupo removido" só com a lista carregada; enquanto ela chega, "outro grupo".
-    const nomeDoGrupo = (id: string) =>
-      grupos.find((g) => g.id === id)?.name ?? (grupos.length ? 'grupo removido' : 'outro grupo');
-    return produtos
-      .filter((p) => !p.ativo && escolhidas.some((o) => o.produto_id === p.produto_id))
-      .map((p) => {
-        const dele = catalogo.filter((o) => o.produto_id === p.produto_id && !ofertas.includes(o.oferta_id));
-        // O grupo próprio só amplia se há oferta vendida dele que cairia nele:
-        // fora das escolhidas e sem grupo (a oferta com grupo ganha do produto).
-        const caemNoProprio = p.group_id && !p.exige_oferta_mapeada
-          ? dele.filter((o) => !o.group_id).length
-          : 0;
-        const outrasOfertas = dele
-          .filter((o) => o.group_id && o.group_id !== grupo?.id)
-          .map((o) => ({ nome: nomeDaOferta(o), grupo: nomeDoGrupo(o.group_id!) }));
-        // Oferta deste produto que entrou no grupo AGORA, e não só estava nele.
-        const novo = escolhidas.some((o) => o.produto_id === p.produto_id && !ofertasAoAbrir.includes(o.oferta_id));
-        return {
-          produto: p,
-          grupoProprio: caemNoProprio > 0 ? nomeDoGrupo(p.group_id!) : null,
-          outrasOfertas,
-          /**
-           * Marcada por padrão só no caso seguro: a oferta acabou de ser
-           * escolhida (é a decisão que o "desligado" espera) e ligar não abre
-           * nada além dela. Ao só editar o grupo, ou quando ligar amplia o
-           * acesso, começa desmarcada: um Salvar para trocar o nome não pode
-           * religar um produto pausado de propósito.
-           */
-          padrao: novo && caemNoProprio === 0 && outrasOfertas.length === 0,
-        };
-      });
-  }, [catalogo, ofertas, produtos, grupos, grupo, ofertasAoAbrir]);
-
-  const vaiLigar = (d: (typeof produtosDesligados)[number]) =>
-    ligarEscolhido[d.produto.produto_id] ?? d.padrao;
+  // Decisão do dono de 16/09/2026: a liberação depende só do grupo e do
+  // vencimento da oferta. O aviso de produto desligado e a caixa de ligar o
+  // produto ao salvar saíram daqui junto com a aba Plataformas, e o diálogo
+  // não lê nem grava mais nada de produto.
 
   // Recarrega os campos toda vez que o diálogo abre (grupo diferente ou novo).
   useEffect(() => {
     if (!open) return;
     setName(grupo?.name ?? '');
     setDescription(grupo?.description ?? '');
-    setLigarEscolhido({});
     /*
       Grupo NOVO já nasce com "Meus Dados" e "Minha Equipe" marcados: todo
       cliente precisa mexer na própria conta e montar a equipe — esquecer
@@ -176,7 +97,6 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
     setNomeVeioDaOferta(false);
     const iniciais = grupo ? catalogo.filter((o) => o.group_id === grupo.id).map((o) => o.oferta_id) : [];
     setOfertas(iniciais);
-    setOfertasAoAbrir(iniciais);
   }, [open, grupo, catalogo]);
 
   /**
@@ -235,26 +155,25 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
         await definirOfertasDoGrupo(alvo, escolhidas);
         qc.invalidateQueries({ queryKey: ['guru-ofertas-catalogo'] });
 
-        // Depois das ofertas, e só os produtos com a caixa marcada: ligar é o
-        // que faz a venda liberar de verdade, e a oferta já precisa estar no
-        // grupo. Falha AQUI não volta para o catch de cima: grupo e ofertas já
-        // estão gravados, e um segundo Salvar num grupo novo criaria outro grupo
-        // igual. O diálogo fecha e o recado diz o que ficou por fazer.
-        const aLigar = produtosDesligados.filter(vaiLigar).map((d) => d.produto);
-        const ligados: string[] = [];
-        try {
-          for (const p of aLigar) {
-            await salvarProduto(p.produto_id, { ativo: true });
-            ligados.push(p.nome);
-          }
-        } catch {
-          const faltaram = aLigar.map((p) => p.nome).filter((n) => !ligados.includes(n));
-          toast.error(`${faltaram.length === 1 ? `O produto ${faltaram[0]} não foi ligado` : `Os produtos ${juntar(faltaram)} não foram ligados`}. Ligue em Plataformas, Produtos.`);
+        // Oferta que ENTROU neste grupo (vinda de nenhum grupo, de outro grupo
+        // ou num grupo recém-criado): o banco já devolveu para a fila as vendas
+        // paradas por ela (migração 20260916120000), mas sem rotina periódica
+        // elas só andam quando o processador roda. O empurrão não trava o
+        // Salvar e a falha fica calada. A função do banco não diz quantas
+        // vendas voltaram, então um aviso aqui assustaria à toa quando não
+        // havia nenhuma. A próxima venda empurra a fila de qualquer jeito.
+        const entrou = catalogo.some((o) => ofertas.includes(o.oferta_id) && o.group_id !== alvo);
+        if (entrou) {
+          void processarVendasParadas().then((p) => {
+            if (!p.ok) return;
+            // O lote cria contas e dá grupos: relê vínculos, clientes e a lista
+            // de Configurações, Usuários (contas e equipes), que não relê sozinha.
+            qc.invalidateQueries({ queryKey: ['user-access-groups'] });
+            qc.invalidateQueries({ queryKey: ['guru-clientes-ofertas'] });
+            qc.invalidateQueries({ queryKey: ['admin-owners'] });
+            qc.invalidateQueries({ queryKey: ['admin-all-members'] });
+          });
         }
-        if (ligados.length) {
-          toast.success(ligados.length === 1 ? `Produto ${ligados[0]} ligado` : `${ligados.length} produtos ligados`);
-        }
-        qc.invalidateQueries({ queryKey: ['guru-produtos'] });
       }
 
       await qc.invalidateQueries({ queryKey: ['access-groups'] });
@@ -285,9 +204,10 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
             o alinhamento e o padding dá o respiro por onde o anel aparece —
             mesmo remédio do formulário de operação. */}
         <div className="-mx-1 -my-1 min-h-0 flex-1 space-y-3 overflow-y-auto p-1">
-          {/* Quem entra neste grupo. A oferta manda no produto na hora de
-              liberar (`of?.group_id ?? prod?.group_id` no processador), então
-              marcar aqui ganha do que estiver no de-para de produtos.
+          {/* Quem entra neste grupo. A oferta é o único lugar que dá grupo a
+              quem compra (decisão do dono de 16/09/2026): grupo, prazo e chave
+              de ligar do produto não contam mais, então marcar aqui é o que
+              faz a venda liberar.
 
               Em ordem decrescente de última venda: a oferta que acabou de
               vender é a que se está mapeando; a de 2023, raramente. São 349,
@@ -339,33 +259,6 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
                 </p>
               );
             })()}
-            {/* Produto desligado não libera por oferta nenhuma. Um bloco por
-                produto, com o que ligar abre além desta oferta e a caixa dele,
-                que só vem marcada no caso seguro (ver `padrao`). */}
-            {produtosDesligados.length > 0 && (
-              <div className="mt-1.5 space-y-2.5 rounded-lg border border-amber-300/60 bg-amber-50/60 px-2.5 py-2 text-[11.5px] text-amber-800 [overflow-wrap:anywhere] dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300">
-                {produtosDesligados.map((d) => (
-                  <div key={d.produto.produto_id} className="space-y-1">
-                    <p>
-                      O produto {d.produto.nome} está desligado em Plataformas, Produtos. Desligado, ele não libera
-                      acesso por nenhuma oferta.
-                      {d.grupoProprio && ` Ligado, ele também passa a liberar o grupo ${d.grupoProprio} pelas outras ofertas dele, inclusive para quem já comprou.`}
-                      {d.outrasOfertas.length === 1 && ` Ligado, a oferta ${d.outrasOfertas[0].nome} dele passa a liberar o grupo ${d.outrasOfertas[0].grupo}.`}
-                      {d.outrasOfertas.length > 1 && ` Ligado, estas ofertas dele passam a liberar os grupos delas: ${juntar(d.outrasOfertas.map((o) => `${o.nome} (${o.grupo})`))}.`}
-                    </p>
-                    <label className="flex cursor-pointer items-center gap-2 font-medium">
-                      <input
-                        type="checkbox"
-                        className="h-3.5 w-3.5 shrink-0 accent-[hsl(var(--primary))]"
-                        checked={vaiLigar(d)}
-                        onChange={(e) => setLigarEscolhido((atual) => ({ ...atual, [d.produto.produto_id]: e.target.checked }))}
-                      />
-                      {produtosDesligados.length === 1 ? 'Ligar o produto ao salvar' : `Ligar ${d.produto.nome} ao salvar`}
-                    </label>
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
 
           {/* O nome vem DEPOIS da oferta de propósito: na prática o grupo É a
