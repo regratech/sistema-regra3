@@ -2,7 +2,8 @@
 // andamento de cada um.
 //
 // Um lote nasce no "Enviar e-mail" da lista de usuários de um grupo e sai aos
-// poucos pela Edge Function email-fila, de hora em hora, dentro da cota. Aqui o
+// poucos pela Edge Function email-fila, cada vez que ela roda (agendador ou
+// "Processar agora"), dentro da cota. Aqui o
 // admin acompanha (quantos saíram, quantos o sistema segurou e por quê), pausa,
 // retoma ou cancela. "Processar agora" roda a fila na hora e passa pelas mesmas
 // travas do agendador (cota, pausa e lista de teste).
@@ -49,6 +50,7 @@ const PAROU_POR: Record<string, string> = {
   limite_da_rodada: 'chegou ao limite por rodada',
   auditoria: 'a auditoria não gravou e a fila parou por segurança',
   configuracao: 'o provedor de e-mail não está configurado',
+  provedor: 'o provedor de e-mail está com erro e a fila tenta de novo na próxima rodada',
   erro: 'deu erro no banco ou na função da fila',
 };
 
@@ -56,7 +58,7 @@ const PAROU_POR: Record<string, string> = {
  * Paradas que pedem atenção do admin: viram toast de aviso, nunca de sucesso.
  * Tempo e limite da rodada são o ritmo normal da fila e ficam de fora.
  */
-const PARADA_COM_AVISO = new Set(['devolucao', 'cota', 'pausa', 'auditoria', 'configuracao', 'erro']);
+const PARADA_COM_AVISO = new Set(['devolucao', 'cota', 'pausa', 'auditoria', 'configuracao', 'provedor', 'erro']);
 
 const ROTULO_DA_SITUACAO_DO_LOTE: Record<SituacaoDoLote, string> = {
   ativo: 'Ativo',
@@ -116,22 +118,30 @@ const MOTIVO_DA_FILA: Record<string, FraseDoMotivo> = {
   email_mudou: 'O e-mail da conta mudou depois que o envio foi criado. Para avisar o endereço novo, crie outro envio.',
   sem_email: 'A conta ficou sem e-mail depois que o envio foi criado.',
   link_recente: 'Um link de acesso saiu para este endereço nas últimas 24 horas. O convite espera ele vencer para não invalidar o anterior.',
-  limite_do_provedor: 'O provedor chegou ao limite de envios. A fila tenta de novo em uma hora.',
+  limite_do_provedor: 'O provedor chegou ao limite de envios. A fila só tenta de novo depois de uma hora.',
   fora_da_lista_de_teste: 'O endereço saiu da lista de teste depois que o envio foi criado.',
   // A fila grava este código no pendente que ela adia por causa da trava. O de
-  // cima é do bloqueio, que não volta mais.
-  envio_travado: 'O envio em massa está travado e este endereço não está na lista de teste. Sai quando o envio for liberado ou o endereço voltar para a lista.',
+  // cima é do bloqueio, que não volta mais. Só o lote real espera a trava: o de
+  // teste sai pela lista de teste e o real nunca, então a lista não entra na
+  // frase. A mesma frase de FRASE_DA_FILA na email-fila.
+  envio_travado: 'O envio em massa está travado. Esta mensagem só sai depois que ele for liberado.',
   provedor_sem_resposta: {
-    pendente: 'O provedor não respondeu a tempo. A fila tenta de novo em alguns minutos sem mandar duas vezes.',
+    pendente: 'O provedor não respondeu a tempo. A fila só tenta de novo depois de alguns minutos, sem mandar duas vezes.',
     outra: `O provedor não respondeu a tempo: ${PODE_TER_SAIDO}`,
   },
   erro_interno: {
-    pendente: 'Deu erro antes de chamar o provedor. A fila tenta de novo em alguns minutos.',
+    pendente: 'Deu erro antes de chamar o provedor. A fila só tenta de novo depois de alguns minutos.',
     incerto: `Deu erro depois de chamar o provedor: ${PODE_TER_SAIDO}`,
     outra: 'O envio deu erro várias vezes seguidas e a fila desistiu deste endereço.',
   },
   envio_interrompido: `A rodada da fila parou no meio do envio: ${PODE_TER_SAIDO}`,
   ja_na_fila: 'A mesma mensagem já está na fila para este endereço em outro envio. Esta cópia não sai para ninguém receber duas vezes.',
+  // Só no envio da mensagem de acesso. As mesmas frases de FRASE_DA_FILA na
+  // email-fila. conta_sem_acesso vem de MENSAGEM_DO_MOTIVO. conta_acesso_vencido
+  // tem frase própria aqui: num envio para grupo ele quase sempre quer dizer que
+  // o vínculo com ESTE grupo venceu, e a conta pode continuar entrando por outro.
+  grupo_sem_tela: 'O grupo deste envio não abre nenhuma tela, então a mensagem de acesso não serve para ele.',
+  conta_acesso_vencido: 'O prazo desta conta neste grupo venceu, então a mensagem de acesso não saiu.',
 };
 
 const MODELO_USADO: Record<string, string> = {
@@ -305,8 +315,12 @@ export default function EnvioEmMassaLotes() {
         if (parada) toast.error(erro, { description: parada });
         else toast.error(erro);
       } else {
+        // A fila manda também os convites das compras: quantos eram vai entre parênteses.
+        const convites = r.convites_enviados
+          ? ` (${r.convites_enviados === 1 ? '1 convite de compra' : `${numero(r.convites_enviados)} convites de compra`})`
+          : '';
         const partes = [
-          `${numero(r.enviados ?? 0)} ${r.enviados === 1 ? 'enviado' : 'enviados'}`,
+          `${numero(r.enviados ?? 0)} ${r.enviados === 1 ? 'enviado' : 'enviados'}${convites}`,
           r.bloqueados ? `${numero(r.bloqueados)} ${r.bloqueados === 1 ? 'bloqueado' : 'bloqueados'}` : null,
           r.falharam ? `${numero(r.falharam)} ${r.falharam === 1 ? 'falhou' : 'falharam'}` : null,
           r.incertos ? `${numero(r.incertos)} ${r.incertos === 1 ? 'incerto' : 'incertos'}` : null,
@@ -393,16 +407,18 @@ export default function EnvioEmMassaLotes() {
           <h2 className="flex items-center gap-1.5 text-base font-semibold text-foreground">
             Envios para grupos
             <InfoDica rotulo="Sobre os envios para grupos">
-              Cada envio criado na lista de usuários de um grupo fica aqui. Os e-mails saem aos poucos, de hora em
-              hora, dentro da cota. Teste quer dizer que o envio nasceu com o envio em massa travado e só vai
-              para a lista de teste.
+              Cada envio criado na lista de usuários de um grupo fica aqui. Os e-mails ficam na fila e saem aos
+              poucos cada vez que ela roda (no Processar agora ou pelo agendador, de hora em hora), dentro da
+              cota. Teste quer dizer que o envio nasceu com o envio em massa travado e só vai para a lista de
+              teste. Os convites das compras não aparecem aqui: eles ficam em Enviados, com a origem Automático
+              do Guru ou da Kirvano.
               <br /><br />
               Bloqueado é o que o sistema segurou antes de mandar (a conta saiu do grupo, virou membro de equipe,
-              o endereço está na lista de bloqueio). Incerto é o que pode ter saído sem confirmação do provedor e
-              não é reenviado para ninguém receber duas vezes.
+              perdeu o acesso ao sistema ou o endereço está na lista de bloqueio). Incerto é o que pode ter saído
+              sem confirmação do provedor e não é reenviado para ninguém receber duas vezes.
               <br /><br />
-              Processar agora roda a fila sem esperar a próxima hora, com as mesmas travas. Cada e-mail também
-              aparece na subaba Enviados.
+              Processar agora roda a fila na hora, com as mesmas travas. Cada e-mail também aparece na subaba
+              Enviados.
             </InfoDica>
           </h2>
         </div>

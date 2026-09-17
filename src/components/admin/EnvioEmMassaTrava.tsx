@@ -1,6 +1,11 @@
 // Configurações, E-mails, Comunicados: a trava do envio em massa, a cota do
 // Resend e a lista de e-mails de teste.
 //
+// O convite da compra (migração 20260917130000, decisão do dono de 17/09/2026)
+// NÃO passa por esta trava: ele sai sozinho para quem compra depois do corte
+// `convites_desde`, que esta tela só mostra. A trava continua valendo só para o
+// envio para grupo.
+//
 // REGRA DA CASA (15/09/2026): nada sai para cliente real até o dono testar e
 // aprovar. A trava mora NO SERVIDOR (email_config, migração 20260915235000):
 // enquanto ela não for liberada, o lote nasce em modo teste e a fila só entrega
@@ -127,6 +132,8 @@ export default function EnvioEmMassaTrava() {
 
   const pausado = !!config.pausado_ate && new Date(config.pausado_ate).getTime() > Date.now();
   const liberado = config.massa_liberada;
+  // Banco sem a migração 20260917130000 não manda a chave: vale 0.
+  const convites = Number(config.convites_pendentes) || 0;
 
   const adicionarEmail = () => {
     // A mesma conferência do resto do sistema (espelho do servidor): endereço
@@ -222,8 +229,11 @@ export default function EnvioEmMassaTrava() {
             <strong>Liberado</strong>, os envios saem para os donos das contas do grupo. Para liberar é preciso
             digitar {FRASE_DE_LIBERAR}.
             <br /><br />
-            Os e-mails saem aos poucos, de hora em hora, dentro do limite do Resend grátis (100 por dia e 3.000
-            por mês), dividido com os e-mails de senha.
+            O convite das compras não passa por esta trava: veja a linha dele logo abaixo.
+            <br /><br />
+            Os e-mails ficam na fila e saem aos poucos cada vez que ela roda: no Processar agora ou pelo
+            agendador, de hora em hora para os grupos e de 5 em 5 minutos para os convites. Tudo fica dentro do
+            limite do Resend grátis (100 por dia e 3.000 por mês), dividido com os e-mails de senha.
           </InfoDica>
         </h2>
       </div>
@@ -267,6 +277,22 @@ export default function EnvioEmMassaTrava() {
         )}
       </div>
 
+      {/* O convite automático das compras: só mostra o estado. Ligar e desligar
+          é pelo SQL, na publicação (migração 20260917130000). */}
+      <p className="flex flex-wrap items-center gap-1.5 text-[12.5px] text-muted-foreground">
+        <span className="font-medium text-foreground">Convite das compras:</span>
+        {config.convites_desde
+          ? `ligado para as compras feitas desde ${dataHoraDeBrasilia(config.convites_desde)}.`
+          : 'desligado.'}
+        <InfoDica compacto rotulo="Sobre o convite das compras">
+          Quem compra no Guru ou na Kirvano uma oferta com grupo de acesso recebe o e-mail de acesso sozinho,
+          alguns minutos depois da compra: o convite para criar a senha, se ainda não tem senha, ou o aviso de
+          acesso ampliado, se já tem. Vale só para as compras feitas depois que o convite foi ligado: compras
+          anteriores, renovações de assinatura e a mesma venda voltando não recebem nada sozinhas. Não depende da
+          trava do envio em massa.
+        </InfoDica>
+      </p>
+
       {pausado && (
         <div role="status" className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/[0.06] px-3 py-2.5 text-[12.5px] text-destructive sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -303,7 +329,13 @@ export default function EnvioEmMassaTrava() {
         <Numero
           rotulo="Pendentes"
           valor={config.pendentes}
-          dica="E-mails de envios ativos que ainda esperam a vez na fila."
+          dica={
+            <>
+              E-mails que ainda esperam a vez na fila: {numero(Math.max(0, config.pendentes - convites))}
+              {' '}dos envios para grupos ativos e {numero(convites)} {convites === 1 ? 'convite' : 'convites'} das
+              {' '}compras.
+            </>
+          }
         />
       </dl>
 
@@ -312,8 +344,8 @@ export default function EnvioEmMassaTrava() {
           <div className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
             <span>E-mails de teste</span>
             <InfoDica compacto rotulo="Sobre os e-mails de teste">
-              Enquanto o envio em massa estiver travado, só estes endereços recebem e só se estiverem no grupo
-              escolhido. Coloque aqui os seus e-mails e os de quem vai conferir a mensagem. Até
+              Enquanto o envio em massa estiver travado, só estes endereços recebem os envios para grupos, e só se
+              estiverem no grupo escolhido. Coloque aqui os seus e-mails e os de quem vai conferir a mensagem. Até
               {' '}{MAXIMO_DE_EMAILS_DE_TESTE} endereços.
             </InfoDica>
           </div>
@@ -376,8 +408,9 @@ export default function EnvioEmMassaTrava() {
               <span className="truncate">Reserva diária</span>
               <InfoDica compacto rotulo="Sobre a reserva diária">
                 Quantos e-mails por dia ficam guardados para os e-mails de senha (convite, esqueci minha senha,
-                aviãozinho). A fila nunca usa essa parte da cota, para ninguém ficar sem conseguir entrar por
-                causa de um comunicado.
+                aviãozinho). O envio para grupos nunca usa essa parte da cota, para ninguém ficar sem conseguir
+                entrar por causa de um comunicado. O convite das compras também é e-mail de acesso e pode usar a
+                reserva, mas sempre deixa uma sobra de até 10 por dia para os e-mails de senha.
               </InfoDica>
             </div>
             <Input inputMode="numeric" value={form.reserva} aria-label="Reserva diária"
@@ -388,8 +421,9 @@ export default function EnvioEmMassaTrava() {
             <div className="mb-1 flex items-center gap-1 text-xs font-medium text-muted-foreground">
               <span className="truncate">Por execução</span>
               <InfoDica compacto rotulo="Sobre os e-mails por execução">
-                O máximo de e-mails que a fila manda em cada rodada (de hora em hora ou no Processar agora).
-                Um número menor espalha o envio pelo dia.
+                O máximo de e-mails de envios para grupos que a fila manda cada vez que roda (no Processar agora
+                ou pelo agendador). Um número menor espalha o envio pelo dia. Os convites das compras não entram
+                nessa conta.
               </InfoDica>
             </div>
             <Input inputMode="numeric" value={form.porExecucao} aria-label="E-mails por execução"

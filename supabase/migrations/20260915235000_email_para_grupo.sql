@@ -45,10 +45,22 @@
 -- CHECKs de email_comunicados são as de validarComunicado (src/lib/email-envio.ts).
 --
 -- ORDEM: depois de 20260914190000_emails_pelo_sistema (email_envios) e de
--- 20260915100000_emails_validacao (email_bloqueio_ativo, situações 'bloqueado' e
--- 'devolvido', motivo_codigo). Não depende das migrações de ordem das ações.
+-- 20260915100000_emails_validacao (email_bloqueio_ativo, email_acesso_da_conta,
+-- situações 'bloqueado' e 'devolvido', motivo_codigo, funcionalidades_com_tela).
+-- Não depende das migrações de ordem das ações. email_acesso_da_conta só é
+-- definida em 20260915100000_emails_validacao; a 20260916121000
+-- (status_de_acesso_vencido) não mexe nela, só alinhou meu_status_de_acesso e
+-- meu_acesso à mesma regra. Por isso a ordem entre esta e a 20260916121000 não
+-- importa.
 --
 -- NADA AQUI MANDA E-MAIL, CRIA CONTA OU MEXE NO AUTH.
+
+-- Espera por trava com teto: o ALTER em email_envios (seção 4) não pode ficar
+-- parado para sempre atrás de uma transação aberta. Enquanto ele espera, quem
+-- for usar a tabela (a auditoria dos e-mails de senha) espera atrás dele.
+-- Passados 5 s a migração falha e pode ser rodada de novo. SET LOCAL só vale
+-- dentro de uma transação (a migração roda numa); fora dela não faz nada.
+set local lock_timeout = '5s';
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 1. A CONFIGURAÇÃO DO ENVIO EM MASSA
@@ -113,7 +125,9 @@ create policy email_config_admin_le on calendario.email_config
 
 revoke all on calendario.email_config from public, anon, authenticated, service_role;
 grant select on calendario.email_config to authenticated;
-grant select, update on calendario.email_config to service_role;
+-- O servidor também só lê (lerConfig da email-fila): a pausa automática passa
+-- por email_fila_pausar, que é security definer.
+grant select on calendario.email_config to service_role;
 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- 2. OS COMUNICADOS
@@ -508,6 +522,18 @@ grant execute on function calendario.email_cota_disponivel() to service_role;
 -- `motivo` nulo = recebe. Senão, o PRIMEIRO que valer, nesta ordem:
 --   membro_de_equipe        o acesso vem do dono (recebe só o dono)
 --   sem_email               a conta não tem endereço
+--   grupo_sem_tela          só na mensagem de acesso: ESTE grupo não abre nenhuma
+--                           tela (access_groups.features sem nenhuma chave de
+--                           funcionalidades_com_tela), então não dá acesso a
+--                           ninguém. Vale para todas as contas do grupo
+--   conta_acesso_vencido    só na mensagem de acesso: o vínculo com ESTE grupo
+--                           venceu (data_fim preenchida e já passada), mesmo que
+--                           a conta entre no sistema por outro grupo. Também sai
+--                           da regra da conta, logo abaixo, quando o acesso que a
+--                           conta tinha venceu
+--   conta_sem_acesso        só na mensagem de acesso: a conta não entra em nenhuma
+--                           tela do sistema agora (email_acesso_da_conta, a regra
+--                           da conta, que fica por último entre as três)
 --   endereco_bloqueado      o endereço está na lista de bloqueio
 --   fora_da_lista_de_teste  a trava está fechada e o endereço não é de teste
 --   ja_na_fila              a conta já espera ('pendente' ou 'enviando') em outro
@@ -517,8 +543,25 @@ grant execute on function calendario.email_cota_disponivel() to service_role;
 --                           caixa reaberta) mandaria duas vezes; no convite, o
 --                           segundo link invalidaria o primeiro
 --
--- `p_mensagem` e `p_comunicado_id` só servem para a exclusão ja_na_fila.
+-- AS TRÊS DO ACESSO (grupo_sem_tela, conta_acesso_vencido, conta_sem_acesso).
+-- Decisão do dono de 16/09/2026: com o prazo vencido a pessoa não tem acesso ao
+-- sistema (o app desconecta quem entra assim). A mensagem de acesso é o convite
+-- para criar a senha ou o aviso de acesso ampliado e só pode sair para quem ESTE
+-- grupo dá acesso agora. Por isso as duas do grupo vêm antes da regra da conta:
+-- a conta pode entrar por outro grupo e mesmo assim este envio não é para ela.
+-- Com o grupo com tela e o vínculo vigente, a regra da conta hoje sempre dá
+-- acesso (a conta existe e membro de equipe já saiu antes); ela fica como rede
+-- para o caso de email_acesso_da_conta mudar. O comunicado não passa por nenhuma
+-- das três: é um aviso e não um link de entrada no sistema.
+--
+-- `p_mensagem` decide as exclusões do acesso e, com `p_comunicado_id`, a
+-- exclusão ja_na_fila.
 -- `nome` vazio quando não há nome: quem monta o e-mail escreve "cliente".
+--
+-- `offset 0` no fim da subconsulta: sem ele o planejador achata a subconsulta
+-- na consulta de fora e troca cada `b.acesso` do CASE pela própria chamada de
+-- email_acesso_da_conta (conferido com EXPLAIN VERBOSE no Postgres 17), que
+-- rodaria até duas vezes por linha. Com ele a função roda uma vez por linha.
 create or replace function calendario.email_grupo_candidatos(
   p_group_id      uuid,
   p_filtro        text,
@@ -558,6 +601,13 @@ begin
          case
            when b.membro then 'membro_de_equipe'
            when b.endereco is null then 'sem_email'
+           -- As três do acesso, nesta ordem: o grupo, o vínculo com o grupo e a
+           -- conta. O comunicado fica fora: é um aviso e não um link de entrada no sistema.
+           when p_mensagem = 'acesso' and not b.grupo_com_tela then 'grupo_sem_tela'
+           when p_mensagem = 'acesso' and b.vinculo_vencido then 'conta_acesso_vencido'
+           when p_mensagem = 'acesso' and not coalesce((b.acesso ->> 'tem_acesso')::boolean, false)
+             then (case when b.acesso ->> 'motivo' = 'acesso_vencido' then 'conta_acesso_vencido'
+                        else 'conta_sem_acesso' end)
            when calendario.email_bloqueio_ativo(b.endereco) is not null then 'endereco_bloqueado'
            when not v_liberado and not (b.endereco = any (v_teste)) then 'fora_da_lista_de_teste'
            when b.na_fila then 'ja_na_fila'
@@ -570,6 +620,12 @@ begin
              -- app tira a marca quando a pessoa cria a senha.
              not coalesce(au.raw_user_meta_data -> 'precisa_definir_senha' = 'true'::jsonb, false) as com_senha,
              exists (select 1 from calendario.members m where m.member_user_id = uag.user_id) as membro,
+             -- Este grupo abre alguma tela? A mesma conta de email_acesso_da_conta.
+             (ag.features && calendario.funcionalidades_com_tela()) as grupo_com_tela,
+             -- O vínculo com este grupo já venceu? O oposto de vigente do filtro abaixo.
+             (uag.data_fim is not null and uag.data_fim <= now()) as vinculo_vencido,
+             -- Quem entra no sistema agora. Só a mensagem de acesso usa (nulo no comunicado).
+             case when p_mensagem = 'acesso' then calendario.email_acesso_da_conta(uag.user_id) end as acesso,
              exists (
                select 1
                  from calendario.email_lote_destinatarios fd
@@ -582,6 +638,9 @@ begin
                   and (p_mensagem <> 'comunicado' or fl.comunicado_id = p_comunicado_id)
              ) as na_fila
         from calendario.user_access_groups uag
+        -- Chave estrangeira com cascade: todo vínculo tem o grupo, então o join
+        -- não tira ninguém (nem do comunicado).
+        join calendario.access_groups ag on ag.id = uag.group_id
         join auth.users au on au.id = uag.user_id
         left join calendario.profiles pr on pr.user_id = uag.user_id
        where uag.group_id = p_group_id
@@ -589,6 +648,8 @@ begin
               or (p_filtro = 'vigentes' and (uag.data_fim is null or uag.data_fim > now()))
               or (p_filtro = 'vencidos' and uag.data_fim is not null and uag.data_fim <= now()))
          and (p_user_ids is null or uag.user_id = any (p_user_ids))
+      -- Uma chamada de email_acesso_da_conta por linha (ver o comentário acima da função).
+      offset 0
     ) b;
 end;
 $$;
@@ -604,12 +665,30 @@ grant execute on function calendario.email_grupo_candidatos(uuid, text, uuid[], 
 -- ═══════════════════════════════════════════════════════════════════════════
 -- A PRÉVIA do envio: quantos recebem, quem fica de fora e por quê, o modo em que
 -- o lote nasceria e em quantos dias a fila termina.
+-- Devolve as chaves que previaDoEnvioParaGrupo (src/lib/email-grupo.ts) lê:
+--   grupo_nome      o nome do grupo hoje
+--   filtro          o filtro pedido (vigentes, vencidos ou todos)
+--   mensagem        comunicado ou acesso
+--   nome_mensagem   o nome do comunicado ou o rótulo da mensagem de acesso
+--   total           contas do grupo no filtro (e na lista, quando ela vem)
+--   recebem         quantas dessas recebem (motivo nulo)
+--   excluidos       quantos ficam de fora, um número por motivo de
+--                   email_grupo_candidatos, na ordem dele: membro_de_equipe,
+--                   sem_email, grupo_sem_tela, conta_acesso_vencido,
+--                   conta_sem_acesso, endereco_bloqueado, fora_da_lista_de_teste
+--                   e ja_na_fila (já esperam num envio igual). Os três do acesso
+--                   só contam na mensagem de acesso. A tela lê a chave ausente
+--                   como 0
+--   convite         entre os que recebem, os sem senha (recebem o convite)
+--   ampliado        entre os que recebem, os com senha (aviso de acesso ampliado)
+--   liberado        a trava agora: verdadeiro quando o envio em massa está liberado
+--   modo            o modo em que o lote nasceria: teste ou real
+--   emails_de_teste a lista de teste atual
+--   cota_disponivel quanto a fila ainda pode mandar agora (email_cota_disponivel)
 --   por_dia         cota diária menos a reserva dos e-mails de senha
 --   dias_previstos  ceil(recebem / por_dia); 0 quando ninguém recebe
 --   pausado_ate     só quando a pausa ainda vale (a tela mostra o aviso)
 --   amostra         até 5 que recebem, por nome (a prévia usa o primeiro)
---   excluidos       quantos ficam de fora por motivo de email_grupo_candidatos,
---                   inclusive `ja_na_fila` (já esperam num envio igual)
 -- Os mesmos erros de email_lote_criar, para a tela avisar antes do clique.
 create or replace function calendario.email_grupo_previa(
   p_group_id      uuid,
@@ -634,6 +713,9 @@ declare
   v_recebem   integer;
   v_membro    integer;
   v_sem_email integer;
+  v_sem_tela  integer;
+  v_vencido   integer;
+  v_sem_acesso integer;
   v_bloqueado integer;
   v_fora      integer;
   v_na_fila   integer;
@@ -684,6 +766,9 @@ begin
          count(*) filter (where c.motivo is null)::integer,
          count(*) filter (where c.motivo = 'membro_de_equipe')::integer,
          count(*) filter (where c.motivo = 'sem_email')::integer,
+         count(*) filter (where c.motivo = 'grupo_sem_tela')::integer,
+         count(*) filter (where c.motivo = 'conta_acesso_vencido')::integer,
+         count(*) filter (where c.motivo = 'conta_sem_acesso')::integer,
          count(*) filter (where c.motivo = 'endereco_bloqueado')::integer,
          count(*) filter (where c.motivo = 'fora_da_lista_de_teste')::integer,
          count(*) filter (where c.motivo = 'ja_na_fila')::integer,
@@ -700,7 +785,8 @@ begin
                 limit 5
              ) a
          ), '[]'::jsonb)
-    into v_total, v_recebem, v_membro, v_sem_email, v_bloqueado, v_fora, v_na_fila, v_convite, v_ampliado, v_amostra
+    into v_total, v_recebem, v_membro, v_sem_email, v_sem_tela, v_vencido, v_sem_acesso, v_bloqueado, v_fora,
+         v_na_fila, v_convite, v_ampliado, v_amostra
     from c;
 
   return jsonb_build_object(
@@ -713,6 +799,9 @@ begin
     'excluidos',       jsonb_build_object(
                          'membro_de_equipe',       v_membro,
                          'sem_email',              v_sem_email,
+                         'grupo_sem_tela',         v_sem_tela,
+                         'conta_acesso_vencido',   v_vencido,
+                         'conta_sem_acesso',       v_sem_acesso,
                          'endereco_bloqueado',     v_bloqueado,
                          'fora_da_lista_de_teste', v_fora,
                          'ja_na_fila',             v_na_fila),
@@ -1513,7 +1602,7 @@ grant execute on function calendario.email_fila_pegar(integer) to service_role;
 -- CONFERIR UM ITEM ANTES DE MANDAR. Tudo pode ter mudado desde a criação do
 -- lote (dias de fila): a Edge Function decide com a foto de agora.
 -- Devolve { lote_situacao, liberado, modo_ok, no_grupo, no_filtro, membro,
--- bloqueio, email_atual, tem_senha, link_recente_em }:
+-- bloqueio, email_atual, tem_senha, link_recente_em, acesso_motivo }:
 --   liberado         o envio em massa está liberado (o que um lote 'real' exige)
 --   modo_ok          lote 'teste' e endereço na lista de teste atual (o que um lote
 --                    'teste' exige, com a trava fechada ou aberta)
@@ -1522,6 +1611,21 @@ grant execute on function calendario.email_fila_pegar(integer) to service_role;
 --   email_atual      o endereço da conta hoje (null se a conta sumiu)
 --   link_recente_em  último convite ou recuperação que saiu para o endereço nas
 --                    últimas 24 h: um convite novo invalidaria aquele link
+--   acesso_motivo    só no lote de acesso: null quando o grupo do lote dá acesso
+--                    ao sistema a esta conta agora; senão o código com que a
+--                    Edge Function bloqueia, pelas mesmas regras e na mesma
+--                    ordem de email_grupo_candidatos:
+--                      grupo_sem_tela        o grupo do lote não abre mais
+--                                            nenhuma tela (perdeu as
+--                                            funcionalidades com tela; grupo
+--                                            apagado também conta, mas aí o
+--                                            vínculo sumiu e no_grupo já barra)
+--                      conta_acesso_vencido  o vínculo com o grupo do lote venceu
+--                      conta_sem_acesso ou conta_acesso_vencido
+--                                            a regra da conta (email_acesso_da_conta)
+--                    No lote de comunicado é sempre null. A Edge Function chama
+--                    esta função de novo logo antes do provedor e bloqueia se
+--                    acesso_motivo tiver mudado no meio
 create or replace function calendario.email_fila_conferir(p_id uuid)
 returns jsonb
 language plpgsql
@@ -1540,6 +1644,9 @@ declare
   v_email     text;
   v_tem_senha boolean;
   v_link      timestamptz;
+  v_acesso    jsonb;
+  v_sem_acesso text;
+  v_grupo_tela boolean;
 begin
   if auth.uid() is not null then
     raise exception 'Só o servidor confere itens da fila.' using errcode = '42501';
@@ -1585,6 +1692,26 @@ begin
        and e.criado_em > now() - interval '24 hours';
   end if;
 
+  -- Só no lote de acesso: o comunicado é um aviso e não um link de entrada no sistema.
+  -- A ordem de email_grupo_candidatos: o grupo, o vínculo com o grupo e a conta.
+  if v_l.mensagem = 'acesso' then
+    select ag.features && calendario.funcionalidades_com_tela()
+      into v_grupo_tela
+      from calendario.access_groups ag
+     where ag.id = v_l.group_id;
+    if not coalesce(v_grupo_tela, false) then
+      v_sem_acesso := 'grupo_sem_tela';
+    elsif v_no_grupo and v_fim is not null and v_fim <= now() then
+      v_sem_acesso := 'conta_acesso_vencido';
+    else
+      v_acesso := calendario.email_acesso_da_conta(v_d.user_id);
+      if not coalesce((v_acesso ->> 'tem_acesso')::boolean, false) then
+        v_sem_acesso := case when v_acesso ->> 'motivo' = 'acesso_vencido' then 'conta_acesso_vencido'
+                             else 'conta_sem_acesso' end;
+      end if;
+    end if;
+  end if;
+
   return jsonb_build_object(
     'lote_situacao',   v_l.situacao,
     'liberado',        v_liberado,
@@ -1595,13 +1722,14 @@ begin
     'bloqueio',        calendario.email_bloqueio_ativo(v_d.email),
     'email_atual',     v_email,
     'tem_senha',       coalesce(v_tem_senha, false),
-    'link_recente_em', v_link
+    'link_recente_em', v_link,
+    'acesso_motivo',   v_sem_acesso
   );
 end;
 $$;
 
 comment on function calendario.email_fila_conferir(uuid) is
-  'Servidor (email-fila). A foto de agora de um item da fila: lote, trava, grupo, filtro, equipe, bloqueio, e-mail atual, senha e link recente.';
+  'Servidor (email-fila). A foto de agora de um item da fila: lote, trava, grupo, filtro, equipe, bloqueio, e-mail atual, senha, link recente e acesso ao sistema (lote de acesso).';
 
 revoke all on function calendario.email_fila_conferir(uuid) from public, anon, authenticated;
 grant execute on function calendario.email_fila_conferir(uuid) to service_role;
@@ -1894,6 +2022,9 @@ grant execute on function calendario.email_fila_devolucao_24h() to service_role;
 --  where c.oid in ('calendario.email_config'::regclass, 'calendario.email_comunicados'::regclass,
 --                  'calendario.email_lotes'::regclass, 'calendario.email_lote_destinatarios'::regclass);
 --   as quatro true
+-- select grantee, privilege_type from information_schema.role_table_grants
+--  where table_schema = 'calendario' and table_name = 'email_config' order by 1, 2;
+--   authenticated e service_role só com SELECT
 -- select p.oid::regprocedure, p.prosecdef, p.proacl from pg_proc p join pg_namespace n on n.oid = p.pronamespace
 --  where n.nspname = 'calendario' and (p.proname like 'email_fila%' or p.proname like 'email_lote%'
 --        or p.proname like 'email_grupo%' or p.proname like 'email_config%'

@@ -57,7 +57,8 @@ const configTravada: ConfigDoEnvioEmMassa = {
   massa_liberada: false, emails_de_teste: ['dono@regra3.com.br'], cota_24h: 100, reserva_transacional: 30,
   cota_mensal: 3000, reserva_mensal: 600, por_execucao: 20, limite_devolucao_pct: 4, pausado_ate: null,
   pausa_motivo: null, liberado_por_nome: null, liberado_em: null, atualizado_em: '2026-09-15T12:00:00Z',
-  cota_disponivel: 58, usados_24h: 12, usados_mes: 340, pendentes: 7,
+  cota_disponivel: 58, usados_24h: 12, usados_mes: 340, pendentes: 7, convites_pendentes: 2,
+  convites_desde: null,
 };
 
 const aviso: Comunicado = {
@@ -137,6 +138,9 @@ describe('subaba Comunicados', { timeout: 20_000 }, () => {
     renderizar(<ComunicadosAba />);
     expect(await screen.findByText('Travado', {}, ESPERA)).toBeInTheDocument();
     expect(screen.getByText('Só os e-mails da lista de teste recebem.')).toBeInTheDocument();
+    // O convite das compras tem linha própria: aqui, desligado.
+    expect(screen.getByText('Convite das compras:')).toBeInTheDocument();
+    expect(screen.getByText('desligado.')).toBeInTheDocument();
     expect(screen.getByText('58')).toBeInTheDocument();
     expect(screen.getByText('340')).toBeInTheDocument();
     expect(screen.getByText('dono@regra3.com.br')).toBeInTheDocument();
@@ -355,9 +359,79 @@ describe('subaba Comunicados', { timeout: 20_000 }, () => {
     expect(motivoDaAna).not.toHaveClass('text-amber-800');
     // Pendente sem motivo é só a vez dele que ainda não chegou: nada de frase.
     expect(linha('Bia Espera').textContent).toBe('Bia Esperabia@buffet.com.brPendente');
-    // O mesmo código: no incerto não volta; no pendente a fila tenta de novo.
+    // O mesmo código: no incerto não volta; no pendente a fila tenta de novo, sem prometer quando.
     expect(within(linha('Caio Talvez')).getByText(/o e-mail pode ter saído/)).toHaveClass('text-amber-800');
-    expect(within(linha('Davi Depois')).getByText(/A fila tenta de novo em alguns minutos/)).toHaveClass('text-muted-foreground');
+    expect(within(linha('Davi Depois')).getByText(
+      'O provedor não respondeu a tempo. A fila só tenta de novo depois de alguns minutos, sem mandar duas vezes.',
+    )).toHaveClass('text-muted-foreground');
+  });
+
+  // A conta sem acesso usa a frase de MENSAGEM_DO_MOTIVO (a mesma da auditoria):
+  // o teste guarda a queda para ela na lista dos destinatários. O prazo vencido
+  // tem frase própria do envio para grupo (a mesma de FRASE_DA_FILA na
+  // email-fila), porque quase sempre é o vínculo com ESTE grupo que venceu.
+  it('destinatários: conta sem acesso ao sistema mostra a frase do motivo', async () => {
+    lib.listarLotes.mockResolvedValue({ total: 1, linhas: [{ ...lote, mensagem: 'acesso', nome_mensagem: 'Acesso' }] });
+    lib.listarDestinatariosDoLote.mockResolvedValue([
+      { nome: 'Eva Vencida', email: 'eva@buffet.com.br', situacao: 'bloqueado', motivo_codigo: 'conta_acesso_vencido',
+        erro: null, modelo_usado: 'ampliado', enviado_em: null, tentativas: 1 },
+      { nome: 'Fábio Sem Tela', email: 'fabio@buffet.com.br', situacao: 'bloqueado', motivo_codigo: 'conta_sem_acesso',
+        erro: null, modelo_usado: 'convite', enviado_em: null, tentativas: 1 },
+    ]);
+    renderizar(<ComunicadosAba />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver destinatários' }, ESPERA));
+    expect(await screen.findByText('Eva Vencida', {}, ESPERA)).toBeInTheDocument();
+    const linha = (nome: string) => screen.getByText(nome).closest('li')!;
+    expect(within(linha('Eva Vencida')).getByText(
+      'O prazo desta conta neste grupo venceu, então a mensagem de acesso não saiu.')).toBeInTheDocument();
+    expect(linha('Eva Vencida').textContent).not.toContain('O acesso da conta venceu');
+    expect(within(linha('Fábio Sem Tela')).getByText(
+      'A conta não tem acesso a nenhuma tela do sistema, então o link não foi enviado.')).toBeInTheDocument();
+  });
+
+  it('destinatários: grupo que não abre nenhuma tela mostra a frase da fila, mesmo sem o erro gravado', async () => {
+    lib.listarLotes.mockResolvedValue({ total: 1, linhas: [{ ...lote, mensagem: 'acesso', nome_mensagem: 'Acesso' }] });
+    lib.listarDestinatariosDoLote.mockResolvedValue([
+      { nome: 'Gil Grupo', email: 'gil@buffet.com.br', situacao: 'bloqueado', motivo_codigo: 'grupo_sem_tela',
+        erro: null, modelo_usado: 'convite', enviado_em: null, tentativas: 1 },
+    ]);
+    renderizar(<ComunicadosAba />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ver destinatários' }, ESPERA));
+    expect(await screen.findByText('Gil Grupo', {}, ESPERA)).toBeInTheDocument();
+    const linha = screen.getByText('Gil Grupo').closest('li')!;
+    expect(within(linha).getByText(
+      'O grupo deste envio não abre nenhuma tela, então a mensagem de acesso não serve para ele.')).toBeInTheDocument();
+    expect(linha.textContent).not.toContain('grupo_sem_tela');
+  });
+
+  it('convite das compras ligado: mostra desde quando, em Brasília, com a trava ainda fechada', async () => {
+    lib.lerConfigDoEnvio.mockResolvedValue({ ...configTravada, convites_desde: '2026-09-17T15:30:00+00:00' });
+    renderizar(<ComunicadosAba />);
+    expect(await screen.findByText('Travado', {}, ESPERA)).toBeInTheDocument();
+    expect(screen.getByText('ligado para as compras feitas desde 17/09/2026 12:30.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sobre o convite das compras' }));
+    const dica = await screen.findByText(/Vale só para as compras feitas depois que o convite foi ligado/, {}, ESPERA);
+    expect(dica.textContent).toContain('Não depende da trava do envio em massa.');
+  });
+
+  it('as dicas da fila dizem o ritmo do agendador sem prometer hora certa', async () => {
+    // O agendador foi ligado na publicação de 17/09/2026: de hora em hora para os
+    // grupos e de 5 em 5 minutos para os convites das compras.
+    renderizar(<ComunicadosAba />);
+    await screen.findByText('Organização 2026', {}, ESPERA);
+    const dicas: Array<[string, RegExp]> = [
+      ['Sobre a trava do envio em massa', /cada vez que ela roda: no Processar agora ou pelo agendador, de hora em hora para os grupos e de 5 em 5 minutos para os convites\./],
+      ['Sobre os e-mails por execução', /cada vez que roda \(no Processar agora ou pelo agendador\)\. Um número menor espalha o envio pelo dia\. Os convites das compras não entram nessa conta\.$/],
+      ['Sobre os envios para grupos', /cada vez que ela roda \(no Processar agora ou pelo agendador, de hora em hora\)/],
+      ['Sobre a reserva diária', /O convite das compras também é e-mail de acesso e pode usar a reserva, mas sempre deixa uma sobra de até 10 por dia/],
+      ['Sobre: pendentes', /^E-mails que ainda esperam a vez na fila: 5 dos envios para grupos ativos e 2 convites das compras\.$/],
+    ];
+    for (const [rotulo, esperado] of dicas) {
+      fireEvent.click(screen.getByRole('button', { name: rotulo }));
+      const texto = await screen.findByText(esperado, {}, ESPERA);
+      expect(texto.textContent).not.toMatch(/próxima hora/);
+    }
+    expect(document.body.textContent).not.toMatch(/próxima hora|quando ele estiver ligado/);
   });
 
   it('cancelar um lote avisa dos e-mails que já estão saindo', async () => {

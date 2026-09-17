@@ -393,6 +393,7 @@ Consequências que valem saber:
 - O disparo em lote **ainda não existe** — é o próximo passo, e só roda com o ok
   do dono. Quem mandar precisa usar link de recuperação (`resetPasswordForEmail`
   / `generateLink`), não convite: a conta já existe e o convite recusaria.
+  **Superado em 17/09/2026:** ver [O convite sai sozinho](#o-convite-sai-sozinho-17092026).
 - `modo_seguro` voltou a **false**: com o processador incapaz de enviar e-mail,
   travar tudo em pendência só deixaria cliente pagante sem acesso.
 
@@ -650,7 +651,39 @@ que casou, nunca o valor. Por isso essa camada é opcional: exigir um campo que
 ninguém viu faria toda venda ser recusada com 401, em silêncio, com o cliente
 pagando e não recebendo.
 
-### Nenhum e-mail sai, para nenhuma das duas origens
+### O convite sai sozinho (17/09/2026)
+
+Decisão do dono: "a partir de agora, quem tem grupo de acesso e comprar, quero
+que receba o e-mail", sem mandar nada sozinho para quem já existe. O
+processador continua sem mandar nada: ele deixa a linha em `guru_envio_email` e
+a Edge Function **`email-fila`** manda (migração
+`20260917130000_convite_da_compra`):
+
+- só as compras feitas depois do corte `email_config.convites_desde` (nulo =
+  desligado): compra anterior, renovação de assinatura e venda que já tinha
+  evento antes do corte ficam paradas na tabela, sem e-mail
+  (`email_compra_nova`);
+
+- o agendador chama o modo `compras` de 5 em 5 minutos (e a rodada de hora em
+  hora também manda os convites antes dos lotes);
+- a linha só é pega 2 minutos depois da compra (o grupo é dado depois do
+  convite ser anotado); conta ainda sem acesso é adiada de 15 em 15 minutos e
+  barrada 24 horas depois da compra; acesso vencido barra na hora;
+- o modelo sai pelo estado da conta na hora: sem senha, convite com link de
+  recuperação (`tipo=convite`); com senha, aviso de acesso ampliado com o botão
+  de entrar;
+- não passa pela trava do envio em massa (`email_config.massa_liberada`), que
+  continua valendo só para o envio para grupo;
+- a cota é a do Resend, podendo usar a reserva dos e-mails de senha com uma
+  sobra mínima (10 por dia, 100 no mês);
+- quem já recebeu um e-mail de acesso depois da compra (aviãozinho, envio para
+  grupo) não recebe o automático; membro de equipe também não;
+- a auditoria (Configurações, E-mails, Enviados) grava com a origem
+  "Automático do Guru ou da Kirvano" e `evento_id` `compra:<id da linha>`.
+
+A seção abaixo descreve como era até 16/09/2026.
+
+### Nenhum e-mail sai, para nenhuma das duas origens (até 16/09/2026)
 
 Não foi preciso interruptor novo, e essa é a melhor parte do desenho: o Kirvano
 entra no mesmo processador e herda a mesma garantia descrita em

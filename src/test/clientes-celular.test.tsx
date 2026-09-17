@@ -108,7 +108,7 @@ describe('clientes no celular', { timeout: 20_000 }, () => {
     expect(produto?.className).toMatch(/(^|\s)hidden(\s|$)/);
     expect(produto?.className).toContain('md:table-cell');
 
-    const aviaozinho = within(maria).getByTitle(/Clique para ver o que seria enviado/);
+    const aviaozinho = within(maria).getByTitle('Enviar o e-mail de acesso');
     // Enter no botão não pode subir para a linha e abri-la.
     fireEvent.keyDown(aviaozinho, { key: 'Enter' });
     expect(maria).toHaveAttribute('aria-expanded', 'false');

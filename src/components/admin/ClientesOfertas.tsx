@@ -44,13 +44,11 @@ import {
 } from '@/lib/guru-admin';
 
 const POR_PAGINA = 50;
-// Envio desligado até o dono testar o fluxo novo (convite com acesso pelas
-// compras e o modelo "Acesso ampliado" próprio): o e-mail sairia de verdade para
-// um comprador real, e no convite a conta seria criada. Com false o aviãozinho
-// ainda abre a confirmação, porque a prévia é só leitura e é ela que o dono
-// precisa conferir antes de ligar; o botão de enviar fica travado. Para religar,
-// basta trocar para true.
-const ENVIO_LIBERADO = false;
+// Liberado pelo dono em 17/09/2026 ("tirar todas as travas"): o aviãozinho manda
+// de verdade para o comprador, e no convite a conta é criada. Com false ele
+// ainda abre a confirmação, porque a prévia é só leitura, e o botão de enviar
+// fica travado: é o jeito de desligar de novo sem mexer no resto.
+const ENVIO_LIBERADO = true;
 
 /** Lista de nomes de produto em uma linha curta: são nomes longos, e três
  *  bastam para a pessoa reconhecer do que se trata. */

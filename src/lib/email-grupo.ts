@@ -8,7 +8,8 @@
 // tem, aviso de acesso ampliado para quem tem).
 //
 // Nada sai daqui na hora. A tela cria um LOTE no banco e a Edge Function
-// `email-fila` manda aos poucos, de hora em hora, dentro do limite do Resend
+// `email-fila` manda aos poucos quando roda (de hora em hora depois que o
+// agendador for ligado, ou no "Processar agora"), dentro do limite do Resend
 // grátis (100 por dia e 3.000 por mês, divididos com os e-mails de senha). O
 // banco recalcula os destinatários: o cliente só estreita a lista, nunca amplia.
 //
@@ -117,6 +118,15 @@ export interface PedidoDeEnvioParaGrupo {
 export interface ExcluidosDoEnvio {
   membro_de_equipe: number;
   sem_email: number;
+  /** Só na mensagem de acesso: este grupo não abre nenhuma tela, então não dá acesso a ninguém. */
+  grupo_sem_tela: number;
+  /**
+   * Só na mensagem de acesso: o vínculo com este grupo venceu ou o acesso que a
+   * conta tinha venceu (decisão do dono de 16/09/2026: prazo vencido é sem acesso).
+   */
+  conta_acesso_vencido: number;
+  /** Só na mensagem de acesso: a conta não entra em nenhuma tela do sistema agora. */
+  conta_sem_acesso: number;
   endereco_bloqueado: number;
   fora_da_lista_de_teste: number;
   /** Já esperam num envio igual (mesmo grupo e mensagem) ativo ou pausado: não entram de novo. */
@@ -164,6 +174,10 @@ export async function previaDoEnvioParaGrupo(p: PedidoDeEnvioParaGrupo): Promise
     excluidos: {
       membro_de_equipe: num(ex.membro_de_equipe),
       sem_email: num(ex.sem_email),
+      // Chaves mais novas que as outras: ausentes valem 0.
+      grupo_sem_tela: num(ex.grupo_sem_tela),
+      conta_acesso_vencido: num(ex.conta_acesso_vencido),
+      conta_sem_acesso: num(ex.conta_sem_acesso),
       endereco_bloqueado: num(ex.endereco_bloqueado),
       fora_da_lista_de_teste: num(ex.fora_da_lista_de_teste),
       ja_na_fila: num(ex.ja_na_fila),
@@ -298,7 +312,15 @@ export interface ConfigDoEnvioEmMassa {
   cota_disponivel: number;
   usados_24h: number;
   usados_mes: number;
+  /** Tudo que espera a vez: destinatários de lotes ativos mais os convites das compras. */
   pendentes: number;
+  /**
+   * Só os convites das compras que ainda vão sair: compras depois do corte
+   * (migração 20260917130000). Banco sem a migração não manda a chave: vale 0.
+   */
+  convites_pendentes: number;
+  /** O corte do convite automático das compras (ISO), ou nulo quando ele está desligado. */
+  convites_desde: string | null;
 }
 
 function normalizarConfig(d: Partial<ConfigDoEnvioEmMassa> | null): ConfigDoEnvioEmMassa {
@@ -321,6 +343,8 @@ function normalizarConfig(d: Partial<ConfigDoEnvioEmMassa> | null): ConfigDoEnvi
     usados_24h: num(c.usados_24h),
     usados_mes: num(c.usados_mes),
     pendentes: num(c.pendentes),
+    convites_pendentes: num(c.convites_pendentes),
+    convites_desde: c.convites_desde ?? null,
   };
 }
 
@@ -362,6 +386,8 @@ export interface ResultadoDaFila {
   falharam?: number;
   incertos?: number;
   adiados?: number;
+  /** Quantos dos enviados eram convites de compra (a fila manda os dois). */
+  convites_enviados?: number;
   parou_por?: string | null;
   erro?: string;
 }

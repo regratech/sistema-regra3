@@ -3,8 +3,11 @@
 //
 // Existe porque a prévia é o único lugar em que o admin fica sabendo, ANTES de
 // enviar, que a pessoa vai entrar sem tela nenhuma. Se um refactor esconder o
-// aviso ou destravar o botão com o envio desligado, o erro só apareceria com
+// aviso ou destravar o botão com o envio bloqueado, o erro só apareceria com
 // cliente real do outro lado.
+//
+// O envio foi liberado pelo dono em 17/09/2026: o botão Enviar agora só fica
+// travado pela prévia (carregando, com erro ou bloqueada) e pelo endereço.
 //
 // Desde 15/09/2026 (migração 20260915100000) a prévia TRAVA: o endereço é
 // conferido no navegador e os motivos de `motivos_bloqueio` viram a caixa
@@ -55,9 +58,9 @@ const base: PreviaDeAcesso = {
 async function abrirConfirmacao() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={qc}><ClientesOfertas /></QueryClientProvider>);
-  const botao = await screen.findByTitle(/Clique para ver o que seria enviado/);
-  // Com o envio desligado o aviãozinho continua clicável, inclusive para quem
-  // não tem conta: é a prévia que o dono precisa conferir.
+  const botao = await screen.findByTitle('Enviar o e-mail de acesso');
+  // O aviãozinho é clicável inclusive para quem não tem conta: o envio
+  // automático cria a conta com o acesso das compras.
   expect(botao).not.toBeDisabled();
   fireEvent.click(botao);
   await screen.findByText('Enviar acesso por e-mail');
@@ -72,20 +75,27 @@ describe('confirmação do aviãozinho', { timeout: 20_000 }, () => {
     enviarEmailPara.mockReset();
   });
 
-  it('sem conta e sem grupo: avisa que ela entra sem tela e trava o envio', async () => {
-    // Resposta real de guru_previa_acesso('regratech1@gmail.com') no ensaio.
+  it('sem conta e sem grupo, sem bloqueio do servidor: avisa que ela entra sem tela e deixa enviar', async () => {
+    // Resposta real de guru_previa_acesso('regratech1@gmail.com') no ensaio de
+    // 14/09/2026, antes de a prévia bloquear o "sem grupo" (hoje ela bloqueia:
+    // ver o caso "sem grupo" mais abaixo). Quem trava o botão é o `bloqueado`
+    // do servidor; o aviso âmbar só informa.
     previaDeAcesso.mockResolvedValue({
       ...base, produtos_sem_grupo: ['Mesas & Receitas'],
     });
+    enviarEmailPara.mockResolvedValue({ ok: true, link: 'convite', conta_criada: true, grupos: [] });
     await abrirConfirmacao();
     expect(await screen.findByText('Esta pessoa ainda não tem conta. Vai receber um link para criar a conta e a senha.')).toBeInTheDocument();
     expect(screen.getByText('Nenhuma oferta que a pessoa comprou tem grupo definido: a pessoa vai entrar sem acesso a nenhuma tela.')).toBeInTheDocument();
     expect(screen.getByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
-    const enviar = screen.getByRole('button', { name: 'Enviar agora' });
-    expect(enviar).toBeDisabled();
-    fireEvent.click(enviar);
-    expect(enviarEmailPara).not.toHaveBeenCalled();
+    // O envio está liberado: o recado de "envio desligado" não aparece mais.
+    expect(screen.queryByText(/O envio está desligado/)).not.toBeInTheDocument();
     expect(previaDeAcesso).toHaveBeenCalledWith('regratech1@gmail.com');
+    const enviar = screen.getByRole('button', { name: 'Enviar agora' });
+    await waitFor(() => expect(enviar).not.toBeDisabled());
+    fireEvent.click(enviar);
+    await waitFor(() => expect(enviarEmailPara).toHaveBeenCalledTimes(1));
+    expect(enviarEmailPara).toHaveBeenCalledWith('regratech1@gmail.com', 'Teste Teste', 'automatico');
   });
 
   it('com senha: aviso de acesso ampliado e os grupos que as compras dão', async () => {
@@ -200,8 +210,7 @@ describe('confirmação do aviãozinho: o que trava o envio', { timeout: 20_000 
     expect(screen.queryByText(/se define em Grupos de acesso/)).not.toBeInTheDocument();
     expect(screen.getByRole('alert').textContent?.match(/Grupos de acesso, Ofertas/g)).toHaveLength(1);
     expect(screen.getByText('Sem grupo definido: Mesas & Receitas.')).toBeInTheDocument();
-    // "O envio está desligado até ser liberado" é a trava do envio e continua;
-    // o que não pode aparecer é a frase do produto desligado.
+    // A frase do produto desligado não pode aparecer.
     expect(screen.queryByText(/mas desligado|está desligado, então/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Ligue o produto|Para ligar/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Plataformas/)).not.toBeInTheDocument();

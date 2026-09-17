@@ -196,9 +196,12 @@ export default function EnviarParaGrupoDialog({
     try {
       const r = await criarEnvioParaGrupo(pedido);
       qc.invalidateQueries({ queryKey: [...CHAVE_ENVIOS_PARA_GRUPOS] });
+      // Verdade com a fila publicada ou não: o lote fica guardado e sai quando a
+      // fila rodar (agendador ou "Processar agora"). A lista dos envios fica na
+      // subaba Comunicados de Configurações, E-mails.
       const prazo = r.dias_previstos > 1
-        ? `Sai aos poucos, em cerca de ${r.dias_previstos} dias.`
-        : 'Sai aos poucos, de hora em hora.';
+        ? `Fica na fila e sai aos poucos, em cerca de ${r.dias_previstos} dias de envio.`
+        : 'Fica na fila e sai aos poucos.';
       toast.success(r.total === 1 ? 'Envio criado para 1 pessoa' : `Envio criado para ${numero(r.total)} pessoas`, {
         description: `${r.modo === 'teste' ? 'Modo teste: só os e-mails de teste recebem. ' : ''}${prazo} Acompanhe em Configurações, E-mails, Comunicados.`,
       });
@@ -225,9 +228,10 @@ export default function EnviarParaGrupoDialog({
             className="pr-6"
             dica={
               <>
-                Escolha uma mensagem pronta e crie o envio. Nada sai na hora: os e-mails saem aos poucos, de hora em
-                hora, dentro do limite do Resend. Só os donos das contas recebem, nunca membro de equipe. Antes de
-                cada e-mail o servidor confere de novo se a pessoa continua no grupo e se o endereço pode receber.
+                Escolha uma mensagem pronta e crie o envio. Nada sai na hora: o envio fica na fila e os e-mails saem
+                aos poucos quando ela roda, dentro do limite do Resend. Só os donos das contas recebem, nunca membro
+                de equipe. Antes de cada e-mail o servidor confere de novo se a pessoa continua no grupo, se o
+                endereço pode receber e, na mensagem de acesso, se o grupo ainda dá acesso a ela.
               </>
             }
           >
@@ -246,7 +250,8 @@ export default function EnviarParaGrupoDialog({
               <InfoDica compacto rotulo="De onde vêm as mensagens">
                 Os comunicados são escritos em Configurações, E-mails, Comunicados. A mensagem de acesso manda o
                 convite para criar a senha a quem ainda não tem senha e o aviso de acesso ampliado, com o botão para
-                entrar, a quem já tem.
+                entrar, a quem já tem. A mensagem de acesso só sai para quem tem acesso ao sistema por este grupo
+                agora: vínculo vencido ou grupo sem tela ficam de fora. O comunicado não passa por essa regra.
               </InfoDica>
             </span>
             <Selecao
@@ -397,21 +402,34 @@ function NumerosDoEnvio({
     );
   }
 
-  const ex = dados.excluidos;
-  // ja_na_fila: quem já está num lote igual que ainda não terminou (ativo ou
-  // pausado). O banco tira essas pessoas para ninguém receber duas vezes, por
-  // exemplo quando a conexão cai depois de criar e o admin cria de novo. O campo
-  // é mais novo que os outros: ausente vale 0.
-  const jaNaFila = Number((ex as Partial<typeof ex> & { ja_na_fila?: number }).ja_na_fila ?? 0) || 0;
-  const fora = [
-    ex.membro_de_equipe && (ex.membro_de_equipe === 1 ? '1 membro de equipe' : `${numero(ex.membro_de_equipe)} membros de equipe`),
-    ex.sem_email && `${numero(ex.sem_email)} sem e-mail`,
-    ex.endereco_bloqueado && `${numero(ex.endereco_bloqueado)} com e-mail bloqueado`,
-    ex.fora_da_lista_de_teste && `${numero(ex.fora_da_lista_de_teste)} fora da lista de teste`,
-    jaNaFila > 0 && (jaNaFila === 1
+  // Os campos mais novos do jsonb podem faltar (banco com a migração antiga):
+  // ausente vale 0 e fica de fora da frase.
+  const ex = dados.excluidos as Partial<PreviaDoEnvioParaGrupo['excluidos']>;
+  const qtd = (v: number | undefined) => Number(v ?? 0) || 0;
+  // Na ordem do banco (email_grupo_candidatos). As três do acesso só aparecem
+  // na mensagem de acesso: quem este grupo não deixa entrar no sistema agora
+  // (decisão do dono de 16/09/2026). ja_na_fila: quem já está num lote igual
+  // que ainda não terminou (ativo ou pausado), para ninguém receber duas vezes.
+  const itensFora: Array<[number, (n: number) => string]> = [
+    [qtd(ex.membro_de_equipe), (n) => (n === 1 ? '1 membro de equipe' : `${numero(n)} membros de equipe`)],
+    [qtd(ex.sem_email), (n) => `${numero(n)} sem e-mail`],
+    [qtd(ex.grupo_sem_tela), (n) => (n === 1
+      ? '1 conta neste grupo, que não abre nenhuma tela'
+      : `${numero(n)} contas neste grupo, que não abre nenhuma tela`)],
+    // O vínculo com ESTE grupo venceu (a conta pode entrar por outro). Singular e
+    // plural são iguais: "1 com o prazo vencido neste grupo".
+    [qtd(ex.conta_acesso_vencido), (n) => `${numero(n)} com o prazo vencido neste grupo`],
+    [qtd(ex.conta_sem_acesso), (n) => `${numero(n)} sem acesso ao sistema`],
+    [qtd(ex.endereco_bloqueado), (n) => `${numero(n)} com e-mail bloqueado`],
+    [qtd(ex.fora_da_lista_de_teste), (n) => `${numero(n)} fora da lista de teste`],
+    [qtd(ex.ja_na_fila), (n) => (n === 1
       ? '1 já está num envio igual que ainda não terminou'
-      : `${numero(jaNaFila)} já estão num envio igual que ainda não terminou`),
-  ].filter((x): x is string => typeof x === 'string');
+      : `${numero(n)} já estão num envio igual que ainda não terminou`)],
+  ];
+  const presentes = itensFora.filter(([n]) => n > 0);
+  const fora = presentes.map(([n, frase]) => frase(n));
+  // O verbo concorda com quantas pessoas ficam de fora: "Não recebe: 1 sem e-mail."
+  const quantosFora = presentes.reduce((soma, [n]) => soma + n, 0);
   const naoRecebem = Math.max(0, dados.total - dados.recebem);
   const pausadaAte = dados.pausado_ate && new Date(dados.pausado_ate).getTime() > Date.now() ? dados.pausado_ate : null;
 
@@ -445,7 +463,8 @@ function NumerosDoEnvio({
         <p className="flex items-start gap-1.5 rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2.5 text-[12.5px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300">
           <PauseCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
-            A fila está pausada até {quando(pausadaAte)}. O envio fica guardado e começa a sair quando a pausa acabar.
+            A fila está pausada até {quando(pausadaAte)}. O envio fica guardado e só pode começar a sair depois
+            que a pausa acabar.
           </span>
         </p>
       )}
@@ -472,7 +491,7 @@ function NumerosDoEnvio({
         {dados.recebem === 0 && (
           <p className="font-medium text-amber-700 dark:text-amber-400">Ninguém da lista recebe esta mensagem.</p>
         )}
-        {fora.length > 0 && <p>Não recebem: {emFrase(fora)}.</p>}
+        {fora.length > 0 && <p>{`${quantosFora === 1 ? 'Não recebe' : 'Não recebem'}: ${emFrase(fora)}.`}</p>}
         {mensagem === 'acesso' && dados.recebem > 0 && (
           <>
             {dados.convite > 0 && (
@@ -492,14 +511,14 @@ function NumerosDoEnvio({
           <p>
             {dados.dias_previstos <= 1
               ? `Cabe no limite de um dia: até ${numero(dados.por_dia)} por dia.`
-              : `Sai em cerca de ${dados.dias_previstos} dias: até ${numero(dados.por_dia)} por dia.`}
+              : `Leva cerca de ${dados.dias_previstos} dias de envio: até ${numero(dados.por_dia)} por dia.`}
           </p>
         )}
         <p className="flex items-center gap-1.5">
           Disponível agora no limite do Resend: {dados.cota_disponivel === 1 ? '1 e-mail' : `${numero(dados.cota_disponivel)} e-mails`}.
           <InfoDica compacto rotulo="Sobre o limite de envio">
             O plano grátis do Resend manda 100 e-mails por dia e 3.000 por mês, divididos com os e-mails de senha. Uma
-            parte fica guardada para eles. O que não couber hoje sai nos dias seguintes sozinho.
+            parte fica guardada para eles. O que não couber hoje fica na fila para os dias seguintes.
           </InfoDica>
         </p>
       </div>

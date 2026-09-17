@@ -6,6 +6,8 @@
 // O que se prova aqui é o que protege o cliente na tela: o pedido leva o filtro
 // e a busca da lista, os números são os do banco, o modo teste aparece em
 // destaque e o "Criar envio" só acende com uma prévia válida em que alguém recebe.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -44,8 +46,10 @@ const comunicado: Comunicado = {
 const arquivado: Comunicado = { ...comunicado, id: 'c2', nome: 'Aviso antigo', arquivado_em: '2026-09-10T12:00:00Z' };
 
 /**
- * Os excluídos da prévia. `ja_na_fila` fica de fora por padrão de propósito: é o
- * campo mais novo do jsonb e a tela precisa ler a ausência como 0.
+ * Os excluídos da prévia. `ja_na_fila` e as três do acesso (`grupo_sem_tela`,
+ * `conta_acesso_vencido`, `conta_sem_acesso`) ficam de fora por padrão de
+ * propósito: são os campos mais novos do jsonb e a tela precisa aguentar a
+ * ausência deles.
  */
 const excluidos = (extra: Record<string, number> = {}) => ({
   membro_de_equipe: 0, sem_email: 0, endereco_bloqueado: 0, fora_da_lista_de_teste: 0, ...extra,
@@ -172,7 +176,7 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
     fireEvent.click(criar);
     await waitFor(() => expect(criarEnvioParaGrupo).toHaveBeenCalledWith(pedidoDe()), ESPERA);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Envio criado para 2 pessoas', {
-      description: 'Sai aos poucos, de hora em hora. Acompanhe em Configurações, E-mails, Comunicados.',
+      description: 'Fica na fila e sai aos poucos. Acompanhe em Configurações, E-mails, Comunicados.',
     }), ESPERA);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Enviar e-mail para/ })).not.toBeInTheDocument(), ESPERA);
   });
@@ -195,12 +199,14 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
     fireEvent.click(within(alerta).getByRole('button', { name: 'Sobre a trava do envio em massa' }));
     expect(await screen.findByText(/Um envio criado agora continua só com os e-mails de teste, mesmo depois de liberar\./, {}, ESPERA))
       .toBeInTheDocument();
-    expect(within(dialogo).getByText('Não recebem: 1 fora da lista de teste.')).toBeInTheDocument();
-    expect(within(dialogo).getByText(/A fila está pausada até 01\/01 às/)).toBeInTheDocument();
+    expect(within(dialogo).getByText('Não recebe: 1 fora da lista de teste.')).toBeInTheDocument();
+    // A pausa só segura: não promete que o envio sai sozinho quando ela acabar.
+    const pausa = within(dialogo).getByText(/A fila está pausada até 01\/01 às/);
+    expect(pausa).toHaveTextContent(/O envio fica guardado e só pode começar a sair depois que a pausa acabar\.$/);
 
     fireEvent.click(within(dialogo).getByRole('button', { name: /Criar envio/ }));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Envio criado para 1 pessoa', {
-      description: 'Modo teste: só os e-mails de teste recebem. Sai aos poucos, de hora em hora. Acompanhe em Configurações, E-mails, Comunicados.',
+      description: 'Modo teste: só os e-mails de teste recebem. Fica na fila e sai aos poucos. Acompanhe em Configurações, E-mails, Comunicados.',
     }), ESPERA);
   });
 
@@ -239,7 +245,7 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
 
     soltar({ ...previaPadrao, recebem: 0, total: 1, amostra: [], excluidos: excluidos({ endereco_bloqueado: 1 }) });
     expect(await within(dialogo).findByText('Ninguém da lista recebe esta mensagem.', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).getByText('Não recebem: 1 com e-mail bloqueado.')).toBeInTheDocument();
+    expect(within(dialogo).getByText('Não recebe: 1 com e-mail bloqueado.')).toBeInTheDocument();
     expect(within(dialogo).getByRole('button', { name: /Criar envio/ })).toBeDisabled();
 
     // Banco sem a migração: a frase amigável e o botão travado.
@@ -265,10 +271,125 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
       ...previaPadrao, total: 1, recebem: 0, amostra: [], excluidos: excluidos({ ja_na_fila: 1 }),
     });
     await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
-    expect(await within(dialogo).findByText('Não recebem: 1 já está num envio igual que ainda não terminou.', {}, ESPERA))
+    expect(await within(dialogo).findByText('Não recebe: 1 já está num envio igual que ainda não terminou.', {}, ESPERA))
       .toBeInTheDocument();
     expect(within(dialogo).getByText('Ninguém da lista recebe esta mensagem.')).toBeInTheDocument();
     expect(within(dialogo).getByRole('button', { name: /Criar envio/ })).toBeDisabled();
+  });
+
+  it('mensagem de acesso: quem não entra no sistema aparece entre os que ficam de fora', async () => {
+    // O banco só conta as contas sem acesso na mensagem de acesso.
+    let doAcesso: Partial<PreviaDoEnvioParaGrupo> = {
+      total: 9, recebem: 1,
+      excluidos: excluidos({ membro_de_equipe: 1, sem_email: 1, conta_sem_acesso: 2, conta_acesso_vencido: 3, endereco_bloqueado: 1 }),
+    };
+    previaDoEnvioParaGrupo.mockImplementation(async (p) => (p.mensagem === 'acesso'
+      ? { ...previaPadrao, mensagem: 'acesso', ...doAcesso }
+      : previaPadrao));
+    const dialogo = await abrirEnvio();
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    // Na ordem do banco: sem e-mail, depois o prazo vencido neste grupo e a conta sem acesso, depois o bloqueio.
+    expect(await within(dialogo).findByText(
+      'Não recebem: 1 membro de equipe, 1 sem e-mail, 3 com o prazo vencido neste grupo, 2 sem acesso ao sistema e 1 com e-mail bloqueado.',
+      {}, ESPERA,
+    )).toBeInTheDocument();
+
+    // O comunicado não tem essas exclusões.
+    await escolher(dialogo, 'Aviso de novembro');
+    await waitFor(() => expect(previaDoEnvioParaGrupo).toHaveBeenLastCalledWith(pedidoDe()), ESPERA);
+    await waitFor(() => expect(within(dialogo).queryByText(/Não recebem?:/)).not.toBeInTheDocument(), ESPERA);
+
+    // Um de cada motivo: duas pessoas, verbo no plural. E ninguém recebe, então nada pode ser criado.
+    doAcesso = { total: 2, recebem: 0, amostra: [], excluidos: excluidos({ conta_sem_acesso: 1, conta_acesso_vencido: 1 }) };
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    expect(await within(dialogo).findByText(
+      'Não recebem: 1 com o prazo vencido neste grupo e 1 sem acesso ao sistema.', {}, ESPERA,
+    )).toBeInTheDocument();
+    expect(within(dialogo).getByText('Ninguém da lista recebe esta mensagem.')).toBeInTheDocument();
+    expect(within(dialogo).getByRole('button', { name: /Criar envio/ })).toBeDisabled();
+
+    // Uma pessoa só, com o prazo vencido neste grupo: verbo no singular.
+    doAcesso = { total: 1, recebem: 0, amostra: [], excluidos: excluidos({ conta_acesso_vencido: 1 }) };
+    await escolher(dialogo, 'Aviso de novembro');
+    await waitFor(() => expect(previaDoEnvioParaGrupo).toHaveBeenLastCalledWith(pedidoDe()), ESPERA);
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    expect(await within(dialogo).findByText(
+      'Não recebe: 1 com o prazo vencido neste grupo.', {}, ESPERA,
+    )).toBeInTheDocument();
+    expect(within(dialogo).queryByText(/com acesso vencido/)).not.toBeInTheDocument();
+  });
+
+  it('mensagem de acesso: grupo que não abre nenhuma tela, com singular e plural', async () => {
+    let doAcesso: Partial<PreviaDoEnvioParaGrupo> = {
+      total: 5, recebem: 0, amostra: [], excluidos: excluidos({ membro_de_equipe: 1, grupo_sem_tela: 4 }),
+    };
+    previaDoEnvioParaGrupo.mockImplementation(async (p) => (p.mensagem === 'acesso'
+      ? { ...previaPadrao, mensagem: 'acesso', ...doAcesso }
+      : previaPadrao));
+    const dialogo = await abrirEnvio();
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    // Logo depois de sem e-mail, antes das contas: é a primeira regra do acesso no banco.
+    expect(await within(dialogo).findByText(
+      'Não recebem: 1 membro de equipe e 4 contas neste grupo, que não abre nenhuma tela.', {}, ESPERA,
+    )).toBeInTheDocument();
+    expect(within(dialogo).getByText('Ninguém da lista recebe esta mensagem.')).toBeInTheDocument();
+    expect(within(dialogo).getByRole('button', { name: /Criar envio/ })).toBeDisabled();
+
+    // Uma conta só: tudo no singular.
+    doAcesso = { total: 1, recebem: 0, amostra: [], excluidos: excluidos({ grupo_sem_tela: 1 }) };
+    await escolher(dialogo, 'Aviso de novembro');
+    await waitFor(() => expect(previaDoEnvioParaGrupo).toHaveBeenLastCalledWith(pedidoDe()), ESPERA);
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    expect(await within(dialogo).findByText(
+      'Não recebe: 1 conta neste grupo, que não abre nenhuma tela.', {}, ESPERA,
+    )).toBeInTheDocument();
+
+    // O verbo segue o número de pessoas, não o de motivos: um motivo com duas pessoas é plural.
+    doAcesso = { total: 3, recebem: 1, excluidos: excluidos({ sem_email: 2 }) };
+    await escolher(dialogo, 'Aviso de novembro');
+    await waitFor(() => expect(previaDoEnvioParaGrupo).toHaveBeenLastCalledWith(pedidoDe()), ESPERA);
+    await escolher(dialogo, 'Acesso: convite para criar a senha ou aviso de acesso ampliado');
+    expect(await within(dialogo).findByText('Não recebem: 2 sem e-mail.', {}, ESPERA)).toBeInTheDocument();
+  });
+
+  it('as dicas: a fila sem hora marcada e a regra do acesso por grupo', async () => {
+    previaDoEnvioParaGrupo.mockResolvedValue(previaPadrao);
+    const dialogo = await abrirEnvio();
+    const dicaDoTitulo =
+      'Escolha uma mensagem pronta e crie o envio. Nada sai na hora: o envio fica na fila e os e-mails saem aos ' +
+      'poucos quando ela roda, dentro do limite do Resend. Só os donos das contas recebem, nunca membro de equipe. ' +
+      'Antes de cada e-mail o servidor confere de novo se a pessoa continua no grupo, se o endereço pode receber e, ' +
+      'na mensagem de acesso, se o grupo ainda dá acesso a ela.';
+    // O texto do título vai também para o leitor de tela, como descrição da caixa.
+    expect(dialogo).toHaveAccessibleDescription(dicaDoTitulo);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Mais informações' }));
+    await waitFor(() => expect(screen.getAllByText(dicaDoTitulo)).toHaveLength(2), ESPERA);
+    expect(document.body.textContent).not.toContain('de hora em hora');
+
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'De onde vêm as mensagens' }));
+    expect(await screen.findByText(
+      /a quem já tem\. A mensagem de acesso só sai para quem tem acesso ao sistema por este grupo agora: vínculo vencido ou grupo sem tela ficam de fora\. O comunicado não passa por essa regra\.$/,
+      {}, ESPERA,
+    )).toBeInTheDocument();
+  });
+
+  it('envio de vários dias: o aviso diz que fica na fila, sem prometer hora', async () => {
+    previaDoEnvioParaGrupo.mockResolvedValue({ ...previaPadrao, total: 200, recebem: 200, dias_previstos: 3 });
+    criarEnvioParaGrupo.mockResolvedValue({ lote_id: 'l1', total: 200, modo: 'real', dias_previstos: 3 });
+    const dialogo = await abrirEnvio();
+    await escolher(dialogo, 'Aviso de novembro');
+    const criar = within(dialogo).getByRole('button', { name: /Criar envio/ });
+    await waitFor(() => expect(criar).toBeEnabled(), ESPERA);
+    // A previsão conta dias de envio, não dias do calendário: sem a fila rodar nada sai.
+    expect(within(dialogo).getByText('Leva cerca de 3 dias de envio: até 70 por dia.')).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Sobre o limite de envio' }));
+    expect(await screen.findByText(/O que não couber hoje fica na fila para os dias seguintes\.$/, {}, ESPERA))
+      .toBeInTheDocument();
+    fireEvent.click(criar);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Envio criado para 200 pessoas', {
+      description: 'Fica na fila e sai aos poucos, em cerca de 3 dias de envio. Acompanhe em Configurações, E-mails, Comunicados.',
+    }), ESPERA);
+    expect(JSON.stringify(toast.success.mock.calls)).not.toContain('de hora em hora');
   });
 
   it('mensagem de acesso com os modelos sem carregar: mostra o erro, sem prévia de fábrica, e trava o Criar envio', async () => {
@@ -318,5 +439,45 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
     await escolher(dialogo, 'Aviso de novembro');
     await waitFor(() => expect(previaDoEnvioParaGrupo).toHaveBeenCalledWith(
       pedidoDe({ filtro: 'todos', userIds: ['u3'] })), ESPERA);
+  });
+});
+
+// A fila anda no "Processar agora" e pelo agendador, ligado na publicação de
+// 17/09/2026: de hora em hora para os grupos e de 5 em 5 minutos para os
+// convites das compras. Nenhum texto das telas do envio pode prometer um prazo
+// certo para um e-mail sair (a cota, a pausa e a trava decidem). A varredura é
+// no código das telas (sem os comentários) para pegar também o que só aparece
+// num toast, numa dica fechada ou num motivo de destinatário.
+describe('as telas do envio não prometem prazo certo', () => {
+  const TELAS = [
+    'src/components/admin/EnviarParaGrupoDialog.tsx',
+    'src/components/admin/EnvioEmMassaTrava.tsx',
+    'src/components/admin/EnvioEmMassaLotes.tsx',
+  ];
+  const PROMESSAS = [
+    /pr[óo]xima hora/i,
+    /\bsai em\b/i,
+    /sai nos dias seguintes/i,
+    /começa a sair quando/i,
+    /tenta de novo em\b/i,
+  ];
+  const semComentarios = (fonte: string) => fonte
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+  it.each(TELAS)('%s', (caminho) => {
+    const fonte = semComentarios(readFileSync(join(process.cwd(), caminho), 'utf8'));
+    for (const promessa of PROMESSAS) expect(fonte, String(promessa)).not.toMatch(promessa);
+  });
+
+  it('os textos novos estão lá', () => {
+    const ler = (i: number) => readFileSync(join(process.cwd(), TELAS[i]), 'utf8').replace(/\s+/g, ' ');
+    expect(ler(0)).toContain('O que não couber hoje fica na fila para os dias seguintes.');
+    expect(ler(0)).toMatch(/`Leva cerca de \$\{dados\.dias_previstos\} dias de envio: até \$\{numero\(dados\.por_dia\)\} por dia\.`/);
+    expect(ler(0)).toContain('O envio fica guardado e só pode começar a sair depois que a pausa acabar.');
+    expect(ler(1)).toContain('Um número menor espalha o envio pelo dia.');
+    // O ritmo do agendador está na dica da trava, e o convite das compras não passa por ela.
+    expect(ler(1)).toContain('de hora em hora para os grupos e de 5 em 5 minutos para os convites');
+    expect(ler(1)).toContain('O convite das compras não passa por esta trava');
   });
 });

@@ -25,7 +25,8 @@ verify_jwt = false
 [functions.resend-webhook]
 verify_jwt = false
 
-# Fila do envio de e-mail para grupos. Quem chama de hora em hora é o pg_cron
+# Fila do envio de e-mail para grupos e dos convites das compras. Quem chama de
+# hora em hora (e de 5 em 5 minutos, só os convites) é o pg_cron
 # (supabase/agendador/email-fila.sql), sem JWT: a porta é o segredo
 # EMAIL_FILA_SECRET no cabeçalho x-fila-secret. O botão "Processar agora" da tela
 # manda o JWT do admin, e a própria função confere a conta e o papel de admin.

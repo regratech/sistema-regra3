@@ -1197,7 +1197,17 @@ export type MotivoDaFalha = "configuracao" | "cota" | "recusado" | "tempo" | "re
 
 export type ResultadoDoProvedor =
   | { ok: true; provedor: string; id: string | null }
-  | { ok: false; provedor: string; erro: string; motivo: MotivoDaFalha };
+  | {
+    ok: false; provedor: string; erro: string; motivo: MotivoDaFalha;
+    /**
+     * O status HTTP da resposta, quando houve resposta. Serve a quem precisa
+     * separar a recusa do e-mail (4xx) da chave errada (401, 403) e do provedor
+     * fora do ar (5xx): o convite da compra volta para a fila nos dois últimos.
+     */
+    status?: number;
+    /** O nome do erro que o provedor deu (no Resend, `name`), quando deu. */
+    codigo?: string;
+  };
 
 /** O provedor em uso, pelo segredo EMAIL_PROVEDOR. Sem segredo, o Resend. */
 export function provedorAtual(): string {
@@ -1292,6 +1302,8 @@ async function enviarPeloResend(m: MensagemDeEmail): Promise<ResultadoDoProvedor
     return {
       ok: false, provedor, erro: curto(mensagem),
       motivo: r.status === 429 || LIMITES_DO_RESEND.includes(nome) ? "cota" : "recusado",
+      status: r.status,
+      ...(nome ? { codigo: nome } : {}),
     };
   } catch (e) {
     const err = e as Error;
