@@ -19,7 +19,7 @@ export const EVENT_CATEGORIES: Record<EventCategoryKey, EventCategoryDef> = {
     label: 'Ações de relacionamento',
     shortLabel: 'Relacionamento',
     color: '#3E7C86',
-    subcategories: ['Workshop', 'Degustação', 'Eventos do setor', 'Prospecção'],
+    subcategories: ['Workshop', 'Degustação individual', 'Degustação coletiva', 'Eventos do setor', 'Prospecção'],
   },
   internas: {
     label: 'Ações internas',

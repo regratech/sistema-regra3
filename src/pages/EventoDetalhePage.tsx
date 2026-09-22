@@ -376,8 +376,10 @@ export default function EventoDetalhePage() {
       updates.delivery_date = format(actionDate, 'yyyy-MM-dd');
     }
     if (field === 'delivery_date' && typeof value === 'string' && value && evento.event_date) {
-      const diff = differenceInCalendarDays(parseISO(evento.event_date), parseISO(value));
-      updates.days_to_delivery = Math.max(0, diff);
+      // Negativo = depois do evento (o pós da degustação, por exemplo). Antes
+      // era Math.max(0, diff): a data ficava certa, mas o prazo gravava 0 e, na
+      // próxima troca da data do evento, a ação pulava para o dia do evento.
+      updates.days_to_delivery = differenceInCalendarDays(parseISO(evento.event_date), parseISO(value));
     }
 
     const updatedAcao = { ...acao, ...updates } as DbAction;

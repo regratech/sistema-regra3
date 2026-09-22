@@ -70,6 +70,12 @@ export interface ColunaPersonalizada {
    * é uma marca, e não a lista dos blocos de hoje copiada em `etapas`.
    */
   todas_etapas: boolean;
+  /**
+   * Exigida no formulário de nova ação? Falso só nas colunas que se preenchem
+   * DEPOIS da ação acontecer ("Resultado / próximo passo" da degustação).
+   * Ausente vale como verdadeiro, que é a regra de sempre.
+   */
+  obrigatoria?: boolean;
 }
 
 /** Valor gravado por ação: { coluna_id: valor }. */
@@ -293,6 +299,28 @@ export async function renomearEtapaNasColunasDoEvento(
   return alvos.length;
 }
 
+/**
+ * O `campos_extras` com o valor desta coluna trocado — usado no valor PADRÃO
+ * que o pacote de Ações padrão guarda para cada ação.
+ *
+ * Vazio (nulo ou texto em branco) SAI do objeto em vez de virar `null`: no
+ * pacote, "sem padrão" é não ter a chave. O gatilho do banco copia o objeto
+ * inteiro para a ação nova, e uma chave com `null` chegaria ao evento como um
+ * valor apagado de propósito.
+ */
+export function comValor(
+  campos: CamposExtras | null | undefined,
+  colunaId: string,
+  valor: unknown,
+): CamposExtras {
+  const novo: CamposExtras = { ...(campos ?? {}) };
+  const vazio = valor === null || valor === undefined
+    || (typeof valor === 'string' && valor.trim() === '');
+  if (vazio) delete novo[colunaId];
+  else novo[colunaId] = valor as string | number | boolean;
+  return novo;
+}
+
 /** Só as personalizadas — para telas que ainda tratam as nativas à parte. */
 export const soPersonalizadas = (colunas: ColunaPersonalizada[]) =>
   colunas.filter((c) => !c.sistema);
@@ -313,3 +341,7 @@ export function campoPreenchido(coluna: ColunaPersonalizada, valor: unknown): bo
   if (typeof valor === 'string') return valor.trim() !== '';
   return valor !== null && valor !== undefined;
 }
+
+/** A coluna é exigida no formulário de nova ação? (nativa sempre é) */
+export const colunaObrigatoria = (coluna: ColunaPersonalizada): boolean =>
+  coluna.sistema || coluna.obrigatoria !== false;

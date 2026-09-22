@@ -1,7 +1,7 @@
 // Store do Calendário — lê/escreve no schema `calendario` do Supabase (Regra 3).
 // Mantém a mesma API pública que as páginas já consomem.
 import { cal, supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
-import { atualizarColuna, criarColuna, listarColunas } from '@/lib/colunas-store';
+import { atualizarColuna, criarColuna, listarColunas, type CamposExtras } from '@/lib/colunas-store';
 import { PASSO_DA_ORDEM } from '@/lib/acoes-ordem';
 import { validarEndereco } from '@/lib/email-envio';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
@@ -417,6 +417,12 @@ export type DbActionTemplate = {
   what_to_do: string; days_to_delivery: number | null; sort_order: number; editable: boolean;
   /** O buffet pode ocultar esta ação do checklist? (irmã de `editable`) */
   hideable: boolean;
+  /**
+   * Valor padrão das colunas personalizadas ({coluna_id: valor}). Quem copia
+   * para a ação do evento é o gatilho `actions_valores_do_pacote` do banco, e
+   * não este arquivo: são quatro caminhos que criam ação a partir do pacote.
+   */
+  campos_extras?: CamposExtras;
 };
 
 export async function getEventCategoriesDb(): Promise<{ cats: DbEventCategory[]; subs: DbEventSubcategory[] }> {

@@ -31,10 +31,11 @@ import InputSugestoes from '@/components/InputSugestoes';
 import InputDialog from '@/components/InputDialog';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
 import {
-  colunasDaEtapa, colunaDeUmEvento, listarColunas, renomearEtapaNasColunasDoEvento,
+  colunasDaEtapa, colunaDeUmEvento, comValor, listarColunas, renomearEtapaNasColunasDoEvento,
   type ColunaPersonalizada, type EventoDaColuna,
 } from '@/lib/colunas-store';
 import CampoData from '@/components/CampoData';
+import CampoPadrao from '@/components/CampoPadrao';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { toast } from 'sonner';
 import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X, Columns3, Eye, EyeOff } from 'lucide-react';
@@ -467,6 +468,53 @@ export default function GerenciarEventosPage() {
   const colunasNoBlocoTpl = (bloco: string) =>
     colunasDaEtapa(colunasTpl, 'campanha', bloco, { categoria: catSel, subcategoria: subSel })
       .filter((c) => !c.sistema && colunaDeUmEvento(c));
+  // As colunas que ganham VALOR PADRÃO na tabela de cada bloco: todas as
+  // personalizadas que o evento desta categoria vai mostrar ali (as do pacote
+  // e as globais marcadas no bloco), na ordem do catálogo. As nativas ficam de
+  // fora: prazo e texto já têm coluna própria, e responsável é gente da equipe
+  // de cada buffet.
+  const colunasPadraoPorBloco = useMemo(() => {
+    const m: Record<string, ColunaPersonalizada[]> = {};
+    Object.keys(blocosTpl).forEach((bloco) => {
+      m[bloco] = colunasDaEtapa(colunasTpl, 'campanha', bloco, { categoria: catSel, subcategoria: subSel })
+        .filter((c) => !c.sistema);
+    });
+    return m;
+  }, [blocosTpl, colunasTpl, catSel, subSel]);
+
+  // Grava o valor padrão de uma coluna numa ação do pacote. Otimista: a tela
+  // mostra na hora; se o banco recusar, volta ao que está gravado.
+  //
+  // O banco recebe o objeto INTEIRO, então duas trocas seguidas na mesma linha
+  // (Função e logo depois Quando) podiam se atropelar: a segunda partia de um
+  // valor velho, ou a recarga da primeira chegava depois e desfazia a segunda
+  // na tela. Por isso: (1) o valor novo sai do CACHE, que já tem a troca
+  // anterior; (2) a recarga em voo é cancelada antes de pintar; (3) as
+  // gravações de uma mesma linha vão em fila; (4) só a última recarrega.
+  const filaPadraoTpl = useRef<Record<string, Promise<void>>>({});
+  const salvarPadraoTpl = async (t: DbActionTemplate, coluna: ColunaPersonalizada, valor: unknown) => {
+    const chave = ['templates', catSel, subSel];
+    await qc.cancelQueries({ queryKey: chave });
+    const atual = qc.getQueryData<DbActionTemplate[]>(chave)?.find((x) => x.id === t.id)?.campos_extras
+      ?? t.campos_extras;
+    const novo = comValor(atual, coluna.id, valor);
+    qc.setQueryData<DbActionTemplate[]>(chave, (old) =>
+      old?.map((x) => (x.id === t.id ? { ...x, campos_extras: novo } : x)));
+
+    const gravacao = (filaPadraoTpl.current[t.id] ?? Promise.resolve()).then(async () => {
+      try {
+        await updateTemplate(t.id, { campos_extras: novo });
+      } catch (e) {
+        toast.error((e as Error).message || 'Erro ao salvar.');
+      }
+    });
+    filaPadraoTpl.current[t.id] = gravacao;
+    await gravacao;
+    if (filaPadraoTpl.current[t.id] === gravacao) {
+      delete filaPadraoTpl.current[t.id];
+      recarregarTemplates();
+    }
+  };
 
   const moverBlocoTpl = async (bloco: string, dir: -1 | 1) => {
     const calc = moverBlocoCalc(templates, bloco, dir);
@@ -1198,11 +1246,24 @@ export default function GerenciarEventosPage() {
                 </div>
               )}
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
+                {/* Cada coluna personalizada soma largura: sem isto o "O que
+                    fazer" é que encolhia e o texto da ação sumia cortado. */}
+                <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm"
+                  style={(colunasPadraoPorBloco[bloco] ?? []).length > 0
+                    ? { minWidth: 680 + (colunasPadraoPorBloco[bloco] ?? []).length * 176 }
+                    : undefined}>
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
+                      {/* Colunas personalizadas: aqui se escolhe o valor com que
+                          a ação já nasce no evento. */}
+                      {(colunasPadraoPorBloco[bloco] ?? []).map((c) => (
+                        <th key={c.id} className="w-36 px-1 py-2 font-semibold sm:w-44 sm:px-2"
+                          title="Valor com que a ação já nasce nos próximos eventos. O buffet pode trocar dentro do evento.">
+                          {c.label}
+                        </th>
+                      ))}
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta. Número negativo: dias depois do evento.">Entrega</th>
                       {/* Duas permissões do usuário sobre a ação do método:
                           mexer no texto e tirar do checklist. */}
                       <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Editar</th>
@@ -1218,6 +1279,12 @@ export default function GerenciarEventosPage() {
                             onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.what_to_do) patchTemplate(t.id, { what_to_do: e.target.value.trim() }); }}
                             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
                         </td>
+                        {(colunasPadraoPorBloco[bloco] ?? []).map((c) => (
+                          <td key={c.id} className="px-1 py-1 sm:px-2 sm:py-1.5">
+                            <CampoPadrao coluna={c} valor={t.campos_extras?.[c.id]}
+                              onSalvar={(v) => salvarPadraoTpl(t, c, v)} />
+                          </td>
+                        ))}
                         <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
                           <input type="number" defaultValue={t.days_to_delivery ?? ''}
                             onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) patchTemplate(t.id, { days_to_delivery: v }); }}

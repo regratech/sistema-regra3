@@ -8,7 +8,9 @@
 //
 // Aqui a ação só existe depois de completa: TODOS os campos do bloco são
 // obrigatórios, inclusive as colunas que o admin criou. Cancelar não deixa
-// rastro.
+// rastro. A única exceção é a coluna marcada como não obrigatória
+// (`obrigatoria = false`): a que só se preenche depois que a ação acontece,
+// como o "Resultado / próximo passo" da degustação.
 import { useEffect, useMemo, useState } from 'react';
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import {
@@ -20,7 +22,9 @@ import CampoExtra from '@/components/CampoExtra';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import Selecao from '@/components/Selecao';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
-import { campoPreenchido, type CamposExtras, type ColunaPersonalizada } from '@/lib/colunas-store';
+import {
+  campoPreenchido, colunaObrigatoria, type CamposExtras, type ColunaPersonalizada,
+} from '@/lib/colunas-store';
 import type { Workload } from '@/lib/supabase-store';
 
 /** O que sai daqui — já pronto para virar linha de `calendario.actions`. */
@@ -65,17 +69,19 @@ export default function NovaAcaoDialog({
 
   // Dias e entrega são o MESMO dado visto de dois jeitos (a tabela já trabalha
   // assim): mexer num acerta o outro, para não existir ação com prazo de 20
-  // dias entregando daqui a 40.
+  // dias entregando daqui a 40. Negativo = depois do evento (o pós da
+  // degustação): prender em 0 gravava a data certa com prazo 0, e a ação
+  // pulava para o dia do evento na próxima troca da data dele.
   const mudarDias = (v: string) => {
     setDias(v);
     const n = v === '' ? null : Number(v);
     if (n === null || !Number.isFinite(n) || !dataDoEvento) { setData(''); return; }
-    setData(format(subDays(parseISO(dataDoEvento), Math.max(0, n)), 'yyyy-MM-dd'));
+    setData(format(subDays(parseISO(dataDoEvento), n), 'yyyy-MM-dd'));
   };
   const mudarData = (v: string) => {
     setData(v);
     if (!v || !dataDoEvento) { setDias(''); return; }
-    setDias(String(Math.max(0, differenceInCalendarDays(parseISO(dataDoEvento), parseISO(v)))));
+    setDias(String(differenceInCalendarDays(parseISO(dataDoEvento), parseISO(v))));
   };
 
   const valorDa = (c: ColunaPersonalizada): unknown => {
@@ -90,7 +96,7 @@ export default function NovaAcaoDialog({
   };
 
   const faltando = useMemo(
-    () => colunas.filter((c) => !campoPreenchido(c, valorDa(c))),
+    () => colunas.filter((c) => colunaObrigatoria(c) && !campoPreenchido(c, valorDa(c))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [colunas, texto, dias, data, status, responsavel, extras],
   );
@@ -136,7 +142,6 @@ export default function NovaAcaoDialog({
         return (
           <input
             type="number"
-            min={0}
             value={dias}
             onChange={(e) => mudarDias(e.target.value)}
             placeholder="30"
@@ -189,7 +194,7 @@ export default function NovaAcaoDialog({
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <TituloComDica dica={`A ação entra no fim do bloco “${bloco}”. Todos os campos são obrigatórios — depois de criada, dá para reposicioná-la arrastando a linha.`}>
+          <TituloComDica dica={`A ação entra no fim do bloco “${bloco}”. Todos os campos são obrigatórios, menos os marcados como opcionais. Depois de criada, dá para reposicioná-la arrastando a linha.`}>
             Nova ação
           </TituloComDica>
         </DialogHeader>
@@ -201,6 +206,9 @@ export default function NovaAcaoDialog({
             <div key={c.id} className={c.chave === 'what_to_do' ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>
               <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {c.label}
+                {!colunaObrigatoria(c) && (
+                  <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground/70">(opcional)</span>
+                )}
               </label>
               {controle(c)}
             </div>
