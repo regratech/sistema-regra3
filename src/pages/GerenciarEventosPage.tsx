@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -31,11 +31,12 @@ import InputSugestoes from '@/components/InputSugestoes';
 import InputDialog from '@/components/InputDialog';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
 import {
-  colunasDaEtapa, colunaDeUmEvento, comValor, listarColunas, renomearEtapaNasColunasDoEvento,
+  colunasDaEtapa, colunaDeUmEvento, colunaObrigatoria, comValor, listarColunas, renomearEtapaNasColunasDoEvento,
   type ColunaPersonalizada, type EventoDaColuna,
 } from '@/lib/colunas-store';
 import CampoData from '@/components/CampoData';
 import CampoPadrao from '@/components/CampoPadrao';
+import TextoQueCresce from '@/components/TextoQueCresce';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { toast } from 'sonner';
 import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X, Columns3, Eye, EyeOff } from 'lucide-react';
@@ -53,6 +54,18 @@ function montarEtapas(doBanco: string[] | undefined): string[] {
     .filter((e) => !DEFAULT_PROGRAMACOES.includes(e))
     .sort((a, b) => a.localeCompare(b, 'pt-BR'));
   return [...DEFAULT_PROGRAMACOES, ...extras];
+}
+
+// Largura mínima da tabela de um bloco do pacote, por tamanho de tela. As
+// colunas têm largura fixa (celular | sm+): Entrega 52 | 80, Editar 48 | 88,
+// Ocultar 52 | 88, excluir 32 | 48, e cada coluna personalizada 128 | 208. O
+// "O que fazer" fica com o resto, e o mínimo garante a ele 150 | 260 px. Sem
+// coluna personalizada vale o mínimo de antes (340 | 680).
+function larguraMinimaDaTabela(colunasPersonalizadas: number): CSSProperties {
+  const n = colunasPersonalizadas;
+  const celular = n > 0 ? 150 + 184 + n * 128 : 340;
+  const telaGrande = n > 0 ? 260 + 304 + n * 208 : 680;
+  return { '--min-tabela': `${celular}px`, '--min-tabela-sm': `${telaGrande}px` } as CSSProperties;
 }
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
@@ -472,12 +485,14 @@ export default function GerenciarEventosPage() {
   // personalizadas que o evento desta categoria vai mostrar ali (as do pacote
   // e as globais marcadas no bloco), na ordem do catálogo. As nativas ficam de
   // fora: prazo e texto já têm coluna própria, e responsável é gente da equipe
-  // de cada buffet.
+  // de cada buffet. A coluna que só se preenche DEPOIS da ação acontecer
+  // (obrigatoria = false, o "Resultado / próximo passo") também: não existe
+  // resultado padrão, e a coluna vazia só roubava largura da tabela.
   const colunasPadraoPorBloco = useMemo(() => {
     const m: Record<string, ColunaPersonalizada[]> = {};
     Object.keys(blocosTpl).forEach((bloco) => {
       m[bloco] = colunasDaEtapa(colunasTpl, 'campanha', bloco, { categoria: catSel, subcategoria: subSel })
-        .filter((c) => !c.sistema);
+        .filter((c) => !c.sistema && colunaObrigatoria(c));
     });
     return m;
   }, [blocosTpl, colunasTpl, catSel, subSel]);
@@ -1246,38 +1261,38 @@ export default function GerenciarEventosPage() {
                 </div>
               )}
               <div className="overflow-x-auto">
-                {/* Cada coluna personalizada soma largura: sem isto o "O que
-                    fazer" é que encolhia e o texto da ação sumia cortado. */}
-                <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm"
-                  style={(colunasPadraoPorBloco[bloco] ?? []).length > 0
-                    ? { minWidth: 680 + (colunasPadraoPorBloco[bloco] ?? []).length * 176 }
-                    : undefined}>
+                {/* Largura FIXA em todas as colunas menos "O que fazer", que
+                    fica com o resto e quebra o texto em linhas. Assim a tabela
+                    cabe na tela; o mínimo só aparece em tela estreita, para o
+                    texto não ficar espremido (aí a rolagem lateral volta). */}
+                <table className="w-full min-w-[var(--min-tabela)] table-fixed text-[13px] sm:min-w-[var(--min-tabela-sm)] sm:text-sm"
+                  style={larguraMinimaDaTabela((colunasPadraoPorBloco[bloco] ?? []).length)}>
                   <thead>
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
                       {/* Colunas personalizadas: aqui se escolhe o valor com que
                           a ação já nasce no evento. */}
                       {(colunasPadraoPorBloco[bloco] ?? []).map((c) => (
-                        <th key={c.id} className="w-36 px-1 py-2 font-semibold sm:w-44 sm:px-2"
+                        <th key={c.id} className="w-32 truncate px-1 py-2 font-semibold sm:w-52 sm:px-2"
                           title="Valor com que a ação já nasce nos próximos eventos. O buffet pode trocar dentro do evento.">
                           {c.label}
                         </th>
                       ))}
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta. Número negativo: dias depois do evento.">Entrega</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-20 sm:px-2 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta. Número negativo: dias depois do evento.">Entrega</th>
                       {/* Duas permissões do usuário sobre a ação do método:
                           mexer no texto e tirar do checklist. */}
-                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Editar</th>
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Ocultar</th>
-                      <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4"></th>
+                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]">Editar</th>
+                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]">Ocultar</th>
+                      <th className="w-8 px-0 py-2 text-right sm:w-12 sm:px-2"></th>
                     </tr>
                   </thead>
                   <tbody>
                     {itens.map((t) => (
                       <tr key={t.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
                         <td className="px-2 py-1 sm:px-4 sm:py-1.5">
-                          <input defaultValue={t.what_to_do} maxLength={200}
-                            onBlur={(e) => { if (e.target.value.trim() && e.target.value !== t.what_to_do) patchTemplate(t.id, { what_to_do: e.target.value.trim() }); }}
-                            className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
+                          <TextoQueCresce valor={t.what_to_do} maxLength={200}
+                            onSalvar={(v) => patchTemplate(t.id, { what_to_do: v })}
+                            className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium leading-snug text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
                         </td>
                         {(colunasPadraoPorBloco[bloco] ?? []).map((c) => (
                           <td key={c.id} className="px-1 py-1 sm:px-2 sm:py-1.5">
@@ -1285,12 +1300,12 @@ export default function GerenciarEventosPage() {
                               onSalvar={(v) => salvarPadraoTpl(t, c, v)} />
                           </td>
                         ))}
-                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                        <td className="px-1 py-1 text-center sm:px-2 sm:py-1.5">
                           <input type="number" defaultValue={t.days_to_delivery ?? ''}
                             onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) patchTemplate(t.id, { days_to_delivery: v }); }}
                             className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm" />
                         </td>
-                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                        <td className="px-1 py-1 text-center sm:px-2 sm:py-1.5">
                           <label className="inline-flex cursor-pointer items-center gap-1.5" title={t.editable ? 'O buffet pode editar o texto desta ação' : 'Texto travado pelo método'}>
                             <Switch checked={t.editable} onCheckedChange={(v) => alternarTrava(t, { editable: v })} className="scale-75 data-[state=checked]:bg-success sm:scale-90" />
                             {t.editable
@@ -1304,7 +1319,7 @@ export default function GerenciarEventosPage() {
                             dois eram soltos, e travar o texto deixando o ocultar
                             ligado (o estado normal) permitia ao buffet sumir com
                             a ação obrigatória — o mesmo efeito de excluir. */}
-                        <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
+                        <td className="px-1 py-1 text-center sm:px-2 sm:py-1.5">
                           <label className={`inline-flex items-center gap-1.5 ${t.editable ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'}`}
                             title={!t.editable ? 'Ação travada: o buffet não pode ocultar' : t.hideable ? 'O buffet pode ocultar esta ação' : 'Ação obrigatória: o buffet não pode ocultar'}>
                             <Switch checked={t.editable && t.hideable} disabled={!t.editable}
@@ -1314,7 +1329,7 @@ export default function GerenciarEventosPage() {
                               : <Lock className="hidden h-3.5 w-3.5 text-muted-foreground sm:block" />}
                           </label>
                         </td>
-                        <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
+                        <td className="px-0 py-1 text-right sm:px-2 sm:py-1.5">
                           <button onClick={() => setDeleteTplTarget(t)} title="Excluir ação padrão"
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
                             <Trash2 className="h-4 w-4" />
