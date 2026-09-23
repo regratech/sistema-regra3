@@ -109,6 +109,31 @@ export function useUsuarios(empresa?: string | null) {
   });
 }
 
+/** A ficha de um negócio — carregada só quando o diálogo dele abre. */
+export function useFicha(leadId: string | undefined) {
+  const { empresaId } = useCrm();
+  return useQuery({
+    queryKey: ['crm', 'ficha', leadId],
+    enabled: !!empresaId && !!leadId,
+    queryFn: () => store.getFicha(leadId!),
+  });
+}
+
+/**
+ * Os campos da trava, de todos os negócios do quadro. É uma consulta enxuta
+ * (5 colunas) e serve para o cartão mostrar o que falta e para o arrasto
+ * avisar antes de tentar mover.
+ */
+export function useFichasDaColeta() {
+  const { empresaId } = useCrm();
+  const { empresaFiltro } = useEscopo();
+  return useQuery({
+    queryKey: ['crm', 'fichas-coleta', empresaFiltro ?? 'todos'],
+    enabled: !!empresaId,
+    queryFn: () => store.listarFichasDaColeta(empresaFiltro),
+  });
+}
+
 export function useLeadsDoCliente(clienteId: string | undefined) {
   const { empresaId } = useCrm();
   return useQuery({

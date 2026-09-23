@@ -608,6 +608,13 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
         // O trigger trg_lead_etapa_update grava o histórico em fato_lead_etapa
         // e o crm_lead_touch atualiza etapa_alterada_em — aqui só muda a etapa.
         const { error } = await q.atualizar("fato_lead", { etapa_funil: novaEtapa }).eq("id", lead.id);
+        // A ficha do primeiro contato segura o negócio em "Novo lead" até o
+        // time preencher (gatilho lead_exige_coleta). A mensagem do banco já é
+        // escrita em português e diz o que falta — ela vale mais para quem está
+        // no WhatsApp do que o "não consegui" genérico do tratamento de erro.
+        if (error && (error as { code?: string }).code === "23514") {
+          return { erro: error.message };
+        }
         if (error) throw error;
 
         await gravarInteracao({
@@ -661,8 +668,13 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
         const dataDesejada = validarData(args.data_desejada);
         const pax = Number.isFinite(Number(args.pax)) && args.pax != null ? Number(args.pax) : null;
         const faixa = String(args.faixa_investimento ?? "").trim();
-        // Data + convidados definidos = lead já qualificado (regra da spec).
-        const etapa = dataDesejada && pax ? "qualificado" : "novo";
+        // Data + convidados definidos = lead com o básico na mão. ANTES isso já
+        // o punha em "qualificado"; desde a ficha do primeiro contato
+        // (23/09/2026) o lead entra sempre em "novo": quem tira dali é o time,
+        // depois de preencher a coleta (o banco recusa a etapa sem ela). O
+        // sinal continua sendo gravado no atendimento da IA.
+        const temOBasico = !!(dataDesejada && pax);
+        const etapa = "novo";
 
         const { data: lead, error } = await q
           .inserir("fato_lead", {
@@ -683,7 +695,7 @@ function criarExecutor(q: EscopoEmpresa, svc: SupabaseClient, ctx: ContextoTurno
         const { error: erroIa } = await q.inserir("fato_atendimento_ia", {
           lead_id: ctx.leadId,
           canal: "whatsapp",
-          qualificado: etapa === "qualificado",
+          qualificado: temOBasico,
         });
         if (erroIa) throw erroIa;
 

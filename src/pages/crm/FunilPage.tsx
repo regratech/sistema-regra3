@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Campo, Selecao, Texto, Vazio } from '@/components/crm/Campos';
 import LeadForm from '@/components/crm/LeadForm';
-import { useLeads } from '@/hooks/use-crm';
+import { abaDoCampo, type AbaLead } from '@/components/crm/abas-do-negocio';
+import { useFichasDaColeta, useLeads } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import { moverLead } from '@/lib/crm-store';
@@ -18,8 +19,8 @@ import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ReceitaFormDialog, { type ReceitaInicial } from '@/components/financeiro/ReceitaFormDialog';
 import { useAcesso } from '@/hooks/use-acesso';
 import {
-  ETAPAS_FUNIL, MOTIVOS_PERDA, diasDesde, formatBRL, formatData,
-  type EtapaFunil, type Lead,
+  ETAPAS_FUNIL, MOTIVOS_PERDA, coletaFaltando, diasDesde, etapaExigeColeta, formatBRL, formatData,
+  type EtapaFunil, type FichaDaColeta, type Lead,
 } from '@/lib/crm';
 import { cn } from '@/lib/utils';
 import { useArrastarToque } from '@/hooks/use-arrastar-toque';
@@ -59,7 +60,26 @@ export default function FunilPage() {
   // Data ENTRE duas datas, como nas outras telas. Filtra pela DATA DESEJADA do
   // evento: é a pergunta que se faz no funil ("o que tenho para dezembro?").
   const [periodo, setPeriodo] = useEstadoPersistente<Periodo>('crm.funil.periodo', PERIODO_VAZIO);
-  const [form, setForm] = useState<{ aberto: boolean; lead: Lead | null }>({ aberto: false, lead: null });
+  const [form, setForm] = useState<{ aberto: boolean; lead: Lead | null; aba?: AbaLead }>({ aberto: false, lead: null });
+  // O que ainda falta na ficha de cada negócio. Consulta enxuta (5 colunas):
+  // é ela que faz o cartão avisar e o arrasto parar antes de ir ao banco.
+  const { data: fichas } = useFichasDaColeta();
+  const faltandoPorLead = useMemo(() => {
+    const m = new Map<string, string[]>();
+    // Enquanto as fichas não chegam, o mapa fica VAZIO de propósito: com ele
+    // meio pronto o quadro cobraria campos que já estão preenchidos e barraria
+    // um arrasto legítimo. Nesse intervalo quem decide é o banco, que tem o
+    // dado certo e devolve o motivo.
+    if (!fichas) return m;
+    const porId = new Map<string, FichaDaColeta>(fichas.map((x) => [x.lead_id, x]));
+    (leads ?? []).forEach((l) => {
+      if (l.etapa_funil !== 'novo') return;
+      m.set(l.id, coletaFaltando(l, porId.get(l.id)));
+    });
+    return m;
+  }, [leads, fichas]);
+  // Negócio que o time tentou mover sem a ficha pronta.
+  const [coletaPendente, setColetaPendente] = useState<{ lead: Lead; faltando: string[] } | null>(null);
   const [arrastando, setArrastando] = useState<string | null>(null);
   const [sobre, setSobre] = useState<EtapaFunil | null>(null);
   const [perda, setPerda] = useState<{ leadId: string; motivo: string } | null>(null);
@@ -208,6 +228,22 @@ export default function FunilPage() {
       }
     }
 
+    /*
+      NOVO LEAD SÓ ANDA COM A FICHA FEITA. A coleta do primeiro contato é o que
+      permite orçar sem voltar a ligar para o cliente, e um lead que anda sem
+      ela leva o buraco junto: a proposta sai errada e a cozinha descobre a
+      restrição alimentar na véspera. O banco recusa de qualquer jeito
+      (public.lead_exige_coleta); aqui a recusa vira o caminho para preencher.
+      Perder o negócio nunca depende de ficha.
+    */
+    if (etapaExigeColeta(lead.etapa_funil, etapa)) {
+      const faltando = faltandoPorLead.get(id) ?? [];
+      if (faltando.length > 0) {
+        setColetaPendente({ lead, faltando });
+        return;
+      }
+    }
+
     // Perder um lead sem motivo padronizado é perder também o relatório.
     if (etapa === 'perdido') {
       setPerda({ leadId: id, motivo: '' });
@@ -326,6 +362,7 @@ export default function FunilPage() {
                       onSoltar={() => setArrastando(null)}
                       propsToque={podeEditar ? arrastoToque.props(l.id) : {}}
                       acabouDeArrastar={arrastoToque.acabouDeArrastar}
+                      faltando={faltandoPorLead.get(l.id)}
                       onAbrir={() => setForm({ aberto: true, lead: l })}
                     />
                   ))}
@@ -339,8 +376,45 @@ export default function FunilPage() {
       <LeadForm
         aberto={form.aberto}
         lead={form.lead}
+        abaInicial={form.aba}
         onFechar={() => setForm({ aberto: false, lead: null })}
       />
+
+      {/* Tentou mover um "Novo lead" sem a coleta feita: o aviso diz o que
+          falta e abre a ficha na aba do primeiro campo. */}
+      <Dialog open={!!coletaPendente} onOpenChange={(v) => !v && setColetaPendente(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Falta a ficha do primeiro contato</DialogTitle>
+          </DialogHeader>
+          <p className="text-[13.5px] text-muted-foreground">
+            Antes de tirar{' '}
+            <span className="font-semibold text-foreground">
+              {coletaPendente?.lead.titulo || coletaPendente?.lead.cliente?.nome || 'este negócio'}
+            </span>{' '}
+            de Novo lead, preencha:
+          </p>
+          <ul className="space-y-1">
+            {(coletaPendente?.faltando ?? []).map((campo) => (
+              <li key={campo} className="flex items-center gap-2 text-[13.5px] font-medium text-foreground">
+                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />{campo}
+              </li>
+            ))}
+          </ul>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setColetaPendente(null)}>Agora não</Button>
+            <Button
+              onClick={() => {
+                if (!coletaPendente) return;
+                setForm({ aberto: true, lead: coletaPendente.lead, aba: abaDoCampo(coletaPendente.faltando[0]) });
+                setColetaPendente(null);
+              }}
+            >
+              Preencher agora
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Venda → execução: a operação nasce do negócio fechado, já preenchida.
           Salvou, o faturamento abre em seguida — operação e financeiro recebem
@@ -396,9 +470,12 @@ export default function FunilPage() {
 
 function Cartao({
   lead, buffet, arrastavel, onArrastar, onSoltar, onAbrir, propsToque = {}, acabouDeArrastar,
+  faltando = [],
 }: {
   lead: Lead;
   buffet: string | null;
+  /** Campos da ficha que faltam (só nos cartões de "Novo lead"). */
+  faltando?: string[];
   arrastavel: boolean;
   onArrastar: () => void;
   onSoltar: () => void;
@@ -482,16 +559,21 @@ function Cartao({
           )}
         </div>
 
-        {/* Última linha, sempre presente: o MOTIVO da perda quando existe (é o
-            que interessa num negócio perdido) e, fora disso, o tipo do evento.
-            Ficando cada um na sua linha, nada empurra a altura do cartão. */}
+        {/* Última linha, sempre presente: no "Novo lead" sem ficha ela mostra
+            o que falta (é o que segura o cartão nesta coluna), depois o MOTIVO
+            da perda quando existe e, fora disso, o tipo do evento. Cada um na
+            sua vez, na mesma linha: nada empurra a altura do cartão. */}
         <p
           className={cn(
             'h-[14px] truncate text-[10px] leading-[14px] sm:h-[17px] sm:text-[11.5px] sm:leading-[17px]',
-            lead.motivo_perda ? 'text-rose-600' : 'text-muted-foreground'
+            faltando.length > 0 ? 'font-semibold text-amber-600'
+              : lead.motivo_perda ? 'text-rose-600' : 'text-muted-foreground'
           )}
+          title={faltando.length > 0 ? `Falta na ficha: ${faltando.join(', ')}` : undefined}
         >
-          {lead.motivo_perda || lead.tipo_evento?.nome || ' '}
+          {faltando.length > 0
+            ? `Ficha: faltam ${faltando.length}`
+            : lead.motivo_perda || lead.tipo_evento?.nome || ' '}
         </p>
       </div>
     </article>

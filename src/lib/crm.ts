@@ -172,6 +172,105 @@ export interface Lead {
   tipo_evento?: { id: string; nome: string } | null;
 }
 
+/**
+ * Ficha do negócio: o primeiro contato e o briefing do evento.
+ *
+ * Uma linha por negócio (`lead_id` é a chave). Mora fora de `fato_lead` porque
+ * são quase 40 campos que o quadro do funil não precisa ler a cada abertura.
+ */
+export interface LeadFicha {
+  lead_id: string;
+  empresa_id: string;
+  // Evento
+  hora_inicio: string | null;
+  hora_fim: string | null;
+  cidade: string | null;
+  endereco: string | null;
+  empresa_solicitante: string | null;
+  // Briefing
+  briefing: string | null;
+  publico: string | null;
+  tema: string | null;
+  verba: string | null;
+  gastronomia: string | null;
+  restricoes: string[];
+  restricoes_obs: string | null;
+  tipo_servico: string[];
+  tipo_servico_obs: string | null;
+  bebidas: string[];
+  bebidas_obs: string | null;
+  outros_servicos: string | null;
+  // Local e estrutura
+  estrutura_local: string | null;
+  restricoes_local: string | null;
+  mobiliarios: string | null;
+  alimentacao_staff: string | null;
+  outros_fornecedores: string | null;
+  // Salão, serviço e decoração
+  lugares_sentados: number | null;
+  qtd_mesas: number | null;
+  pontos_buffet: number | null;
+  pontos_buffet_tamanho: string | null;
+  apoios_bebida: number | null;
+  apoios_bebida_tamanho: string | null;
+  mesa_posta: boolean | null;
+  mesa_posta_config: string | null;
+  estilo_decoracao: string | null;
+  estilo_material: string | null;
+  salao_obs: string | null;
+  // Envio da proposta
+  proposta_prazo: string | null;
+  proposta_canal: string | null;
+  proposta_horario: string | null;
+  // Interno
+  atendimento_telefone: string | null;
+  coordenacao_usuario_id: string | null;
+  coordenacao_telefone: string | null;
+  cmv: number | null;
+  custo_staff: number | null;
+  custo_louca_frete: number | null;
+  custo_outro: number | null;
+  custo_outro_desc: string | null;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+/** Os campos da ficha que a trava de "Novo lead" olha (o quadro lê só estes). */
+export type FichaDaColeta = Pick<LeadFicha, 'lead_id' | 'cidade' | 'hora_inicio' | 'tema' | 'tipo_servico'>;
+
+/**
+ * O que ainda falta para o negócio sair de "Novo lead".
+ *
+ * Os oito campos foram escolhidos pelo dono em 23/09/2026: é o que permite
+ * orçar sem voltar a ligar para o cliente. A MESMA lista está no banco, na
+ * função `public.lead_coleta_faltando` (é ela que vale de fato, para nenhum
+ * caminho escapar). Aqui é para a tela avisar ANTES de tentar, com o nome dos
+ * campos na mesma ordem.
+ */
+export function coletaFaltando(
+  lead: Pick<Lead, 'tipo_evento_id' | 'data_desejada' | 'pax_estimado' | 'local_evento'>,
+  ficha: Partial<FichaDaColeta> | null | undefined,
+): string[] {
+  const vazio = (t: string | null | undefined) => !t || t.trim() === '';
+  // Hora pela metade ("19:") não conta: é o que o banco grava como nulo, e a
+  // tela precisa cobrar a mesma coisa, senão libera o cartão e o banco recusa.
+  const horaVazia = (t: string | null | undefined) => !/^([01]\d|2[0-3]):[0-5]\d/.test(t ?? '');
+  const faltando: string[] = [];
+  if (!lead.tipo_evento_id) faltando.push('tipo de evento');
+  if (!lead.data_desejada) faltando.push('data desejada');
+  if (lead.pax_estimado == null || lead.pax_estimado <= 0) faltando.push('convidados');
+  if (vazio(lead.local_evento)) faltando.push('local');
+  if (vazio(ficha?.cidade)) faltando.push('cidade');
+  if (horaVazia(ficha?.hora_inicio)) faltando.push('horário de início');
+  if (vazio(ficha?.tema)) faltando.push('tema ou referência');
+  if ((ficha?.tipo_servico ?? []).length === 0) faltando.push('tipo de serviço');
+  return faltando;
+}
+
+/** Sair para esta etapa exige a coleta feita? Perder e voltar não exigem. */
+export const etapaExigeColeta = (de: EtapaFunil, para: EtapaFunil): boolean =>
+  de === 'novo' && para !== 'novo' && para !== 'perdido';
+
 /** Uma passagem de etapa do negócio. `etapa_de` nulo = entrada no funil. */
 export interface EtapaDoLead {
   id: string;
@@ -256,6 +355,27 @@ export const RESTRICOES_COMUNS = [
   'Glúten', 'Lactose', 'Frutos do mar', 'Peixe', 'Amendoim', 'Castanhas',
   'Ovo', 'Soja', 'Corante artificial', 'Pimenta',
   'Vegetariano', 'Vegano', 'Diabetes / sem açúcar', 'Kosher', 'Halal',
+];
+
+/** Sugestões de tipo de serviço — o time pode digitar outro. */
+export const TIPOS_SERVICO = [
+  'Empratado', 'Buffet servido', 'Self-service', 'Volante / finger food',
+  'Coquetel', 'Ilhas gastronômicas', 'Churrasco', 'Brunch', 'Coffee break',
+  'Café da manhã', 'Almoço', 'Jantar', 'Ceia',
+];
+
+/** Sugestões de bebida — idem, é lista livre. */
+export const BEBIDAS_COMUNS = [
+  'Água', 'Refrigerante', 'Suco', 'Cerveja', 'Vinho', 'Espumante', 'Drinks',
+  'Caipirinha', 'Whisky', 'Chopp', 'Café', 'Sem álcool', 'Bebida por conta do cliente',
+];
+
+/** Por onde a proposta vai ao cliente. */
+export const CANAIS_PROPOSTA: { value: string; label: string }[] = [
+  { value: 'whatsapp',   label: 'WhatsApp' },
+  { value: 'email',      label: 'E-mail' },
+  { value: 'presencial', label: 'Presencial' },
+  { value: 'ligacao',    label: 'Ligação' },
 ];
 
 export const PAPEIS_CONTATO = [

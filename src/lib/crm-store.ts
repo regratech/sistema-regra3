@@ -6,7 +6,7 @@ import { v4 } from './uuid';
 import type {
   Cliente, ClienteContato, Fornecedor,
   Interacao, Lead, TipoEvento, TipoFornecedor, EtapaFunil, UsuarioCrm, Buffet,
-  DocumentoCrm, DonoDocumento, EtapaDoLead,
+  DocumentoCrm, DonoDocumento, EtapaDoLead, LeadFicha, FichaDaColeta,
 } from './crm';
 
 /** Cria (na primeira vez) e devolve a empresa do usuário logado. */
@@ -279,15 +279,17 @@ export async function listarLeads(empresaFiltro?: string | null): Promise<Lead[]
   return (data ?? []) as Lead[];
 }
 
+/** Devolve o id do negócio — é ele que a ficha do primeiro contato usa. */
 export async function salvarLead(
   payload: Partial<Lead> & { empresa_id: string; cliente_id: string }
-): Promise<void> {
+): Promise<string> {
   const { cliente: _c, tipo_evento: _t, ...limpo } = payload;
   const q = db().from('fato_lead');
-  const { error } = limpo.id
-    ? await q.update(limpo).eq('id', limpo.id)
-    : await q.insert(limpo);
+  const { data, error } = limpo.id
+    ? await q.update(limpo).eq('id', limpo.id).select('id').single()
+    : await q.insert(limpo).select('id').single();
   if (error) throw error;
+  return (data as { id: string }).id;
 }
 
 /** Move o cartão de coluna. O gatilho do banco cuida do "dias parado na etapa". */
@@ -300,6 +302,47 @@ export async function moverLead(
   patch.motivo_perda = etapa === 'perdido' ? (motivoPerda ?? null) : null;
   const { error } = await db().from('fato_lead').update(patch).eq('id', id);
   if (error) throw error;
+}
+
+// ── Ficha do negócio (primeiro contato e briefing) ────────────────────────
+
+/** A ficha de um negócio. Devolve nulo enquanto ninguém preencheu nada. */
+export async function getFicha(leadId: string): Promise<LeadFicha | null> {
+  const { data, error } = await db()
+    .from('lead_ficha')
+    .select('*')
+    .eq('lead_id', leadId)
+    .maybeSingle();
+  if (error) throw error;
+  return (data ?? null) as LeadFicha | null;
+}
+
+/**
+ * Grava a ficha inteira (uma linha por negócio, então é upsert por lead_id).
+ *
+ * Tem que ser gravada ANTES do próprio negócio quando a etapa muda no mesmo
+ * salvar: a trava do banco lê a ficha que está lá, e não a que está na tela.
+ */
+export async function salvarFicha(
+  payload: Partial<LeadFicha> & { lead_id: string; empresa_id: string },
+): Promise<void> {
+  const { error } = await db()
+    .from('lead_ficha')
+    .upsert(payload, { onConflict: 'lead_id' });
+  if (error) throw error;
+}
+
+/**
+ * Só os campos da trava, de todos os negócios do quadro: é o que permite o
+ * cartão avisar "faltam 3" e o arrasto barrar antes de ir ao banco.
+ */
+export async function listarFichasDaColeta(empresaFiltro?: string | null): Promise<FichaDaColeta[]> {
+  const { data, error } = await porEmpresa(
+    db().from('lead_ficha').select('lead_id, cidade, hora_inicio, tema, tipo_servico'),
+    empresaFiltro,
+  );
+  if (error) throw error;
+  return (data ?? []) as FichaDaColeta[];
 }
 
 /** Negócios de um cliente, do mais recente para o mais antigo. */
