@@ -1,0 +1,282 @@
+// Equipe de evento do buffet: quem trabalha na festa, com ou sem login.
+//
+// O sistema já tinha a equipe COM login (Configurações, Minha equipe), mas o
+// garçom e o bartender não acessam nada: eles precisam estar cadastrados para
+// entrar na escala, ser chamados pelo WhatsApp e, mais à frente, entrar no
+// custo de staff do evento. Daí uma lista própria, no CRM, ao lado de clientes
+// e fornecedores.
+import { useMemo, useState } from 'react';
+import { Plus, Users2, MessageCircle, Pencil, Trash2, AlertTriangle, Briefcase, CircleDot } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import { Vazio } from '@/components/crm/Campos';
+import EquipeForm from '@/components/crm/EquipeForm';
+import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import FiltroDropdown from '@/components/FiltroDropdown';
+import { useEquipe } from '@/hooks/use-crm';
+import { useEscopo } from '@/contexts/CrmEscopoContext';
+import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
+import { excluirPessoaEquipe } from '@/lib/crm-store';
+import { filtrarEquipe, formatBRL, linkWhatsapp, mascaraTelefone, nomeInteiro, type PessoaEquipe } from '@/lib/crm';
+import CampoBusca from '@/components/CampoBusca';
+import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+
+type CampoOrdem = 'buffet' | 'nome' | 'funcoes' | 'contato' | 'diaria';
+
+// O que o PRÓXIMO clique faz, para o tooltip da coluna.
+const DICAS: Record<CampoOrdem, [string, string]> = {
+  buffet:  ['A → Z', 'Z → A'],
+  nome:    ['A → Z', 'Z → A'],
+  funcoes: ['A → Z', 'Z → A'],
+  contato: ['A → Z', 'Z → A'],
+  diaria:  ['menor primeiro', 'maior primeiro'],
+};
+
+const SITUACOES = [
+  { value: 'ativo',   label: 'Ativos' },
+  { value: 'inativo', label: 'Inativos' },
+];
+
+export default function EquipePage() {
+  const qc = useQueryClient();
+  const { podeEditar, podeCriar, ehMeu, nomeDoBuffet } = useEscopo();
+  const mostrarBuffet = !ehMeu;
+  const { data: todos, isLoading } = useEquipe();
+
+  const [busca, setBusca] = useEstadoPersistente('crm.equipe.busca', '');
+  const [funcoes, setFuncoes] = useEstadoPersistente<string[]>('crm.equipe.funcoes', []);
+  // Abre mostrando TODOS, ativos e inativos: decisão do dono em 23/09/2026.
+  const [situacao, setSituacao] = useEstadoPersistente<string[]>('crm.equipe.situacao', []);
+  const [ordem, setOrdem] = useEstadoPersistente<Ordem<CampoOrdem>>(
+    'crm.equipe.ordem', { campo: 'nome', asc: true },
+  );
+  const [form, setForm] = useState<{ aberto: boolean; item: PessoaEquipe | null }>({
+    aberto: false, item: null,
+  });
+  const [excluir, setExcluir] = useState<PessoaEquipe | null>(null);
+
+  const lista = useMemo(() => {
+    // A regra do filtro mora em crm.ts: é ela que o teste cobre.
+    const base = filtrarEquipe(todos ?? [], { busca, funcoes, situacao });
+
+    const valor: Record<CampoOrdem, (p: PessoaEquipe) => string | number | null> = {
+      buffet:  (p) => nomeDoBuffet(p.empresa_id),
+      nome:    (p) => nomeInteiro(p),
+      funcoes: (p) => (p.funcoes ?? []).join(", "),
+      contato: (p) => p.telefone,
+      diaria:  (p) => p.diaria,
+    };
+    return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
+  }, [todos, busca, funcoes, situacao, ordem, nomeDoBuffet]);
+
+  // O filtro oferece só as funções que EXISTEM nesta lista: o catálogo inteiro
+  // num filtro só daria opções que não encontram ninguém.
+  const opcoesFuncao = useMemo(() => {
+    // Agrupa ignorando acento e caixa: "garcom" de um cadastro antigo não pode
+    // virar uma segunda opção ao lado de "Garçom".
+    const chave = (f: string) => f.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+    const usadas = new Map<string, string>();
+    (todos ?? []).flatMap((p) => p.funcoes ?? []).forEach((f) => {
+      if (!usadas.has(chave(f))) usadas.set(chave(f), f);
+    });
+    funcoes.forEach((f) => { if (!usadas.has(chave(f))) usadas.set(chave(f), f); });  // a marcada continua na lista
+    return [...usadas.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      .map((f) => ({ value: f, label: f }));
+  }, [todos, funcoes]);
+
+  // Busca, filtros e ação moram no cabeçalho fixo do módulo.
+  useSetCrmFiltros({
+    compacto: true,
+    busca: (
+      <CampoBusca
+        value={busca}
+        onChange={setBusca}
+        placeholder="Buscar por nome, função, telefone ou e-mail"
+        className="w-full"
+      />
+    ),
+    filtros: (
+      <div className="flex items-center gap-2">
+        <FiltroDropdown
+          multi
+          compacto
+          icone={Briefcase}
+          opcoes={opcoesFuncao}
+          valores={funcoes}
+          onChange={setFuncoes}
+          rotuloTodos="Todas as funções"
+          rotuloTodosCurto="Funções"
+          title="Filtrar por função"
+          className="w-auto shrink-0 sm:w-[180px]"
+        />
+        <FiltroDropdown
+          multi
+          compacto
+          icone={CircleDot}
+          opcoes={SITUACOES}
+          valores={situacao}
+          onChange={setSituacao}
+          rotuloTodos="Ativos e inativos"
+          rotuloTodosCurto="Situação"
+          title="Filtrar por situação"
+          className="w-auto shrink-0 sm:w-[170px]"
+        />
+      </div>
+    ),
+    acao: podeCriar ? (
+      <Button
+        className="shrink-0 px-2.5 sm:px-4"
+        title="Nova pessoa da equipe"
+        onClick={() => setForm({ aberto: true, item: null })}
+      >
+        <Plus className="h-4 w-4" />
+        <span className="hidden sm:inline">Novo</span>
+      </Button>
+    ) : null,
+  }, [busca, funcoes, situacao, opcoesFuncao, podeCriar]);
+
+  const ordProps = {
+    ordem,
+    dicas: DICAS,
+    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
+  };
+
+  return (
+    <div className="space-y-4">
+      {isLoading ? (
+        <div className="flex min-h-[30vh] items-center justify-center">
+          <div className="h-6 w-6 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        </div>
+      ) : lista.length === 0 ? (
+        // Lista cheia com filtro que não acha ninguém não é "equipe vazia":
+        // dizer o contrário convida a cadastrar de novo quem já existe.
+        <Vazio
+          icone={Users2}
+          titulo={todos?.length ? 'Nenhuma pessoa com esses filtros' : 'Nenhuma pessoa na equipe'}
+          descricao={todos?.length
+            ? 'Ajuste a busca, a função ou a situação lá em cima para ver o resto da equipe.'
+            : 'Garçom, bartender, copeiro, maître: quem trabalha no evento e não precisa de login no sistema. É daqui que sai a escala e, depois, o custo de staff.'}
+          acao={podeCriar && !todos?.length ? (
+            <Button onClick={() => setForm({ aberto: true, item: null })}>
+              <Plus className="mr-1.5 h-4 w-4" /> Cadastrar
+            </Button>
+          ) : null}
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-border">
+          {/* No celular ficam Nome e Contato; o resto sai da tabela. */}
+          <table className="w-full text-[13.5px] sm:min-w-[720px]">
+            <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
+              <tr>
+                {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" cls="hidden sm:table-cell" {...ordProps} />}
+                <ThOrd campo="nome"    label="Nome" {...ordProps} />
+                <ThOrd campo="funcoes" label="O que faz" cls="hidden sm:table-cell" {...ordProps} />
+                <ThOrd campo="contato" label="Contato" {...ordProps} />
+                <ThOrd campo="diaria"  label="Diária" cls="hidden sm:table-cell" {...ordProps} />
+                {podeEditar && <th className="px-4 py-2.5" />}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {lista.map((p) => {
+                const wa = linkWhatsapp(p.telefone);
+                return (
+                  <tr key={p.id} className={p.ativo ? undefined : 'opacity-50'}>
+                    {mostrarBuffet && (
+                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground sm:table-cell">
+                        {nomeDoBuffet(p.empresa_id)}
+                      </td>
+                    )}
+                    <td className="px-2 py-2.5 sm:px-4">
+                      <span className="block max-w-[130px] truncate font-medium text-foreground sm:max-w-[240px]">
+                        {nomeInteiro(p)}
+                      </span>
+                      {/* No celular as funções e o aviso de inativo entram aqui
+                          embaixo do nome: a coluna própria delas sai da tela. */}
+                      <div className="flex max-w-[130px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground sm:max-w-none">
+                        <span className="truncate sm:hidden">{(p.funcoes ?? []).join(', ')}</span>
+                        {!p.ativo && (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-600">
+                            <AlertTriangle className="h-3 w-3" /> inativo
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="hidden px-4 py-2.5 sm:table-cell">
+                      <div className="flex flex-wrap gap-1">
+                        {(p.funcoes ?? []).map((f) => (
+                          <span key={f} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">
+                            {f}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4">
+                      {p.telefone ? (
+                        <span className="flex items-center gap-1.5 whitespace-nowrap">
+                          <span className="block max-w-[110px] truncate sm:max-w-none">{mascaraTelefone(p.telefone)}</span>
+                          {wa && (
+                            <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
+                               className="text-emerald-600 hover:text-emerald-700">
+                              <MessageCircle className="h-3.5 w-3.5" />
+                            </a>
+                          )}
+                        </span>
+                      ) : <span className="text-muted-foreground">Sem telefone</span>}
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
+                      {p.diaria != null ? formatBRL(p.diaria) : ''}
+                    </td>
+                    {podeEditar && (
+                      <td className="px-1 py-2.5 sm:px-4">
+                        <div className="flex justify-end gap-0.5 sm:gap-1">
+                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                            title="Editar" onClick={() => setForm({ aberto: true, item: p })}>
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                            title="Excluir" onClick={() => setExcluir(p)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <EquipeForm
+        aberto={form.aberto}
+        pessoa={form.item}
+        onFechar={() => setForm({ aberto: false, item: null })}
+      />
+
+      <ConfirmDialog
+        open={!!excluir}
+        title="Excluir pessoa da equipe"
+        description={`Excluir "${excluir ? nomeInteiro(excluir) : ''}"? Se ela já trabalhou em eventos, prefira marcar como inativa: assim o histórico fica de pé.`}
+        confirmLabel="Excluir"
+        onOpenChange={(v) => !v && setExcluir(null)}
+        onConfirm={async () => {
+          if (!excluir) return;
+          try {
+            await excluirPessoaEquipe(excluir.id);
+            qc.invalidateQueries({ queryKey: ['crm', 'equipe'] });
+            toast.success('Cadastro excluído.');
+          } catch (e) {
+            // A mensagem do banco diz o motivo de verdade; o texto fixo dizia
+            // 'já está ligada a outros registros' mesmo quando era outra coisa.
+            toast.error('Não foi possível excluir', { description: (e as Error).message });
+          } finally {
+            setExcluir(null);
+          }
+        }}
+      />
+    </div>
+  );
+}

@@ -35,6 +35,7 @@ const FunilPage = lazy(() => import("./pages/crm/FunilPage"));
 const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
 const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
+const EquipePage = lazy(() => import("./pages/crm/EquipePage"));
 const RedefinirSenhaPage = lazy(() => import("./pages/RedefinirSenhaPage"));
 const SemAcessoPage = lazy(() => import("./pages/SemAcessoPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -194,6 +195,7 @@ export function AppRoutes() {
             <Route path="clientes/:id" element={<ClienteDetalhePage />} />
             <Route path="fornecedores" element={<FornecedoresPage modo="fornecedor" />} />
             <Route path="parceiros" element={<FornecedoresPage modo="parceiro" />} />
+            <Route path="equipe" element={<EquipePage />} />
           </Route>
           <Route path="/meu-progresso" element={<Inicio />} />
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />

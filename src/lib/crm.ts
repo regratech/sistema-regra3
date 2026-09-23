@@ -303,6 +303,92 @@ export interface Interacao {
   criado_em: string;
 }
 
+/**
+ * Pessoa da equipe de evento do buffet.
+ *
+ * Quase nunca tem login: é garçom, bartender, copeiro. E faz MAIS DE UMA
+ * função (o mesmo moço é bartender no casamento e garçom na degustação), daí
+ * `funcoes` ser uma lista.
+ */
+export interface PessoaEquipe {
+  id: string;
+  empresa_id: string;
+  nome: string;
+  sobrenome: string | null;
+  /** E.164, como todo telefone do sistema. */
+  telefone: string | null;
+  email: string | null;
+  funcoes: string[];
+  /** Quanto recebe por evento. */
+  diaria: number | null;
+  observacoes: string | null;
+  ativo: boolean;
+  criado_em: string;
+  atualizado_em: string;
+}
+
+/** Nome e sobrenome numa linha só, para a lista e para os avisos. */
+export const nomeInteiro = (p: Pick<PessoaEquipe, 'nome' | 'sobrenome'>): string =>
+  [p.nome, p.sobrenome].filter(Boolean).join(' ');
+
+const semAcento = (s: string) =>
+  s.trim().toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
+
+/**
+ * A grafia OFICIAL de uma função, quando ela é uma das sugeridas.
+ *
+ * O campo é livre de propósito, mas "garcom" digitado à mão e "Garçom" da
+ * lista são a mesma função: sem juntar as duas, o filtro por função deixaria
+ * gente de fora da escala sem ninguém perceber. O que não está na lista é
+ * gravado como veio, só sem espaço sobrando.
+ */
+export const funcaoCanonica = (funcao: string): string =>
+  FUNCOES_EQUIPE.find((f) => semAcento(f) === semAcento(funcao)) ?? funcao.trim();
+
+/** Tira repetição ignorando acento e caixa, mantendo a ordem de quem escolheu. */
+export function funcoesLimpas(funcoes: string[]): string[] {
+  const vistas = new Set<string>();
+  const saida: string[] = [];
+  for (const bruta of funcoes) {
+    const f = funcaoCanonica(bruta);
+    if (!f || vistas.has(semAcento(f))) continue;
+    vistas.add(semAcento(f));
+    saida.push(f);
+  }
+  return saida;
+}
+
+/**
+ * O que a lista da Equipe mostra depois dos filtros da barra.
+ *
+ * Lista de filtro VAZIA quer dizer "mostra tudo" (é a regra do FiltroDropdown
+ * no app inteiro). Uma função marcada basta: quem é bartender E garçom aparece
+ * nas duas. A busca ignora acento e caixa, e procura no nome, no telefone, no
+ * e-mail e nas funções.
+ */
+export function filtrarEquipe(
+  pessoas: PessoaEquipe[],
+  filtro: { busca?: string; funcoes?: string[]; situacao?: string[] },
+): PessoaEquipe[] {
+  const b = semAcento(filtro.busca ?? '');
+  // Telefone é procurado por DÍGITO: a lista mostra "(31) 99102-0304" e o
+  // banco guarda "+5531991020304". Quem digita o número como vê na tela não
+  // encontrava ninguém.
+  const digitos = (filtro.busca ?? '').replace(/\D/g, '');
+  const escolhidas = (filtro.funcoes ?? []).map(semAcento);
+  const situacao = filtro.situacao ?? [];
+
+  return pessoas
+    .filter((p) => situacao.length === 0 || situacao.includes(p.ativo ? 'ativo' : 'inativo'))
+    // Uma função marcada basta, e "garcom" casa com "Garçom".
+    .filter((p) => escolhidas.length === 0
+      || (p.funcoes ?? []).some((f) => escolhidas.includes(semAcento(f))))
+    .filter((p) => !b
+      || (digitos.length >= 3 && (p.telefone ?? '').replace(/\D/g, '').includes(digitos))
+      || [nomeInteiro(p), p.telefone, p.email, (p.funcoes ?? []).join(' ')]
+        .some((v) => v && semAcento(String(v)).includes(b)));
+}
+
 export interface TipoEvento {
   id: string;
   nome: string;
@@ -362,6 +448,18 @@ export const RESTRICOES_COMUNS = [
   'Glúten', 'Lactose', 'Frutos do mar', 'Peixe', 'Amendoim', 'Castanhas',
   'Ovo', 'Soja', 'Corante artificial', 'Pimenta',
   'Vegetariano', 'Vegano', 'Diabetes / sem açúcar', 'Kosher', 'Halal',
+];
+
+/**
+ * Sugestões do que a pessoa da equipe faz. É lista LIVRE: cada buffet tem os
+ * seus nomes, e ficar sem cadastrar alguém porque a função não estava na lista
+ * seria pior do que a lista ficar variada.
+ */
+export const FUNCOES_EQUIPE = [
+  'Garçom', 'Bartender', 'Copeiro', 'Maître', 'Cozinheiro', 'Chef',
+  'Confeiteiro', 'Auxiliar de cozinha', 'Churrasqueiro', 'Recepção',
+  'Coordenador', 'Apoio', 'Limpeza', 'Motorista', 'Segurança', 'DJ',
+  'Manobrista', 'Fotógrafo',
 ];
 
 /** Sugestões de tipo de serviço — o time pode digitar outro. */

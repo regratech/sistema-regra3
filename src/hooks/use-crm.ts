@@ -79,6 +79,17 @@ export function useDocumentos(dono: DonoDocumento | undefined) {
   });
 }
 
+/** A equipe de evento do buffet (garçom, bartender...), com ou sem login. */
+export function useEquipe() {
+  const { empresaId } = useCrm();
+  const { empresaFiltro } = useEscopo();
+  return useQuery({
+    queryKey: ['crm', 'equipe', empresaFiltro ?? 'todos'],
+    enabled: !!empresaId,
+    queryFn: () => store.listarEquipe(empresaFiltro),
+  });
+}
+
 export function useLeads() {
   const { empresaId } = useCrm();
   const { empresaFiltro } = useEscopo();

@@ -70,7 +70,7 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   {
     key: 'crm',
     label: 'CRM',
-    descricao: 'Funil de leads, clientes, fornecedores e parceiros.',
+    descricao: 'Funil de leads, clientes, fornecedores, parceiros e equipe de evento.',
     rota: '/crm',
   },
   {

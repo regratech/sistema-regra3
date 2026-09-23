@@ -11,7 +11,7 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -47,7 +47,7 @@ const NAV: Entrada[] = [
       { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
-  // As quatro telas do CRM viraram submenu. Elas eram abas dentro da página, e
+  // As telas do CRM viraram submenu. Elas eram abas dentro da página, e
   // aba é navegação escondida: quem estava em Operações não via que existia um
   // funil. No menu elas aparecem junto com o resto do sistema.
   {
@@ -58,6 +58,9 @@ const NAV: Entrada[] = [
       { label: 'Clientes',     href: '/crm/clientes',     icon: Users,        feature: 'crm' },
       { label: 'Fornecedores', href: '/crm/fornecedores', icon: Truck,        feature: 'crm' },
       { label: 'Parceiros',    href: '/crm/parceiros',    icon: Handshake,    feature: 'crm' },
+      // A equipe DE EVENTO (garçom, bartender): quase nunca tem login, então
+      // não é a mesma lista de 'Minha equipe', que é quem acessa o sistema.
+      { label: 'Equipe',       href: '/crm/equipe',       icon: Users2,       feature: 'crm' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel

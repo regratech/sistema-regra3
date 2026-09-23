@@ -6,7 +6,7 @@ import { v4 } from './uuid';
 import type {
   Cliente, ClienteContato, Fornecedor,
   Interacao, Lead, TipoEvento, TipoFornecedor, EtapaFunil, UsuarioCrm, Buffet,
-  DocumentoCrm, DonoDocumento, EtapaDoLead, LeadFicha, FichaDaColeta,
+  DocumentoCrm, DonoDocumento, EtapaDoLead, LeadFicha, FichaDaColeta, PessoaEquipe,
 } from './crm';
 
 /** Cria (na primeira vez) e devolve a empresa do usuário logado. */
@@ -301,6 +301,31 @@ export async function moverLead(
   const patch: Record<string, unknown> = { etapa_funil: etapa };
   patch.motivo_perda = etapa === 'perdido' ? (motivoPerda ?? null) : null;
   const { error } = await db().from('fato_lead').update(patch).eq('id', id);
+  if (error) throw error;
+}
+
+// ── Equipe de evento (com ou sem login) ───────────────────────────────────
+
+export async function listarEquipe(empresaFiltro?: string | null): Promise<PessoaEquipe[]> {
+  const { data, error } = await porEmpresa(
+    db().from('crm_equipe').select('*'), empresaFiltro,
+  ).order('nome');
+  if (error) throw error;
+  return (data ?? []) as PessoaEquipe[];
+}
+
+export async function salvarPessoaEquipe(
+  payload: Partial<PessoaEquipe> & { empresa_id: string; nome: string },
+): Promise<void> {
+  const q = db().from('crm_equipe');
+  const { error } = payload.id
+    ? await q.update(payload).eq('id', payload.id)
+    : await q.insert(payload);
+  if (error) throw error;
+}
+
+export async function excluirPessoaEquipe(id: string): Promise<void> {
+  const { error } = await db().from('crm_equipe').delete().eq('id', id);
   if (error) throw error;
 }
 
