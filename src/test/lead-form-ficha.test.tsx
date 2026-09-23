@@ -80,7 +80,8 @@ const lead: Lead = {
 /** A ficha completa como o banco devolve (o que a trava exige). */
 const fichaCompleta = {
   lead_id: 'lead-1', empresa_id: 'emp-1',
-  hora_inicio: '19:30:00', hora_fim: null, cidade: 'Campinas', endereco: null,
+  hora_inicio: '19:30:00', hora_fim: null, cidade: 'Campinas',
+  cep: null, logradouro: null, numero: null, complemento: null, bairro: null, uf: null,
   empresa_solicitante: null, briefing: null, publico: null, tema: 'Boho', verba: null,
   gastronomia: null, restricoes: [], restricoes_obs: null, tipo_servico: ['Empratado'],
   tipo_servico_obs: null, bebidas: [], bebidas_obs: null, outros_servicos: null,
@@ -147,10 +148,15 @@ describe('LeadForm: a ficha em abas', () => {
   it('a aba Evento traz os campos que faltavam no negócio', () => {
     abrir(lead);
     fireEvent.click(screen.getByRole('button', { name: 'Evento' }));
-    expect(screen.getByText('Cidade')).toBeInTheDocument();
     expect(screen.getByText('Horário de início')).toBeInTheDocument();
     expect(screen.getByText('Horário de término')).toBeInTheDocument();
-    expect(screen.getByText('Endereço')).toBeInTheDocument();
+    // O CEP vem ANTES do endereço e é ele que preenche o resto.
+    expect(screen.getByText('CEP')).toBeInTheDocument();
+    expect(screen.getByText('Logradouro')).toBeInTheDocument();
+    expect(screen.getByText('Número')).toBeInTheDocument();
+    expect(screen.getByText('Bairro')).toBeInTheDocument();
+    expect(screen.getByText('Cidade')).toBeInTheDocument();
+    expect(screen.getByText('UF')).toBeInTheDocument();
   });
 });
 

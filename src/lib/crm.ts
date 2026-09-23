@@ -184,8 +184,15 @@ export interface LeadFicha {
   // Evento
   hora_inicio: string | null;
   hora_fim: string | null;
+  // Endereço do evento, estruturado como o do cliente: o CEP preenche
+  // logradouro, bairro, cidade e UF, e sobra só o número para digitar.
+  cep: string | null;
+  logradouro: string | null;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
   cidade: string | null;
-  endereco: string | null;
+  uf: string | null;
   empresa_solicitante: string | null;
   // Briefing
   briefing: string | null;

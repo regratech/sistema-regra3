@@ -263,7 +263,9 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
             <label className={label}>Valor da proposta (R$)</label>
             <Input className={campo} type="number" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 25000,00" />
           </div>
-          <div>
+          {/* Linha inteira: com o CEP na frente, o local dividindo a coluna com
+              outro campo deixava um punhado de pixels para o nome do espaço. */}
+          <div className="sm:col-span-2">
             <label className={label}>Local do evento</label>
             <LocalInput value={local} onChange={setLocal} maxLength={160} />
           </div>

@@ -12,7 +12,7 @@
 //
 // As perguntas de apoio da planilha ("Tem algum tema específico?…") viraram o
 // "i" de cada campo, que é o padrão do sistema para texto explicativo.
-import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
@@ -20,14 +20,14 @@ import { ptBR } from 'date-fns/locale';
 import { Briefcase, CalendarDays, ClipboardList, Lock, Sofa } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Abas, AreaTexto, Campo, Grade, ListaChips, Secao, Selecao, Texto } from './Campos';
+import { Abas, AreaTexto, Campo, CampoCep, Grade, ListaChips, Secao, Selecao, Texto } from './Campos';
 import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 import { useClientes, useCrm, useFicha, useTiposEvento, useUsuarios } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarCliente, salvarFicha, salvarLead } from '@/lib/crm-store';
 import {
   BEBIDAS_COMUNS, CANAIS_PROPOSTA, ETAPAS_FUNIL, MOTIVOS_PERDA, ORIGENS, RESTRICOES_COMUNS,
-  TIPOS_SERVICO, coletaFaltando, etapaExigeColeta, mascaraTelefone, telefoneValidoOuVazio,
+  TIPOS_SERVICO, UFS, coletaFaltando, etapaExigeColeta, mascaraTelefone, telefoneValidoOuVazio,
   type EtapaFunil, type Lead, type LeadFicha,
 } from '@/lib/crm';
 import { abaDoCampo, type AbaLead } from './abas-do-negocio';
@@ -67,7 +67,8 @@ type FormState = {
 
 /** A ficha na tela: tudo texto, porque campo vazio não é zero nem nulo. */
 type FichaState = {
-  hora_inicio: string; hora_fim: string; cidade: string; endereco: string;
+  hora_inicio: string; hora_fim: string; cidade: string;
+  cep: string; logradouro: string; numero: string; complemento: string; bairro: string; uf: string;
   empresa_solicitante: string;
   briefing: string; publico: string; tema: string; verba: string; gastronomia: string;
   restricoes: string[]; restricoes_obs: string;
@@ -93,7 +94,8 @@ const vazio = (): FormState => ({
 });
 
 const fichaVazia = (): FichaState => ({
-  hora_inicio: '', hora_fim: '', cidade: '', endereco: '', empresa_solicitante: '',
+  hora_inicio: '', hora_fim: '', cidade: '',
+  cep: '', logradouro: '', numero: '', complemento: '', bairro: '', uf: '', empresa_solicitante: '',
   briefing: '', publico: '', tema: '', verba: '', gastronomia: '',
   restricoes: [], restricoes_obs: '', tipo_servico: [], tipo_servico_obs: '',
   bebidas: [], bebidas_obs: '', outros_servicos: '',
@@ -112,7 +114,9 @@ const daFicha = (f: LeadFicha | null | undefined): FichaState => {
   const n = (v: number | null) => (v == null ? '' : String(v));
   return {
     hora_inicio: horaCurta(f.hora_inicio), hora_fim: horaCurta(f.hora_fim),
-    cidade: t(f.cidade), endereco: t(f.endereco), empresa_solicitante: t(f.empresa_solicitante),
+    cidade: t(f.cidade), cep: t(f.cep), logradouro: t(f.logradouro), numero: t(f.numero),
+    complemento: t(f.complemento), bairro: t(f.bairro), uf: t(f.uf),
+    empresa_solicitante: t(f.empresa_solicitante),
     briefing: t(f.briefing), publico: t(f.publico), tema: t(f.tema), verba: t(f.verba),
     gastronomia: t(f.gastronomia),
     restricoes: f.restricoes ?? [], restricoes_obs: t(f.restricoes_obs),
@@ -172,6 +176,8 @@ export default function LeadForm({
   // no primeiro contato ninguém sai do negócio para abrir o cadastro.
   const [contato, setContato] = useState({ email: '', telefone: '', origem: '' });
   const [salvando, setSalvando] = useState(false);
+  // O CEP preenche a rua e joga o cursor no número, que é o que ele não sabe.
+  const refNumero = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!aberto) return;
@@ -376,7 +382,12 @@ export default function LeadForm({
         hora_inicio: horaCompleta(fc.hora_inicio) ? fc.hora_inicio : null,
         hora_fim: horaCompleta(fc.hora_fim) ? fc.hora_fim : null,
         cidade: txt(fc.cidade),
-        endereco: txt(fc.endereco),
+        cep: txt(fc.cep),
+        logradouro: txt(fc.logradouro),
+        numero: txt(fc.numero),
+        complemento: txt(fc.complemento),
+        bairro: txt(fc.bairro),
+        uf: txt(fc.uf),
         empresa_solicitante: txt(fc.empresa_solicitante),
         briefing: txt(fc.briefing),
         publico: txt(fc.publico),
@@ -615,15 +626,55 @@ export default function LeadForm({
                   <Campo label="Horário de término">
                     <CampoHora value={fc.hora_fim} onChange={(v) => setFicha('hora_fim', v)} placeholder="Ex.: 23:00" />
                   </Campo>
-                  <Campo label="Cidade" className="col-span-2">
+                  {/* O CEP vem ANTES do endereço e preenche o resto: o time
+                      digita oito dígitos e o número, e não a rua inteira. */}
+                  <Campo label="CEP" dica="Preenche o endereço do evento sozinho">
+                    <CampoCep
+                      value={fc.cep}
+                      onChange={(v) => setFicha('cep', v)}
+                      aoPreencher={() => refNumero.current?.focus()}
+                      onEndereco={(end) =>
+                        setFc((a) => ({
+                          ...a,
+                          logradouro: end.logradouro || a.logradouro,
+                          bairro: end.bairro || a.bairro,
+                          cidade: end.cidade || a.cidade,
+                          uf: end.uf || a.uf,
+                        }))
+                      }
+                    />
+                  </Campo>
+                  <Campo label="Número">
+                    <Texto
+                      ref={refNumero}
+                      value={fc.numero}
+                      inputMode="numeric"
+                      onChange={(e) => setFicha('numero', e.target.value)}
+                    />
+                  </Campo>
+                  <Campo label="Logradouro" dica="Rua, avenida ou estrada do local do evento" className="col-span-2">
+                    <Texto value={fc.logradouro} onChange={(e) => setFicha('logradouro', e.target.value)} />
+                  </Campo>
+                  <Campo label="Complemento" dica="Salão 2, bloco B, ponto de referência">
+                    <Texto value={fc.complemento} onChange={(e) => setFicha('complemento', e.target.value)} />
+                  </Campo>
+                  <Campo label="Bairro">
+                    <Texto value={fc.bairro} onChange={(e) => setFicha('bairro', e.target.value)} />
+                  </Campo>
+                  <Campo label="Cidade">
                     <Texto
                       value={fc.cidade}
                       placeholder="Ex.: Campinas"
                       onChange={(e) => setFicha('cidade', e.target.value)}
                     />
                   </Campo>
-                  <Campo label="Endereço" dica="Rua, número e ponto de referência do local do evento" className="col-span-2">
-                    <Texto value={fc.endereco} onChange={(e) => setFicha('endereco', e.target.value)} />
+                  <Campo label="UF">
+                    <Selecao
+                      value={fc.uf}
+                      onChange={(v) => setFicha('uf', v)}
+                      vazio="Sem UF"
+                      options={UFS.map((u) => ({ value: u, label: u }))}
+                    />
                   </Campo>
                 </Grade>
                 {f.data_desejada && (

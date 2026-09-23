@@ -191,11 +191,16 @@ export function CampoCep({
   const ultimo = React.useRef('');
 
   const digitar = async (bruto: string) => {
-    onChange(bruto);
+    // Sobe já com a máscara: a tela mostrava "13015-100" e o formulário
+    // guardava o que foi digitado ("CEP 13015100", por exemplo), que ia
+    // assim mesmo para a coluna de CEP do banco.
+    onChange(mascaraCep(bruto));
     setAviso(null);
 
     const d = soDigitos(bruto);
-    if (d.length !== 8 || d === ultimo.current) return;
+    // Apagou um dígito: solta o freio, senão redigitar o MESMO CEP não busca.
+    if (d.length < 8) { ultimo.current = ''; return; }
+    if (d === ultimo.current) return;
     ultimo.current = d;
 
     setBuscando(true);
@@ -207,9 +212,15 @@ export function CampoCep({
         aoPreencher?.();
       } else {
         setAviso('CEP não encontrado');
+        // CEP errado corrigido para o mesmo número não acontece; mas CEP
+        // inexistente hoje pode existir amanhã, e o freio não pode ser eterno.
+        ultimo.current = '';
       }
     } catch {
       setAviso('Não foi possível consultar o CEP agora');
+      // Falhou a rede: sem soltar o freio, redigitar o MESMO CEP não tentava
+      // de novo e a pessoa precisava mudar um dígito e voltar para insistir.
+      ultimo.current = '';
     } finally {
       setBuscando(false);
     }
@@ -220,6 +231,7 @@ export function CampoCep({
       <div className="relative">
         <input
           value={mascaraCep(value)}
+          aria-label="CEP"
           onChange={(e) => digitar(e.target.value)}
           inputMode="numeric"
           placeholder="00000-000"

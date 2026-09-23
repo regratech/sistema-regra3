@@ -1,12 +1,16 @@
-// Local do evento: texto livre com um atalho de endereço por CEP.
+// Local do evento: CEP na frente e texto livre do lado.
 //
-// O campo continua sendo texto livre — em buffet, metade dos eventos acontece
-// em "Casa da Dona Marta" ou "Chácara do tio", que não têm CEP e não podem ser
-// bloqueados por um formulário de endereço.
+// O texto continua livre — em buffet, metade dos eventos acontece em "Casa da
+// Dona Marta" ou "Chácara do tio", que não têm CEP e não podem ser bloqueados
+// por um formulário de endereço.
 //
-// O ícone ao lado abre o atalho para o outro caso: evento em salão/endereço,
-// onde digitar CEP + número e receber a rua pronta é muito mais rápido (e mais
-// confiável) do que escrever tudo à mão.
+// O CEP ficava escondido atrás do ícone, e quem não conhecia o ícone digitava
+// o endereço inteiro à mão. Agora ele é o primeiro campo: digitou os oito
+// dígitos, a rua, o bairro e a cidade entram na linha sozinhos, depois do nome
+// do espaço que já estiver escrito.
+//
+// O ícone ao lado continua abrindo o formulário completo, para quando o evento
+// precisa de número e complemento.
 import * as React from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -56,15 +60,94 @@ export default function LocalInput({
   const [aviso, setAviso] = React.useState<string | null>(null);
   const refNumero = React.useRef<HTMLInputElement>(null);
   const ultimoCep = React.useRef('');
+  // O CEP da linha (fora do diálogo) tem estado próprio: ele não é gravado,
+  // serve para buscar o endereço e completar o texto do local.
+  const [cepLinha, setCepLinha] = React.useState('');
+  const [buscandoLinha, setBuscandoLinha] = React.useState(false);
+  const [avisoLinha, setAvisoLinha] = React.useState<string | null>(null);
+  const ultimoCepLinha = React.useRef('');
+  /**
+   * O valor ATUAL do campo, espelhado numa ref.
+   *
+   * A busca do CEP é assíncrona: lendo `value` direto, o que chegasse ao fim
+   * da consulta seria o texto de quando a tecla foi digitada — e o nome do
+   * espaço escrito ENQUANTO o CEP carregava seria apagado pela resposta.
+   */
+  const valorRef = React.useRef(value);
+  valorRef.current = value;
+  /** O trecho que o último CEP acrescentou: corrigir o CEP TROCA esse pedaço,
+   *  em vez de empilhar dois endereços na mesma linha. */
+  const trechoDoCep = React.useRef('');
+
+  /** O texto sem o endereço que o CEP anterior colou no fim. */
+  const semOCepAnterior = (texto: string) => {
+    const atual = texto.trim();
+    if (!trechoDoCep.current || !atual.endsWith(trechoDoCep.current)) return atual;
+    return atual.slice(0, atual.length - trechoDoCep.current.length).replace(/,\s*$/, '').trim();
+  };
 
   const set = <K extends keyof Endereco>(k: K, v: Endereco[K]) =>
     setE((atual) => ({ ...atual, [k]: v }));
 
+  /**
+   * CEP digitado na linha: busca sozinho nos oito dígitos e ACRESCENTA o
+   * endereço ao que já está escrito, em vez de apagar. O nome do espaço
+   * ("Chácara do tio") é o que o buffet reconhece; o endereço vem depois dele.
+   */
+  const digitarCepLinha = async (bruto: string) => {
+    setCepLinha(mascaraCep(bruto));
+    setAvisoLinha(null);
+
+    const d = soDigitos(bruto);
+    // Apagou um dígito: solta o freio, senão redigitar o MESMO CEP não busca.
+    if (d.length < 8) { ultimoCepLinha.current = ''; return; }
+    if (d === ultimoCepLinha.current) return;
+    ultimoCepLinha.current = d;
+
+    setBuscandoLinha(true);
+    try {
+      const end = await buscarCep(d);
+      if (!end) {
+        setAvisoLinha('CEP não encontrado');
+        ultimoCepLinha.current = '';
+        return;
+      }
+      const endereco = montarEndereco({
+        ...vazio(), logradouro: end.logradouro, bairro: end.bairro,
+        cidade: end.cidade, uf: end.uf, cep: mascaraCep(d),
+      });
+      // Tira o endereço do CEP anterior antes de pôr o novo: corrigir um CEP
+      // digitado errado troca o endereço, não acrescenta o segundo.
+      const base = semOCepAnterior(valorRef.current);
+      if (base.includes(endereco)) return;   // já está escrito ali
+      const novo = base ? `${base}, ${endereco}` : endereco;
+      if (novo.length > maxLength) {
+        // Cortar no meio deixaria o CEP pela metade no fim da linha, e ninguém
+        // veria: o campo é estreito e o fim do texto fica fora da vista.
+        setAvisoLinha('O endereço não cabe junto do nome do espaço. Use o ícone ao lado.');
+        return;
+      }
+      onChange(novo);
+      trechoDoCep.current = endereco;
+      // O mesmo CEP pode ser usado de novo (a pessoa limpou a linha, por
+      // exemplo); quem evita a duplicata é a conta acima, não o freio.
+      ultimoCepLinha.current = '';
+    } catch {
+      setAvisoLinha('Não foi possível consultar o CEP agora');
+      // Solta o freio: o mesmo CEP precisa poder ser tentado de novo.
+      ultimoCepLinha.current = '';
+    } finally {
+      setBuscandoLinha(false);
+    }
+  };
+
+  // O diálogo abre já com o CEP que a pessoa digitou na linha, e busca sozinho.
   const abrir = () => {
-    setE(vazio());
+    setE({ ...vazio(), cep: cepLinha });
     setAviso(null);
     ultimoCep.current = '';
     setAberto(true);
+    if (soDigitos(cepLinha).length === 8) void digitarCep(cepLinha);
   };
 
   /** Busca sozinho assim que os 8 dígitos entram — ninguém quer clicar "buscar". */
@@ -99,9 +182,17 @@ export default function LocalInput({
     }
   };
 
+  // O nome do espaço ("Chácara do tio") sobrevive ao endereço confirmado aqui:
+  // é por ele que o buffet reconhece o evento, e substituir a linha inteira o
+  // apagava logo depois de o CEP da linha tê-lo preservado.
   const usar = () => {
     const texto = montarEndereco({ ...e, cep: mascaraCep(e.cep) });
-    if (texto) onChange(texto.slice(0, maxLength));
+    if (texto) {
+      const base = semOCepAnterior(valorRef.current);
+      const novo = base && !base.includes(texto) ? `${base}, ${texto}` : texto;
+      onChange(novo.slice(0, maxLength));
+      trechoDoCep.current = texto;
+    }
     setAberto(false);
   };
 
@@ -111,27 +202,53 @@ export default function LocalInput({
 
   return (
     <>
-      <div className={cn('flex items-stretch gap-2', className)}>
-        <input
-          id={id}
-          value={value}
-          disabled={disabled}
-          maxLength={maxLength}
-          onChange={(ev) => onChange(ev.target.value)}
-          placeholder={placeholder ?? 'Salão, endereço ou "Casa da Dona Marta"'}
-          className={cn(campo, 'min-w-0 flex-1')}
-        />
-        <button
-          type="button"
-          onClick={abrir}
-          disabled={disabled}
-          title="Buscar endereço pelo CEP"
-          aria-label="Buscar endereço pelo CEP"
-          className="glass-input inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <MapPin className="h-4 w-4" />
-        </button>
+      {/* No celular o CEP fica em CIMA: lado a lado, sobravam 130px para o
+          nome do espaço e o texto sumia. No computador os dois cabem na
+          mesma linha. */}
+      <div className={cn('flex flex-col gap-2 sm:flex-row sm:items-stretch', className)}>
+        {/* O CEP vem ANTES do local: é ele que preenche o endereço. */}
+        <div className="relative w-full sm:w-[7.5rem] sm:shrink-0">
+          <input
+            value={cepLinha}
+            disabled={disabled}
+            inputMode="numeric"
+            onChange={(ev) => digitarCepLinha(ev.target.value)}
+            placeholder="CEP"
+            aria-label="CEP do local do evento"
+            title="Digite o CEP para completar o endereço"
+            className={cn(campo, 'pr-8')}
+          />
+          {buscandoLinha && (
+            <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
+          )}
+        </div>
+        <div className="flex min-w-0 flex-1 items-stretch gap-2">
+          {/* Nome próprio: com o CEP na frente, o rótulo do formulário passou a
+              apontar para ELE (o primeiro campo dentro do <label>), e este aqui
+              ficaria sem nome para o leitor de tela. */}
+          <input
+            id={id}
+            value={value}
+            disabled={disabled}
+            maxLength={maxLength}
+            aria-label="Local do evento"
+            onChange={(ev) => onChange(ev.target.value)}
+            placeholder={placeholder ?? 'Salão, endereço ou "Casa da Dona Marta"'}
+            className={cn(campo, 'min-w-0 flex-1')}
+          />
+          <button
+            type="button"
+            onClick={abrir}
+            disabled={disabled}
+            title="Endereço completo, com número e complemento"
+            aria-label="Endereço completo, com número e complemento"
+            className="glass-input inline-flex shrink-0 items-center justify-center rounded-lg px-2.5 text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <MapPin className="h-4 w-4" />
+          </button>
+        </div>
       </div>
+      {avisoLinha && <p className="mt-1 text-[11.5px] text-amber-600">{avisoLinha}</p>}
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-md">

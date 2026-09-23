@@ -203,17 +203,10 @@ export default function FornecedorForm({
                   <Texto type="email" value={f.email ?? ''} onChange={(e) => set('email', e.target.value)} />
                 </Campo>
 
-                <Campo label="Cidade">
-                  <Texto value={f.cidade ?? ''} onChange={(e) => set('cidade', e.target.value)} />
-                </Campo>
-                <Campo label="UF">
-                  <Selecao
-                    value={f.uf ?? ''}
-                    onChange={(v) => set('uf', v)}
-                    vazio="Sem UF"
-                    options={UFS.map((u) => ({ value: u, label: u }))}
-                  />
-                </Campo>
+                {/* O CEP é o PRIMEIRO campo do endereço, como no cadastro de
+                    cliente: ele preenche cidade, UF, bairro e logradouro. Antes
+                    vinha depois de Cidade e UF, e quem lia de cima para baixo
+                    digitava tudo à mão sem saber que não precisava. */}
                 <Campo label="CEP" dica="Preenche o endereço sozinho">
                   <CampoCep
                     value={f.cep ?? ''}
@@ -230,18 +223,29 @@ export default function FornecedorForm({
                     }
                   />
                 </Campo>
-                <Campo label="Bairro">
-                  <Texto value={f.bairro ?? ''} onChange={(e) => set('bairro', e.target.value)} />
-                </Campo>
-                <Campo label="Logradouro" className="col-span-2">
-                  <Texto value={f.logradouro ?? ''} onChange={(e) => set('logradouro', e.target.value)} />
-                </Campo>
                 <Campo label="Número">
                   <Texto
                     ref={refNumero}
                     value={f.numero ?? ''}
                     onChange={(e) => set('numero', e.target.value)}
                     inputMode="numeric"
+                  />
+                </Campo>
+                <Campo label="Logradouro" className="col-span-2">
+                  <Texto value={f.logradouro ?? ''} onChange={(e) => set('logradouro', e.target.value)} />
+                </Campo>
+                <Campo label="Bairro">
+                  <Texto value={f.bairro ?? ''} onChange={(e) => set('bairro', e.target.value)} />
+                </Campo>
+                <Campo label="Cidade">
+                  <Texto value={f.cidade ?? ''} onChange={(e) => set('cidade', e.target.value)} />
+                </Campo>
+                <Campo label="UF">
+                  <Selecao
+                    value={f.uf ?? ''}
+                    onChange={(v) => set('uf', v)}
+                    vazio="Sem UF"
+                    options={UFS.map((u) => ({ value: u, label: u }))}
                   />
                 </Campo>
               </Grade>
