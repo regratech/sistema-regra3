@@ -16,6 +16,7 @@ import CampoDinheiro from '@/components/CampoDinheiro';
 import { useCrm } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarPessoaEquipe } from '@/lib/crm-store';
+import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { FUNCOES_EQUIPE, funcoesLimpas, telefoneValidoOuVazio, type PessoaEquipe } from '@/lib/crm';
 
 type FormState = Partial<PessoaEquipe> & { nome: string; funcoes: string[]; ativo: boolean };
@@ -74,7 +75,8 @@ export default function EquipeForm({
         observacoes: f.observacoes?.trim() || null,
         ativo: f.ativo,
       });
-      qc.invalidateQueries({ queryKey: ['crm', 'equipe'] });
+      // A lista da equipe (['crm', 'equipe']) e as outras telas de pessoas.
+      invalidarPessoas(qc);
       toast.success(pessoa ? 'Cadastro atualizado.' : 'Pessoa cadastrada.');
       onFechar();
     } catch (e) {

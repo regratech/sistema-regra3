@@ -9,7 +9,7 @@
 //   . a migração e as funções dizem a mesma coisa que o módulo (chaves com tela,
 //     motivos do aviãozinho, frases de devolução, ordem das checagens);
 //   . a assinatura do webhook do Resend (Svix, segredo whsec_).
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -382,7 +382,19 @@ describe('migração 20260915100000 e funções', () => {
   };
 
   it('as chaves com tela do banco são as FUNCIONALIDADES com rota', () => {
-    const m = migracao.match(/function calendario\.funcionalidades_com_tela\(\)[\s\S]*?select array\[([^\]]*)\]/);
+    // Vale a definição da migração mais nova que redefine a função (a central
+    // de conversas, 20260930200000, acrescentou 'conversas'). O ROLLBACK- fica
+    // de fora: ele volta a lista antiga.
+    const definicao = /function calendario\.funcionalidades_com_tela\(\)[\s\S]*?select array\[([^\]]*)\]/;
+    const pasta = join(RAIZ, 'supabase/migrations');
+    const ultima = readdirSync(pasta)
+      .filter((f) => /^\d+_.*\.sql$/.test(f))
+      .sort()
+      .map((f) => ler(`supabase/migrations/${f}`))
+      .filter((t) => definicao.test(t))
+      .pop();
+    expect(ultima).toBeDefined();
+    const m = ultima!.match(definicao);
     expect(m).not.toBeNull();
     const doBanco = [...m![1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
     expect(doBanco).toEqual(FUNCIONALIDADES.filter((f) => f.rota !== null).map((f) => f.key).sort());

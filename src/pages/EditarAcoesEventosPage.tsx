@@ -9,14 +9,14 @@
 // TRAVA é a exceção: virar o cadeado alcança também as operações já abertas —
 // trava que não vale para o que já existe não protege o método.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
   getTipos, updateTipo, deleteTipo,
   getTemplates, getTemplateCountsPorTipo, addTemplate, updateTemplate, deleteTemplate,
-  propagarTravaDaOperacao,
+  propagarTravaDaOperacao, ehTipoDeDegustacao,
   renameBloco, deleteBloco, moverBloco, CORES_SUGERIDAS, COR_TIPO_PADRAO,
   type OperacaoTemplate,
 } from '@/lib/operacoes-store';
@@ -87,7 +87,13 @@ export default function EditarAcoesEventosPage() {
     queryKey: ['acao-colunas'], enabled: isAdmin, staleTime: 5 * 60_000, queryFn: () => listarColunas(),
   });
 
-  const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: isAdmin, queryFn: () => getTipos(false) });
+  const { data: todosOsTipos = [] } = useQuery({ queryKey: ['operacao-tipos'], enabled: isAdmin, queryFn: () => getTipos(false) });
+  // Os tipos de degustação não se editam aqui: o checklist deles é o pacote
+  // das Ações padrão do Calendário (Relacionamento), copiado pelo banco quando
+  // a operação nasce. Um padrão montado aqui nunca seria usado, e o banco não
+  // deixa excluir nem desativar esses tipos.
+  const tipos = useMemo(() => todosOsTipos.filter((x) => !ehTipoDeDegustacao(x.key)), [todosOsTipos]);
+  const temDegustacao = todosOsTipos.length > tipos.length;
   const { data: counts = {} } = useQuery({ queryKey: ['operacao-tpl-counts'], enabled: isAdmin, queryFn: getTemplateCountsPorTipo });
   const tipoAtivo = tipoSel || tipos[0]?.key || '';
   const { data: templatesServidor = SEM_TEMPLATES } = useQuery({
@@ -211,7 +217,7 @@ export default function EditarAcoesEventosPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -231,7 +237,7 @@ export default function EditarAcoesEventosPage() {
       .filter((c) => !c.sistema && colunaDeUmEvento(c));
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
+    <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         {/* Tipo de evento em foco + o que se pode fazer com ele */}
         <div className="flex flex-wrap items-center gap-2">
@@ -316,6 +322,17 @@ export default function EditarAcoesEventosPage() {
           )}
         </div>
       </BarraFixa>
+
+      {/* Os tipos de degustação saíram do seletor acima: esta linha diz onde
+          o checklist deles mora, para o admin não procurar em vão. */}
+      {temDegustacao && (
+        <p className="mb-4 flex flex-wrap items-center gap-x-1.5 text-[12.5px] text-muted-foreground">
+          O checklist das degustações se edita em Ações padrão do Calendário (Relacionamento), na tela
+          <Link to="/gerenciar-eventos" className="font-semibold text-primary hover:underline">
+            Editar ações de vendas
+          </Link>
+        </p>
+      )}
 
       {tipoObj && (
         <div className="animate-fade-in space-y-4">

@@ -20,7 +20,7 @@ Todos os interessados entram no sistema por um funil único, independente do can
 
 ## Funil de vendas visual (kanban)
 
-- Etapas padrão (configuráveis): **Novo lead → Qualificado → Visita/Degustação → Proposta enviada → Negociação → Fechado / Perdido**.
+- Etapas (iguais para todos os buffets desde 27/09/2026, porque é o método e é o que a IA segue): **Novo lead → Cardápio e orçamento → Qualificado → Degustação ou visita → Negociação → Fechado / Perdido**. O preço vem antes da degustação: o cliente degusta o cardápio que já escolheu. Degustação ou visita é opcional (corporativo e encomenda pulam). A lista mora em `public.dim_etapa_funil`; cada buffet ajusta limites e cadência, não as etapas.
 - Cartão do lead mostra: data do evento, nº de convidados, valor da proposta, dias parado na etapa.
 - **Alerta de lead esquecido**: cartão muda de cor quando passa de X dias sem interação.
 - Histórico completo por lead: toda ligação, mensagem, visita e proposta registrada na linha do tempo.
@@ -74,7 +74,7 @@ O orçamento não é uma planilha à parte — ele **nasce da precificação rea
 
 ## Follow-up automatizado
 
-- **Cadências por etapa do funil**: ex. proposta enviada → lembrete interno ao vendedor em 2 dias → mensagem sugerida ao cliente em 4 dias → alerta de proposta vencendo em D-2.
+- **Cadências por etapa do funil**: ex. cardápio e orçamento enviado → lembrete interno ao vendedor em 2 dias → mensagem sugerida ao cliente em 4 dias → alerta de proposta vencendo em D-2.
 - Modelos de mensagem prontos (personalizáveis) para cada situação.
 - Retomada de leads frios: leads perdidos por "data indisponível" ou "vai decidir depois" voltam ao funil em data programada.
 

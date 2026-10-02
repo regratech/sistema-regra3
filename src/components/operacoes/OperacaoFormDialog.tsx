@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import {
   getTipos, empresaDoDono, getEquipeDoBuffet, criarOperacao, updateOperacao,
-  COR_TIPO_PADRAO, type Operacao,
+  ehOperacaoDeDegustacao, ehTipoDeDegustacao,
+  COR_TIPO_PADRAO, type Operacao, type OperacaoInsert,
 } from '@/lib/operacoes-store';
 import ClientePicker from '@/components/crm/ClientePicker';
 import LocalInput from '@/components/LocalInput';
@@ -55,6 +56,14 @@ interface Props {
 
 export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffetId, inicial, onSalvo }: Props) {
   const editando = !!operacao;
+  /*
+    Operação de DEGUSTAÇÃO: nasce da agenda comercial, sem cliente, valor nem
+    negócio, e o dia é o da degustação (remarcar na agenda leva a operação
+    junto). As telas de Operações não abrem este formulário para ela; se um
+    caminho novo abrir, o cliente não é exigido, os campos de venda somem e a
+    data fica travada, para a operação não se desencontrar da agenda.
+  */
+  const ehDegustacao = editando && ehOperacaoDeDegustacao(operacao);
   const qc = useQueryClient();
   const { isAdmin } = useOperacoesEscopo();
   // Ao editar, o dono é o que a operação já tem; ao criar, o buffet em foco.
@@ -78,6 +87,10 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
   const [salvando, setSalvando] = useState(false);
 
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos-ativos'], enabled: open, queryFn: () => getTipos(true) });
+  // Na criação os tipos de degustação ficam de fora: a degustação nasce pela
+  // agenda, e a operação dela vem com o checklist do pacote do Calendário.
+  // Criada aqui, ela nasceria sem degustação e sem checklist.
+  const tiposParaCriar = tipos.filter((x) => !ehTipoDeDegustacao(x.key));
   // Buffet dono → empresa do CRM: é ela que diz de quem são os clientes.
   const { data: empresaId = null } = useQuery({
     queryKey: ['empresa-do-dono', donoId], enabled: open && !!donoId, queryFn: () => empresaDoDono(donoId),
@@ -118,12 +131,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
     if (!tipoKey) { toast.error('Escolha o tipo de evento'); return; }
     // Evento sem cliente não existe: é ele que liga a operação ao funil e ao
     // financeiro — sem cliente, o negócio não teria como nascer fechado no CRM.
-    if (!clienteId) { toast.error('Escolha o cliente do evento'); return; }
+    // A degustação é a exceção: os clientes dela estão na agenda.
+    if (!clienteId && !ehDegustacao) { toast.error('Escolha o cliente do evento'); return; }
     setSalvando(true);
     try {
       // `user_id` fica FORA daqui: ele é do cadastro, não da edição. Mandá-lo
       // no update transferiria a operação de buffet sem ninguém pedir.
-      const payload = {
+      const payload: Omit<OperacaoInsert, 'user_id'> = {
         name: name.trim(),
         event_date: eventDate,
         tipo_key: tipoKey,
@@ -137,7 +151,18 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         notes: notes.trim(),
       };
       let salva: Operacao;
-      if (editando) {
+      if (ehDegustacao) {
+        // Só o que é da execução. Data, cliente, negócio e valores ficam como
+        // o banco deixou: a data é a da degustação, e o resto ela não tem.
+        salva = await updateOperacao(operacao!.id, {
+          name: payload.name,
+          local_evento: payload.local_evento,
+          responsavel_usuario_id: payload.responsavel_usuario_id,
+          notes: payload.notes,
+        });
+        toast.success('Operação atualizada');
+        qc.invalidateQueries({ queryKey: ['operacao', operacao!.id] });
+      } else if (editando) {
         salva = await updateOperacao(operacao!.id, payload);
         toast.success('Operação atualizada');
         qc.invalidateQueries({ queryKey: ['operacao', operacao!.id] });
@@ -185,11 +210,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         <DialogHeader>
           <TituloComDica
             dica={
-              editando
-                ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
-                : inicial
-                  ? 'Dados trazidos do negócio fechado. Confira a data e escolha o tipo: é ele que define o checklist.'
-                  : 'O checklist do tipo escolhido é criado junto com a operação.'
+              ehDegustacao
+                ? 'Dia, hora e clientes da degustação se mudam na Agenda comercial. A operação acompanha sozinha.'
+                : editando
+                  ? 'Ajuste os dados do evento. Prazos em "dias antes" acompanham a nova data.'
+                  : inicial
+                    ? 'Dados trazidos do negócio fechado. Confira a data e escolha o tipo: é ele que define o checklist.'
+                    : 'O checklist do tipo escolhido é criado junto com a operação. Degustação não se cria aqui: ela nasce na Agenda comercial e já chega com o checklist do pacote.'
             }
           >
             {editando ? 'Editar evento' : 'Novo evento'}
@@ -201,7 +228,19 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
         <div className="-mx-1 -my-1 grid min-h-0 flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto p-1 pr-2 [scrollbar-width:thin] sm:grid-cols-2">
           <div>
             <label className={label}>Data do evento *</label>
-            <Input className={campo} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+            {ehDegustacao ? (
+              <p
+                className="glass-input flex h-9 cursor-not-allowed items-center gap-2 rounded-lg px-3 text-sm font-medium text-muted-foreground"
+                // A operação não sabe se a degustação já aconteceu: o texto vale
+                // antes e depois, sem mandar remarcar a que não se remarca mais.
+                title="A data é a da degustação e acompanha a Agenda comercial."
+              >
+                {eventDate ? eventDate.split('-').reverse().join('/') : ''}
+                <Lock className="ml-auto h-3 w-3 shrink-0" />
+              </p>
+            ) : (
+              <Input className={campo} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+            )}
           </div>
           <div>
             <label className={label}>Tipo de evento *</label>
@@ -221,7 +260,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
               </p>
             ) : (
               <TipoPicker
-                tipos={tipos}
+                tipos={tiposParaCriar}
                 value={tipoKey}
                 onChange={setTipoKey}
                 podeCriar={isAdmin}
@@ -234,35 +273,41 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
             <Input className={campo} value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Casamento Ana & Pedro" maxLength={120} />
           </div>
-          <div>
-            <label className={label}>Cliente *</label>
-            <ClientePicker
-              empresaId={empresaId}
-              value={clienteId}
-              nomeAtual={clienteNome}
-              onChange={(id, nome) => { setClienteId(id); setClienteNome(nome); }}
-              className="h-9"
-            />
-          </div>
-          <div>
-            <label className={label}>Título do negócio</label>
-            <Input className={campo} value={titulo} onChange={(e) => setTitulo(e.target.value)}
-              placeholder="Como o negócio é chamado internamente" maxLength={120} />
-          </div>
-          <div>
-            <label className={label}>Quantidade de convidados</label>
-            {/* Inteiro não negativo: meio convidado não existe. */}
-            <Input
-              className={campo} type="number" inputMode="numeric" min={0} step={1}
-              value={convidados}
-              onChange={(e) => setConvidados(e.target.value.replace(/\D/g, ''))}
-              placeholder="Ex.: 150"
-            />
-          </div>
-          <div>
-            <label className={label}>Valor da proposta (R$)</label>
-            <Input className={campo} type="number" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 25000,00" />
-          </div>
+          {/* Os campos da venda. A degustação não tem nenhum deles: os
+              clientes estão na agenda, e ela não tem valor nem convidados. */}
+          {!ehDegustacao && (
+            <>
+              <div>
+                <label className={label}>Cliente *</label>
+                <ClientePicker
+                  empresaId={empresaId}
+                  value={clienteId}
+                  nomeAtual={clienteNome}
+                  onChange={(id, nome) => { setClienteId(id); setClienteNome(nome); }}
+                  className="h-9"
+                />
+              </div>
+              <div>
+                <label className={label}>Título do negócio</label>
+                <Input className={campo} value={titulo} onChange={(e) => setTitulo(e.target.value)}
+                  placeholder="Como o negócio é chamado internamente" maxLength={120} />
+              </div>
+              <div>
+                <label className={label}>Quantidade de convidados</label>
+                {/* Inteiro não negativo: meio convidado não existe. */}
+                <Input
+                  className={campo} type="number" inputMode="numeric" min={0} step={1}
+                  value={convidados}
+                  onChange={(e) => setConvidados(e.target.value.replace(/\D/g, ''))}
+                  placeholder="Ex.: 150"
+                />
+              </div>
+              <div>
+                <label className={label}>Valor da proposta (R$)</label>
+                <Input className={campo} type="number" min={0} step="0.01" value={valor} onChange={(e) => setValor(e.target.value)} placeholder="Ex.: 25000,00" />
+              </div>
+            </>
+          )}
           {/* Linha inteira: com o CEP na frente, o local dividindo a coluna com
               outro campo deixava um punhado de pixels para o nome do espaço. */}
           <div className="sm:col-span-2">
@@ -271,7 +316,11 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
           </div>
           <div>
             <label className={label}>Responsável</label>
-            <ResponsavelPicker value={responsavel} pessoas={equipe} onChange={setResponsavel} className="h-9 w-full justify-between" />
+            <ResponsavelPicker
+              value={responsavel} pessoas={equipe} onChange={setResponsavel} className="h-9 w-full justify-between"
+              // O nome que a operação já traz vale só para o responsável que veio gravado.
+              nomeAtual={operacao && responsavel === operacao.responsavel_usuario_id ? operacao.responsible : null}
+            />
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Observações importantes</label>

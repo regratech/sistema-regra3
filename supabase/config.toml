@@ -33,3 +33,29 @@ verify_jwt = false
 # Com verify_jwt ligado o gateway recusaria o agendador e a fila nunca andaria.
 [functions.email-fila]
 verify_jwt = false
+
+# Link da agenda no celular (Comercial, Agenda). Quem busca é o aplicativo de
+# agenda do iPhone, do Google ou do Outlook, sem JWT e sem cabeçalho nenhum: a
+# porta é o token secreto no fim do endereço, que a função confere pelo hash
+# (RPC crm_agenda_feed_ler, só com a chave de serviço). Com verify_jwt ligado o
+# gateway recusaria toda busca e a agenda assinada nunca receberia nada.
+[functions.agenda-feed]
+verify_jwt = false
+
+# Central de conversas (Comercial, Conversas): a entrada do WhatsApp de cada
+# buffet. Quem chama é a Evolution API, sem JWT: a porta é o segredo de cada
+# instância no cabeçalho x-r3-segredo, conferido pelo hash guardado no banco. O
+# pg_cron (supabase/agendador/whatsapp.sql) também chama, sem JWT, com
+# WHATSAPP_FILA_SECRET no x-fila-secret. Com verify_jwt ligado o gateway
+# recusaria todo evento com 401, que a Evolution não repete: as mensagens se
+# perderiam.
+[functions.whatsapp-entrada]
+verify_jwt = false
+
+# O WhatsApp do buffet (conectar, QR, status, desconectar, apagar). O vigia de
+# 10 em 10 minutos vem do pg_cron sem JWT, com WHATSAPP_FILA_SECRET no
+# x-fila-secret; as ações da tela mandam o JWT e a própria função confere a
+# conta e o nível de conversas pela RPC whatsapp_meu_acesso. Com verify_jwt
+# ligado o gateway recusaria o vigia.
+[functions.whatsapp-instancia]
+verify_jwt = false

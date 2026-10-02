@@ -2,6 +2,10 @@
 // Obrigatório mesmo: nome e WhatsApp. Todo o resto está em abas, disponível
 // quando o gestor precisar — formulário longo obrigatório é o que faz o
 // cadastro nunca acontecer.
+//
+// O WhatsApp é chave única no buffet (decisão do dono de 28/09/2026): número
+// que já é de outro cliente não salva, e a tela mostra de quem é. Antes ela só
+// avisava e salvava duplicado. O CPF/CNPJ repetido continua só aviso.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -17,13 +21,21 @@ import DocumentoInput from '@/components/DocumentoInput';
 import { documentoValidoOuVazio } from '@/lib/documento';
 import { Abas, AreaTexto, Campo, CampoCep, Grade, ListaChips, Secao, Selecao, Texto } from './Campos';
 import Documentos from './Documentos';
-import { useCrm, useClientes, useFornecedores, useUsuarios } from '@/hooks/use-crm';
+import TelefoneJaEmUso from './TelefoneJaEmUso';
+import { useCrm, useClientes, useFornecedores, usePessoasDoBuffet } from '@/hooks/use-crm';
+import { useDonoDoTelefone } from '@/hooks/use-dono-do-telefone';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
-import { salvarCliente, buscarDuplicado } from '@/lib/crm-store';
+import {
+  buscarDocumentoDuplicado, clienteComTelefone, salvarCliente, type ClienteDoTelefone,
+} from '@/lib/crm-store';
+import { invalidarCliente } from '@/lib/cadastro-sync';
+import { opcoesDeResponsavel } from '@/lib/pessoas-para-escolher';
 import {
   ORIGENS, RESTRICOES_COMUNS, STATUS_CLIENTE, UFS, mascaraCep, mascaraDocumento,
-  soDigitos, telefoneValidoOuVazio, type Cliente, type TipoPessoa,
+  soDigitos, telefoneValido, telefoneValidoOuVazio, type Cliente, type TipoPessoa,
 } from '@/lib/crm';
+import { telefoneE164 } from '@/lib/telefone';
+import { donoDoTelefoneNoErro } from '@/lib/telefone-em-uso';
 import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
 
 type AbaForm = 'essencial' | 'endereco' | 'comercial' | 'preferencias' | 'lgpd' | 'documentos';
@@ -51,7 +63,7 @@ const vazio = (): FormState => ({
 });
 
 export default function ClienteForm({
-  aberto, onFechar, cliente, empresaId: empresaForcada, nomeInicial, onSalvo,
+  aberto, onFechar, cliente, empresaId: empresaForcada, nomeInicial, onSalvo, onUsarExistente,
 }: {
   aberto: boolean;
   onFechar: () => void;
@@ -67,6 +79,12 @@ export default function ClienteForm({
   nomeInicial?: string;
   /** Recebe a ficha gravada — quem abriu costuma querer usá-la na hora. */
   onSalvo?: (cliente: Cliente) => void;
+  /**
+   * O WhatsApp digitado já é de outro cliente e quem abriu pode usar esse
+   * cliente no lugar do novo (o seletor de cliente da operação, por exemplo).
+   * Sem isto, o aviso só oferece abrir o cadastro.
+   */
+  onUsarExistente?: (cliente: ClienteDoTelefone) => void;
 }) {
   const qc = useQueryClient();
   const { empresaId } = useCrm();
@@ -76,12 +94,20 @@ export default function ClienteForm({
   const empresaDoRegistro = cliente?.empresa_id ?? empresaForcada ?? empresaAlvo ?? empresaId;
   const { data: clientes } = useClientes(empresaDoRegistro);
   const { data: parceiros } = useFornecedores(['parceiro']);
-  const { data: usuarios } = useUsuarios(empresaDoRegistro);
+  // Responsável: quem tem login e quem está em Minha equipe sem acesso ainda.
+  // Quem saiu da equipe não é oferecido; se já era o responsável gravado,
+  // continua aparecendo com o nome (ver opcoesDeResponsavel).
+  const { data: usuarios } = usePessoasDoBuffet(empresaDoRegistro);
 
   const [aba, setAba] = useState<AbaForm>('essencial');
   const [f, setF] = useState<FormState>(vazio());
   const [tagsTexto, setTagsTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
+  // Tentou salvar sem o obrigatório: o nome e o WhatsApp ganham a borda vermelha.
+  const [tentou, setTentou] = useState(false);
+  // O dono do número que o banco apontou no salvar (a consulta de baixo pode
+  // não ter chegado a tempo, ou alguém cadastrou o mesmo número agora).
+  const [donoNoSalvar, setDonoNoSalvar] = useState<ClienteDoTelefone | null>(null);
   const refNumero = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -89,7 +115,15 @@ export default function ClienteForm({
     setAba('essencial');
     setF(cliente ? { ...cliente } : { ...vazio(), nome: nomeInicial ?? '' });
     setTagsTexto((cliente?.tags ?? []).join(', '));
+    setTentou(false);
+    setDonoNoSalvar(null);
   }, [aberto, cliente, nomeInicial]);
+
+  // Quem já tem o WhatsApp digitado, assim que o número fica completo.
+  const donoConsultado = useDonoDoTelefone(empresaDoRegistro, f.telefone, cliente?.id, aberto);
+  const donoDoTelefone = donoConsultado ?? donoNoSalvar;
+  const faltaNome = tentou && !f.nome?.trim();
+  const faltaTelefone = tentou && !telefoneValido(f.telefone);
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
@@ -103,18 +137,40 @@ export default function ClienteForm({
     [clientes, cliente?.id]
   );
 
+  /** O WhatsApp é de outro cliente: volta para onde ele está e diz de quem é. */
+  const avisarRepetido = (dono: ClienteDoTelefone | null) => {
+    setAba('essencial');
+    toast.error('Este WhatsApp já é de outro cliente.', {
+      description: dono
+        ? `O número já está no cadastro de ${dono.nome}.`
+        : 'O número já está no cadastro de outro cliente deste buffet.',
+    });
+  };
+
   async function salvar() {
     if (!empresaDoRegistro) return;
+    setTentou(true);
     if (!f.nome?.trim()) {
       setAba('essencial');
       toast.error('Informe o nome do cliente.');
       return;
     }
+    // Nome e WhatsApp são os dois únicos obrigatórios: o resto se completa
+    // com o tempo, mas cliente sem WhatsApp não tem como ser atendido.
+    if (!soDigitos(f.telefone ?? '')) {
+      setAba('essencial');
+      toast.error('Informe o WhatsApp do cliente.');
+      return;
+    }
     // Telefone pela metade não se salva: é com ele que se manda mensagem, e o
     // erro só apareceria no dia em que alguém tentasse ligar.
-    if (!telefoneValidoOuVazio(f.telefone)) {
+    if (!telefoneValido(f.telefone)) {
       setAba('essencial');
       toast.error('O WhatsApp não é um número válido.', { description: 'Confira o país e o número.' });
+      return;
+    }
+    if (donoDoTelefone) {
+      avisarRepetido(donoDoTelefone);
       return;
     }
     if (!telefoneValidoOuVazio(f.telefone_alt)) {
@@ -131,18 +187,27 @@ export default function ClienteForm({
 
     setSalvando(true);
     try {
-      // Telefone já vem pronto do campo, em E.164 (`+5511987650001`) — passar
-      // `soDigitos` aqui comeria o "+" e o número perderia o país.
-      const telefone = f.telefone || null;
+      // Telefone em E.164 (`+5511987650001`), do jeito que o campo grava hoje:
+      // o cadastro antigo ganha o "+55" e o DDI dobrado (+55 55 11...) sai.
+      // Passar `soDigitos` aqui comeria o "+" e o número perderia o país.
+      const telefone = telefoneE164(f.telefone);
       const documento = f.documento ? soDigitos(f.documento) : null;
 
-      // Deduplicação avisa, não bloqueia: às vezes é mesmo um cadastro novo.
-      const dup = await buscarDuplicado(empresaDoRegistro, telefone, documento, cliente?.id);
-      if (dup) {
-        toast.warning(`Já existe "${dup.nome}" com esse telefone/documento.`, {
-          description: 'O cadastro foi salvo mesmo assim. Confira se não ficou duplicado.',
-        });
+      // Confere de novo na hora de gravar: a consulta da tela pode não ter
+      // chegado, ou alguém cadastrou o mesmo número agora. Se a consulta
+      // falhar, segue: o índice único do banco recusa do mesmo jeito.
+      const dono = await clienteComTelefone(empresaDoRegistro, telefone, cliente?.id).catch(() => null);
+      if (dono) {
+        setDonoNoSalvar(dono);
+        avisarRepetido(dono);
+        return;
       }
+
+      // O documento repetido avisa, não bloqueia: às vezes é mesmo um cadastro
+      // novo. Falhar a consulta não impede de salvar.
+      const dup = documento
+        ? await buscarDocumentoDuplicado(empresaDoRegistro, documento, cliente?.id).catch(() => null)
+        : null;
 
       const tags = tagsTexto.split(',').map((t) => t.trim()).filter(Boolean);
       const agora = new Date().toISOString();
@@ -168,12 +233,26 @@ export default function ClienteForm({
           : null,
       } as Partial<Cliente> & { empresa_id: string });
 
-      qc.invalidateQueries({ queryKey: ['crm', 'clientes'] });
-      if (cliente?.id) qc.invalidateQueries({ queryKey: ['crm', 'cliente', cliente.id] });
+      // A lista e a ficha buscam na hora; funil, agenda, operações e
+      // faturamento, que mostram o nome dele, ficam marcados como velhos.
+      invalidarCliente(qc, gravado?.id ?? cliente?.id);
       toast.success(cliente ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+      if (dup) {
+        toast.warning(`Já existe "${dup.nome}" com esse ${pj ? 'CNPJ' : 'CPF'}.`, {
+          description: 'O cadastro foi salvo mesmo assim. Confira se não ficou duplicado.',
+        });
+      }
       onSalvo?.(gravado);
       onFechar();
     } catch (e) {
+      // O banco recusou o número repetido (a corrida entre a conferência e o
+      // gravar): mesmo aviso, com o dono que ele apontou.
+      const dono = donoDoTelefoneNoErro(e);
+      if (dono !== undefined) {
+        if (dono) setDonoNoSalvar(dono);
+        avisarRepetido(dono);
+        return;
+      }
       toast.error('Não foi possível salvar', { description: (e as Error).message });
     } finally {
       setSalvando(false);
@@ -193,7 +272,16 @@ export default function ClienteForm({
           <DialogTitle>{cliente ? 'Editar cliente' : 'Novo cliente'}</DialogTitle>
         </DialogHeader>
 
-        <Abas abas={ABAS} ativa={aba} onChange={setAba} />
+        {/* O ponto vermelho na Essencial: quem salvou de outra aba sabe onde
+            está o que falta (o salvar também leva de volta para ela). */}
+        <Abas
+          abas={ABAS.map((a) => ({
+            ...a,
+            alerta: a.value === 'essencial' && (faltaNome || faltaTelefone || !!donoDoTelefone),
+          }))}
+          ativa={aba}
+          onChange={setAba}
+        />
 
         {/*
           -mx-1.5 px-1.5: a área que rola vira uma caixa de recorte, e o anel
@@ -266,7 +354,7 @@ export default function ClienteForm({
                   que vale no contrato e na nota; o outro campo acompanha por
                   baixo, para as telas que leem `razao_social`.
                 */}
-                <Campo label={pj ? 'Razão social *' : 'Nome completo *'} className="col-span-2">
+                <Campo label={pj ? 'Razão social *' : 'Nome completo *'} className="col-span-2" falta={faltaNome}>
                   <Texto
                     value={f.nome}
                     onChange={(e) => setF((a) => ({
@@ -301,14 +389,28 @@ export default function ClienteForm({
                   </>
                 )}
 
-                <Campo label="WhatsApp *" className="col-span-2">
+                <Campo
+                  label="WhatsApp *"
+                  className="col-span-2"
+                  falta={faltaTelefone || !!donoDoTelefone}
+                  dica="Obrigatório e único no buffet: dois clientes não dividem o mesmo WhatsApp."
+                >
                   <TelefoneInput
+                    rotulo="WhatsApp"
                     value={f.telefone ?? ''}
-                    onChange={(v) => set('telefone', v)}
+                    onChange={(v) => { set('telefone', v); setDonoNoSalvar(null); }}
                   />
                 </Campo>
+                {donoDoTelefone && (
+                  <TelefoneJaEmUso
+                    cliente={donoDoTelefone}
+                    onAbrir={onFechar}
+                    onUsar={onUsarExistente ? () => { onUsarExistente(donoDoTelefone); onFechar(); } : undefined}
+                  />
+                )}
                 <Campo label="Telefone alternativo" className="col-span-2">
                   <TelefoneInput
+                    rotulo="Telefone alternativo"
                     value={f.telefone_alt ?? ''}
                     onChange={(v) => set('telefone_alt', v)}
                   />
@@ -442,7 +544,7 @@ export default function ClienteForm({
                     value={f.responsavel_usuario_id ?? ''}
                     onChange={(v) => set('responsavel_usuario_id', v || null)}
                     vazio="Sem responsável"
-                    options={(usuarios ?? []).map((u) => ({ value: u.id, label: u.nome }))}
+                    options={opcoesDeResponsavel(usuarios, [cliente?.responsavel_usuario_id])}
                   />
                 </Campo>
                 <Campo label="Tags" dica="Separe por vírgula: casamento, corporativo…" className="col-span-2">

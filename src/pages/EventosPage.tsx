@@ -233,14 +233,14 @@ export default function EventosPage() {
 
   if (loading || membershipLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
+    <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
       <BarraFixa>
       {/* Filtros. No celular: usuário + busca na primeira linha, mês + categoria
           na segunda, potencial + "novo" na terceira. No desktop tudo em uma

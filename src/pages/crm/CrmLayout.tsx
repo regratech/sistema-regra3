@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 import { useCrm } from '@/hooks/use-crm-empresa';
 import { CrmEscopoProvider, useEscopo } from '@/contexts/CrmEscopoContext';
 import { CrmFiltrosProvider, useCrmFiltros } from '@/contexts/CrmFiltrosContext';
-import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
+import { useSetHeaderActions, useTelaLarga } from '@/contexts/HeaderActionsContext';
 import BuffetPicker from '@/components/crm/BuffetPicker';
 import BarraFixa from '@/components/BarraFixa';
 
@@ -26,7 +26,8 @@ export default function CrmLayout() {
 function Conteudo() {
   const { loading, error } = useCrm();
   const { ehMeu, verTodos, isAdmin, nomeEscopo, escopoPronto } = useEscopo();
-  const { filtros, busca, acao, compacto } = useCrmFiltros();
+  const { filtros, busca, acao, compacto, avisoCurto } = useCrmFiltros();
+  const larga = useTelaLarga();
 
   // O botão principal do CRM sobe para o cabeçalho do app no desktop, como já
   // acontece em Calendário e Operações — mesmo lugar, mesmo tamanho, mesma cor.
@@ -34,7 +35,8 @@ function Conteudo() {
   useSetHeaderActions(acao ?? null, [acao]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+    // O quadro do funil vai até a borda da tela; o resto para em `max-w-7xl`.
+    <div className={cn('px-4 pb-4 md:px-8 md:pb-6', !larga && 'max-w-7xl')}>
       {/* A mesma faixa fixa das outras telas (Calendário, Operações): assim a
           barra de filtros encosta embaixo do cabeçalho, sem a fresta que
           sobrava quando o CRM tinha o próprio `top-14` no desktop. */}
@@ -75,7 +77,7 @@ function Conteudo() {
                 <Eye className="h-3.5 w-3.5 shrink-0 text-primary" />
                 {/* Abaixo de `sm` sobra só o ícone: o nome do buffet já está
                     no seletor ao lado e a linha inteira precisa caber. */}
-                <span className="hidden truncate sm:inline">
+                <span className={cn('hidden truncate', !avisoCurto && 'sm:inline')}>
                   {verTodos
                     ? 'Todos os buffets · escolha um para cadastrar'
                     : `Editando o CRM de ${nomeEscopo}`}
@@ -91,7 +93,9 @@ function Conteudo() {
 
         {/* A BUSCA em linha própria, colada embaixo: é o campo mais usado da
             tela e o único que precisa de largura de verdade. */}
-        {busca && <div className="pt-2">{busca}</div>}
+        {/* Na tela larga a busca não acompanha: um campo de 2.000px não ajuda
+            ninguém a digitar. Ela para na largura que teria nas outras telas. */}
+        {busca && <div className={cn('pt-2', larga && 'max-w-[76rem]')}>{busca}</div>}
       </BarraFixa>
 
       {/* A animação fica no conteúdo, nunca no wrapper: `transform` em um

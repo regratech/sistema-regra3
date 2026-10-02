@@ -35,6 +35,7 @@ import {
   ultimoRecebimento, type Parcela, type Receita, type StatusParcela,
 } from '@/lib/financeiro';
 import { combinaAlgum } from '@/lib/texto';
+import { operacoesAFaturar, type Operacao } from '@/lib/operacoes-store';
 import BarraFixa from '@/components/BarraFixa';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import CampoBusca from '@/components/CampoBusca';
@@ -119,7 +120,7 @@ export default function FaturamentoPage() {
    * Selo do botão "A faturar": quantos eventos fechados ainda não viraram
    * faturamento. TODOS contam, inclusive os que ainda vão acontecer — o
    * financeiro corre em paralelo com a operação, e o sinal se cobra antes da
-   * festa.
+   * festa. Só a degustação fica de fora: é operação sem venda.
    *
    * É um NÚMERO, e é ele que entra nas dependências do cabeçalho. Depender das
    * listas seria um laço infinito: `data: x = []` cria um array novo a cada
@@ -371,7 +372,7 @@ export default function FaturamentoPage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
+    <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-3">
           {isAdmin && (
@@ -672,13 +673,16 @@ export default function FaturamentoPage() {
   );
 }
 
-/** Quantos eventos fechados ainda não viraram faturamento (selo do botão). */
+/**
+ * Quantos eventos fechados ainda não viraram faturamento (selo do botão). A
+ * regra é a da bandeja (operacoesAFaturar): as operações de degustação não
+ * contam, porque não têm o que faturar.
+ */
 function pendentesDeFaturar(
-  operacoes: { id: string }[],
+  operacoes: Pick<Operacao, 'id' | 'tipo_key'>[],
   receitas: Receita[],
 ): number {
-  const faturadas = new Set(receitas.map((r) => r.operacao_id).filter(Boolean) as string[]);
-  return operacoes.filter((o) => !faturadas.has(o.id)).length;
+  return operacoesAFaturar(operacoes, receitas).length;
 }
 
 // ── Visão por faturamento ──────────────────────────────────────────────────

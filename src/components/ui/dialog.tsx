@@ -104,7 +104,10 @@ const DialogHeader = ({ className, children, ...props }: React.HTMLAttributes<HT
     {/* Centralizado na LINHA DO TÍTULO, não no alto da caixa: `top-3` é o
         mesmo `pt-3` do cabeçalho, e o `p-1.5` cresce o alvo de toque para
         ~28px sem tirar o ícone do lugar. */}
-    <DialogPrimitive.Close className="absolute right-3 top-1 rounded-md p-1.5 text-muted-foreground opacity-80 transition-colors hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring disabled:pointer-events-none sm:right-4 sm:top-2">
+    {/* focus-visible, e não focus: ao abrir, o Radix põe o foco no primeiro
+        botão, que é este. Com `focus:` o anel dourado acendia no X a cada
+        diálogo aberto com o mouse; agora só aparece para quem usa o teclado. */}
+    <DialogPrimitive.Close className="absolute right-3 top-1 rounded-md p-1.5 text-muted-foreground opacity-80 transition-colors hover:bg-muted hover:text-foreground hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none sm:right-4 sm:top-2">
       <X className="h-4 w-4" />
       <span className="sr-only">Fechar</span>
     </DialogPrimitive.Close>

@@ -56,7 +56,7 @@ escolhidas em cada grupo.
 | `proximas_acoes` | Próximas Ações (`/proximas-acoes`) |
 | `operacoes` | Operações (`/operacoes`), dentro de "Gerenciar Eventos" |
 | `operacoes_acoes` | Próximas Ações das operações (`/operacoes-acoes`) |
-| `crm` | CRM (`/crm`) — **também bloqueado no RLS** |
+| `crm` | Comercial e cadastros: o grupo Comercial (`/comercial/funil`) e o grupo Cadastros (`/cadastros/clientes`, fornecedores, parceiros, equipe). **Também bloqueado no RLS.** Os endereços antigos `/crm/...` seguem para os novos |
 | `solucoes` | Soluções Regra 3 (`/nossas-solucoes`) |
 | `meus_dados` | Meus Dados (`/meus-dados`) |
 | `equipe` | Minha Equipe (`/configuracoes`) |

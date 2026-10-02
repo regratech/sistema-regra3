@@ -20,7 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
-  rotuloOpcaoTodos,
+  rotuloOpcaoTodos, tudoEhTodos = false,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -60,13 +60,37 @@ export default function FiltroDropdown({
    * o "Origem" parecia título, e não a opção de ver tudo (16/09/2026).
    */
   rotuloOpcaoTodos?: string;
+  /**
+   * Marcar TODAS as opções passa a valer como "todos" (23/09/2026, pedido do
+   * dono olhando a aba Equipe: "atv e intv = todos"). Sem isto o botão dizia
+   * "Ativo, Inativo", a opção "Ativos e inativos" ficava apagada e a lista
+   * mostrava exatamente as mesmas linhas: o filtro parecia ligado sem estar.
+   *
+   * É PEDIDO, nunca automático, porque na maioria dos filtros do app as duas
+   * coisas NÃO são iguais. Só vale quando todo registro casa com alguma opção:
+   *   equipe, situação  ativo ou inativo, não há terceiro estado  → vale;
+   *   equipe, funções   quem está sem função nenhuma não casa com opção
+   *                     alguma e sumiria da tela                  → não vale;
+   *   campanhas, categoria  evento sem categoria idem             → não vale.
+   * A regra é essa: se existe registro que nenhuma opção alcança, marcar todas
+   * ESCONDE esse registro e não marcar nada o MOSTRA.
+   */
+  tudoEhTodos?: boolean;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
   const [buscaTexto, setBuscaTexto] = React.useState('');
   const visiveis = buscaTexto.trim() ? opcoes.filter((o) => combina(o.label, buscaTexto)) : opcoes;
 
-  const selecionadas = opcoes.filter((o) => valores.includes(o.value));
+  const escolhidas = opcoes.filter((o) => valores.includes(o.value));
+  /**
+   * Tudo marcado se apresenta como "todos" — só com `tudoEhTodos` ligado.
+   * Com UMA opção só nunca vale: marcá-la viraria "todos" no mesmo clique, e o
+   * filtro ficaria impossível de aplicar.
+   */
+  const todasMarcadas = tudoEhTodos && opcoes.length > 1 && escolhidas.length === opcoes.length;
+  /** O que o botão mostra — tudo marcado se apresenta como "todos". */
+  const selecionadas = todasMarcadas ? [] : escolhidas;
   // Uma só opção marcada e com cor: a cor vira uma faixa na borda do botão,
   // como acontecia com o filtro de categoria.
   const corAtiva = selecionadas.length === 1 ? selecionadas[0].color : undefined;
@@ -75,7 +99,15 @@ export default function FiltroDropdown({
 
   const alternar = (value: string, marcado: boolean) => {
     if (!multi) return onChange(marcado ? [value] : []);
-    onChange(marcado ? [...valores, value] : valores.filter((v) => v !== value));
+    // Parte do estado que a tela MOSTRA: com tudo marcado os itens aparecem
+    // apagados, e o clique seguinte tem de escolher só aquele.
+    const atuais = todasMarcadas ? [] : valores;
+    const proximo = marcado ? [...atuais, value] : atuais.filter((v) => v !== value);
+    // Marcou a última que faltava: guarda como lista vazia, que dá o mesmo
+    // resultado e é o estado que o resto do app já entende por "todos".
+    const cobreTudo = tudoEhTodos && opcoes.length > 1
+      && opcoes.every((o) => proximo.includes(o.value));
+    onChange(cobreTudo ? [] : proximo);
   };
 
   return (
@@ -161,7 +193,7 @@ export default function FiltroDropdown({
           />
         </div>
         <DropdownMenuCheckboxItem
-          checked={valores.length === 0}
+          checked={valores.length === 0 || todasMarcadas}
           onSelect={(e) => multi && e.preventDefault()}
           onCheckedChange={() => onChange([])}
         >
@@ -173,7 +205,9 @@ export default function FiltroDropdown({
         {visiveis.map((o) => (
           <DropdownMenuCheckboxItem
             key={o.value}
-            checked={valores.includes(o.value)}
+            // Tudo marcado é "todos": os itens apagam junto com o filtro, e o
+            // próximo clique marca só aquele.
+            checked={!todasMarcadas && valores.includes(o.value)}
             onSelect={(e) => multi && e.preventDefault()}
             onCheckedChange={(marcado) => alternar(o.value, marcado)}
             className={cn(envolverTexto && 'items-start')}

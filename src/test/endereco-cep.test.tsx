@@ -42,6 +42,43 @@ describe('LocalInput: o CEP vem na frente do local', () => {
       .toBe('Chácara do tio, Rua Conceição, Centro, Campinas/SP, 13015-100');
   });
 
+  const digitarNumero = (valor: string) =>
+    fireEvent.change(screen.getByLabelText('Número do local do evento'), { target: { value: valor } });
+
+  it('achado o CEP, o cursor vai para o número, e o número entra logo depois da rua', async () => {
+    const onChange = vi.fn();
+    const { rerender } = render(<LocalInput value="Chácara do tio" onChange={onChange} />);
+    digitarCep('13015-100');
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(document.activeElement).toBe(screen.getByLabelText('Número do local do evento'));
+
+    // O pai devolve o texto montado, como faz o formulário de verdade.
+    rerender(<LocalInput value={onChange.mock.calls.at(-1)?.[0]} onChange={onChange} />);
+    digitarNumero('250');
+    expect(onChange.mock.calls.at(-1)?.[0])
+      .toBe('Chácara do tio, Rua Conceição, 250, Centro, Campinas/SP, 13015-100');
+  });
+
+  it('número digitado antes do CEP entra quando o CEP chega', async () => {
+    const onChange = vi.fn();
+    render(<LocalInput value="" onChange={onChange} />);
+    digitarNumero('12A');
+    expect(onChange).not.toHaveBeenCalled();
+    digitarCep('13015-100');
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe('Rua Conceição, 12A, Centro, Campinas/SP, 13015-100');
+  });
+
+  it('CEP sem rua não leva número solto no endereço', async () => {
+    cep.buscar.mockResolvedValue({ logradouro: '', bairro: '', cidade: 'Buritama', uf: 'SP' });
+    const onChange = vi.fn();
+    render(<LocalInput value="" onChange={onChange} />);
+    digitarNumero('5');
+    digitarCep('16300-000');
+    await waitFor(() => expect(onChange).toHaveBeenCalled());
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe('Buritama/SP, 16300-000');
+  });
+
   it('não busca antes dos oito dígitos', () => {
     render(<LocalInput value="" onChange={vi.fn()} />);
     digitarCep('1301');

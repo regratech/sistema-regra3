@@ -12,8 +12,10 @@ import { useOperacoesEscopo } from '@/hooks/use-operacoes-escopo';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import {
   getOperacoes, getTodasAcoes, getTipos, deleteOperacao, empresaDoDono, negociosFechados,
+  degustacoesDasOperacoes, ehOperacaoDeDegustacao, horaDaDegustacao, clientesDaDegustacaoFalados,
   COR_TIPO_PADRAO, type Operacao,
 } from '@/lib/operacoes-store';
+import type { Degustacao } from '@/lib/agenda';
 import BarraFixa from '@/components/BarraFixa';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
@@ -22,6 +24,7 @@ import ReceitaFormDialog, { type ReceitaInicial } from '@/components/financeiro/
 import { useAcesso } from '@/hooks/use-acesso';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import InfoDica from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import {
   ClipboardList, Layers, Plus, Search, Users, MapPin, UserCircle2, ExternalLink, Pencil, Trash2,
@@ -67,6 +70,26 @@ export default function OperacoesPage() {
     queryKey: ['operacao-acoes-todas', buffetId], enabled: !!buffetId, queryFn: () => getTodasAcoes(buffetId),
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
+
+  // A degustação de cada operação de degustação: a hora e os clientes do
+  // cartão moram na agenda, não na operação. A chave fica dentro de
+  // ['crm', 'compromissos'] de propósito: a agenda invalida essa raiz a cada
+  // cliente que entra ou sai, e o "3 de 8" aqui acompanha. Sem o CRM o RLS
+  // devolve vazio e o cartão fica só com o tipo e a data.
+  const idsDeDegustacao = useMemo(
+    () => operacoes.filter(ehOperacaoDeDegustacao).map((o) => o.id).sort(),
+    [operacoes],
+  );
+  const { data: degustacoes = [] } = useQuery({
+    queryKey: ['crm', 'compromissos', 'degustacoes-das-operacoes', idsDeDegustacao],
+    enabled: idsDeDegustacao.length > 0,
+    queryFn: () => degustacoesDasOperacoes(idsDeDegustacao),
+  });
+  const degustacaoDe = useMemo(() => {
+    const mapa = new Map<string, Degustacao>();
+    degustacoes.forEach((d) => { if (d.operacao_id) mapa.set(d.operacao_id, d); });
+    return mapa;
+  }, [degustacoes]);
 
   // Buffet → empresa do CRM → negócios fechados: a matéria-prima da bandeja
   // "Do funil". O que ainda não virou operação é decidido aqui, cruzando com o
@@ -151,9 +174,12 @@ export default function OperacoesPage() {
 
   const confirmarExclusao = async () => {
     if (!excluir) return;
+    const eraDegustacao = ehOperacaoDeDegustacao(excluir);
     try {
       await deleteOperacao(excluir.id);
-      toast.success('Operação excluída (o faturamento dela saiu junto)');
+      toast.success(eraDegustacao
+        ? 'Operação excluída. A degustação continua na agenda, sem checklist'
+        : 'Operação excluída (o faturamento dela saiu junto)');
       setExcluir(null);
       qc.invalidateQueries({ queryKey: ['operacoes'] });
       qc.invalidateQueries({ queryKey: ['operacao-acoes-todas'] });
@@ -161,13 +187,16 @@ export default function OperacoesPage() {
       // bandeja "Do funil" — os dois lados precisam recarregar.
       qc.invalidateQueries({ queryKey: ['fin'] });
       qc.invalidateQueries({ queryKey: ['negocios-fechados'] });
+      // A degustação fica sem operação (o banco solta o operacao_id): o painel
+      // dela na agenda passa a oferecer "abrir de novo".
+      if (eraDegustacao) qc.invalidateQueries({ queryKey: ['crm', 'compromissos'] });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir');
     }
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8">
+    <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa>
         {/* Mesma barra do Calendário, na mesma ordem: usuário, os filtros em
             ícone e o "novo" em cima; a busca sozinha na linha de baixo. */}
@@ -246,6 +275,10 @@ export default function OperacoesPage() {
           {visiveis.map((o) => {
             const prog = progresso[o.id];
             const cor = corDoTipo(o.tipo_key);
+            // Degustação: sem cliente, convidados, valor nem negócio (ela não
+            // tem nada disso). A hora e os clientes vêm da agenda, quando der.
+            const degustacao = ehOperacaoDeDegustacao(o);
+            const dg = degustacao ? degustacaoDe.get(o.id) : undefined;
             return (
               <div
                 key={o.id}
@@ -256,11 +289,12 @@ export default function OperacoesPage() {
                   <div className="min-w-0 flex-1">
                     <p className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {format(parseISO(o.event_date), 'dd/MM/yyyy')}
+                      {dg && ` · ${horaDaDegustacao(dg)}`}
                     </p>
                     <h3 className="mt-0.5 truncate text-[15px] font-bold leading-tight text-foreground" title={o.name}>
                       {o.name}
                     </h3>
-                    {o.titulo_negocio && (
+                    {!degustacao && o.titulo_negocio && (
                       <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{o.titulo_negocio}</p>
                     )}
                   </div>
@@ -273,13 +307,20 @@ export default function OperacoesPage() {
                 </div>
 
                 <div className="mb-2 space-y-0.5 text-[11.5px] text-muted-foreground">
-                  {o.cliente_nome && (
+                  {/* A individual tem um cliente só, e o nome dele já vem no
+                      nome da operação: o "1 de 1" seria ruído. */}
+                  {dg && dg.tipo === 'degustacao_coletiva' && (
+                    <p className="flex items-center gap-1 truncate">
+                      <Users className="h-3 w-3 shrink-0" /> {clientesDaDegustacaoFalados(dg)}
+                    </p>
+                  )}
+                  {!degustacao && o.cliente_nome && (
                     <p className="flex items-center gap-1 truncate">
                       <UserCircle2 className="h-3 w-3 shrink-0" />
                       {/* Leva direto à ficha: telefone, restrições e histórico
                           do cliente a um clique de quem está executando. */}
                       <Link
-                        to={`/crm/clientes/${o.cliente_id}`}
+                        to={`/cadastros/clientes/${o.cliente_id}`}
                         onClick={(e) => e.stopPropagation()}
                         className="truncate hover:text-primary hover:underline"
                       >
@@ -287,14 +328,16 @@ export default function OperacoesPage() {
                       </Link>
                     </p>
                   )}
-                  <p className="flex flex-wrap items-center gap-x-2.5">
-                    {o.convidados != null && (
-                      <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {o.convidados}</span>
-                    )}
-                    {o.valor_proposta != null && (
-                      <span className="font-semibold text-foreground">{brl.format(Number(o.valor_proposta))}</span>
-                    )}
-                  </p>
+                  {!degustacao && (
+                    <p className="flex flex-wrap items-center gap-x-2.5">
+                      {o.convidados != null && (
+                        <span className="inline-flex items-center gap-1"><Users className="h-3 w-3" /> {o.convidados}</span>
+                      )}
+                      {o.valor_proposta != null && (
+                        <span className="font-semibold text-foreground">{brl.format(Number(o.valor_proposta))}</span>
+                      )}
+                    </p>
+                  )}
                   {o.local_evento && (
                     <p className="flex items-center gap-1 truncate">
                       <MapPin className="h-3 w-3 shrink-0" /> {o.local_evento}
@@ -330,13 +373,22 @@ export default function OperacoesPage() {
 
                 {podeEditar && (
                   <div className="mt-1.5 flex items-center gap-2">
-                    <button
-                      onClick={() => setForm(o)}
-                      className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
-                      title="Editar operação"
-                    >
-                      <Pencil className="h-3 w-3" /> Editar
-                    </button>
+                    {/* A degustação não se edita aqui: o formulário é de
+                        evento vendido (cliente, valor), e dia, hora e clientes
+                        são da agenda, que leva a operação junto. */}
+                    {degustacao ? (
+                      <InfoDica compacto rotulo="Onde mudar esta degustação">
+                        Dia, hora e clientes da degustação se mudam na Agenda comercial. A operação acompanha sozinha.
+                      </InfoDica>
+                    ) : (
+                      <button
+                        onClick={() => setForm(o)}
+                        className="inline-flex items-center gap-1 rounded-md bg-muted px-2.5 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-muted/70"
+                        title="Editar operação"
+                      >
+                        <Pencil className="h-3 w-3" /> Editar
+                      </button>
+                    )}
                     <button
                       onClick={() => setExcluir(o)}
                       className="inline-flex items-center gap-1 rounded-md bg-destructive/10 px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/20"
@@ -409,7 +461,11 @@ export default function OperacoesPage() {
         open={!!excluir}
         onOpenChange={(o) => { if (!o) setExcluir(null); }}
         title="Excluir operação"
-        description={`"${excluir?.name ?? ''}" será excluída com o checklist e o faturamento vinculado (parcelas e recebimentos). O negócio volta para a bandeja "Do funil". Deseja continuar?`}
+        description={excluir && ehOperacaoDeDegustacao(excluir)
+          // A degustação não tem faturamento nem negócio: o que se perde é o
+          // checklist. Os clientes seguem marcados na agenda.
+          ? `"${excluir.name}" será excluída com o checklist. Os clientes continuam na agenda, mas a degustação fica sem checklist. Dá para abrir a operação de novo pelo painel da degustação na Agenda comercial. Deseja continuar?`
+          : `"${excluir?.name ?? ''}" será excluída com o checklist e o faturamento vinculado (parcelas e recebimentos). O negócio volta para a bandeja "Do funil". Deseja continuar?`}
         confirmLabel="Excluir"
         onConfirm={confirmarExclusao}
       />

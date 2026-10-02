@@ -10,6 +10,7 @@ import {
 import { validarEndereco } from '@/lib/email-envio';
 import RecadoDoEndereco from '@/components/RecadoDoEndereco';
 import TeamManager from '@/components/TeamManager';
+import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,9 +18,10 @@ import {
 } from '@/components/ui/dialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Tabs, TabsContent } from '@/components/ui/tabs';
-// ChamadosAdmin e WhatsAppAdmin ficam de fora por enquanto (decisão de
-// 02/09/2026): os componentes continuam prontos — para voltar, é só devolver o
-// TabsContent e a entrada no menu lateral.
+// ChamadosAdmin fica de fora por enquanto (decisão de 02/09/2026): o
+// componente continua pronto; para voltar, é só devolver o TabsContent e a
+// entrada no menu lateral. O WhatsAppAdmin saiu em 30/09/2026 com o agente
+// antigo: o WhatsApp de cada buffet mora em Comercial, Conversas.
 import GruposAba from '@/components/admin/GruposAba';
 import ClientesOfertas from '@/components/admin/ClientesOfertas';
 import EmailsAba from '@/components/admin/EmailsAba';
@@ -131,9 +133,14 @@ export default function AdminPage() {
       await editUser(editTarget.user_id, { name: editName.trim(), email: editEmail.trim() });
       toast.success('Usuário atualizado');
       setEditTarget(null);
-      qc.invalidateQueries({ queryKey: ['admin-owners'] });
+      // O nome do dono é o nome do buffet e aparece no Comercial, nas ações e
+      // no histórico: a lista do admin (['admin-owners']) vem junto.
+      invalidarPessoas(qc);
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao editar');
+      // A editar-usuario grava o login antes do perfil: se o segundo passo
+      // falhar, o primeiro já valeu e as telas precisam saber.
+      invalidarPessoas(qc);
     } finally {
       setEditBusy(false);
     }
@@ -164,7 +171,8 @@ export default function AdminPage() {
       const r = await criarUsuario({ name: novoName.trim(), email: novoEndereco.email, groupId: novoGrupo });
       toast.success(`Convite enviado para ${novoEndereco.email} (grupo ${r.grupo}).`);
       setNovoOpen(false);
-      qc.invalidateQueries({ queryKey: ['admin-owners'] });
+      // Buffet novo: entra nos seletores de buffet e de usuário (['admin-owners']).
+      invalidarPessoas(qc);
       qc.invalidateQueries({ queryKey: ['user-access-groups'] });
     } catch (e) {
       // Com `codigo`, é a criar-usuario recusando o endereço (DNS, lista de
@@ -273,7 +281,7 @@ export default function AdminPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -290,7 +298,7 @@ export default function AdminPage() {
   const label = (name: string | null, email: string | null) => name || email || 'Sem nome';
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
+    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       {/* Tabs sem TabsList: a troca de tela é o menu lateral. A faixa de abas
           saiu daqui porque era navegação escondida: quem estava em Usuários
           não via que existia a tela de Clientes. O componente fica só pelo

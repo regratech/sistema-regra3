@@ -422,6 +422,8 @@ export default function ProximasAcoesOperacoesPage() {
     <ResponsavelPicker
       value={a.responsavel_usuario_id ?? ''}
       pessoas={equipe}
+      // Quem saiu da equipe continua com o nome na ação que era dele.
+      nomeAtual={a.responsible}
       canEdit={canAssign}
       mini={mini}
       onChange={(nome) => atribuir(a.id, nome)}
@@ -519,14 +521,14 @@ export default function ProximasAcoesOperacoesPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl animate-fade-in px-4 pb-6 md:px-8">
+    <div className="max-w-7xl animate-fade-in px-4 pb-6 md:px-8">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-3">
           {/* Padrão único de cabeçalho: seletor e filtros em cima; busca e

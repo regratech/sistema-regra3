@@ -19,6 +19,7 @@ import { useEquipe } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import { excluirPessoaEquipe } from '@/lib/crm-store';
+import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { filtrarEquipe, formatBRL, linkWhatsapp, mascaraTelefone, nomeInteiro, type PessoaEquipe } from '@/lib/crm';
 import CampoBusca from '@/components/CampoBusca';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
@@ -118,6 +119,10 @@ export default function EquipePage() {
           opcoes={SITUACOES}
           valores={situacao}
           onChange={setSituacao}
+          // Toda pessoa é ativa ou inativa, então marcar as duas é o mesmo que
+          // não filtrar. O filtro de função ao lado NÃO pode ter isto: quem
+          // está sem função nenhuma não casa com opção alguma.
+          tudoEhTodos
           rotuloTodos="Ativos e inativos"
           rotuloTodosCurto="Situação"
           title="Filtrar por situação"
@@ -197,7 +202,7 @@ export default function EquipePage() {
                       <div className="flex max-w-[130px] flex-wrap items-center gap-x-1.5 gap-y-1 text-[11.5px] text-muted-foreground sm:max-w-none">
                         <span className="truncate sm:hidden">{(p.funcoes ?? []).join(', ')}</span>
                         {!p.ativo && (
-                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-600">
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-warning">
                             <AlertTriangle className="h-3 w-3" /> inativo
                           </span>
                         )}
@@ -218,7 +223,7 @@ export default function EquipePage() {
                           <span className="block max-w-[110px] truncate sm:max-w-none">{mascaraTelefone(p.telefone)}</span>
                           {wa && (
                             <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
-                               className="text-emerald-600 hover:text-emerald-700">
+                               className="text-success hover:text-success/80">
                               <MessageCircle className="h-3.5 w-3.5" />
                             </a>
                           )}
@@ -266,7 +271,8 @@ export default function EquipePage() {
           if (!excluir) return;
           try {
             await excluirPessoaEquipe(excluir.id);
-            qc.invalidateQueries({ queryKey: ['crm', 'equipe'] });
+            // ['crm', 'equipe'] vem junto, com as outras telas de pessoas.
+            invalidarPessoas(qc);
             toast.success('Cadastro excluído.');
           } catch (e) {
             // A mensagem do banco diz o motivo de verdade; o texto fixo dizia

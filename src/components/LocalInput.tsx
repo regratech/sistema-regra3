@@ -9,8 +9,12 @@
 // dígitos, a rua, o bairro e a cidade entram na linha sozinhos, depois do nome
 // do espaço que já estiver escrito.
 //
+// Ao lado do CEP vem o número (28/09/2026, pedido do dono): é a única coisa
+// que o CEP não sabe. Achado o CEP, o cursor vai para ele, e o número entra no
+// endereço logo depois da rua.
+//
 // O ícone ao lado continua abrindo o formulário completo, para quando o evento
-// precisa de número e complemento.
+// precisa de complemento.
 import * as React from 'react';
 import { MapPin, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -66,6 +70,12 @@ export default function LocalInput({
   const [buscandoLinha, setBuscandoLinha] = React.useState(false);
   const [avisoLinha, setAvisoLinha] = React.useState<string | null>(null);
   const ultimoCepLinha = React.useRef('');
+  // O número da linha e o endereço que o último CEP trouxe (sem o número):
+  // digitar o número depois do CEP remonta o trecho do endereço com ele.
+  const [numeroLinha, setNumeroLinha] = React.useState('');
+  const numeroRef = React.useRef('');
+  const enderecoDaLinha = React.useRef<Endereco | null>(null);
+  const refNumeroLinha = React.useRef<HTMLInputElement>(null);
   /**
    * O valor ATUAL do campo, espelhado numa ref.
    *
@@ -88,6 +98,42 @@ export default function LocalInput({
 
   const set = <K extends keyof Endereco>(k: K, v: Endereco[K]) =>
     setE((atual) => ({ ...atual, [k]: v }));
+
+  /** O endereço do CEP da linha com o número digitado (número só com rua). */
+  const trechoComNumero = (end: Endereco, numero: string) =>
+    montarEndereco({ ...end, numero: end.logradouro ? numero.trim() : '' });
+
+  /** Põe o trecho do endereço no fim do texto, no lugar do anterior. */
+  const aplicarTrecho = (trecho: string): boolean => {
+    const base = semOCepAnterior(valorRef.current);
+    if (base.includes(trecho)) return true;   // já está escrito ali
+    const novo = base ? `${base}, ${trecho}` : trecho;
+    if (novo.length > maxLength) {
+      // Cortar no meio deixaria o CEP pela metade no fim da linha, e ninguém
+      // veria: o campo é estreito e o fim do texto fica fora da vista.
+      setAvisoLinha('O endereço não cabe junto do nome do espaço. Use o ícone ao lado.');
+      return false;
+    }
+    onChange(novo);
+    trechoDoCep.current = trecho;
+    return true;
+  };
+
+  /**
+   * O número digitado na linha. Com um endereço já trazido pelo CEP (e ainda
+   * no fim do texto), o trecho é remontado com ele; sem CEP ainda, o número
+   * fica guardado e entra quando o CEP chegar.
+   */
+  const digitarNumeroLinha = (v: string) => {
+    setNumeroLinha(v);
+    numeroRef.current = v;
+    const end = enderecoDaLinha.current;
+    if (!end || !trechoDoCep.current) return;
+    // A pessoa mexeu no fim do texto depois do CEP: não dá para saber onde
+    // o endereço está, e reescrever apagaria o que ela digitou.
+    if (!valorRef.current.trim().endsWith(trechoDoCep.current)) return;
+    aplicarTrecho(trechoComNumero(end, v));
+  };
 
   /**
    * CEP digitado na linha: busca sozinho nos oito dígitos e ACRESCENTA o
@@ -112,23 +158,16 @@ export default function LocalInput({
         ultimoCepLinha.current = '';
         return;
       }
-      const endereco = montarEndereco({
+      const achado: Endereco = {
         ...vazio(), logradouro: end.logradouro, bairro: end.bairro,
         cidade: end.cidade, uf: end.uf, cep: mascaraCep(d),
-      });
+      };
+      enderecoDaLinha.current = achado;
       // Tira o endereço do CEP anterior antes de pôr o novo: corrigir um CEP
       // digitado errado troca o endereço, não acrescenta o segundo.
-      const base = semOCepAnterior(valorRef.current);
-      if (base.includes(endereco)) return;   // já está escrito ali
-      const novo = base ? `${base}, ${endereco}` : endereco;
-      if (novo.length > maxLength) {
-        // Cortar no meio deixaria o CEP pela metade no fim da linha, e ninguém
-        // veria: o campo é estreito e o fim do texto fica fora da vista.
-        setAvisoLinha('O endereço não cabe junto do nome do espaço. Use o ícone ao lado.');
-        return;
-      }
-      onChange(novo);
-      trechoDoCep.current = endereco;
+      if (!aplicarTrecho(trechoComNumero(achado, numeroRef.current))) return;
+      // O número é a única coisa que o CEP não sabe: o cursor vai para ele.
+      if (achado.logradouro && !numeroRef.current.trim()) refNumeroLinha.current?.focus();
       // O mesmo CEP pode ser usado de novo (a pessoa limpou a linha, por
       // exemplo); quem evita a duplicata é a conta acima, não o freio.
       ultimoCepLinha.current = '';
@@ -207,20 +246,38 @@ export default function LocalInput({
           mesma linha. */}
       <div className={cn('flex flex-col gap-2 sm:flex-row sm:items-stretch', className)}>
         {/* O CEP vem ANTES do local: é ele que preenche o endereço. */}
-        <div className="relative w-full sm:w-[7.5rem] sm:shrink-0">
+        {/* CEP e número juntos, também no celular (lado a lado em cima). */}
+        <div className="flex gap-2 sm:shrink-0">
+          {/* Largura para "00000-000" inteiro. O espaço do ícone à direita só
+              existe enquanto busca: reservado o tempo todo, ele comia o último
+              dígito. */}
+          <div className="relative min-w-0 flex-1 sm:w-[8.75rem] sm:flex-none">
+            <input
+              value={cepLinha}
+              disabled={disabled}
+              inputMode="numeric"
+              onChange={(ev) => digitarCepLinha(ev.target.value)}
+              placeholder="CEP"
+              aria-label="CEP do local do evento"
+              title="Digite o CEP para completar o endereço"
+              className={cn(campo, 'tabular-nums', buscandoLinha && 'pr-8')}
+            />
+            {buscandoLinha && (
+              <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
+            )}
+          </div>
+          {/* Texto, e não número: há "123A", "s/n" e "km 12". */}
           <input
-            value={cepLinha}
+            ref={refNumeroLinha}
+            value={numeroLinha}
             disabled={disabled}
-            inputMode="numeric"
-            onChange={(ev) => digitarCepLinha(ev.target.value)}
-            placeholder="CEP"
-            aria-label="CEP do local do evento"
-            title="Digite o CEP para completar o endereço"
-            className={cn(campo, 'pr-8')}
+            maxLength={12}
+            onChange={(ev) => digitarNumeroLinha(ev.target.value)}
+            placeholder="Nº"
+            aria-label="Número do local do evento"
+            title="O número entra no endereço logo depois da rua"
+            className={cn(campo, 'w-[4.75rem] shrink-0')}
           />
-          {buscandoLinha && (
-            <Loader2 className="absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-primary" />
-          )}
         </div>
         <div className="flex min-w-0 flex-1 items-stretch gap-2">
           {/* Nome próprio: com o CEP na frente, o rótulo do formulário passou a
@@ -248,7 +305,7 @@ export default function LocalInput({
           </button>
         </div>
       </div>
-      {avisoLinha && <p className="mt-1 text-[11.5px] text-amber-600">{avisoLinha}</p>}
+      {avisoLinha && <p className="mt-1 text-[11.5px] text-warning">{avisoLinha}</p>}
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-md">
@@ -322,7 +379,7 @@ export default function LocalInput({
             </label>
           </div>
 
-          {aviso && <p className="text-[12px] text-amber-600">{aviso}</p>}
+          {aviso && <p className="text-[12px] text-warning">{aviso}</p>}
 
           {/* Prévia: o usuário vê a linha exata que vai para o campo antes de
               confirmar, em vez de descobrir depois que ficou torta. */}

@@ -1,6 +1,6 @@
 // Peças de formulário reutilizadas pelas telas do CRM.
 import React from 'react';
-import { Loader2, Plus, X } from 'lucide-react';
+import { ChevronDown, Loader2, Plus, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import InfoDica from '@/components/InfoDica';
 import { buscarCep, type EnderecoCep } from '@/lib/cep';
@@ -10,20 +10,34 @@ import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
 } from '@/components/ui/command';
 
+/**
+ * A borda vermelha do campo que falta preencher. Vale para o que tem cara de
+ * campo (input, área de texto, o dropdown do app e a caixa do telefone, que é
+ * um div com o país e o número dentro), e não para os botões de apoio ao lado
+ * (o alfinete do endereço, o "Adicionar" das listas). O `!` é porque
+ * `.glass-input` vem depois das classes do Tailwind.
+ */
+const CAMPO_FALTANDO =
+  '[&_input.glass-input]:!border-destructive [&_textarea.glass-input]:!border-destructive '
+  + '[&_[role=combobox].glass-input]:!border-destructive [&_div.glass-input]:!border-destructive';
+
 export function Campo({
-  label, children, className, dica,
+  label, children, className, dica, falta = false,
 }: {
   label: string;
   children: React.ReactNode;
   className?: string;
   dica?: string;
+  /** Falta preencher para o negócio andar: o campo ganha a borda vermelha. */
+  falta?: boolean;
 }) {
   return (
-    <label className={cn('flex flex-col gap-1', className)}>
+    <label data-falta={falta || undefined} className={cn('flex flex-col gap-1', falta && CAMPO_FALTANDO, className)}>
       {/* A dica vira um "i" ao lado do rótulo (padrão do sistema): o texto de
           apoio aparece no clique em vez de ocupar uma linha embaixo do campo. */}
       <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
         {label}
+        {falta && <span className="sr-only">(falta preencher)</span>}
         {dica && <InfoDica rotulo={`Sobre: ${label}`}>{dica}</InfoDica>}
       </span>
       {children}
@@ -40,8 +54,51 @@ export const Texto = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
 );
 Texto.displayName = 'Texto';
 
+/** Até esta altura a caixa cresce; passando dela, rola por dentro. */
+const ALTURA_MAXIMA_DO_TEXTO = 320;
+
+/**
+ * Caixa de texto que começa com UMA linha e cresce conforme se digita (pedido
+ * do dono, 28/09/2026): as caixas vazias de três linhas deixavam o formulário
+ * comprido sem ninguém ter escrito nada. Passando de 320px ela
+ * para de crescer e rola por dentro.
+ */
 export function AreaTexto(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={cn(inputCls, 'min-h-[68px] resize-y', props.className)} />;
+  const ref = React.useRef<HTMLTextAreaElement>(null);
+  const ajustar = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    const altura = Math.min(el.scrollHeight, ALTURA_MAXIMA_DO_TEXTO);
+    el.style.height = `${altura}px`;
+    el.style.overflowY = el.scrollHeight > ALTURA_MAXIMA_DO_TEXTO ? 'auto' : 'hidden';
+  }, []);
+  // O valor que chega de fora (a ficha que carregou depois) também ajusta.
+  React.useLayoutEffect(ajustar, [ajustar, props.value]);
+  // E a largura que muda: medida estreita (a caixa montou numa tela menor ou
+  // antes de ter largura) deixava a caixa vazia com 300px de altura, e girar
+  // o celular ou redimensionar a janela muda quantas linhas o texto ocupa.
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let largura = el.clientWidth;
+    const observador = new ResizeObserver(() => {
+      if (el.clientWidth === largura) return;
+      largura = el.clientWidth;
+      ajustar();
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [ajustar]);
+  return (
+    <textarea
+      rows={1}
+      {...props}
+      ref={ref}
+      onInput={(e) => { ajustar(); props.onInput?.(e); }}
+      className={cn(inputCls, 'resize-none overflow-hidden', props.className)}
+    />
+  );
 }
 
 /**
@@ -95,14 +152,14 @@ export function ListaChips({
           {itens.map((item) => (
             <span
               key={item}
-              className="inline-flex items-center gap-1 rounded-full bg-amber-100 py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-amber-900"
+              className="inline-flex items-center gap-1 rounded-full bg-primary/10 py-0.5 pl-2.5 pr-1 text-[12.5px] font-medium text-primary"
             >
               {item}
               <button
                 type="button"
                 onClick={() => onChange(itens.filter((i) => i !== item))}
                 aria-label={`Remover ${item}`}
-                className="rounded-full p-0.5 text-amber-700 transition-colors hover:bg-amber-200 hover:text-amber-900"
+                className="rounded-full p-0.5 text-primary transition-colors hover:bg-primary/15 hover:text-primary"
               >
                 <X className="h-3 w-3" />
               </button>
@@ -242,12 +299,49 @@ export function CampoCep({
         )}
       </div>
       {buscando && <p className="text-[11.5px] text-muted-foreground">Buscando endereço…</p>}
-      {aviso && <p className="text-[11.5px] text-amber-600">{aviso}</p>}
+      {aviso && <p className="text-[11.5px] text-warning">{aviso}</p>}
     </div>
   );
 }
 
-export function Secao({ titulo, children }: { titulo?: string; children: React.ReactNode }) {
+/**
+ * Um bloco do formulário. `recolhivel` (pedido do dono, 28/09/2026) põe o
+ * título num botão que abre e fecha o bloco, para a aba não virar uma rolagem
+ * sem fim; `aberta` diz como ele começa.
+ */
+export function Secao({
+  titulo, children, recolhivel = false, aberta: abertaNoInicio = true, manterMontado = false,
+}: {
+  titulo?: string;
+  children: React.ReactNode;
+  recolhivel?: boolean;
+  aberta?: boolean;
+  /**
+   * Recolher só esconde, sem desmontar. Para o bloco que guarda rascunho no
+   * próprio estado (o cadastro rápido de colaborador da equipe do evento):
+   * fechar a seção no meio não pode apagar o que foi digitado.
+   */
+  manterMontado?: boolean;
+}) {
+  const [aberta, setAberta] = React.useState(abertaNoInicio);
+  if (titulo && recolhivel) {
+    return (
+      <div className="rounded-lg border border-border/70">
+        <button
+          type="button"
+          aria-expanded={aberta}
+          onClick={() => setAberta((a) => !a)}
+          className="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-[12px] font-semibold uppercase tracking-wide text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {titulo}
+          <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', aberta && 'rotate-180')} aria-hidden />
+        </button>
+        {(aberta || manterMontado) && (
+          <div hidden={!aberta} className="space-y-3 border-t border-border/70 px-3 pb-3 pt-3">{children}</div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3">
       {titulo && (
@@ -286,7 +380,8 @@ export function Grade({ children, cols = 2 }: { children: React.ReactNode; cols?
 export function Abas<T extends string>({
   abas, ativa, onChange,
 }: {
-  abas: { value: T; label: string; icone?: React.ComponentType<{ className?: string }> }[];
+  /** `alerta`: a aba tem campo faltando (ganha um ponto vermelho). */
+  abas: { value: T; label: string; icone?: React.ComponentType<{ className?: string }>; alerta?: boolean }[];
   ativa: T;
   // NoInfer: sem isto o `onChange` participa da inferência e alarga T para
   // `string`, e aí passar um setState tipado (Dispatch<SetStateAction<AbaX>>)
@@ -325,11 +420,12 @@ export function Abas<T extends string>({
             <button
               key={a.value}
               type="button"
-              title={a.label}
+              title={a.alerta ? `${a.label}: falta preencher` : a.label}
               aria-label={a.label}
+              data-alerta={a.alerta || undefined}
               onClick={() => onChange(a.value)}
               className={cn(
-                'flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors sm:px-3',
+                'relative flex items-center justify-center gap-1.5 whitespace-nowrap border-b-2 px-2.5 py-2 text-[13px] font-medium transition-colors sm:px-3',
                 Icone && 'min-w-0 flex-1 sm:flex-none',
                 ativa === a.value
                   ? 'border-primary text-primary'
@@ -338,6 +434,9 @@ export function Abas<T extends string>({
             >
               {Icone && <Icone className="h-4 w-4 shrink-0" />}
               <span className={cn(Icone && 'sr-only sm:not-sr-only')}>{a.label}</span>
+              {a.alerta && (
+                <span aria-hidden className="absolute right-1 top-1.5 h-1.5 w-1.5 rounded-full bg-destructive" />
+              )}
             </button>
           );
         })}

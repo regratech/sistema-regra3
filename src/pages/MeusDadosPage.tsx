@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase, cal } from '@/integrations/supabase/client';
 import { sendRecoveryEmail } from '@/lib/supabase-store';
+import { chaveDoMeuPerfil, useMeuPerfil, type MeuPerfil } from '@/hooks/use-meu-perfil';
+import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
@@ -37,13 +39,27 @@ function PrazoDoAcesso({ fim, vigente }: { fim: string | null; vigente: boolean 
   );
 }
 
+/**
+ * O login guarda uma cópia do nome e da foto (os e-mails do sistema usam o
+ * nome dela). Falhar aqui não desfaz o que foi salvo no perfil: quem chama
+ * avisa que a cópia ficou para trás.
+ */
+async function copiarParaOLogin(dados: { nome?: string; avatar_url?: string }): Promise<boolean> {
+  try {
+    const { error } = await supabase.auth.updateUser({ data: dados });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
 export default function MeusDadosPage() {
   const { user } = useAuth();
   const acesso = useAcesso();
+  const qc = useQueryClient();
 
   const [name, setName] = useState('');
   const [savingName, setSavingName] = useState(false);
-  const [avatarUrl, setAvatarUrl] = useState<string | null>((user?.user_metadata?.avatar_url as string) ?? null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -56,22 +72,34 @@ export default function MeusDadosPage() {
   const [savingPassword, setSavingPassword] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
 
-  const { data: profile } = useQuery({
-    queryKey: ['profile-me', user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await cal().from('profiles').select('name, avatar_url').eq('user_id', user!.id).maybeSingle();
-      return (data as { name?: string; avatar_url?: string } | null) ?? null;
-    },
-  });
-  const inited = useRef(false);
+  // A mesma leitura do menu lateral (['profile-me', uid]): salvar aqui acerta
+  // os dois na hora. A foto vem dela; o metadata só vale enquanto não chega.
+  const { perfil, chegou: perfilChegou, falhou: perfilFalhou, avatarUrl } = useMeuPerfil();
+  const nomeDoServidor = perfil?.name || ((user?.user_metadata as { nome?: string } | undefined)?.nome ?? '');
+  // O campo se preenche sempre que chega um nome novo do servidor, enquanto a
+  // pessoa não mexeu nele. Antes ele se preenchia UMA vez, com o que estivesse
+  // no cache: quem voltava à tela via o nome antigo, a releitura era ignorada
+  // e um novo Salvar regravava o antigo por cima (29/09/2026). Se a leitura
+  // falhar, o nome do login entra como reserva, em vez de o campo ficar vazio.
+  const mexeuNoNome = useRef(false);
+  // O texto que está no campo: depois da resposta do salvar, diz se a pessoa
+  // continuou digitando enquanto gravava.
+  const noCampo = useRef('');
   useEffect(() => {
-    if (profile !== undefined && !inited.current) {
-      setName(profile?.name || ((user!.user_metadata as { nome?: string } | undefined)?.nome ?? ''));
-      if (profile?.avatar_url) setAvatarUrl(profile.avatar_url);
-      inited.current = true;
-    }
-  }, [profile, user]);
+    if (!(perfilChegou || perfilFalhou) || mexeuNoNome.current) return;
+    noCampo.current = nomeDoServidor;
+    setName(nomeDoServidor);
+  }, [perfilChegou, perfilFalhou, nomeDoServidor]);
+
+  /** Grava no cache de ['profile-me'] o que acabou de ser salvo. */
+  const guardarNoCache = (patch: Partial<MeuPerfil>) => {
+    if (!user) return;
+    qc.setQueryData<MeuPerfil | null>(chaveDoMeuPerfil(user.id), (p) => ({
+      name: p?.name ?? null,
+      avatar_url: p?.avatar_url ?? null,
+      ...patch,
+    }));
+  };
 
   // Os produtos comprados e o prazo de cada um. `null` = banco ainda sem a
   // função: a seção cai na lista de grupos, como era antes.
@@ -98,10 +126,19 @@ export default function MeusDadosPage() {
       if (upErr) throw upErr;
       const { data } = supabase.storage.from('avatars').getPublicUrl(path);
       const url = `${data.publicUrl}?t=${Date.now()}`;
-      await cal().from('profiles').update({ avatar_url: url }).eq('user_id', user.id);
-      await supabase.auth.updateUser({ data: { avatar_url: url } });
-      setAvatarUrl(url);
-      toast.success('Foto atualizada');
+      // O perfil é a fonte (menu, listas de buffet): se ele recusar, a foto
+      // não foi trocada, mesmo com o arquivo já no armazenamento.
+      const { error: erroPerfil } = await cal().from('profiles').update({ avatar_url: url }).eq('user_id', user.id);
+      if (erroPerfil) throw erroPerfil;
+      guardarNoCache({ avatar_url: url });
+      invalidarPessoas(qc);
+      if (await copiarParaOLogin({ avatar_url: url })) {
+        toast.success('Foto atualizada');
+      } else {
+        toast.warning('A foto foi salva, mas o login ficou com a antiga.', {
+          description: 'Envie a foto de novo para tentar outra vez.',
+        });
+      }
     } catch {
       toast.error('Erro ao enviar a foto');
     } finally {
@@ -111,15 +148,41 @@ export default function MeusDadosPage() {
 
   const handleSaveName = async () => {
     if (!user || !name.trim()) return;
+    const nome = name.trim();
     setSavingName(true);
     try {
-      const { error } = await cal().from('profiles').update({ name: name.trim() }).eq('user_id', user.id);
+      const { error } = await cal().from('profiles').update({ name: nome }).eq('user_id', user.id);
       if (error) throw error;
-      // Atualiza também o metadata da sessão para o nome aparecer na hora no cabeçalho.
-      await supabase.auth.updateUser({ data: { nome: name.trim() } });
-      toast.success('Nome atualizado com sucesso');
-    } catch {
-      toast.error('Erro ao atualizar nome');
+      // O valor novo entra no cache na hora (esta tela e o menu leem dele) e
+      // o campo volta a acompanhar o servidor. Depois, todas as telas que
+      // mostram o nome ficam sabendo: o banco já levou a troca para a equipe,
+      // o Comercial, o histórico, as ações e o nome do buffet.
+      guardarNoCache({ name: nome });
+      // Quem continuou digitando enquanto gravava não perde o texto: o campo
+      // só volta a acompanhar o servidor se ainda mostra o que foi salvo.
+      if (noCampo.current.trim() === nome) {
+        mexeuNoNome.current = false;
+        noCampo.current = nome;
+        setName(nome);
+      }
+      invalidarPessoas(qc);
+      if (await copiarParaOLogin({ nome })) {
+        toast.success('Nome atualizado com sucesso');
+      } else {
+        toast.warning('O nome foi salvo, mas o login ficou com o antigo.', {
+          description: 'Os e-mails do sistema podem sair com o nome antigo. Salve de novo para tentar outra vez.',
+        });
+      }
+    } catch (e) {
+      // O banco recusa o nome de outra pessoa da mesma equipe (23505, com a
+      // mensagem em português da migração 20260929150000): esse motivo aparece.
+      // O resto fica no aviso de sempre.
+      const erro = e as { code?: string; message?: string } | null;
+      if (erro?.code === '23505' && erro.message?.startsWith('Já existe outra pessoa')) {
+        toast.error(erro.message);
+      } else {
+        toast.error('Não foi possível salvar o nome. Tente de novo.');
+      }
     } finally {
       setSavingName(false);
     }
@@ -163,7 +226,7 @@ export default function MeusDadosPage() {
   const memberSince = user?.created_at ? format(parseISO(user.created_at), 'dd/MM/yyyy') : null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <div className="grid gap-6 lg:grid-cols-2">
       <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm">
         <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">
@@ -203,7 +266,11 @@ export default function MeusDadosPage() {
               <User className="h-4 w-4" /> Nome
             </Label>
             <div className="flex flex-col sm:flex-row gap-2">
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Seu nome" maxLength={100} className="flex-1" />
+              <Input
+                value={name}
+                onChange={(e) => { mexeuNoNome.current = true; noCampo.current = e.target.value; setName(e.target.value); }}
+                placeholder="Seu nome" maxLength={100} className="flex-1"
+              />
               <Button onClick={handleSaveName} disabled={savingName || !name.trim()}>
                 {savingName ? 'Salvando...' : 'Salvar'}
               </Button>

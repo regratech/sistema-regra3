@@ -17,6 +17,7 @@ import { useFornecedores } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import { excluirFornecedor, importarFornecedores } from '@/lib/crm-store';
+import { invalidarFornecedor } from '@/lib/cadastro-sync';
 import {
   CATEGORIAS_FORNECEDOR, TIPOS_FORNECEDOR, labelDe, linkWhatsapp, mascaraTelefone,
   type Fornecedor,
@@ -177,8 +178,10 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           {/* No celular ficam Nome e Contato; o resto sai da tabela. A largura
-              mínima só vale do `sm` para cima — no celular era ela que fazia a
-              tabela vazar pela direita e a tela parecer torta. */}
+              mínima só vale do `sm` para cima: no celular era ela que fazia a
+              tabela vazar pela direita e a tela parecer torta. No computador a
+              tabela cabe na largura da página porque o contato ocupa duas
+              linhas (nome e telefone) e categoria e condições podem quebrar. */}
           <table className="w-full text-[13.5px] sm:min-w-[760px]">
             <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
               <tr>
@@ -197,7 +200,8 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
             </thead>
             <tbody className="divide-y divide-border">
               {lista.map((f) => {
-                const wa = linkWhatsapp(f.contato_telefone || f.telefone);
+                const telefone = f.contato_telefone || f.telefone || '';
+                const wa = linkWhatsapp(telefone);
                 const condicoes = [
                   f.prazo_pagamento_dias != null &&
                     (f.prazo_pagamento_dias === 0 ? 'à vista' : `${f.prazo_pagamento_dias}d p/ pagar`),
@@ -230,41 +234,53 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                           </span>
                         )}
                         {f.ativo === false && (
-                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-amber-600">
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-warning">
                             <AlertTriangle className="h-3 w-3" /> inativo
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{f.categoria || ''}</td>
-                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4">
-                      {f.contato_nome || f.telefone ? (
-                        <span className="flex items-center gap-1.5 whitespace-nowrap">
-                          {/* No celular o nome do vendedor trunca: com ele por
-                              extenso, a linha empurrava a tabela para fora. */}
-                          <span className="block max-w-[95px] truncate sm:max-w-none">
-                            {f.contato_nome}
-                            {(f.contato_telefone || f.telefone) &&
-                              ` ${mascaraTelefone(f.contato_telefone || f.telefone || '')}`}
-                          </span>
-                          {wa && (
-                            <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
-                               className="text-emerald-600 hover:text-emerald-700">
-                              <MessageCircle className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                        </span>
-                      ) : <span className="text-muted-foreground"></span>}
+                    <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
+                      <span className="line-clamp-2 min-w-[90px]">{f.categoria || ''}</span>
                     </td>
-                    <td className="hidden max-w-[240px] truncate px-4 py-2.5 text-muted-foreground sm:table-cell" title={condicoes || undefined}>{condicoes || ''}</td>
+                    <td className="px-2 py-2.5 sm:px-4">
+                      {f.contato_nome || telefone ? (
+                        // Nome em cima e telefone embaixo: numa linha só, o
+                        // contato era a coluna que empurrava a tabela para fora.
+                        <div className="min-w-0 leading-tight">
+                          {f.contato_nome && (
+                            <span className="block max-w-[120px] truncate sm:max-w-[190px]" title={f.contato_nome}>
+                              {f.contato_nome}
+                            </span>
+                          )}
+                          {telefone && (
+                            <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-muted-foreground">
+                              {mascaraTelefone(telefone)}
+                              {wa && (
+                                <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
+                                   aria-label={`Abrir ${f.contato_nome || f.nome} no WhatsApp`}
+                                   className="text-success hover:text-success/80">
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                </a>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
+                    </td>
+                    <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
+                      <span className="line-clamp-2 min-w-[140px]" title={condicoes || undefined}>{condicoes || ''}</span>
+                    </td>
                     {podeEditar && (
-                      <td className="px-1 py-2.5 sm:px-4">
-                        <div className="flex justify-end gap-0.5 sm:gap-1">
-                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                      <td className="px-1 py-2.5 sm:px-2">
+                        <div className="flex justify-end gap-0.5">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Editar"
+                            aria-label={`Editar ${f.nome}`}
                             onClick={() => setForm({ aberto: true, item: f })}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
+                            aria-label={`Excluir ${f.nome}`}
                             onClick={() => setExcluir(f)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
@@ -304,7 +320,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
             empresaAlvo,
             linhas.map((l) => (parceiro ? { ...l, tipo: l.tipo ?? 'parceiro', indica_clientes: true } : l))
           );
-          qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+          invalidarFornecedor(qc);
         }}
       />
 
@@ -318,7 +334,8 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
           if (!excluir) return;
           try {
             await excluirFornecedor(excluir.id);
-            qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+            // A lista, a agenda e o que era dele (documentos e interações).
+            invalidarFornecedor(qc, excluir.id);
             toast.success('Cadastro excluído.');
           } catch {
             toast.error('Não foi possível excluir', {

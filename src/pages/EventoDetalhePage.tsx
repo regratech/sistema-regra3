@@ -34,6 +34,7 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
+import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAuth } from '@/contexts/AuthContext';
 import Selecao from '@/components/Selecao';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
@@ -171,13 +172,13 @@ export default function EventoDetalhePage() {
     queryFn: () => getResponsibleWorkload(evento!.user_id),
   });
 
+  // O nome do dono vem do perfil (a fonte) e não do metadata da sessão.
+  const ownerName = useMeuPerfil().nome;
   const responsibleOptions = useMemo(() => {
-    const ownerName =
-      (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || '';
     // Só membro COM ACESSO entra na lista de atribuir — ver ProximasAcoesPage.
     const nomes = membros.filter((m) => m.member_user_id).map((m) => m.name);
     return Array.from(new Set([ownerName, ...nomes].filter(Boolean)));
-  }, [membros, user]);
+  }, [membros, ownerName]);
 
   // Sincroniza os dados (cacheados) para o estado local — mantém as edições otimistas
   useEffect(() => {
@@ -783,7 +784,7 @@ export default function EventoDetalhePage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -791,7 +792,7 @@ export default function EventoDetalhePage() {
 
   if (!evento) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 text-center">
+      <div className="max-w-7xl px-4 py-12 text-center md:px-8">
         <p className="text-lg font-semibold text-muted-foreground">Evento não encontrado</p>
         <Link to="/eventos" className="mt-4 inline-block text-sm font-medium text-primary underline">Voltar</Link>
       </div>
@@ -1161,7 +1162,7 @@ export default function EventoDetalhePage() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
+    <div className="max-w-7xl px-4 py-6 md:px-8 animate-fade-in">
       <Link to="/eventos" className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors">
         <ArrowLeft className="h-4 w-4" /> Voltar aos eventos
       </Link>

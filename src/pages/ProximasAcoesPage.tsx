@@ -12,6 +12,7 @@ import { classeDaLinha, acaoAtrasada, colunaDoQuadro, statusDaColuna, COLUNAS_DO
 import EventCalendar, { CalendarNav, CalendarSummary } from '@/components/EventCalendar';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
+import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAuth } from '@/contexts/AuthContext';
 import AdminUserPicker from '@/components/AdminUserPicker';
 import BarraFixa from '@/components/BarraFixa';
@@ -109,9 +110,12 @@ export default function ProximasAcoesPage() {
     enabled: !isMember && !!effectiveOwnerId,
     queryFn: () => getMyMembers(effectiveOwnerId!),
   });
+  // O nome de quem está logado vem do perfil (a fonte, que o banco leva para
+  // as ações quando muda) e não do metadata da sessão (29/09/2026).
+  const meuNome = useMeuPerfil().nome;
   const ownerName = isAdmin
     ? (owners.find((o) => o.user_id === adminUserId)?.name || '')
-    : ((user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || '');
+    : meuNome;
   const responsibleNames = useMemo(
     // Só quem tem ACESSO (member_user_id): pessoa "sem acesso" na equipe não
     // abre o sistema — atribuir a ela criava fila que ninguém olha.
@@ -548,7 +552,7 @@ export default function ProximasAcoesPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -567,7 +571,7 @@ export default function ProximasAcoesPage() {
   );
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
+    <div className="max-w-7xl px-4 pb-6 md:px-8 animate-fade-in">
       <BarraFixa>
       {/*
         Padrão único de cabeçalho do app (o mesmo do CRM): primeira linha com

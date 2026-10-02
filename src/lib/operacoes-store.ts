@@ -14,7 +14,9 @@
 // campanha. Essa é a próxima duplicação a resolver.
 import { format, parseISO, subDays } from 'date-fns';
 import { cal, db, supabase } from '@/integrations/supabase/client';
-import type { CamposExtras } from './colunas-store';
+import type { CamposExtras, ContextoDoEvento } from './colunas-store';
+import { horaFalada, partesDeBrasilia, type Compromisso, type Degustacao } from './agenda';
+import { listarClientesDaDegustacao } from './crm-store';
 
 export type StatusAcao = 'Pendente' | 'Iniciado' | 'Concluído';
 
@@ -34,6 +36,76 @@ export interface OperacaoTipo {
   color: string;
   sort_order: number;
   active: boolean;
+  /**
+   * Tipo ligado a um pacote das Ações padrão do Calendário (categoria e
+   * subcategoria, sempre as duas). É o caso das degustações: o checklist sai
+   * do pacote, e as colunas do pacote (Função, Quando) valem na operação.
+   * Nulo nos tipos comuns, que têm o padrão em operacao_templates.
+   */
+  pacote_categoria: string | null;
+  pacote_subcategoria: string | null;
+}
+
+/**
+ * Os tipos de operação que nascem da agenda comercial, um por degustação.
+ *
+ * Decide pela chave, e não pelo `pacote_subcategoria` do tipo, de propósito:
+ * a lista e o Financeiro precisam separar a degustação antes de os tipos
+ * carregarem, e a chave é fixa (o banco não deixa trocar, desligar nem apagar
+ * estes dois tipos: gatilho operacao_tipo_da_agenda).
+ */
+export const TIPOS_DE_DEGUSTACAO: readonly string[] = ['degustacao_individual', 'degustacao_coletiva'];
+
+export const ehTipoDeDegustacao = (tipoKey: string | null | undefined): boolean =>
+  !!tipoKey && TIPOS_DE_DEGUSTACAO.includes(tipoKey);
+
+/**
+ * A operação é de uma degustação? Ela não tem cliente, valor nem negócio
+ * (lead_id nulo): quem a liga à agenda é crm_degustacao.operacao_id. Por isso
+ * fica fora do "A faturar" e não mostra nada de venda.
+ */
+export const ehOperacaoDeDegustacao = (op: Pick<Operacao, 'tipo_key'> | null | undefined): boolean =>
+  ehTipoDeDegustacao(op?.tipo_key);
+
+/**
+ * As operações que viram faturamento: todas menos as de degustação.
+ *
+ * O filtro é de quem consome, e não da consulta: a chave ['operacoes', dono] é
+ * a mesma da tela de Operações, que precisa das degustações na lista.
+ */
+export const operacoesQueSeFaturam = <T extends Pick<Operacao, 'tipo_key'>>(ops: T[]): T[] =>
+  ops.filter((o) => !ehOperacaoDeDegustacao(o));
+
+/**
+ * O que está "A faturar": as operações que se faturam e ainda não têm
+ * faturamento. A bandeja e o selo do botão contam pela mesma regra, senão o
+ * número do botão prometeria um evento que a bandeja não mostra.
+ */
+export function operacoesAFaturar<T extends Pick<Operacao, 'id' | 'tipo_key'>>(
+  ops: T[],
+  receitas: Array<{ operacao_id: string | null }>,
+): T[] {
+  const faturadas = new Set(receitas.map((r) => r.operacao_id).filter(Boolean));
+  return operacoesQueSeFaturam(ops).filter((o) => !faturadas.has(o.id));
+}
+
+/**
+ * O contexto das colunas personalizadas no checklist da operação.
+ *
+ * O tipo decide as colunas criadas em "Editar ações de eventos"; o pacote do
+ * tipo (só nas degustações) decide as colunas do pacote do Calendário, como
+ * Função e Quando. Sem os tipos carregados, só vale o tipo: é melhor a coluna
+ * do pacote faltar um instante do que aparecer na operação errada.
+ */
+export function contextoDasColunasDaOperacao(
+  tipoKey: string | null | undefined,
+  tipo?: Pick<OperacaoTipo, 'pacote_categoria' | 'pacote_subcategoria'> | null,
+): ContextoDoEvento {
+  return {
+    tipoKey: tipoKey ?? null,
+    categoria: tipo?.pacote_categoria ?? null,
+    subcategoria: tipo?.pacote_subcategoria ?? null,
+  };
 }
 
 /** Cor de fallback quando o tipo sumiu ou ainda não carregou. */
@@ -140,7 +212,14 @@ export async function getTipos(somenteAtivos = true): Promise<OperacaoTipo[]> {
   if (somenteAtivos) q = q.eq('active', true);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []) as OperacaoTipo[];
+  // O `*` já traz pacote_categoria e pacote_subcategoria. O `?? null` cobre o
+  // banco ainda sem a coluna (migração 20260928120000 não aplicada): ausente
+  // vira nulo, que é "tipo comum".
+  return ((data ?? []) as OperacaoTipo[]).map((x) => ({
+    ...x,
+    pacote_categoria: x.pacote_categoria ?? null,
+    pacote_subcategoria: x.pacote_subcategoria ?? null,
+  }));
 }
 
 export function slugTipo(label: string): string {
@@ -464,6 +543,66 @@ export async function getOperacoesDoCliente(clienteId: string): Promise<Operacao
   if (error) throw error;
   return (data ?? []) as Operacao[];
 }
+
+// ── A degustação da operação (agenda comercial) ───────────────────────────
+// A operação de degustação nasce pelo banco, a partir de public.crm_degustacao
+// (migração 20260928120000). Quem liga as duas é crm_degustacao.operacao_id:
+// a operação não guarda nada da degustação. Dia, hora, vagas e clientes moram
+// na agenda; aqui só se lê.
+//
+// Sem o CRM, o RLS devolve vazio, sem erro: a tela tem de funcionar só com a
+// operação (o tipo, a data e o checklist).
+
+/** A degustação de uma operação, com os clientes e o nome do responsável. */
+export interface DegustacaoDaOperacao {
+  degustacao: Degustacao;
+  /** Os compromissos dos clientes (todos os status), do mais antigo na lista. */
+  clientes: Compromisso[];
+  /** Nome de quem conduz a degustação. Vem do vínculo, como em toda a base. */
+  responsavel: string;
+}
+
+export async function degustacaoDaOperacao(operacaoId: string): Promise<DegustacaoDaOperacao | null> {
+  const { data, error } = await db()
+    .from('crm_degustacao_com_vagas').select('*').eq('operacao_id', operacaoId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  const degustacao = data as Degustacao;
+  const [clientes, pessoas] = await Promise.all([
+    listarClientesDaDegustacao(degustacao.id),
+    nomesDe('usuario', [degustacao.responsavel_usuario_id]),
+  ]);
+  return {
+    degustacao,
+    clientes,
+    responsavel: (degustacao.responsavel_usuario_id && pessoas.get(degustacao.responsavel_usuario_id)) || '',
+  };
+}
+
+/**
+ * As degustações de várias operações numa consulta só (os cartões da lista).
+ * Lista vazia não vai ao banco.
+ */
+export async function degustacoesDasOperacoes(operacaoIds: string[]): Promise<Degustacao[]> {
+  const unicos = [...new Set(operacaoIds.filter(Boolean))];
+  if (unicos.length === 0) return [];
+  const { data, error } = await db()
+    .from('crm_degustacao_com_vagas').select('*').in('operacao_id', unicos);
+  if (error) throw error;
+  return (data ?? []) as Degustacao[];
+}
+
+/** "14h", ou "14h às 16h" com o fim, sempre em Brasília. */
+export function horaDaDegustacao(
+  d: Pick<Degustacao, 'inicio' | 'fim'>, comFim = false,
+): string {
+  const inicio = horaFalada(partesDeBrasilia(d.inicio).hora);
+  return comFim ? `${inicio} às ${horaFalada(partesDeBrasilia(d.fim).hora)}` : inicio;
+}
+
+/** "3 de 8 clientes": quem ocupa vaga (a confirmar, confirmado ou já com baixa) de quantas há. */
+export const clientesDaDegustacaoFalados = (d: Pick<Degustacao, 'inscritos' | 'vagas'>) =>
+  `${d.inscritos} de ${d.vagas} ${d.vagas === 1 ? 'cliente' : 'clientes'}`;
 
 // ── Ações ─────────────────────────────────────────────────────────────────
 

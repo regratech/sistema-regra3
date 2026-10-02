@@ -9,7 +9,7 @@ export default function EventoFormPage() {
   const voltar = () => navigate('/eventos');
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 md:px-8 animate-fade-in">
+    <div className="max-w-7xl px-4 py-8 md:px-8 animate-fade-in">
       <div className="glass-strong max-w-2xl rounded-2xl p-6 md:p-8">
         <h1 className="mb-6 text-2xl font-bold text-foreground">
           {id ? 'Editar evento' : 'Novo evento'}

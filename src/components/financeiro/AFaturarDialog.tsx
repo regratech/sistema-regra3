@@ -21,7 +21,7 @@ import CampoBusca from '@/components/CampoBusca';
 import { Vazio } from '@/components/crm/Campos';
 import { brl, hojeIso } from '@/lib/financeiro';
 import { combinaAlgum } from '@/lib/texto';
-import type { Operacao, OperacaoAcao } from '@/lib/operacoes-store';
+import { operacoesAFaturar, type Operacao, type OperacaoAcao } from '@/lib/operacoes-store';
 import type { Receita } from '@/lib/financeiro';
 import type { ReceitaInicial } from './ReceitaFormDialog';
 
@@ -53,14 +53,12 @@ export default function AFaturarDialog({
     return mapa;
   }, [acoes]);
 
-  const faturadas = useMemo(
-    () => new Set(receitas.map((r) => r.operacao_id).filter(Boolean) as string[]),
-    [receitas],
-  );
-
   const pendentes = useMemo(() => {
-    const lista = operacoes
-      .filter((o) => !faturadas.has(o.id))
+    // Sem faturamento e sem as de degustação: ela nasce da agenda, sem cliente
+    // nem valor, e não há o que faturar. A lista chega inteira porque a chave
+    // ['operacoes', dono] é a mesma da tela de Operações. A regra é a mesma do
+    // selo do botão (operacoesAFaturar).
+    const lista = operacoesAFaturar(operacoes, receitas)
       .map((o) => {
         const p = progresso[o.id];
         const checklistPronto = !!p && p.total > 0 && p.done === p.total;
@@ -83,7 +81,7 @@ export default function AFaturarDialog({
       return a.realizado ? b.op.event_date.localeCompare(a.op.event_date)
                          : a.op.event_date.localeCompare(b.op.event_date);
     });
-  }, [operacoes, faturadas, progresso, busca, hoje]);
+  }, [operacoes, receitas, progresso, busca, hoje]);
 
   const totalAberto = pendentes
     .filter((x) => x.realizado)
@@ -105,7 +103,7 @@ export default function AFaturarDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader>
-          <TituloComDica dica="Todo evento do módulo Operações que ainda não virou faturamento, inclusive os que ainda vão acontecer: o sinal e as primeiras parcelas se cobram antes da festa. Escolher um abre o lançamento já preenchido com cliente, data e o valor fechado. Dali você ajusta o valor, parcela e escolhe as datas. Nada disso altera a operação.">
+          <TituloComDica dica="Todo evento do módulo Operações que ainda não virou faturamento, inclusive os que ainda vão acontecer: o sinal e as primeiras parcelas se cobram antes da festa. Escolher um abre o lançamento já preenchido com cliente, data e o valor fechado. Dali você ajusta o valor, parcela e escolhe as datas. Nada disso altera a operação. As degustações ficam de fora: não têm valor para faturar.">
             Eventos a faturar
           </TituloComDica>
         </DialogHeader>

@@ -21,7 +21,13 @@ const ler = (caminho: string) => readFileSync(join(RAIZ, caminho), 'utf8').repla
 const sql = ler('supabase/migrations/20260923120000_ficha_do_lead.sql');
 const reforco = ler('supabase/migrations/20260923140000_ficha_do_lead_reforco.sql');
 
+// A lista de hoje (28/09/2026): o término entrou e o tema saiu. A de 23/09 é a
+// que está escrita na migração daquele dia, conferida lá embaixo.
 const OITO = [
+  'tipo de evento', 'data desejada', 'convidados', 'local',
+  'cidade', 'horário de início', 'horário de término', 'tipo de serviço',
+];
+const OITO_DE_23_09 = [
   'tipo de evento', 'data desejada', 'convidados', 'local',
   'cidade', 'horário de início', 'tema ou referência', 'tipo de serviço',
 ];
@@ -35,7 +41,7 @@ const leadCheio = {
 const fichaCheia = {
   cidade: 'Campinas',
   hora_inicio: '19:30',
-  tema: 'Boho',
+  hora_fim: '23:30',
   tipo_servico: ['Empratado'],
 };
 
@@ -69,16 +75,27 @@ describe('coletaFaltando: o que segura o cartão em Novo lead', () => {
     // senão libera o cartão e o banco recusa depois.
     expect(coletaFaltando(leadCheio, { ...fichaCheia, hora_inicio: '19:' })).toEqual(['horário de início']);
     expect(coletaFaltando(leadCheio, { ...fichaCheia, hora_inicio: '19:30:00' })).toEqual([]);
+    expect(coletaFaltando(leadCheio, { ...fichaCheia, hora_fim: '23:' })).toEqual(['horário de término']);
+  });
+
+  it('o término é obrigatório e o tema não (pedido de 28/09/2026)', () => {
+    expect(coletaFaltando(leadCheio, { ...fichaCheia, hora_fim: null })).toEqual(['horário de término']);
+    expect(coletaFaltando(leadCheio, { ...fichaCheia, tema: '' } as typeof fichaCheia)).toEqual([]);
   });
 
   it('ficha que ainda não existe conta como tudo vazio nela', () => {
     expect(coletaFaltando(leadCheio, undefined))
-      .toEqual(['cidade', 'horário de início', 'tema ou referência', 'tipo de serviço']);
+      .toEqual(['cidade', 'horário de início', 'horário de término', 'tipo de serviço']);
   });
 });
 
 describe('etapaExigeColeta: onde a trava vale', () => {
-  const depois: EtapaFunil[] = ['qualificado', 'visita', 'proposta', 'negociacao', 'fechado'];
+  const depois: EtapaFunil[] = ['proposta', 'qualificado', 'visita', 'negociacao', 'fechado'];
+
+  it('voltar do Perdido para uma etapa de venda também exige, como no banco', () => {
+    for (const p of depois) expect(etapaExigeColeta('perdido', p), p).toBe(true);
+    expect(etapaExigeColeta('perdido', 'novo')).toBe(false);
+  });
 
   it('sair de Novo lead para qualquer etapa de venda exige', () => {
     for (const p of depois) expect(etapaExigeColeta('novo', p), p).toBe(true);
@@ -133,7 +150,7 @@ describe('migração 20260923120000: a ficha no banco', () => {
     const corpo = sql.slice(sql.indexOf('create or replace function public.lead_coleta_faltando'),
       sql.indexOf('create or replace function public.lead_exige_coleta'));
     const noBanco = [...corpo.matchAll(/_faltando \|\| '([^']+)'::text/g)].map((m) => m[1]);
-    expect(noBanco).toEqual(OITO);
+    expect(noBanco).toEqual(OITO_DE_23_09);
     expect(sql).toContain("if old.etapa_funil is distinct from 'novo' or new.etapa_funil in ('novo', 'perdido') then");
   });
 

@@ -10,20 +10,26 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import InfoDica from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import {
-  baixarModelo, conferirArquivo, textoDoValor, type Coluna, type Conferencia,
+  baixarModelo, conferirArquivo, marcarRepetidas, textoDoValor, type Coluna, type Conferencia,
 } from '@/lib/importacao';
 
 export default function ImportarDialog({
-  aberto, onFechar, titulo, colunas, nomeModelo, chaveExistente, chaveDaLinha, onImportar,
+  aberto, onFechar, titulo, colunas, nomeModelo, chaveExistente, chaveDaLinha, rotuloDaChave, onImportar,
 }: {
   aberto: boolean;
   onFechar: () => void;
   titulo: string;
   colunas: Coluna[];
   nomeModelo: string;
-  /** Chaves já cadastradas, para apontar repetição antes de gravar. */
-  chaveExistente: Set<string>;
-  chaveDaLinha: (dados: Record<string, unknown>) => string | null;
+  /**
+   * Chaves já cadastradas, para apontar repetição antes de gravar. No Map, o
+   * valor é o nome de quem já tem a chave, e a conferência diz com quem bate.
+   */
+  chaveExistente: Set<string> | Map<string, string>;
+  /** A chave da linha, ou as chaves (telefone e documento, por exemplo). */
+  chaveDaLinha: (dados: Record<string, unknown>) => string | (string | null)[] | null;
+  /** O nome da chave no motivo da linha pulada ("WhatsApp"). */
+  rotuloDaChave?: (chave: string) => string;
   onImportar: (linhas: Record<string, unknown>[]) => Promise<void>;
 }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -47,19 +53,8 @@ export default function ImportarDialog({
     setConferindo(true);
     try {
       const r = await conferirArquivo(f, colunas);
-      // Duas repetições diferentes, ambas puladas na hora de gravar:
-      //  1. contra o que JÁ ESTÁ CADASTRADO;
-      //  2. contra outra linha DO PRÓPRIO ARQUIVO — a primeira entra, as
-      //     seguintes ficam de fora (antes as duas entravam e o cadastro
-      //     nascia duplicado).
-      const vistas = new Set<string>();
-      r.linhas.forEach((l) => {
-        const k = chaveDaLinha(l.dados);
-        if (!k) return;
-        if (chaveExistente.has(k)) { l.duplicada = true; return; }
-        if (vistas.has(k)) { l.duplicada = true; l.repetidaNoArquivo = true; return; }
-        vistas.add(k);
-      });
+      // Repetidas contra o cadastro e contra o próprio arquivo (ver marcarRepetidas).
+      marcarRepetidas(r.linhas, chaveExistente, chaveDaLinha, rotuloDaChave);
       setConf(r);
     } finally {
       setConferindo(false);
@@ -142,9 +137,9 @@ export default function ImportarDialog({
           {conf && !conf.erroGeral && (
             <>
               <div className="grid gap-2 sm:grid-cols-3">
-                <Resumo icone={CheckCircle2} cor="text-emerald-600" n={validas.length} rotulo="Prontas para importar" />
+                <Resumo icone={CheckCircle2} cor="text-success" n={validas.length} rotulo="Prontas para importar" />
                 <Resumo icone={AlertTriangle} cor="text-destructive" n={comErro.length} rotulo="Com erro" />
-                <Resumo icone={FileSpreadsheet} cor="text-amber-600" n={repetidas.length} rotulo="Repetidas (serão puladas)" />
+                <Resumo icone={FileSpreadsheet} cor="text-warning" n={repetidas.length} rotulo="Repetidas (serão puladas)" />
               </div>
 
               {(conf.exemplosIgnorados ?? 0) > 0 && (
@@ -182,16 +177,35 @@ export default function ImportarDialog({
               )}
 
               {repetidas.length > 0 && (
-                <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">
-                  {repetidas.length} linha(s) serão puladas para não duplicar
-                  {jaCadastradas.length > 0 && (
-                    <>: <strong>{jaCadastradas.length}</strong> já {jaCadastradas.length === 1 ? 'está' : 'estão'} no cadastro</>
+                <div className="rounded-lg border border-warning/40">
+                  <p className="border-b border-warning/25 bg-warning/5 px-3 py-2 text-[12.5px] text-warning">
+                    {repetidas.length} linha(s) serão puladas para não duplicar
+                    {jaCadastradas.length > 0 && (
+                      <>: <strong>{jaCadastradas.length}</strong> já {jaCadastradas.length === 1 ? 'está' : 'estão'} no cadastro</>
+                    )}
+                    {repetidasNoArquivo.length > 0 && (
+                      <>{jaCadastradas.length > 0 ? ' e' : ':'} <strong>{repetidasNoArquivo.length}</strong> {repetidasNoArquivo.length === 1 ? 'se repete' : 'se repetem'} dentro do próprio arquivo (a primeira entra)</>
+                    )}
+                    . O resto é importado normalmente.
+                  </p>
+                  {/* Linha a linha, como as com erro: quem vai corrigir a
+                      planilha precisa saber qual linha e com quem ela bate. */}
+                  <ul className="max-h-44 divide-y divide-border overflow-y-auto">
+                    {repetidas.slice(0, 30).map((l) => (
+                      <li key={l.linha} className="px-3 py-1.5 text-[12.5px]">
+                        <span className="font-medium text-foreground">Linha {l.linha}</span>
+                        <span className="text-muted-foreground">
+                          {' · '}{l.motivo ?? (l.repetidaNoArquivo ? 'Repete outra linha do arquivo' : 'Já está no cadastro')}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  {repetidas.length > 30 && (
+                    <p className="px-3 py-1.5 text-[12px] text-muted-foreground">
+                      …e mais {repetidas.length - 30}.
+                    </p>
                   )}
-                  {repetidasNoArquivo.length > 0 && (
-                    <>{jaCadastradas.length > 0 ? ' e' : ':'} <strong>{repetidasNoArquivo.length}</strong> {repetidasNoArquivo.length === 1 ? 'se repete' : 'se repetem'} dentro do próprio arquivo (a primeira entra)</>
-                  )}
-                  . O resto é importado normalmente.
-                </p>
+                </div>
               )}
 
               {validas.length > 0 && (

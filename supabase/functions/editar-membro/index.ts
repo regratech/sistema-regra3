@@ -61,15 +61,9 @@ Deno.serve(async (req) => {
       .update({ name: newName, email: newEmail }).eq("id", memberId);
     if (upErr) return json({ error: upErr.message }, 500);
 
-    // Renomeou? Propaga para as ações do calendário do dono em que este membro
-    // é o responsável — senão as atribuições (e o papel Editor) quebram.
-    if (newName !== member.name) {
-      const { error: respErr } = await admin.schema("calendario").from("actions")
-        .update({ responsible: newName })
-        .eq("user_id", member.owner_id)
-        .eq("responsible", member.name);
-      if (respErr) return json({ error: respErr.message }, 500);
-    }
+    // Renomear aqui já troca as ações do dono, o Meus dados do membro, o CRM e o
+    // histórico: são gatilhos do banco (20260929150000_cadastro_sempre_em_dia),
+    // que valem para qualquer caminho e protegem o homônimo.
 
     return json({ ok: true });
   } catch (e) {

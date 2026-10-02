@@ -175,9 +175,10 @@ describe('A aba entrou na navegação', () => {
   const ler = (c: string) => readFileSync(join(process.cwd(), c), 'utf8').replace(/\r\n/g, '\n');
 
   it('tem rota, item de menu e título próprio', () => {
-    expect(ler('src/App.tsx')).toContain('<Route path="equipe" element={<EquipePage />} />');
-    expect(ler('src/components/Sidebar.tsx')).toContain("href: '/crm/equipe'");
-    expect(ler('src/lib/page-title.ts')).toContain("path.startsWith('/crm/equipe') ? 'Equipe' :");
+    // Desde 27/09/2026 a Equipe mora em Cadastros (o antigo CRM).
+    expect(ler('src/App.tsx')).toContain('<Route path="/cadastros/equipe" element={<EquipePage />} />');
+    expect(ler('src/components/Sidebar.tsx')).toContain("href: '/cadastros/equipe'");
+    expect(ler('src/lib/page-title.ts')).toContain("path.startsWith('/cadastros/equipe') ? 'Equipe' :");
   });
 
   it('a tabela do banco nasce com as quatro políticas do CRM', () => {

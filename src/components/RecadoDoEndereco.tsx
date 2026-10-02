@@ -30,11 +30,11 @@ export default function RecadoDoEndereco({
         'flex items-start gap-2 rounded-lg border px-3 py-2 text-[12.5px] leading-relaxed',
         tipo === 'erro'
           ? 'border-destructive/30 bg-destructive/[0.06] text-destructive'
-          : 'border-amber-300/60 bg-amber-50/60 text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/20 dark:text-amber-300',
+          : 'border-warning/40 bg-warning/5 text-foreground',
         className,
       )}
     >
-      <Icone className="mt-0.5 h-4 w-4 shrink-0" />
+      <Icone className={cn('mt-0.5 h-4 w-4 shrink-0', tipo !== 'erro' && 'text-warning')} />
       {/* `overflow-wrap:anywhere` no texto também: a frase de digitação cita o
           endereço inteiro ("Você quis dizer ...?"), e um endereço comprido
           vazava da caixa no celular a 375px. */}
@@ -48,7 +48,7 @@ export default function RecadoDoEndereco({
             onClick={() => onUsarSugestao(sugestao)}
             className={cn(
               'break-all rounded-md border px-2 py-0.5 text-left font-semibold underline-offset-2 hover:underline',
-              tipo === 'erro' ? 'border-destructive/40' : 'border-amber-400/60',
+              tipo === 'erro' ? 'border-destructive/40' : 'border-warning/60',
             )}
           >
             Usar {sugestao}

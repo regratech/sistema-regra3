@@ -792,7 +792,7 @@ export default function GerenciarEventosPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -817,7 +817,7 @@ export default function GerenciarEventosPage() {
   const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
+    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
       <BarraFixa>
         <div className="flex justify-center">
           <div className="inline-flex w-full max-w-md items-center gap-1 rounded-xl border border-border bg-muted/40 p-1">

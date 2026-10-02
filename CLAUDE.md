@@ -40,6 +40,14 @@ dentro de `Sidebar` (celular). Nenhuma tela repete um `<h1>` no corpo.
 **Celular: filtros dois por linha** (usuário + busca, mês + categoria, …), nunca
 um por linha. No desktop a mesma linha estica até a borda, alinhada com os cards.
 
+**Tela encostada na esquerda, nunca centralizada.** O invólucro da página é
+`max-w-7xl px-4 md:px-8`, sem `mx-auto`: o conteúdo começa colado no menu e
+para em `max-w-7xl` (pedido do dono, 29/09/2026). Tela que precisa da largura
+toda (hoje só o quadro do funil) chama `useSetTelaLarga(true)`
+(`src/contexts/HeaderActionsContext.tsx`), que também solta o limite do
+`TopBar` para o botão do cabeçalho acompanhar. Estado de carregando também fica
+na coluna: `max-w-7xl` no mesmo `div` do spinner.
+
 ## Onde o código roda
 
 A cópia de trabalho é `C:\dev\sistema-regra3` (o dev server sobe daqui, porta

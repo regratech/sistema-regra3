@@ -7,6 +7,8 @@ import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useAcesso, useStatusDaSessao, useVigiaDoAcesso } from "@/hooks/use-acesso";
 import { useAcoesAoVivo } from "@/hooks/use-acoes-ao-vivo";
 import type { FuncionalidadeKey } from "@/lib/permissoes";
+import { enderecoNovoDoCrm } from "@/lib/rotas-comercial";
+import { cn } from "@/lib/utils";
 import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
 import TopBar from "./components/TopBar";
@@ -32,6 +34,8 @@ const CustosFixosPage = lazy(() => import("./pages/financeiro/CustosFixosPage"))
 const FaturamentoPage = lazy(() => import("./pages/financeiro/FaturamentoPage"));
 const CrmLayout = lazy(() => import("./pages/crm/CrmLayout"));
 const FunilPage = lazy(() => import("./pages/crm/FunilPage"));
+const AgendaPage = lazy(() => import("./pages/crm/AgendaPage"));
+const ConversasPage = lazy(() => import("./pages/comercial/ConversasPage"));
 const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
 const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
@@ -41,9 +45,12 @@ const SemAcessoPage = lazy(() => import("./pages/SemAcessoPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-function PageSpinner() {
+// `naColuna`: dentro do app o spinner gira no meio da coluna do conteúdo, que
+// fica encostada na esquerda, e não no meio da janela. Nas telas de login e de
+// senha não há coluna: o formulário é centralizado e o spinner também.
+function PageSpinner({ naColuna }: { naColuna: boolean }) {
   return (
-    <div className="flex min-h-[60vh] items-center justify-center">
+    <div className={cn('flex min-h-[60vh] items-center justify-center', naColuna && 'max-w-7xl')}>
       <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
     </div>
   );
@@ -131,6 +138,11 @@ const ROTAS_DE_AUTH = ['/login', '/redefinir-senha'];
 // Marca gravada no convite (Edge Function `criar-usuario`) e apagada quando a
 // pessoa salva a senha. Enquanto estiver lá, a conta não abre nenhuma tela do
 // sistema — mesmo com a sessão que o link do e-mail cria.
+function EnderecoAntigoDoCrm() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${enderecoNovoDoCrm(pathname)}${search}`} replace />;
+}
+
 function precisaDefinirSenha(user: { user_metadata?: Record<string, unknown> } | null): boolean {
   return user?.user_metadata?.precisa_definir_senha === true;
 }
@@ -163,7 +175,7 @@ export function AppRoutes() {
           a barra da marca/menu — as duas são fixas e têm a mesma altura. */}
       <main className={comApp ? "min-h-screen pt-14 lg:pl-[48px] lg:pt-11" : ""}>
         {comApp && <AvisoDeVencimento />}
-        <Suspense fallback={<PageSpinner />}>
+        <Suspense fallback={<PageSpinner naColuna={comApp} />}>
         <Routes>
           <Route path="/login" element={<PublicRoute><LoginPage /></PublicRoute>} />
           <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
@@ -188,15 +200,33 @@ export function AppRoutes() {
           <Route path="/financeiro/painel" element={<ProtectedRoute feature="financeiro"><PainelFinanceiroPage /></ProtectedRoute>} />
           <Route path="/financeiro/custos" element={<ProtectedRoute feature="financeiro"><CustosFixosPage /></ProtectedRoute>} />
           <Route path="/financeiro/faturamento" element={<ProtectedRoute feature="financeiro"><FaturamentoPage /></ProtectedRoute>} />
-          <Route path="/crm" element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>
-            <Route index element={<Navigate to="/crm/funil" replace />} />
-            <Route path="funil" element={<FunilPage />} />
-            <Route path="clientes" element={<ClientesPage />} />
-            <Route path="clientes/:id" element={<ClienteDetalhePage />} />
-            <Route path="fornecedores" element={<FornecedoresPage modo="fornecedor" />} />
-            <Route path="parceiros" element={<FornecedoresPage modo="parceiro" />} />
-            <Route path="equipe" element={<EquipePage />} />
+          {/* Conversas (o WhatsApp do buffet) fica no menu Comercial mas FORA
+              da casca do CRM: a casca dá ao admin "Todos os buffets" e edição
+              em qualquer buffet, e conversa de cliente não tem esse caminho.
+              Cada um vê só o próprio buffet, pela RLS. Declarada antes da
+              casca só para quem lê: o roteador escolhe a rota mais específica
+              de qualquer jeito. O id na rota abre a conversa direto (e no
+              celular é ele que troca a lista pela conversa). */}
+          <Route path="/comercial/conversas" element={<ProtectedRoute feature="conversas"><ConversasPage /></ProtectedRoute>} />
+          <Route path="/comercial/conversas/:conversaId" element={<ProtectedRoute feature="conversas"><ConversasPage /></ProtectedRoute>} />
+          {/* O antigo "CRM" virou dois grupos do menu: Comercial (o processo
+              de venda) e Cadastros (quem aparece no sistema inteiro). Os dois
+              usam a mesma casca, com o seletor de buffet do admin e os filtros;
+              a rota sem caminho mantém uma casca só ao passar de um para o
+              outro. A funcionalidade dos grupos de acesso segue sendo `crm`. */}
+          <Route element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>
+            <Route path="/comercial" element={<Navigate to="/comercial/funil" replace />} />
+            <Route path="/comercial/funil" element={<FunilPage />} />
+            <Route path="/comercial/agenda" element={<AgendaPage />} />
+            <Route path="/cadastros" element={<Navigate to="/cadastros/clientes" replace />} />
+            <Route path="/cadastros/clientes" element={<ClientesPage />} />
+            <Route path="/cadastros/clientes/:id" element={<ClienteDetalhePage />} />
+            <Route path="/cadastros/fornecedores" element={<FornecedoresPage modo="fornecedor" />} />
+            <Route path="/cadastros/parceiros" element={<FornecedoresPage modo="parceiro" />} />
+            <Route path="/cadastros/equipe" element={<EquipePage />} />
           </Route>
+          {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
+          <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />

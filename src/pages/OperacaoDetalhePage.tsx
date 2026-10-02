@@ -12,12 +12,18 @@ import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
+import { useAcesso } from '@/hooks/use-acesso';
 import { getMyMembers } from '@/lib/supabase-store';
 import {
   getOperacao, getAcoesDaOperacao, getTipos, addAcao, updateAcao, deleteAcao,
   ocultarBloco, aplicarPadraoDoTipo, dataDaAcao, empresaDoDono, getEquipeDoBuffet,
   meuUsuarioId, OPCOES_STATUS_ACAO, type OperacaoAcao, type StatusAcao,
+  degustacaoDaOperacao, ehOperacaoDeDegustacao, contextoDasColunasDaOperacao, horaDaDegustacao,
+  type DegustacaoDaOperacao,
 } from '@/lib/operacoes-store';
+import {
+  STATUS_COMPROMISSO, comQuem, estaPendente, partesDeBrasilia, vagasFaladas, type Compromisso,
+} from '@/lib/agenda';
 import { colunasDaEtapa, listarColunas, type ColunaPersonalizada } from '@/lib/colunas-store';
 import { classeDaLinha, acaoAtrasada } from '@/lib/acoes-prazo';
 import { invalidarAcoesDeOperacao } from '@/lib/acoes-sync';
@@ -37,6 +43,7 @@ import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
+import InfoDica from '@/components/InfoDica';
 import FinanceiroDaOperacao from '@/components/financeiro/FinanceiroDaOperacao';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -44,10 +51,34 @@ import { Switch } from '@/components/ui/switch';
 import Selecao from '@/components/Selecao';
 import {
   ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock, Eye, EyeOff,
-  Columns3,
+  Columns3, CalendarClock, CalendarDays,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/**
+ * "sáb 03/10/2026" a partir de AAAA-MM-DD (a data já é a de Brasília). O dia
+ * da semana é o mesmo abreviado da agenda ("sáb 03/10"); o locale do date-fns
+ * escreve "sábado" inteiro.
+ */
+const DIAS_DA_SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const diaComSemana = (data: string) => {
+  const [a, m, d] = data.split('-').map(Number);
+  const semana = DIAS_DA_SEMANA[new Date(Date.UTC(a, m - 1, d)).getUTCDay()] ?? '';
+  return `${semana} ${data.split('-').reverse().join('/')}`.trim();
+};
+
+/**
+ * Os clientes da degustação na ordem de quem ainda vem: a confirmar e
+ * confirmados, depois os que já tiveram baixa, e os cancelados no fim.
+ * Dentro de cada grupo fica a ordem de chegada, que é a da consulta.
+ */
+const pesoDoStatus = (c: Compromisso) =>
+  estaPendente(c.status) ? 0 : c.status === 'cancelado' ? 2 : 1;
+const clientesEmOrdem = (lista: Compromisso[]) =>
+  lista.map((c, i) => ({ c, i }))
+    .sort((a, b) => pesoDoStatus(a.c) - pesoDoStatus(b.c) || a.i - b.i)
+    .map((x) => x.c);
 
 const statusClass = (s: string) =>
   s === 'Concluído' ? 'status-concluido' : s === 'Iniciado' ? 'status-iniciado' : 'status-pendente';
@@ -133,6 +164,33 @@ export default function OperacaoDetalhePage() {
     queryKey: ['operacao-acoes', id], enabled: !!id, queryFn: () => getAcoesDaOperacao(id!),
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
+
+  // Operação de DEGUSTAÇÃO: nasce da agenda comercial, sem cliente, valor nem
+  // negócio. Dia, hora, vagas e clientes são da degustação (public.crm_degustacao)
+  // e se leem de lá. A chave fica dentro de ['crm', 'compromissos'] para a
+  // agenda, ao gravar, atualizar esta ficha junto. Sem o CRM o RLS devolve
+  // vazio e a ficha fica com o que a operação sabe.
+  const ehDegustacao = ehOperacaoDeDegustacao(operacao);
+  const { pode } = useAcesso();
+  const temAgenda = pode('crm');
+  const { data: daAgenda = null } = useQuery({
+    queryKey: ['crm', 'compromissos', 'degustacao-da-operacao', id],
+    enabled: !!id && ehDegustacao,
+    queryFn: () => degustacaoDaOperacao(id!),
+  });
+  const dg = daAgenda?.degustacao ?? null;
+  // Remarcar na agenda leva a data da operação e os prazos do checklist (no
+  // banco), mas a agenda não sabe desta tela. Se a degustação chegou com outro
+  // dia, a operação em cache é a de antes: busca de novo. Não entra em laço:
+  // o efeito só volta a rodar se uma das duas datas mudar.
+  const diaDaDegustacao = dg ? partesDeBrasilia(dg.inicio).data : null;
+  useEffect(() => {
+    if (!diaDaDegustacao || !operacao || diaDaDegustacao === operacao.event_date) return;
+    qc.invalidateQueries({ queryKey: ['operacao', id] });
+    qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diaDaDegustacao, operacao?.event_date]);
+
   // A equipe é a do buffet DONO da operação — o admin abrindo a operação de um
   // cliente precisa ver os membros daquele buffet, não os dele.
   const donoDaOperacao = operacao?.user_id ?? donoId;
@@ -365,14 +423,15 @@ export default function OperacaoDetalhePage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
   }
   if (!operacao) return <Navigate to="/operacoes" replace />;
 
-  const tipoLabel = tipos.find((x) => x.key === operacao.tipo_key)?.label ?? operacao.tipo_key;
+  const tipoObj = tipos.find((x) => x.key === operacao.tipo_key) ?? null;
+  const tipoLabel = tipoObj?.label ?? operacao.tipo_key;
   const hoje = format(new Date(), 'yyyy-MM-dd');
   const atrasada = (a: OperacaoAcao) => acaoAtrasada(a.status, a.delivery_date, hoje);
   const classeDaData = (a: OperacaoAcao) => (atrasada(a) ? 'text-destructive font-semibold' : 'text-foreground');
@@ -381,9 +440,13 @@ export default function OperacaoDetalhePage() {
   // Helpers das colunas personalizadas (os HOOKS delas ficam lá em cima, antes
   // dos returns condicionais — Rules of Hooks).
   // O tipo do evento decide as colunas criadas dentro de um tipo (Editar ações
-  // de eventos). As globais continuam valendo para qualquer tipo.
+  // de eventos). As globais continuam valendo para qualquer tipo. Na
+  // degustação o tipo traz também o pacote do Calendário, e é ele que faz
+  // Função e Quando aparecerem: o valor já veio copiado do pacote em
+  // campos_extras, com os mesmos ids de coluna.
+  const contextoDasColunas = contextoDasColunasDaOperacao(operacao.tipo_key, tipoObj);
   const colunasDoBloco = (bloco: string) =>
-    colunasDaEtapa(colunasCustom, 'operacao', bloco, { tipoKey: operacao?.tipo_key ?? null });
+    colunasDaEtapa(colunasCustom, 'operacao', bloco, contextoDasColunas);
   // Texto e número gravam com folga (e avisam o ouvinte do Realtime); sim/não,
   // lista e data são um clique só e gravam na hora.
   const campoExtra = (a: OperacaoAcao, c: ColunaPersonalizada, v: unknown) =>
@@ -400,6 +463,8 @@ export default function OperacaoDetalhePage() {
           <ResponsavelPicker
             value={a.responsavel_usuario_id ?? ''}
             pessoas={equipe}
+            // Quem saiu da equipe continua com o nome na ação que era dele.
+            nomeAtual={a.responsible}
             onChange={(id) => mudar(a, 'responsavel_usuario_id', id || null)}
             canEdit={podeEditarTudo}
           />
@@ -620,7 +685,7 @@ export default function OperacaoDetalhePage() {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
+    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6">
       <BarraFixa>
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -639,10 +704,14 @@ export default function OperacaoDetalhePage() {
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-xl font-bold text-foreground">{operacao.name}</h1>
             <p className="text-[12.5px] text-muted-foreground">
-              {format(parseISO(operacao.event_date), 'dd/MM/yyyy')} · {tipoLabel}
+              {format(parseISO(operacao.event_date), 'dd/MM/yyyy')}
+              {dg && ` ${horaDaDegustacao(dg)}`} · {tipoLabel}
             </p>
           </div>
-          {podeEditarTudo && (
+          {/* A degustação não tem o lápis: o formulário é de evento vendido
+              (cliente, valor), e o que muda nela muda na agenda. O "i" da
+              ficha diz onde. */}
+          {podeEditarTudo && !ehDegustacao && (
             // Só o lápis: ao lado do nome do evento, o rótulo era palavra
             // gasta — o ícone sozinho já diz o que faz (e o title explica).
             <Button variant="outline" size="icon" onClick={() => setEditarOperacao(true)} title="Editar operação">
@@ -653,13 +722,24 @@ export default function OperacaoDetalhePage() {
       </BarraFixa>
 
       {/* Ficha do evento */}
+      {ehDegustacao ? (
+        <FichaDaDegustacao
+          tipoLabel={tipoLabel}
+          eventDate={operacao.event_date}
+          local={dg ? (dg.local ?? '') : operacao.local_evento}
+          responsavel={daAgenda?.responsavel || operacao.responsible}
+          notas={dg?.observacoes || operacao.notes}
+          daAgenda={daAgenda}
+          temAgenda={temAgenda}
+        />
+      ) : (
       <section className="glass-strong mb-5 animate-fade-in rounded-2xl p-5 shadow-sm">
         <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
           {operacao.cliente_nome && (
             <p className="flex items-center gap-1.5 text-foreground">
               <UserCircle2 className="h-4 w-4 text-muted-foreground" />
               <Link
-                to={`/crm/clientes/${operacao.cliente_id}`}
+                to={`/cadastros/clientes/${operacao.cliente_id}`}
                 className="truncate hover:text-primary hover:underline"
                 title="Abrir a ficha do cliente"
               >
@@ -689,9 +769,13 @@ export default function OperacaoDetalhePage() {
           </p>
         )}
       </section>
+      )}
 
-      {/* Como está o dinheiro deste evento. Some para quem não tem Financeiro. */}
-      <FinanceiroDaOperacao operacaoId={operacao.id} eventDate={operacao.event_date} />
+      {/* Como está o dinheiro deste evento. Some para quem não tem Financeiro.
+          A degustação não tem dinheiro nenhum: nem a faixa aparece. */}
+      {!ehDegustacao && (
+        <FinanceiroDaOperacao operacaoId={operacao.id} eventDate={operacao.event_date} tipoKey={operacao.tipo_key} />
+      )}
 
       {/* Barra do checklist */}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -699,10 +783,18 @@ export default function OperacaoDetalhePage() {
         {podeAdicionar && (
           <div className="flex flex-wrap items-center gap-1.5">
             {/* No celular os botões ficam só com o ícone — o title diz o resto. */}
-            <Button variant="outline" onClick={aplicarPadrao} disabled={aplicando} title="Aplicar ações padrão">
-              <Layers className="h-4 w-4" />
-              <span className="hidden sm:inline">{aplicando ? 'Aplicando…' : 'Aplicar ações padrão'}</span>
-            </Button>
+            {/* Na degustação o botão some. Ele lê o padrão de Editar ações de
+                eventos (operacao_templates), que as degustações não têm: o
+                checklist delas é o pacote do Calendário, copiado pelo banco
+                quando a operação nasce, com Função e Quando. Ler o pacote daqui
+                repetiria essa cópia na tela, e não há o que repor: o buffet
+                não apaga ação do pacote, só esconde. */}
+            {!ehDegustacao && (
+              <Button variant="outline" onClick={aplicarPadrao} disabled={aplicando} title="Aplicar ações padrão">
+                <Layers className="h-4 w-4" />
+                <span className="hidden sm:inline">{aplicando ? 'Aplicando…' : 'Aplicar ações padrão'}</span>
+              </Button>
+            )}
             {isAdmin && (
               <Button variant="outline" onClick={() => setColunasAbertas(true)} title="Colunas personalizadas">
                 <Columns3 className="h-4 w-4" />
@@ -719,8 +811,10 @@ export default function OperacaoDetalhePage() {
 
       {blocos.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          Este tipo de evento ainda não tem ações padrão.
-          {podeAdicionar ? ' Crie um bloco por aqui ou peça ao admin para montar o padrão do tipo.' : ''}
+          {ehDegustacao
+            ? 'Esta degustação está sem ações. O checklist dela vem do pacote em Ações padrão do Calendário.'
+            : 'Este tipo de evento ainda não tem ações padrão.'}
+          {podeAdicionar && !ehDegustacao ? ' Crie um bloco por aqui ou peça ao admin para montar o padrão do tipo.' : ''}
         </div>
       ) : (
         <>
@@ -805,11 +899,13 @@ export default function OperacaoDetalhePage() {
         escopoPadrao="operacao"
       />
 
-      <OperacaoFormDialog
-        open={editarOperacao}
-        onOpenChange={setEditarOperacao}
-        operacao={operacao}
-      />
+      {!ehDegustacao && (
+        <OperacaoFormDialog
+          open={editarOperacao}
+          onOpenChange={setEditarOperacao}
+          operacao={operacao}
+        />
+      )}
 
       <InputDialog
         open={novoBlocoAberto}
@@ -843,5 +939,126 @@ export default function OperacaoDetalhePage() {
         onConfirm={confirmarExcluirBloco}
       />
     </div>
+  );
+}
+
+/**
+ * A ficha da operação de DEGUSTAÇÃO: tipo, dia e hora, local, responsável,
+ * vagas e os clientes. Nada de valor, convidados ou negócio: ela não tem.
+ *
+ * Tudo aqui se lê da degustação (`daAgenda`), que é quem manda: a operação só
+ * guarda a data e o local que o banco copiou. Sem a degustação (quem não tem o
+ * CRM recebe vazio do RLS), a ficha fica com o que a operação sabe, sem a
+ * lista de clientes e sem o link para uma agenda que a pessoa não abre.
+ */
+function FichaDaDegustacao({
+  tipoLabel, eventDate, local, responsavel, notas, daAgenda, temAgenda,
+}: {
+  tipoLabel: string;
+  /** Data da operação (AAAA-MM-DD): vale enquanto a degustação não chega. */
+  eventDate: string;
+  local: string;
+  responsavel: string;
+  notas: string;
+  daAgenda: DegustacaoDaOperacao | null;
+  /** A pessoa abre a Agenda comercial (funcionalidade `crm`)? */
+  temAgenda: boolean;
+}) {
+  const dg = daAgenda?.degustacao ?? null;
+  const dia = dg ? partesDeBrasilia(dg.inicio).data : eventDate;
+  const clientes = daAgenda ? clientesEmOrdem(daAgenda.clientes) : [];
+  const statusDe = (s: Compromisso['status']) => STATUS_COMPROMISSO.find((x) => x.value === s);
+
+  return (
+    <section className="glass-strong mb-5 animate-fade-in rounded-2xl p-5 shadow-sm" aria-label="Ficha da degustação">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold text-foreground">
+          {tipoLabel}
+          <InfoDica rotulo="Onde mudar esta degustação">
+            Dia, hora e clientes se mudam na Agenda comercial. A operação acompanha sozinha: remarcar leva a data
+            e os prazos do checklist. Cancelar a degustação apaga esta operação.
+          </InfoDica>
+        </h2>
+        {temAgenda && (
+          // Abre a Semana no dia da degustação (a agenda lê o `?dia=`).
+          <Link
+            to={`/comercial/agenda?dia=${dia}`}
+            className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-primary hover:underline"
+          >
+            <CalendarDays className="h-3.5 w-3.5" /> Ver na agenda
+          </Link>
+        )}
+      </div>
+
+      <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+        <p className="flex items-center gap-1.5 text-foreground">
+          <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
+          {diaComSemana(dia)}{dg && ` · ${horaDaDegustacao(dg, true)}`}
+        </p>
+        {local && (
+          <p className="flex items-center gap-1.5 text-foreground">
+            <MapPin className="h-4 w-4 shrink-0 text-muted-foreground" /> {local}
+          </p>
+        )}
+        {responsavel && <p className="text-foreground">Responsável: {responsavel}</p>}
+        {dg && (
+          <p className="flex items-center gap-1.5 text-foreground">
+            <Users className="h-4 w-4 shrink-0 text-muted-foreground" /> {vagasFaladas(dg)}
+          </p>
+        )}
+      </div>
+
+      {daAgenda && (
+        <div className="mt-4">
+          <h3 className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Clientes</h3>
+          {clientes.length === 0 ? (
+            <p className="text-[13px] text-muted-foreground">Nenhum cliente nesta degustação ainda.</p>
+          ) : (
+            <ul className="divide-y divide-border/60 rounded-lg border border-border">
+              {clientes.map((c) => {
+                const st = statusDe(c.status);
+                const nome = comQuem(c) || 'Sem nome';
+                // O título do negócio só quando diz algo além do nome.
+                const negocio = c.lead?.titulo && c.lead.titulo !== nome ? c.lead.titulo : '';
+                return (
+                  <li
+                    key={c.id}
+                    className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[13px] ${
+                      c.status === 'cancelado' ? 'opacity-60' : ''
+                    }`}
+                  >
+                    <span className="min-w-0 flex-1">
+                      {temAgenda && c.cliente_id ? (
+                        <Link
+                          to={`/cadastros/clientes/${c.cliente_id}`}
+                          className="block truncate font-semibold text-foreground hover:text-primary hover:underline"
+                          title="Abrir a ficha do cliente"
+                        >
+                          {nome}
+                        </Link>
+                      ) : (
+                        <span className="block truncate font-semibold text-foreground">{nome}</span>
+                      )}
+                      {negocio && <span className="block truncate text-[11.5px] text-muted-foreground">{negocio}</span>}
+                    </span>
+                    {st && (
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cor}`}>
+                        {st.label}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {notas && (
+        <p className="mt-3 whitespace-pre-line rounded-lg bg-muted/50 p-3 text-[13px] text-muted-foreground">
+          {notas}
+        </p>
+      )}
+    </section>
   );
 }

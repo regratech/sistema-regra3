@@ -71,6 +71,13 @@ const telefone: Conversor = (bruto: string) => {
   return { valor: montado };
 };
 
+/**
+ * O WhatsApp do cliente: obrigatório e chave única no buffet (decisão do dono
+ * de 28/09/2026). Linha sem ele fica de fora, com o motivo na conferência.
+ */
+const telefoneObrigatorio: Conversor = (bruto: string) =>
+  bruto.trim() ? telefone(bruto) : { erro: 'obrigatório para cadastrar o cliente' };
+
 /** Aceita o rótulo ("Instagram") ou o próprio código ("instagram"). */
 const daLista = (lista: { value: string; label: string }[], nomeDoCampo: string): Conversor => {
   const conv: Conversor = (bruto: string) => {
@@ -138,7 +145,7 @@ export const COLUNAS_CLIENTE: Coluna[] = [
   { titulo: 'Nome',        campo: 'nome',       obrigatoria: true, exemplo: 'Ana Paula Ribeiro', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'nome é obrigatório' }) },
   { titulo: 'Tipo',        campo: 'tipo_pessoa', exemplo: 'Pessoa física',
     converter: daLista([{ value: 'pf', label: 'Pessoa física' }, { value: 'pj', label: 'Pessoa jurídica' }], 'tipo') },
-  { titulo: 'WhatsApp',    campo: 'telefone',   exemplo: '(11) 98765-4321', converter: telefone },
+  { titulo: 'WhatsApp',    campo: 'telefone',   obrigatoria: true, exemplo: '(11) 98765-4321', converter: telefoneObrigatorio },
   { titulo: 'E-mail',      campo: 'email',      exemplo: 'ana@email.com',   converter: soTexto },
   { titulo: 'CPF/CNPJ',    campo: 'documento',  exemplo: '312.456.789-01',  converter: digitos },
   { titulo: 'Nascimento',  campo: 'data_nascimento', exemplo: '12/03/1994', converter: dataISO },
@@ -220,6 +227,57 @@ export interface LinhaImportada {
   duplicada?: boolean;
   /** A repetição é com OUTRA LINHA do próprio arquivo, não com o cadastro. */
   repetidaNoArquivo?: boolean;
+  /** Por que a linha repetida fica de fora ("WhatsApp já está no cadastro de Aline"). */
+  motivo?: string;
+}
+
+/**
+ * Marca as linhas que repetem uma chave, e o porquê de cada uma. São duas
+ * repetições diferentes, e as duas ficam de fora na hora de gravar:
+ *  1. contra o que JÁ ESTÁ CADASTRADO;
+ *  2. contra outra linha DO PRÓPRIO ARQUIVO: a primeira entra, as seguintes
+ *     ficam de fora (antes as duas entravam e o cadastro nascia duplicado).
+ *
+ * Linha com erro não entra, então também não ocupa a chave: a próxima linha
+ * com o mesmo número é a que entra.
+ *
+ * `existentes` como Map leva o nome de quem já tem a chave, para o motivo dizer
+ * com quem a linha bate. Uma linha pode ter mais de uma chave (o telefone e o
+ * documento, no cliente): qualquer uma que repita já tira a linha.
+ */
+export function marcarRepetidas(
+  linhas: LinhaImportada[],
+  existentes: Set<string> | Map<string, string>,
+  chavesDaLinha: (dados: Record<string, unknown>) => string | (string | null)[] | null,
+  rotuloDaChave?: (chave: string) => string,
+): void {
+  /** Chave → número da linha do arquivo que ficou com ela. */
+  const vistas = new Map<string, number>();
+  for (const l of linhas) {
+    if (l.erros.length > 0) continue;
+    const bruto = chavesDaLinha(l.dados);
+    const chaves = (Array.isArray(bruto) ? bruto : [bruto]).filter((k): k is string => !!k);
+
+    for (const k of chaves) {
+      const rotulo = rotuloDaChave?.(k);
+      if (existentes.has(k)) {
+        const dono = existentes instanceof Map ? existentes.get(k) : undefined;
+        l.duplicada = true;
+        l.motivo = rotulo
+          ? `${rotulo} já está no cadastro${dono ? ` de ${dono}` : ''}`
+          : `Já está no cadastro${dono ? ` de ${dono}` : ''}`;
+        break;
+      }
+      const primeira = vistas.get(k);
+      if (primeira !== undefined) {
+        l.duplicada = true;
+        l.repetidaNoArquivo = true;
+        l.motivo = rotulo ? `${rotulo} igual ao da linha ${primeira}` : `Igual à linha ${primeira}`;
+        break;
+      }
+    }
+    if (!l.duplicada) chaves.forEach((k) => vistas.set(k, l.linha));
+  }
 }
 
 export interface Conferencia {

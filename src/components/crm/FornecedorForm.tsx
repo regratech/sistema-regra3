@@ -15,6 +15,7 @@ import Documentos from './Documentos';
 import { useCrm } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { salvarFornecedor } from '@/lib/crm-store';
+import { invalidarFornecedor } from '@/lib/cadastro-sync';
 import {
   CATEGORIAS_FORNECEDOR, DIAS_SEMANA, FORMAS_PAGAMENTO, TIPOS_FORNECEDOR,
   UFS, mascaraDocumento,
@@ -116,7 +117,8 @@ export default function FornecedorForm({
         indica_clientes: f.tipo === 'parceiro' ? true : !!f.indica_clientes,
         tambem_fornecedor: f.tipo === 'parceiro' ? !!f.tambem_fornecedor : false,
       });
-      qc.invalidateQueries({ queryKey: ['crm', 'fornecedores'] });
+      // A lista e a agenda, que traz o nome do fornecedor em cada compromisso.
+      invalidarFornecedor(qc, fornecedor?.id);
       toast.success(fornecedor ? 'Cadastro atualizado.' : 'Cadastro criado.');
       onFechar();
     } catch (e) {

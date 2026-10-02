@@ -4,6 +4,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useMembership } from '@/hooks/use-membership';
 import { useBuffetName } from '@/hooks/use-buffet-name';
+import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAcesso } from '@/hooks/use-acesso';
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
@@ -11,7 +12,7 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -47,20 +48,35 @@ const NAV: Entrada[] = [
       { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
     ],
   },
-  // As telas do CRM viraram submenu. Elas eram abas dentro da página, e
-  // aba é navegação escondida: quem estava em Operações não via que existia um
-  // funil. No menu elas aparecem junto com o resto do sistema.
+  // O antigo "CRM" virou dois grupos (27/09/2026). Comercial é o processo de
+  // venda: começa com o Funil e recebe Agenda, Conversas, Cardápios e
+  // orçamentos e Números conforme ficam prontos. Cadastros é quem aparece no
+  // sistema inteiro (venda, operação e financeiro usam). Os dois seguem pela
+  // funcionalidade `crm` dos grupos de acesso, que também libera os dados no
+  // banco. A exceção é Conversas (30/09/2026): o WhatsApp do buffet tem a
+  // funcionalidade própria `conversas`, porque é conversa de cliente e nem todo
+  // buffet com o funil vai ligar. Produtos e preços vira um grupo próprio
+  // quando o simulador existir: quem mexe nele é a cozinha e as compras, não
+  // só o vendedor.
   {
-    label: 'CRM',
+    label: 'Comercial',
+    icon: Briefcase,
+    filhos: [
+      { label: 'Funil',        href: '/comercial/funil',        icon: KanbanSquare, feature: 'crm' },
+      { label: 'Agenda',       href: '/comercial/agenda',       icon: CalendarClock, feature: 'crm' },
+      { label: 'Conversas',    href: '/comercial/conversas',    icon: MessagesSquare, feature: 'conversas' },
+    ],
+  },
+  {
+    label: 'Cadastros',
     icon: Contact,
     filhos: [
-      { label: 'Funil',        href: '/crm/funil',        icon: KanbanSquare, feature: 'crm' },
-      { label: 'Clientes',     href: '/crm/clientes',     icon: Users,        feature: 'crm' },
-      { label: 'Fornecedores', href: '/crm/fornecedores', icon: Truck,        feature: 'crm' },
-      { label: 'Parceiros',    href: '/crm/parceiros',    icon: Handshake,    feature: 'crm' },
+      { label: 'Clientes',     href: '/cadastros/clientes',     icon: Users,        feature: 'crm' },
+      { label: 'Fornecedores', href: '/cadastros/fornecedores', icon: Truck,        feature: 'crm' },
+      { label: 'Parceiros',    href: '/cadastros/parceiros',    icon: Handshake,    feature: 'crm' },
       // A equipe DE EVENTO (garçom, bartender): quase nunca tem login, então
       // não é a mesma lista de 'Minha equipe', que é quem acessa o sistema.
-      { label: 'Equipe',       href: '/crm/equipe',       icon: Users2,       feature: 'crm' },
+      { label: 'Equipe',       href: '/cadastros/equipe',       icon: Users2,       feature: 'crm' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
@@ -102,7 +118,7 @@ function ContaBlock({
 }
 
 export default function Sidebar() {
-  const { user, signOut } = useAuth();
+  const { signOut } = useAuth();
   const { isAdmin } = useIsAdmin();
   const { isMember } = useMembership();
   const { pode } = useAcesso();
@@ -114,10 +130,14 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
 
-  const displayName =
-    (user?.user_metadata?.nome as string) || user?.email?.split('@')[0] || 'Usuário';
+  // Nome e foto de calendario.profiles e não do metadata da sessão: quem foi
+  // editado por outra pessoa via o nome antigo até o token renovar (29/09/2026).
+  const meuPerfil = useMeuPerfil();
+  // Carregando sem reserva no login: fica em branco, em vez de piscar
+  // "Usuário" antes do nome.
+  const displayName = meuPerfil.nome || (meuPerfil.carregando ? '' : 'Usuário');
   const initial = displayName.charAt(0).toUpperCase();
-  const avatarUrl = user?.user_metadata?.avatar_url as string | undefined;
+  const avatarUrl = meuPerfil.avatarUrl;
 
   const handleLogout = async () => {
     await signOut();

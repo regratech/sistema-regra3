@@ -7,8 +7,11 @@ export { formatarTelefone, telefoneValido, telefoneValidoOuVazio } from './telef
 
 export type TipoPessoa = 'pf' | 'pj';
 export type StatusCliente = 'lead' | 'negociacao' | 'ativo' | 'ex_cliente' | 'perdido';
+// Na ordem do funil (proposta de 25/09/2026, "preço antes da degustação").
 export type EtapaFunil =
-  | 'novo' | 'qualificado' | 'visita' | 'proposta' | 'negociacao' | 'fechado' | 'perdido';
+  | 'novo' | 'proposta' | 'qualificado' | 'visita' | 'negociacao' | 'fechado' | 'perdido';
+/** O que as regras leem, para nenhuma regra depender do id da etapa. */
+export type FaseEtapa = 'entrada' | 'venda' | 'ganho' | 'perda';
 export type TipoFornecedor = 'insumo' | 'servico' | 'terceiro_evento' | 'parceiro';
 export type TipoInteracao =
   | 'ligacao' | 'whatsapp' | 'email' | 'visita' | 'degustacao' | 'proposta' | 'reuniao' | 'nota';
@@ -243,13 +246,14 @@ export interface LeadFicha {
 }
 
 /** Os campos da ficha que a trava de "Novo lead" olha (o quadro lê só estes). */
-export type FichaDaColeta = Pick<LeadFicha, 'lead_id' | 'cidade' | 'hora_inicio' | 'tema' | 'tipo_servico'>;
+export type FichaDaColeta = Pick<LeadFicha, 'lead_id' | 'cidade' | 'hora_inicio' | 'hora_fim' | 'tipo_servico'>;
 
 /**
  * O que ainda falta para o negócio sair de "Novo lead".
  *
  * Os oito campos foram escolhidos pelo dono em 23/09/2026: é o que permite
- * orçar sem voltar a ligar para o cliente. A MESMA lista está no banco, na
+ * orçar sem voltar a ligar para o cliente. Em 28/09/2026 o término entrou e o
+ * tema saiu (o tema fica livre, no Briefing). A MESMA lista está no banco, na
  * função `public.lead_coleta_faltando` (é ela que vale de fato, para nenhum
  * caminho escapar). Aqui é para a tela avisar ANTES de tentar, com o nome dos
  * campos na mesma ordem.
@@ -269,14 +273,22 @@ export function coletaFaltando(
   if (vazio(lead.local_evento)) faltando.push('local');
   if (vazio(ficha?.cidade)) faltando.push('cidade');
   if (horaVazia(ficha?.hora_inicio)) faltando.push('horário de início');
-  if (vazio(ficha?.tema)) faltando.push('tema ou referência');
+  if (horaVazia(ficha?.hora_fim)) faltando.push('horário de término');
   if ((ficha?.tipo_servico ?? []).length === 0) faltando.push('tipo de serviço');
   return faltando;
 }
 
-/** Sair para esta etapa exige a coleta feita? Perder e voltar não exigem. */
-export const etapaExigeColeta = (de: EtapaFunil, para: EtapaFunil): boolean =>
-  de === 'novo' && para !== 'novo' && para !== 'perdido';
+/**
+ * Sair para esta etapa exige a coleta feita? É a mesma regra do gatilho
+ * lead_exige_coleta, escrita pela fase: quem está em Novo lead ou em Perdido e
+ * vai para uma etapa de venda (ou para Fechado) é cobrado. Perder, voltar e
+ * andar no meio do funil não exigem.
+ */
+export const etapaExigeColeta = (de: EtapaFunil, para: EtapaFunil): boolean => {
+  const faseDe = faseDaEtapa(de);
+  const fasePara = faseDaEtapa(para);
+  return (faseDe === 'entrada' || faseDe === 'perda') && (fasePara === 'venda' || fasePara === 'ganho');
+};
 
 /** Uma passagem de etapa do negócio. `etapa_de` nulo = entrada no funil. */
 export interface EtapaDoLead {
@@ -301,6 +313,144 @@ export interface Interacao {
   proxima_acao: string | null;
   proxima_acao_em: string | null;
   criado_em: string;
+}
+
+// ── Histórico do negócio (dossiê) ─────────────────────────────────────────
+// Pedido do dono (29/09/2026): tudo o que acontece num negócio fica numa aba
+// só, com data, hora, quem fez e o cargo de quem fez. A tabela é
+// public.lead_evento (migração 20260929120000), que só recebe linha nova: o
+// que foi registrado não se edita nem se apaga. Etapa, campo, compromisso e
+// interação nascem dos gatilhos do banco; a tela só grava nota, contato,
+// proposta e documento.
+
+/** O que aconteceu. `subtipo` detalha cada um (o canal, o campo, o status). */
+export type TipoEventoNegocio =
+  | 'etapa' | 'campo' | 'nota' | 'contato' | 'proposta' | 'compromisso' | 'interacao' | 'documento';
+
+/**
+ * De onde veio: 'equipe' é alguém logado; 'automatico', a consequência de outra
+ * mudança (confirmar a degustação move a etapa); 'ia', o agente de WhatsApp;
+ * 'sistema', o que não tem ninguém por trás (o histórico antigo, sem autor).
+ */
+export type OrigemEventoNegocio = 'equipe' | 'automatico' | 'ia' | 'sistema';
+
+/** Por onde foi o contato registrado à mão. */
+export type CanalContato = 'ligacao' | 'whatsapp' | 'email' | 'reuniao' | 'visita';
+
+/** Por onde a proposta foi ao cliente. */
+export type CanalPropostaEnvio = 'whatsapp' | 'email' | 'presencial' | 'outro';
+
+/** Uma linha de public.lead_evento. */
+export interface EventoDoNegocio {
+  id: string;
+  empresa_id: string;
+  lead_id: string;
+  tipo: TipoEventoNegocio;
+  subtipo: string | null;
+  texto: string | null;
+  /** O que muda por tipo: {de, para} no campo e na etapa, {valor} na proposta, o compromisso... */
+  dados: Record<string, unknown>;
+  origem: OrigemEventoNegocio;
+  ocorrida_em: string;
+  autor_usuario_id: string | null;
+  /** O nome e o cargo como eram no momento: trocar de cargo depois não reescreve o passado. */
+  autor_nome: string | null;
+  autor_cargo: string | null;
+  /** A transação do banco: o que mudou junto (a falta e a etapa que voltou) vira um cartão só. */
+  transacao: number | null;
+  fonte: string | null;
+  fonte_id: string | null;
+  criado_em: string;
+}
+
+// ── Arquivos no histórico ──
+// Pedido do dono (29/09/2026): "opção de subir algum documento ou algo
+// assim". O documento é um tipo de registro próprio (o contrato assinado, o
+// comprovante do sinal) e a anotação, o contato e a proposta também podem
+// levar arquivo junto. O arquivo mora no bucket privado crm-documentos, em
+// <empresa>/negocio/<negócio>/<uuid>.<ext>, e o registro guarda em
+// dados.anexos o que a tela precisa para mostrar e abrir. Como o registro,
+// o arquivo que entrou num evento não se apaga (a política do storage barra).
+
+/** Um arquivo em dados.anexos. O gatilho do banco confere que ele existe no storage. */
+export interface AnexoDoHistorico {
+  caminho: string;
+  nome: string;
+  tamanho: number;
+  mime: string;
+}
+
+/** Os mesmos cinco tipos que o bucket crm-documentos aceita. */
+export const MIMES_ANEXO = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'image/heic'] as const;
+export type MimeAnexo = (typeof MIMES_ANEXO)[number];
+
+/** 10 MB, o limite do bucket. */
+export const TAMANHO_MAXIMO_ANEXO = 10485760;
+
+/** Por registro. */
+export const MAXIMO_DE_ANEXOS = 5;
+
+/** A extensão do caminho sai do tipo, e não do nome: "Foto 1.JPEG" e "scan" viram jpg e pdf certinhos. */
+export const EXTENSAO_DO_MIME: Record<MimeAnexo, string> = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+};
+
+const MIME_DA_EXTENSAO: Record<string, MimeAnexo> = {
+  pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic',
+};
+
+/**
+ * O tipo do arquivo, entre os cinco aceitos, ou null. O navegador nem sempre
+ * sabe: a foto HEIC do iPhone chega sem tipo no Windows, e aí vale a extensão.
+ */
+export function mimeDoAnexo(arquivo: { name: string; type: string }): MimeAnexo | null {
+  const tipo = (arquivo.type || '').toLowerCase();
+  if ((MIMES_ANEXO as readonly string[]).includes(tipo)) return tipo as MimeAnexo;
+  // O "image/jpg" não existe no padrão, mas celular antigo manda.
+  if (tipo === 'image/jpg' || tipo === 'image/pjpeg') return 'image/jpeg';
+  if (tipo && tipo !== 'application/octet-stream') return null;
+  const ext = arquivo.name.includes('.') ? arquivo.name.split('.').pop()!.toLowerCase() : '';
+  return MIME_DA_EXTENSAO[ext] ?? null;
+}
+
+/**
+ * O nome que fica no registro: aparado e com até 200 caracteres (a trava do
+ * banco), cortando o meio e não a extensão.
+ */
+export function nomeDoAnexo(nome: string, mime: MimeAnexo): string {
+  const limpo = nome.trim();
+  if (!limpo) return `arquivo.${EXTENSAO_DO_MIME[mime]}`;
+  // Por caractere, e não por unidade do JavaScript: o banco conta assim, e o
+  // corte não parte um emoji ao meio.
+  const letras = Array.from(limpo);
+  if (letras.length <= 200) return limpo;
+  const ponto = limpo.lastIndexOf('.');
+  const ext = ponto > 0 ? Array.from(limpo.slice(ponto)) : [];
+  if (ext.length > 12) return letras.slice(0, 200).join('');
+  return letras.slice(0, 200 - ext.length).join('').trimEnd() + ext.join('');
+}
+
+export const ehFoto = (mime: string | null | undefined) => !!mime && mime.startsWith('image/');
+
+/** Os arquivos de um evento, lidos com cuidado: o que não tem caminho nem nome fica de fora. */
+export function anexosDoEvento(e: Pick<EventoDoNegocio, 'dados'>): AnexoDoHistorico[] {
+  const lista = (e.dados as { anexos?: unknown } | null)?.anexos;
+  if (!Array.isArray(lista)) return [];
+  return lista.flatMap((a) => {
+    if (!a || typeof a !== 'object') return [];
+    const { caminho, nome, tamanho, mime } = a as Record<string, unknown>;
+    if (typeof caminho !== 'string' || !caminho) return [];
+    return [{
+      caminho,
+      nome: typeof nome === 'string' && nome.trim() ? nome.trim() : 'Arquivo',
+      tamanho: typeof tamanho === 'number' && Number.isFinite(tamanho) ? tamanho : 0,
+      mime: typeof mime === 'string' ? mime : '',
+    }];
+  });
 }
 
 /**
@@ -401,6 +551,23 @@ export interface UsuarioCrm {
   perfil: string;
 }
 
+/**
+ * O nome de um evento no aviso "também em": o título do negócio com o cliente
+ * entre parênteses. Sem título, vale o cliente; título igual ao nome do
+ * cliente não se repete.
+ */
+export function nomeDoEvento(titulo: string | null | undefined, cliente: string | null | undefined): string {
+  const t = (titulo ?? '').trim();
+  const c = (cliente ?? '').trim();
+  if (t && c && t.toLocaleLowerCase('pt-BR') !== c.toLocaleLowerCase('pt-BR')) return `${t} (${c})`;
+  return t || c || 'Outro evento';
+}
+
+/** Pessoa do buffet para o Responsável: com login ou só em Minha equipe. */
+export interface PessoaDoBuffet extends UsuarioCrm {
+  tem_login: boolean;
+}
+
 /** Buffet (empresa + dono) — alimenta o seletor do admin. */
 export interface Buffet {
   empresa_id: string;
@@ -412,15 +579,100 @@ export interface Buffet {
 
 // ── Listas ────────────────────────────────────────────────────────────────
 
-export const ETAPAS_FUNIL: { value: EtapaFunil; label: string; cor: string }[] = [
-  { value: 'novo',        label: 'Novo lead',  cor: 'bg-slate-400' },
-  { value: 'qualificado', label: 'Qualificado', cor: 'bg-sky-500' },
-  { value: 'visita',      label: 'Visita / degustação', cor: 'bg-indigo-500' },
-  { value: 'proposta',    label: 'Proposta enviada', cor: 'bg-amber-500' },
-  { value: 'negociacao',  label: 'Negociação', cor: 'bg-orange-500' },
-  { value: 'fechado',     label: 'Fechado', cor: 'bg-emerald-500' },
-  { value: 'perdido',     label: 'Perdido', cor: 'bg-rose-500' },
+/**
+ * As etapas do funil, na ordem do quadro. A MESMA lista está no banco, na
+ * tabela public.dim_etapa_funil (migração 20260927120000), que é o que a trava
+ * e o agente leem. O teste etapas-do-funil.test.ts confere que as duas batem.
+ *
+ * "Cardápio e orçamento" (id proposta) é a versão 1 do preço e vem antes da
+ * degustação. "Qualificado" é quem escolheu o cardápio e aceitou o valor.
+ * "Degustação ou visita" é opcional: corporativo e encomenda pulam.
+ *
+ * As cores são da paleta R3 (pedido do dono, 28/09/2026), esquentando conforme
+ * o negócio anda: cinza na entrada, petróleo na venda fria, terracota na
+ * degustação e na negociação, dourado (o "concluído" da marca) no fechado e o
+ * vermelho-tijolo no perdido.
+ */
+export const ETAPAS_FUNIL: {
+  value: EtapaFunil; label: string; cor: string; fase: FaseEtapa; opcional?: boolean;
+}[] = [
+  { value: 'novo',        label: 'Novo lead',            cor: 'bg-muted-foreground/45', fase: 'entrada' },
+  { value: 'proposta',    label: 'Cardápio e orçamento', cor: 'bg-petrol/50',           fase: 'venda' },
+  { value: 'qualificado', label: 'Qualificado',          cor: 'bg-petrol',              fase: 'venda' },
+  { value: 'visita',      label: 'Degustação ou visita', cor: 'bg-terracota/60',        fase: 'venda', opcional: true },
+  { value: 'negociacao',  label: 'Negociação',           cor: 'bg-terracota',           fase: 'venda' },
+  { value: 'fechado',     label: 'Fechado',              cor: 'bg-success',             fase: 'ganho' },
+  { value: 'perdido',     label: 'Perdido',              cor: 'bg-destructive',         fase: 'perda' },
 ];
+
+/**
+ * O caminho do funil, sem o Perdido. O negócio anda UM PASSO POR VEZ nele,
+ * para a frente ou para trás (pedido do dono, 28/09/2026): pular etapa é
+ * pular o trabalho que ela pede (o orçamento, a degustação).
+ */
+const CAMINHO_DO_FUNIL: EtapaFunil[] = ['novo', 'proposta', 'qualificado', 'visita', 'negociacao', 'fechado'];
+
+/**
+ * Para onde o negócio pode ir saindo de `de`, na ordem em que o menu mostra:
+ * primeiro o avanço, depois a volta, e por último o Perdido.
+ *
+ * - Um passo para a frente ou para trás no caminho.
+ * - "Degustação ou visita" é opcional: Qualificado vai direto para Negociação
+ *   e volta direto também, sem que isso conte como pulo.
+ * - Perdido vale de qualquer etapa aberta: o cliente desiste quando quiser.
+ *   Fechado não perde direto; volta para Negociação antes.
+ * - Do Perdido, o negócio reabre na etapa em que estava quando foi perdido
+ *   (`voltaDaPerda`, que vem de public.fato_lead_etapa). Sem esse registro,
+ *   reabre em Novo lead.
+ */
+export function etapasVizinhas(de: EtapaFunil, voltaDaPerda?: EtapaFunil | null): EtapaFunil[] {
+  if (de === 'perdido') {
+    return [voltaDaPerda && voltaDaPerda !== 'perdido' ? voltaDaPerda : 'novo'];
+  }
+  const i = CAMINHO_DO_FUNIL.indexOf(de);
+  if (i < 0) return [];
+  const frente: EtapaFunil[] = [];
+  const tras: EtapaFunil[] = [];
+  if (i + 1 < CAMINHO_DO_FUNIL.length) frente.push(CAMINHO_DO_FUNIL[i + 1]);
+  if (i > 0) tras.push(CAMINHO_DO_FUNIL[i - 1]);
+  if (de === 'qualificado') frente.push('negociacao');
+  if (de === 'negociacao') tras.push('qualificado');
+  return [...frente, ...tras, ...(de === 'fechado' ? [] : ['perdido' as EtapaFunil])];
+}
+
+/** `para` é um passo permitido saindo de `de`? Ficar onde está não é passo. */
+export function podeMoverPara(de: EtapaFunil, para: EtapaFunil, voltaDaPerda?: EtapaFunil | null): boolean {
+  return etapasVizinhas(de, voltaDaPerda).includes(para);
+}
+
+/** O sentido de um passo permitido, para o menu dizer "Avançar", "Voltar" ou "Reabrir". */
+export function sentidoDoPasso(de: EtapaFunil, para: EtapaFunil): 'avancar' | 'voltar' | 'perder' | 'reabrir' {
+  if (para === 'perdido') return 'perder';
+  if (de === 'perdido') return 'reabrir';
+  return CAMINHO_DO_FUNIL.indexOf(para) > CAMINHO_DO_FUNIL.indexOf(de) ? 'avancar' : 'voltar';
+}
+
+/** A explicação de um passo recusado: de onde, e para onde dá para ir. */
+export function passoRecusado(de: EtapaFunil, voltaDaPerda?: EtapaFunil | null): string {
+  const destinos = etapasVizinhas(de, voltaDaPerda).map((e) => rotuloDaEtapa(e));
+  const lista = destinos.length > 1
+    ? `${destinos.slice(0, -1).join(', ')} ou ${destinos[destinos.length - 1]}`
+    : destinos[0] ?? '';
+  return lista
+    ? `De ${rotuloDaEtapa(de)} o negócio vai para ${lista}.`
+    : `De ${rotuloDaEtapa(de)} o negócio não muda de etapa por aqui.`;
+}
+
+/** A fase de uma etapa. Etapa desconhecida não tem fase, e nenhuma regra dispara. */
+export function faseDaEtapa(etapa: string): FaseEtapa | undefined {
+  return ETAPAS_FUNIL.find((e) => e.value === etapa)?.fase;
+}
+
+/** O rótulo de uma etapa como aparece no quadro. Sem etapa, vale "Novo lead". */
+export function rotuloDaEtapa(etapa: string | null | undefined): string {
+  if (!etapa) return ETAPAS_FUNIL[0].label;
+  return ETAPAS_FUNIL.find((e) => e.value === etapa)?.label ?? etapa;
+}
 
 export const STATUS_CLIENTE: { value: StatusCliente; label: string }[] = [
   { value: 'lead',       label: 'Lead' },
@@ -497,6 +749,37 @@ export const TIPOS_INTERACAO: { value: TipoInteracao; label: string }[] = [
   { value: 'proposta',   label: 'Proposta' },
   { value: 'reuniao',    label: 'Reunião' },
   { value: 'nota',       label: 'Anotação' },
+];
+
+/** O canal do contato registrado na aba Histórico do negócio. */
+export const CANAIS_CONTATO: { value: CanalContato; label: string }[] = [
+  { value: 'ligacao',  label: 'Ligação' },
+  { value: 'whatsapp', label: 'WhatsApp' },
+  { value: 'email',    label: 'E-mail' },
+  { value: 'reuniao',  label: 'Reunião' },
+  { value: 'visita',   label: 'Visita' },
+];
+
+/**
+ * Por onde a proposta foi enviada, na aba Histórico. Não é o CANAIS_PROPOSTA
+ * de cima: aquele é o combinado da ficha (como o cliente quer receber), este é
+ * o que de fato aconteceu.
+ */
+export const CANAIS_PROPOSTA_ENVIO: { value: CanalPropostaEnvio; label: string }[] = [
+  { value: 'whatsapp',   label: 'WhatsApp' },
+  { value: 'email',      label: 'E-mail' },
+  { value: 'presencial', label: 'Em mãos' },
+  { value: 'outro',      label: 'Outro' },
+];
+
+/** O documento registrado na aba Histórico (o subtipo do evento). */
+export type TipoDocumentoHistorico = 'contrato' | 'comprovante' | 'foto' | 'outro';
+
+export const TIPOS_DOCUMENTO_HISTORICO: { value: TipoDocumentoHistorico; label: string }[] = [
+  { value: 'contrato',    label: 'Contrato' },
+  { value: 'comprovante', label: 'Comprovante' },
+  { value: 'foto',        label: 'Foto' },
+  { value: 'outro',       label: 'Outro' },
 ];
 
 export const MOTIVOS_PERDA = [
@@ -610,11 +893,12 @@ export function diasDesde(iso: string | null | undefined) {
   return Math.max(0, Math.floor(ms / 86_400_000));
 }
 
+/** "244 KB", "1,5 MB", "10 MB": a casa decimal com vírgula, como se escreve em português. */
 export function formatTamanho(bytes: number | null | undefined) {
   if (!bytes) return '';
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
 }
 
 /** Link direto pro WhatsApp. O DDI sai do próprio número gravado. */

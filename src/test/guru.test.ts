@@ -186,6 +186,10 @@ describe('modoSenhaPermitido — senha previsível não abre o financeiro do viz
     expect(modoSenhaPermitido(['eventos', 'financeiro'])).toBe(false);
   });
 
+  it('grupo com Conversas recusa o modo senha (as conversas de WhatsApp dos clientes)', () => {
+    expect(modoSenhaPermitido(['eventos', 'conversas'])).toBe(false);
+  });
+
   it('grupo só de calendário permite', () => {
     expect(modoSenhaPermitido(['eventos', 'proximas_acoes', 'meus_dados'])).toBe(true);
   });

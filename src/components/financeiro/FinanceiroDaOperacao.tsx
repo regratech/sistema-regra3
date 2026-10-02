@@ -16,13 +16,19 @@ import { cn } from '@/lib/utils';
 import { useAcesso } from '@/hooks/use-acesso';
 import { getReceitaDaOperacao } from '@/lib/financeiro-store';
 import { brl, hojeIso, recebidoDaReceita, statusDaParcela, totalDaReceita } from '@/lib/financeiro';
+import { ehTipoDeDegustacao } from '@/lib/operacoes-store';
 
 export default function FinanceiroDaOperacao({
-  operacaoId, eventDate,
+  operacaoId, eventDate, tipoKey,
 }: {
   operacaoId: string;
   /** Data do evento (aaaa-mm-dd) — usada no alerta de "falta pouco e não pagou". */
   eventDate: string;
+  /**
+   * Tipo da operação. A de degustação não tem venda: não se fatura, e o aviso
+   * "ainda não foi faturado" seria cobrança de um dinheiro que não existe.
+   */
+  tipoKey?: string | null;
 }) {
   const { pode } = useAcesso();
   const habilitado = pode('financeiro');
@@ -36,6 +42,8 @@ export default function FinanceiroDaOperacao({
   if (!habilitado || isLoading) return null;
 
   if (!receita) {
+    // Degustação sem faturamento é o normal, não uma pendência.
+    if (ehTipoDeDegustacao(tipoKey)) return null;
     return (
       <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-dashed border-border px-4 py-2.5">
         <CircleDollarSign className="h-4 w-4 shrink-0 text-muted-foreground" />

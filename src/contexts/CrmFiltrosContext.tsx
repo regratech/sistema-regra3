@@ -28,6 +28,12 @@ export interface FiltrosDaTela {
    * no celular (é o que a busca de Clientes/Fornecedores precisa).
    */
   compacto?: boolean;
+  /**
+   * O aviso "Editando o CRM de..." do admin fica só com o ícone (o texto vai
+   * no title). É o que deixa a Lista da Agenda caber numa linha só: o nome do
+   * buffet já aparece no seletor ao lado.
+   */
+  avisoCurto?: boolean;
 }
 
 interface CrmFiltrosContextType extends FiltrosDaTela {
@@ -39,6 +45,7 @@ const CrmFiltrosContext = createContext<CrmFiltrosContextType>({
   busca: null,
   acao: null,
   compacto: false,
+  avisoCurto: false,
   definir: () => {},
 });
 
@@ -53,8 +60,8 @@ export function CrmFiltrosProvider({ children }: { children: ReactNode }) {
 
 /** Lido pelo cabeçalho do CRM. */
 export function useCrmFiltros(): FiltrosDaTela {
-  const { filtros, busca, acao, compacto } = useContext(CrmFiltrosContext);
-  return { filtros, busca, acao, compacto };
+  const { filtros, busca, acao, compacto, avisoCurto } = useContext(CrmFiltrosContext);
+  return { filtros, busca, acao, compacto, avisoCurto };
 }
 
 /**

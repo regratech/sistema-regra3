@@ -12,7 +12,7 @@ export default function ConfiguracoesPage() {
   // O admin usa o painel /admin; esta tela ("Minha equipe") é do usuário comum.
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
+      <div className="flex min-h-[50vh] max-w-7xl items-center justify-center">
         <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
       </div>
     );
@@ -20,7 +20,7 @@ export default function ConfiguracoesPage() {
   if (isAdmin) return <Navigate to="/admin" replace />;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
+    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <section className="glass-strong mb-6 rounded-2xl p-6 shadow-sm md:p-8">
         <h2 className="mb-5 flex items-center gap-2 text-lg font-semibold text-foreground">
           <Users className="h-5 w-5" /> Minha equipe

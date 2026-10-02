@@ -48,7 +48,7 @@ Base sobre a qual tudo funciona.
 Da captação do lead à assinatura do contrato.
 
 - **Captação de leads**: formulário público de orçamento (link/site/Instagram), entrada manual e via WhatsApp; origem do lead rastreada (indicação, Instagram, Google etc.).
-- **Funil de vendas visual (kanban)**: etapas configuráveis — novo lead → qualificado → visita/degustação → proposta → negociação → fechado/perdido.
+- **Funil de vendas visual (kanban)**: etapas iguais para todos os buffets (o método da Regra 3, desde 27/09/2026): novo lead → cardápio e orçamento → qualificado → degustação ou visita → negociação → fechado/perdido. O preço vem antes da degustação.
 - **Orçamentos inteligentes**: montados a partir dos cardápios e da precificação real (Módulo 3); o vendedor não consegue vender abaixo da margem mínima sem alçada de aprovação.
 - **Propostas profissionais**: PDF/link com a marca do buffet, fotos dos pratos, opções de pacote, validade da proposta.
 - **Agenda comercial**: visitas, degustações e reuniões, com confirmação automática ao cliente.

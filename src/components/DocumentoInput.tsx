@@ -130,7 +130,7 @@ export default function DocumentoInput({
           {tipo === 'pf' ? 'CPF inválido' : 'CNPJ inválido'}: confira os números.
         </p>
       )}
-      {!invalido && aviso && <p className="text-[11.5px] text-amber-600">{aviso}</p>}
+      {!invalido && aviso && <p className="text-[11.5px] text-warning">{aviso}</p>}
     </div>
   );
 }

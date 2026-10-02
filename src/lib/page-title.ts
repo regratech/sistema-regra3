@@ -12,15 +12,18 @@ export function getPageTitle(path: string): string {
     path.startsWith('/operacoes/') ? 'Operação' :
     path.startsWith('/operacoes') ? 'Operações' :
     path.startsWith('/editar-acoes-eventos') ? 'Editar ações de eventos' :
-    // Com as abas do CRM no menu, o título passa a dizer QUAL tela do CRM está
-    // aberta — antes a faixa de abas fazia esse papel dentro da página.
-    path.startsWith('/crm/clientes/') ? 'Cliente' :
-    path.startsWith('/crm/funil') ? 'Funil' :
-    path.startsWith('/crm/clientes') ? 'Clientes' :
-    path.startsWith('/crm/fornecedores') ? 'Fornecedores' :
-    path.startsWith('/crm/parceiros') ? 'Parceiros' :
-    path.startsWith('/crm/equipe') ? 'Equipe' :
-    path.startsWith('/crm') ? 'CRM' :
+    // Comercial e Cadastros (o antigo CRM): o menu diz qual grupo, o título
+    // diz QUAL tela está aberta.
+    path.startsWith('/comercial/funil') ? 'Funil' :
+    path.startsWith('/comercial/agenda') ? 'Agenda' :
+    path.startsWith('/comercial/conversas') ? 'Conversas' :
+    path.startsWith('/comercial') ? 'Comercial' :
+    path.startsWith('/cadastros/clientes/') ? 'Cliente' :
+    path.startsWith('/cadastros/clientes') ? 'Clientes' :
+    path.startsWith('/cadastros/fornecedores') ? 'Fornecedores' :
+    path.startsWith('/cadastros/parceiros') ? 'Parceiros' :
+    path.startsWith('/cadastros/equipe') ? 'Equipe' :
+    path.startsWith('/cadastros') ? 'Cadastros' :
     // Módulo Financeiro: as três telas têm nome próprio no cabeçalho, como as
     // do CRM — o menu diz qual módulo, o título diz qual tela.
     path.startsWith('/financeiro/custos') ? 'Custos fixos' :

@@ -17,6 +17,7 @@ export type FuncionalidadeKey =
   | 'operacoes'
   | 'operacoes_acoes'
   | 'crm'
+  | 'conversas'
   | 'financeiro'
   | 'solucoes'
   | 'meus_dados'
@@ -69,9 +70,20 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
   },
   {
     key: 'crm',
-    label: 'CRM',
-    descricao: 'Funil de leads, clientes, fornecedores, parceiros e equipe de evento.',
-    rota: '/crm',
+    // A chave continua `crm` (é ela que o banco confere para liberar os dados);
+    // no menu as telas ficam em Comercial e em Cadastros.
+    label: 'Comercial e cadastros',
+    descricao: 'Funil de vendas, clientes, fornecedores, parceiros e equipe de evento.',
+    rota: '/comercial/funil',
+  },
+  {
+    key: 'conversas',
+    // Chave própria, e não dentro de `crm`: é conversa de cliente, e o admin
+    // liga nos grupos só para quem vai usar. Dentro do buffet, quem vê o quê é
+    // o nível de cada pessoa (src/lib/conversas.ts), que o dono define.
+    label: 'Conversas',
+    descricao: 'WhatsApp do buffet: conectar o número e acompanhar as conversas ao vivo.',
+    rota: '/comercial/conversas',
   },
   {
     key: 'financeiro',

@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
-import { useHeaderActions } from '@/contexts/HeaderActionsContext';
+import { useHeaderActions, useTelaLarga } from '@/contexts/HeaderActionsContext';
 import { getPageTitle } from '@/lib/page-title';
+import { cn } from '@/lib/utils';
 
 // Header superior (desktop): título da página à esquerda e os botões de ação
 // da página à direita (ex.: "Novo evento"). A conta do usuário fica no rodapé
@@ -9,12 +10,14 @@ export default function TopBar() {
   const location = useLocation();
   const actions = useHeaderActions();
   const pageTitle = getPageTitle(location.pathname);
+  const larga = useTelaLarga();
 
   return (
     <header className="fixed right-0 top-0 z-30 hidden h-11 items-center border-b border-border bg-background/85 backdrop-blur lg:flex lg:left-[48px]">
-      {/* Conteúdo limitado à mesma largura/alinhamento dos cards (mx-auto max-w-7xl à
-          esquerda), para o botão de ação não grudar no canto em telas largas. */}
-      <div className="flex h-full w-full mx-auto max-w-7xl items-center justify-between gap-3 px-4 md:px-8">
+      {/* Mesma largura e alinhamento do conteúdo (ver useSetTelaLarga): o
+          título encosta na esquerda e o botão de ação fica na borda direita
+          das telas, sem grudar no canto da janela em telas largas. */}
+      <div className={cn('flex h-full w-full items-center justify-between gap-3 px-4 md:px-8', !larga && 'max-w-7xl')}>
         <h1 className="truncate text-xl font-bold text-foreground">{pageTitle}</h1>
         {/*
           Os botões de ação vêm prontos de cada tela, no tamanho que usam também

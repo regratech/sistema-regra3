@@ -1,16 +1,20 @@
 // Lista de clientes: busca tolerante, filtros e cadastro rápido.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleDot, Plus, Search, Users, MessageCircle, AlertTriangle, Upload } from 'lucide-react';
+import { CircleDot, Plus, Search, Users, MessageCircle, AlertTriangle, Trash2, Upload } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Selecao, Texto, Vazio } from '@/components/crm/Campos';
 import ClienteForm from '@/components/crm/ClienteForm';
 import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
 import ImportarDialog from '@/components/crm/ImportarDialog';
+import ExcluirClienteDialog from '@/components/crm/ExcluirClienteDialog';
+import { invalidarCliente } from '@/lib/cadastro-sync';
 import { COLUNAS_CLIENTE } from '@/lib/importacao';
 import { importarClientes } from '@/lib/crm-store';
+import { chaveDoTelefone } from '@/lib/telefone';
 import { useClientes } from '@/hooks/use-crm';
+import { usePodeExcluirCliente } from '@/hooks/use-pode-excluir-cliente';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import {
@@ -36,11 +40,11 @@ const DICAS: Record<CampoOrdem, [string, string]> = {
 };
 
 const CORES_STATUS: Record<Cliente['status'], string> = {
-  lead:       'bg-slate-100 text-slate-700',
-  negociacao: 'bg-amber-100 text-amber-800',
-  ativo:      'bg-emerald-100 text-emerald-800',
-  ex_cliente: 'bg-sky-100 text-sky-800',
-  perdido:    'bg-rose-100 text-rose-800',
+  lead:       'bg-muted text-foreground',
+  negociacao: 'bg-warning/10 text-warning',
+  ativo:      'bg-success/10 text-success',
+  ex_cliente: 'bg-petrol/10 text-petrol',
+  perdido:    'bg-destructive/10 text-destructive',
 };
 
 export default function ClientesPage() {
@@ -58,6 +62,9 @@ export default function ClientesPage() {
   const [form, setForm] = useState<{ aberto: boolean; cliente: Cliente | null }>({
     aberto: false, cliente: null,
   });
+  // Excluir fica na linha só para o dono, o admin da equipe e o admin do sistema.
+  const podeExcluir = usePodeExcluirCliente();
+  const [excluir, setExcluir] = useState<Cliente | null>(null);
 
   const lista = useMemo(() => {
     const b = normalizar(busca.trim());
@@ -81,6 +88,18 @@ export default function ClientesPage() {
     };
     return [...filtrados].sort(compararPor(valor[ordem.campo], ordem.asc));
   }, [clientes, busca, status, ordem, nomeDoBuffet]);
+
+  // O que a importação compara, com o nome de quem já tem cada chave: a
+  // conferência diz "WhatsApp já está no cadastro de Aline".
+  const chavesDosClientes = useMemo(() => {
+    const m = new Map<string, string>();
+    (clientes ?? []).forEach((c) => {
+      const tel = chaveDoTelefone(c.telefone);
+      if (tel) m.set(`tel:${tel}`, c.nome);
+      if (c.documento) m.set(`doc:${c.documento}`, c.nome);
+    });
+    return m;
+  }, [clientes]);
 
   // O filtro mostra só os status que APARECEM na lista (mais o escolhido, que
   // não pode sumir do próprio seletor). A lista completa continua no cadastro.
@@ -188,6 +207,7 @@ export default function ClientesPage() {
                 <ThOrd campo="status"    label="Status"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="origem"    label="Origem"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="criado_em" label="Cadastro" cls="hidden sm:table-cell" {...ordProps} />
+                {podeExcluir && <th className="px-1 py-2.5 sm:px-2"><span className="sr-only">Ações</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -201,14 +221,14 @@ export default function ClientesPage() {
                       </td>
                     )}
                     <td className="px-4 py-2.5">
-                      <Link to={`/crm/clientes/${c.id}`} className="block max-w-[150px] truncate font-medium text-foreground hover:text-primary sm:max-w-[220px]">
+                      <Link to={`/cadastros/clientes/${c.id}`} className="block max-w-[150px] truncate font-medium text-foreground hover:text-primary sm:max-w-[220px]">
                         {c.nome}
                       </Link>
                       <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted-foreground">
                         {c.tipo_pessoa === 'pj' ? 'PJ' : 'PF'}
                         {(c.restricoes?.length > 0 || c.restricoes_obs) && (
                           <span
-                            className="inline-flex items-center gap-1 whitespace-nowrap text-amber-600"
+                            className="inline-flex items-center gap-1 whitespace-nowrap text-warning"
                             title={[c.restricoes?.join(', '), c.restricoes_obs].filter(Boolean).join(' · ')}
                           >
                             <AlertTriangle className="h-3 w-3 shrink-0" />
@@ -227,7 +247,7 @@ export default function ClientesPage() {
                               target="_blank"
                               rel="noreferrer"
                               title="Abrir no WhatsApp"
-                              className="text-emerald-600 hover:text-emerald-700"
+                              className="text-success hover:text-success/80"
                             >
                               <MessageCircle className="h-3.5 w-3.5" />
                             </a>
@@ -246,6 +266,17 @@ export default function ClientesPage() {
                       {labelDe(ORIGENS, c.origem) || ''}
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{formatData(c.criado_em)}</td>
+                    {podeExcluir && (
+                      <td className="px-1 py-2.5 sm:px-2">
+                        <div className="flex justify-end">
+                          <Button variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
+                            aria-label={`Excluir ${c.nome}`}
+                            onClick={() => setExcluir(c)}>
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -260,6 +291,8 @@ export default function ClientesPage() {
         onFechar={() => setForm({ aberto: false, cliente: null })}
       />
 
+      <ExcluirClienteDialog cliente={excluir} onFechar={() => setExcluir(null)} />
+
       <ImportarDialog
         aberto={importar}
         onFechar={() => setImportar(false)}
@@ -267,15 +300,20 @@ export default function ClientesPage() {
         colunas={COLUNAS_CLIENTE}
         nomeModelo="modelo-clientes.xlsx"
         // Telefone e documento identificam a pessoa: é por eles que se sabe
-        // se a linha já está cadastrada.
-        chaveExistente={new Set(
-          (clientes ?? []).flatMap((c) => [c.telefone, c.documento].filter(Boolean) as string[])
-        )}
-        chaveDaLinha={(d) => (d.telefone as string) || (d.documento as string) || null}
+        // se a linha já está cadastrada. O telefone pela mesma chave do banco
+        // (é ele o único do buffet); a lista é a do buffet escolhido, porque
+        // importar só abre com um buffet de destino.
+        chaveExistente={chavesDosClientes}
+        chaveDaLinha={(d) => {
+          const tel = chaveDoTelefone(d.telefone as string | undefined);
+          return [tel && `tel:${tel}`, d.documento ? `doc:${String(d.documento)}` : null];
+        }}
+        rotuloDaChave={(k) => (k.startsWith('tel:') ? 'WhatsApp' : 'CPF/CNPJ')}
         onImportar={async (linhas) => {
           if (!empresaAlvo) throw new Error('Escolha um buffet antes de importar.');
           await importarClientes(empresaAlvo, linhas);
-          qc.invalidateQueries({ queryKey: ['crm', 'clientes'] });
+          // Sem id: a importação mexe em vários clientes de uma vez.
+          invalidarCliente(qc);
         }}
       />
     </div>

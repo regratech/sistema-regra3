@@ -12,6 +12,7 @@ import { useDocumentos } from '@/hooks/use-crm';
 import {
   salvarDocumento, excluirDocumento, enviarArquivoDocumento, urlDoDocumento,
 } from '@/lib/crm-store';
+import { AbaBloqueada, abrirEmNovaAba } from '@/lib/abrir-arquivo';
 import {
   TIPOS_DOCUMENTO, TIPOS_DOCUMENTO_CLIENTE, TIPOS_DOCUMENTO_FORNECEDOR,
   formatData, formatTamanho, labelDe, type DonoDocumento, type TipoDocumento,
@@ -68,10 +69,19 @@ export default function Documentos({
     }
   }
 
+  // A aba abre já no toque e recebe o endereço depois: é o que o Safari do
+  // iPhone aceita (abrirEmNovaAba).
   async function abrir(caminho: string) {
     try {
-      window.open(await urlDoDocumento(caminho), '_blank', 'noopener');
+      await abrirEmNovaAba(() => urlDoDocumento(caminho));
     } catch (e) {
+      if (e instanceof AbaBloqueada) {
+        // O botão do aviso é outro toque: nele o navegador deixa abrir.
+        toast('O navegador bloqueou a aba nova', {
+          action: { label: 'Abrir arquivo', onClick: () => window.open(e.url, '_blank', 'noopener') },
+        });
+        return;
+      }
       toast.error('Não foi possível abrir o arquivo', { description: (e as Error).message });
     }
   }

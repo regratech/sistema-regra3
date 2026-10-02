@@ -138,7 +138,7 @@ export type Pessoa = { id: string; nome: string };
  * Passe um OU outro. Com `pessoas`, `options` é ignorado.
  */
 export default function ResponsavelPicker({
-  value, options = [], pessoas, onChange, canEdit = true, className, workload, mini = false,
+  value, options = [], pessoas, onChange, canEdit = true, className, workload, mini = false, nomeAtual,
 }: {
   value: string;
   options?: string[];
@@ -149,6 +149,14 @@ export default function ResponsavelPicker({
   workload?: Workload;
   /** Cartão estreito (mini kanban do celular): só a inicial, sem o nome. */
   mini?: boolean;
+  /**
+   * Por vínculo: o nome que o registro já traz de `value` (a operação e a ação
+   * leem o nome pelo vínculo). Vale quando a pessoa não está em `pessoas`, que
+   * só tem quem entra no sistema: quem saiu da equipe ou ficou sem login. Sem
+   * ele o campo mostrava "Atribuir" num registro que tem responsável
+   * (29/09/2026).
+   */
+  nomeAtual?: string | null;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -157,10 +165,17 @@ export default function ResponsavelPicker({
   const porVinculo = !!pessoas;
   const nomePorId = new Map((pessoas ?? []).map((p) => [p.id, p.nome]));
   const idPorNome = new Map((pessoas ?? []).map((p) => [p.nome, p.id]));
-  const emitir = (nome: string) => onChange(porVinculo ? (idPorNome.get(nome) ?? '') : nome);
+  // Quem está fora da lista aparece com "(sem acesso)": não é oferecido a
+  // mais ninguém e a marca não deixa o nome dele se confundir com o de um
+  // homônimo da lista. Escolher de novo mantém o vínculo.
+  const foraDaLista = porVinculo && !!value && !nomePorId.has(value) && !!nomeAtual?.trim();
+  const rotuloDeFora = foraDaLista ? `${nomeAtual!.trim()} (sem acesso)` : '';
+  const emitir = (nome: string) => onChange(porVinculo
+    ? (foraDaLista && nome === rotuloDeFora ? value : (idPorNome.get(nome) ?? ''))
+    : nome);
 
   const listaDeNomes = porVinculo ? (pessoas ?? []).map((p) => p.nome) : options;
-  const rotulo = porVinculo ? (nomePorId.get(value) ?? '') : value;
+  const rotulo = porVinculo ? (nomePorId.get(value) ?? rotuloDeFora) : value;
 
   const opts = rotulo && !listaDeNomes.includes(rotulo) ? [rotulo, ...listaDeNomes] : listaDeNomes;
 

@@ -20,6 +20,9 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
 import CargosDialog from '@/components/CargosDialog';
 import InputDialog from '@/components/InputDialog';
+import { conferirEmailDoMembro } from '@/lib/membro-email';
+import { invalidarPessoas } from '@/lib/cadastro-sync';
+import NivelDeConversas from '@/components/conversas/NivelDeConversas';
 
 type CampoOrdem = 'name' | 'email' | 'acesso' | 'cargo' | 'papel' | 'created_at';
 
@@ -47,6 +50,13 @@ const ROTULO_PAPEL: Record<MemberRole, string> = {
   admin_equipe: 'Admin da equipe',
 };
 const OPCOES_PAPEL = PAPEIS_ORDEM.map((p) => ({ value: p, label: ROTULO_PAPEL[p] }));
+
+/** A mensagem que o banco manda (e-mail repetido ou vazio) chega legível. */
+function mensagemDoErro(e: unknown, padrao: string): string {
+  const erro = e as { code?: string; message?: string };
+  if (erro?.code === '23505') return 'Já existe outro membro da equipe com esse e-mail';
+  return erro?.message || padrao;
+}
 
 // Gestão de membros de um dono (owner). Reutilizado em Configurações
 // (owner = usuário logado) e no painel Admin (owner = buffet expandido).
@@ -116,27 +126,56 @@ export default function TeamManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members, filter, ordem, cargos]);
 
+  const emailDaLinha = (m: DbMember) => (m.email?.trim()
+    ? <span className="block truncate text-[12.5px] text-muted-foreground">{m.email}</span>
+    : (
+      // Quem entrou antes do e-mail ser obrigatório: abre a ficha, que só
+      // salva com o e-mail.
+      <button type="button" onClick={() => openEdit(m)}
+        className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-300">
+        Falta o e-mail
+      </button>
+    ));
+
+  const acessoDaLinha = (hasLogin: boolean) => (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
+      hasLogin ? 'bg-green-500/10 text-green-700 dark:text-green-300' : 'bg-muted text-muted-foreground'
+    }`}>
+      {hasLogin ? 'Com acesso' : 'Sem acesso'}
+    </span>
+  );
+
   const ordProps = {
     ordem,
     dicas: DICAS,
     onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
   };
 
+  // Toda gravação da equipe (salvar, renomear, remover, dar e tirar acesso,
+  // cargo e papel) avisa TODAS as telas que mostram a pessoa e não só esta
+  // tabela: o Comercial, as operações, as ações e o histórico mostravam o
+  // nome antigo por até 10 minutos (29/09/2026). ['members'] vem junto.
+  // Também no ERRO: a gravação tem mais de um passo (a Edge Function grava o
+  // login, a equipe e as ações; a ficha grava nome, cargo e papel um depois do
+  // outro). Quando um passo do meio falha, o que já foi gravado precisa
+  // aparecer e a tabela volta ao que está no banco.
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ['members', ownerId] });
+    invalidarPessoas(qc);
     onChanged?.();
   };
 
   const handleAdd = async () => {
     if (!name.trim()) { toast.error('Informe o nome do membro'); return; }
+    const conferido = conferirEmailDoMembro(email, members);
+    if (!conferido.ok) { toast.error(conferido.mensagem); return; }
     setSaving(true);
     try {
-      await addMember({ owner_id: ownerId, name: name.trim(), email: email.trim() || null });
+      await addMember({ owner_id: ownerId, name: name.trim(), email: conferido.email });
       toast.success('Membro adicionado');
       setName(''); setEmail('');
       refresh();
-    } catch {
-      toast.error('Erro ao adicionar membro');
+    } catch (e) {
+      toast.error(mensagemDoErro(e, 'Erro ao adicionar membro'));
     } finally {
       setSaving(false);
     }
@@ -162,7 +201,7 @@ export default function TeamManager({
       refresh();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao remover membro');
-      qc.invalidateQueries({ queryKey: ['members', ownerId] }); // a linha volta
+      refresh(); // a linha volta e o que o servidor chegou a apagar aparece
     }
   };
 
@@ -187,6 +226,9 @@ export default function TeamManager({
       toast.success(`Cargo "${cargo.nome}" criado e aplicado a ${novoCargoPara.name}.`);
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao criar o cargo');
+      // O cargo pode ter nascido antes de a aplicação no membro falhar.
+      qc.invalidateQueries({ queryKey: ['cargos', ownerId] });
+      refresh();
     } finally {
       setNovoCargoPara(null);
     }
@@ -200,10 +242,11 @@ export default function TeamManager({
     try {
       await revokeMemberAccess(target.id);
       toast.success('Acesso removido');
-      onChanged?.();
+      // Sem login, a pessoa sai das listas de responsável com acesso.
+      refresh();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao remover acesso');
-      qc.invalidateQueries({ queryKey: ['members', ownerId] }); // reconcilia se falhar
+      refresh(); // reconcilia com o que o servidor chegou a gravar
     }
   };
 
@@ -237,9 +280,11 @@ export default function TeamManager({
   const handleEditSave = async () => {
     if (!editTarget) return;
     if (!editName.trim()) { toast.error('Informe o nome'); return; }
+    const conferido = conferirEmailDoMembro(editEmail, members, editTarget.id);
+    if (!conferido.ok) { toast.error(conferido.mensagem); return; }
     setEditBusy(true);
     try {
-      await editMember(editTarget.id, { name: editName.trim(), email: editEmail.trim() || null });
+      await editMember(editTarget.id, { name: editName.trim(), email: conferido.email });
       // Cargo e papel gravam junto — a edição inteira mora neste diálogo. O
       // diff compara com o membro FRESCO: com a ficha aberta pode ter nascido
       // um acesso (e o papel "editor" junto) que a foto de abertura não viu.
@@ -254,7 +299,11 @@ export default function TeamManager({
       setEditTarget(null);
       refresh();
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao editar');
+      toast.error(mensagemDoErro(e, 'Erro ao editar'));
+      // O nome pode ter sido gravado antes de o cargo ou o papel falhar: as
+      // outras telas precisam dele mesmo assim. A ficha continua aberta com o
+      // que foi digitado.
+      refresh();
     } finally {
       setEditBusy(false);
     }
@@ -294,7 +343,12 @@ export default function TeamManager({
       if (pwTarget.mode === 'create') {
         await createMemberLogin(pwTarget.member.id, pw);
         // Novo acesso nasce como "Editor" (pode editar o calendário do buffet).
-        await setMemberRole(pwTarget.member.id, 'editor');
+        // Quem já tem papel escolhido fica com ele: criar o acesso do admin da
+        // equipe não pode rebaixá-lo a editor.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        if (!(pwTarget.member.permissions as any)?.role) {
+          await setMemberRole(pwTarget.member.id, 'editor');
+        }
         toast.success('Acesso criado. O membro já pode entrar com o e-mail e a senha.');
       } else {
         await resetMemberPassword(pwTarget.member.id, pw);
@@ -304,6 +358,8 @@ export default function TeamManager({
       refresh();
     } catch (e) {
       toast.error((e as Error).message || 'Falha na operação');
+      // O login pode ter nascido antes de o papel falhar.
+      refresh();
     } finally {
       setPwBusy(false);
     }
@@ -323,29 +379,36 @@ export default function TeamManager({
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="email@exemplo.com"
             maxLength={200} onKeyDown={(e) => { if (e.key === 'Enter') handleAdd(); }} />
         </div>
-        <Button onClick={handleAdd} disabled={saving || !name.trim()} className="shrink-0" title="Adicionar membro">
+        <Button onClick={handleAdd} disabled={saving || !name.trim() || !email.trim()} className="shrink-0"
+          title={!name.trim() || !email.trim() ? 'Informe o nome e o e-mail do membro' : 'Adicionar membro'}>
           <UserPlus className="h-4 w-4" />
           <span className="hidden sm:inline">{saving ? 'Adicionando...' : 'Adicionar'}</span>
         </Button>
 
       </div>
 
-      {/* Tabela de membros — SÓ O NOME E OS ÍCONES (02/09/2026): e-mail,
-          acesso, cargo, papel e data moram todos na ficha que o lápis abre.
-          A lista responde "quem está na equipe"; o resto é conversa da ficha. */}
+      {/* Tabela de membros com o principal de cada um (pedido do dono,
+          28/09/2026): e-mail, cargo, papel e acesso, todos ordenáveis. Mudar
+          continua na ficha que o lápis abre. No celular sobra o nome, com o
+          e-mail e o acesso embaixo; as outras colunas entram conforme a tela
+          cresce. */}
       <div className="mt-4 overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
               <ThOrd campo="name" label="Nome" cls="!px-3 !py-2" {...ordProps} />
+              <ThOrd campo="email" label="E-mail" cls="!px-3 !py-2 hidden md:table-cell" {...ordProps} />
+              <ThOrd campo="cargo" label="Cargo" cls="!px-3 !py-2 hidden lg:table-cell" {...ordProps} />
+              <ThOrd campo="papel" label="Papel" cls="!px-3 !py-2 hidden sm:table-cell" {...ordProps} />
+              <ThOrd campo="acesso" label="Acesso" cls="!px-3 !py-2 hidden sm:table-cell" {...ordProps} />
               <th className="px-3 py-2 text-right">Ações</th>
             </tr>
           </thead>
           <tbody>
             {isLoading ? (
-              <tr><td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">Carregando...</td></tr>
             ) : visibleMembers.length === 0 ? (
-              <tr><td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">
+              <tr><td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
                 {filter.trim() ? 'Nenhum membro encontrado.' : 'Nenhum membro cadastrado ainda.'}
               </td></tr>
             ) : (
@@ -353,9 +416,30 @@ export default function TeamManager({
                 const hasLogin = !!m.member_user_id;
                 return (
                   <tr key={m.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
-                    <td className="px-3 py-2 font-medium text-foreground">
-                      <span className="block max-w-[520px] truncate">{m.name}</span>
+                    <td className="px-3 py-2">
+                      <span className="block max-w-[170px] truncate font-medium text-foreground sm:max-w-[320px]">{m.name}</span>
+                      {/* Sem a coluna do e-mail (e, no celular, sem a do acesso),
+                          os dois descem para cá. */}
+                      <span className="mt-0.5 block max-w-[170px] sm:max-w-[260px] md:hidden">{emailDaLinha(m)}</span>
+                      <span className="mt-1 block sm:hidden">{acessoDaLinha(hasLogin)}</span>
                     </td>
+                    <td className="hidden px-3 py-2 md:table-cell">
+                      <span className="block max-w-[280px]">{emailDaLinha(m)}</span>
+                    </td>
+                    <td className="hidden px-3 py-2 text-muted-foreground lg:table-cell">
+                      {nomeDoCargo(m.cargo_id) || <span className="text-muted-foreground/60">Sem cargo</span>}
+                    </td>
+                    <td className="hidden px-3 py-2 sm:table-cell">
+                      {/* Sem acesso o papel ainda não vale: fica mais claro, com
+                          o porquê no título. */}
+                      <span
+                        className={`whitespace-nowrap ${hasLogin ? 'text-foreground' : 'text-muted-foreground/70'}`}
+                        title={hasLogin ? undefined : 'O papel passa a valer quando o membro tiver acesso'}
+                      >
+                        {ROTULO_PAPEL[papelDe(m)]}
+                      </span>
+                    </td>
+                    <td className="hidden px-3 py-2 sm:table-cell">{acessoDaLinha(hasLogin)}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1">
                         {/* Cada ação tem a SUA coluna: quem não tem login ganha
@@ -514,6 +598,10 @@ export default function TeamManager({
                   <span className="text-xs text-muted-foreground">Sem acesso</span>
                 )}
               </div>
+
+              {/* O nível nas Conversas (WhatsApp do buffet). Só aparece para
+                  quem administra as conversas; grava na hora. */}
+              {membroDaFicha && <NivelDeConversas memberId={membroDaFicha.id} temLogin={fichaTemLogin} />}
             </div>
 
             {/* A saída sem volta, sozinha e em vermelho, como na ficha de

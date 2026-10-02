@@ -130,7 +130,8 @@ Nove decisões sustentam o desenho — vale conhecer antes de mexer.
    convite tem menos cliques para o cliente e já está pronto
    (`supabase/emails/convite-boas-vindas.html`). O modo senha-do-telefone existe
    como opção **por produto** (`guru_produtos.senha_inicial`), nunca global, e é
-   **ignorado** se o grupo do produto tiver `crm` ou `financeiro`.
+   **ignorado** se o grupo do produto tiver `crm`, `financeiro` ou `conversas`
+   (as conversas de WhatsApp dos clientes, desde 30/09/2026).
 
 6. **Produto não mapeado bloqueia** (03/09/2026). Venda de produto sem grupo
    definido não cria conta: cadastra o produto sozinho com grupo vazio, abre

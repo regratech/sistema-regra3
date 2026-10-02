@@ -2,7 +2,7 @@
 // A linha do tempo com "próxima ação" é o que impede o CRM de virar lista
 // telefônica — cliente sem próxima ação marcada aparece como esquecido.
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -15,9 +15,11 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Abas, AreaTexto, Campo, Grade, Selecao, Texto, Vazio } from '@/components/crm/Campos';
 import ClienteForm from '@/components/crm/ClienteForm';
+import ExcluirClienteDialog from '@/components/crm/ExcluirClienteDialog';
 import {
   useCliente, useContatos, useInteracoes, useLeadsDoCliente, useEtapasDoLead,
 } from '@/hooks/use-crm';
+import { usePodeExcluirCliente } from '@/hooks/use-pode-excluir-cliente';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import {
   criarInteracao, excluirContato, excluirInteracao, salvarContato,
@@ -43,8 +45,11 @@ export default function ClienteDetalhePage() {
   const { id } = useParams<{ id: string }>();
   const { podeEditar, ehMeu, nomeDoBuffet } = useEscopo();
   const { data: cliente, isLoading } = useCliente(id);
+  const podeExcluir = usePodeExcluirCliente();
+  const navigate = useNavigate();
   const [aba, setAba] = useState<AbaFicha>('dados');
   const [editando, setEditando] = useState(false);
+  const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
 
   if (isLoading) {
     return (
@@ -60,7 +65,7 @@ export default function ClienteDetalhePage() {
         icone={AlertTriangle}
         titulo="Cliente não encontrado"
         descricao="Ele pode ter sido excluído ou pertence a outro buffet."
-        acao={<Button asChild variant="ghost"><Link to="/crm/clientes">Voltar para a lista</Link></Button>}
+        acao={<Button asChild variant="ghost"><Link to="/cadastros/clientes">Voltar para a lista</Link></Button>}
       />
     );
   }
@@ -72,7 +77,7 @@ export default function ClienteDetalhePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <Link
-            to="/crm/clientes"
+            to="/cadastros/clientes"
             className="mb-1 inline-flex items-center gap-1 text-[12.5px] text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Clientes
@@ -94,6 +99,14 @@ export default function ClienteDetalhePage() {
               </a>
             </Button>
           )}
+          {/* Só para o dono, o admin da equipe e o admin do sistema: o
+              vendedor cria e edita, mas não exclui (ver use-pode-excluir-cliente). */}
+          {podeExcluir && (
+            <Button variant="outline" onClick={() => setConfirmandoExclusao(true)} title="Excluir cliente" aria-label="Excluir cliente">
+              <Trash2 className="h-4 w-4 text-destructive" />
+              <span className="hidden sm:inline">Excluir</span>
+            </Button>
+          )}
           {podeEditar && (
             <Button onClick={() => setEditando(true)} title="Editar cliente">
               <Pencil className="h-4 w-4" />
@@ -104,13 +117,13 @@ export default function ClienteDetalhePage() {
       </div>
 
       {(cliente.restricoes?.length > 0 || cliente.restricoes_obs) && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2.5 text-[13px] text-amber-900">
+        <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 px-3 py-2.5 text-[13px] text-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <div className="min-w-0 space-y-1.5">
             {cliente.restricoes?.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {cliente.restricoes.map((r) => (
-                  <span key={r} className="rounded-full bg-amber-200/70 px-2 py-0.5 text-[12.5px] font-medium">
+                  <span key={r} className="rounded-full bg-warning/15 px-2 py-0.5 text-[12.5px] font-medium">
                     {r}
                   </span>
                 ))}
@@ -140,6 +153,14 @@ export default function ClienteDetalhePage() {
       {aba === 'historico' && <AbaHistorico clienteId={cliente.id} empresaId={cliente.empresa_id} podeEditar={podeEditar} />}
 
       <ClienteForm aberto={editando} cliente={cliente} onFechar={() => setEditando(false)} />
+
+      <ExcluirClienteDialog
+        cliente={confirmandoExclusao ? cliente : null}
+        onFechar={() => setConfirmandoExclusao(false)}
+        // A ficha não existe mais: volta para a lista em vez de mostrar
+        // "Cliente não encontrado".
+        onExcluido={() => navigate('/cadastros/clientes', { replace: true })}
+      />
     </div>
   );
 }
@@ -373,7 +394,7 @@ function TrilhaDeEtapas({ leadId }: { leadId: string }) {
                 {e.usuario?.nome && ` · ${e.usuario.nome}`}
               </p>
               {e.motivo_perda && (
-                <p className="mt-0.5 text-rose-600">Motivo: {e.motivo_perda}</p>
+                <p className="mt-0.5 text-destructive">Motivo: {e.motivo_perda}</p>
               )}
             </div>
           </li>
@@ -625,7 +646,7 @@ function AbaHistorico({
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-[13.5px] text-foreground">{i.descricao}</p>
                   {i.proxima_acao && (
-                    <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[12.5px] text-amber-900">
+                    <p className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg bg-warning/5 px-2 py-1 text-[12.5px] text-warning">
                       <Clock className="h-3.5 w-3.5" />
                       {i.proxima_acao}
                       {i.proxima_acao_em && ` · até ${formatData(i.proxima_acao_em)}`}

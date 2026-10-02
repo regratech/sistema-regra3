@@ -22,7 +22,7 @@ const semAcento = (s: string) =>
   s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 export default function TelefoneInput({
-  value, onChange, className, disabled, autoFocus, placeholder, id,
+  value, onChange, className, disabled, autoFocus, placeholder, id, rotulo,
   /** Mostra o aviso de número incompleto assim que o campo perde o foco. */
   avisarInvalido = true,
 }: {
@@ -34,17 +34,24 @@ export default function TelefoneInput({
   autoFocus?: boolean;
   placeholder?: string;
   id?: string;
+  /**
+   * Nome do campo para o leitor de tela. O rótulo do formulário envolve o
+   * campo inteiro e fica com o botão do país (o primeiro controle dentro
+   * dele), então o número precisa de um nome próprio.
+   */
+  rotulo?: string;
   avisarInvalido?: boolean;
 }) {
-  const { pais: paisDoValor, nacional } = partesDoTelefone(value);
-
   const [aberto, setAberto] = React.useState(false);
   const [busca, setBusca] = React.useState('');
   const [tocado, setTocado] = React.useState(false);
 
   // O país é estado próprio: trocar o país de um campo VAZIO não pode se
   // perder no próximo render (o valor gravado ainda não carrega país nenhum).
-  const [pais, setPais] = React.useState<CountryCode>(paisDoValor);
+  const [pais, setPais] = React.useState<CountryCode>(() => partesDoTelefone(value).pais);
+  // O país da tela entra como preferido: com o número pela metade e um DDI de
+  // mais de um país (+1, +44), o campo não troca de país sozinho.
+  const { pais: paisDoValor, nacional } = partesDoTelefone(value, pais);
   React.useEffect(() => { setPais(paisDoValor); }, [paisDoValor]);
 
   const escolhido = PAISES.find((p) => p.code === pais) ?? PAISES[0];
@@ -135,6 +142,7 @@ export default function TelefoneInput({
 
         <input
           id={id}
+          aria-label={rotulo}
           type="tel"
           inputMode="tel"
           autoFocus={autoFocus}

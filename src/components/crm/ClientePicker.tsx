@@ -149,11 +149,14 @@ export default function ClientePicker({
 
       {/* Fora do Popover de propósito: o conteúdo do popover é desmontado ao
           fechar, e o cadastro precisa continuar de pé. */}
+      {/* WhatsApp que já é de alguém: o cadastro novo não sai (o número é
+          único no buffet), e o próprio aviso oferece escolher quem já existe. */}
       <ClienteForm
         aberto={nomeNovo !== null}
         nomeInicial={nomeNovo ?? ''}
         empresaId={empresaId}
         onSalvo={(c) => escolher(c.id, c.nome)}
+        onUsarExistente={(c) => escolher(c.id, c.nome)}
         onFechar={() => setNomeNovo(null)}
       />
     </>

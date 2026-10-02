@@ -260,12 +260,14 @@ export function chaveDoEvento(e: {
 // espelha `calendario.minhas_funcionalidades()`.
 
 /**
- * O modo senha-do-telefone é IGNORADO quando o grupo abre CRM ou Financeiro.
- * Senha previsível não abre o funil, as propostas e o faturamento de um buffet
- * para o concorrente da mesma turma — e os clientes são todos alunos da mesma
- * escola. Ver docs/GURU.md, decisão 5.
+ * O modo senha-do-telefone é IGNORADO quando o grupo abre CRM, Financeiro ou
+ * Conversas. Senha previsível não abre o funil, as propostas, o faturamento e
+ * as conversas de WhatsApp dos clientes de um buffet para o concorrente da
+ * mesma turma (os clientes são todos alunos da mesma escola). Ver
+ * docs/GURU.md, decisão 5. Quando o modo for ligado no servidor, a mesma lista
+ * vale lá.
  */
-const FUNCIONALIDADES_SENSIVEIS = ['crm', 'financeiro'];
+const FUNCIONALIDADES_SENSIVEIS = ['crm', 'financeiro', 'conversas'];
 
 export function modoSenhaPermitido(funcionalidadesDoGrupo: string[]): boolean {
   return !funcionalidadesDoGrupo.some((f) => FUNCIONALIDADES_SENSIVEIS.includes(f));

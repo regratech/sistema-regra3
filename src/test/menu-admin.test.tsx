@@ -11,7 +11,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 
-const estado = vi.hoisted(() => ({ isAdmin: true }));
+const estado = vi.hoisted(() => ({ isAdmin: true, semFuncionalidade: [] as string[] }));
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
@@ -25,10 +25,16 @@ vi.mock('@/hooks/use-is-admin', () => ({
 }));
 vi.mock('@/hooks/use-membership', () => ({ useMembership: () => ({ isMember: false, loading: false }) }));
 vi.mock('@/hooks/use-buffet-name', () => ({ useBuffetName: () => null }));
+// O nome e a foto do menu vêm do perfil desde 29/09/2026 (o teste do nome está
+// em cadastro-sync-telas.test.tsx); aqui só importa o que o menu oferece.
+vi.mock('@/hooks/use-meu-perfil', () => ({ useMeuPerfil: () => ({ nome: 'Admin Regra 3', avatarUrl: null }) }));
 vi.mock('@/hooks/use-acesso', () => ({
   // O admin enxerga tudo; o dono comum deste teste também, para o menu dele
   // mostrar o máximo possível e mesmo assim não ter Plataformas.
-  useAcesso: () => ({ isAdmin: estado.isAdmin, loading: false, pode: (_k: FuncionalidadeKey) => true }),
+  useAcesso: () => ({
+    isAdmin: estado.isAdmin, loading: false,
+    pode: (k: FuncionalidadeKey) => !estado.semFuncionalidade.includes(k),
+  }),
 }));
 
 const { default: Sidebar } = await import('@/components/Sidebar');
@@ -46,7 +52,7 @@ const linksParaGuru = (container: HTMLElement) =>
   Array.from(container.querySelectorAll('a')).filter((a) => (a.getAttribute('href') ?? '').startsWith('/admin/guru'));
 
 describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
-  beforeEach(() => { estado.isAdmin = true; });
+  beforeEach(() => { estado.isAdmin = true; estado.semFuncionalidade = []; });
 
   it('admin em Configurações: vê Usuários, Grupos de acesso, Clientes e E-mails, e não vê Plataformas', () => {
     const { container } = abrirEm('/admin/usuarios');
@@ -91,5 +97,19 @@ describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
     expect(getPageTitle('/admin/guru/pendencias')).toBe('Configurações');
     expect(getPageTitle('/admin/clientes')).toBe('Clientes');
     expect(getPageTitle('/admin/grupos')).toBe('Grupos de acesso');
+  });
+
+  // Conversas (30/09/2026) tem funcionalidade própria: o buffet com o funil e
+  // sem as conversas não vê o item.
+  it('dono comum: Conversas fica no Comercial só com a funcionalidade conversas', () => {
+    estado.isAdmin = false;
+    const { unmount } = abrirEm('/comercial/conversas');
+    expect(screen.getByRole('link', { name: 'Conversas' })).toHaveAttribute('href', '/comercial/conversas');
+    unmount();
+
+    estado.semFuncionalidade = ['conversas'];
+    abrirEm('/comercial/funil');
+    expect(screen.getByRole('link', { name: 'Funil' })).toHaveAttribute('href', '/comercial/funil');
+    expect(screen.queryByRole('link', { name: 'Conversas' })).not.toBeInTheDocument();
   });
 });
