@@ -102,6 +102,10 @@ export class BancoFalso {
   /** O login de cada JWT (svc.auth.getUser). */
   usuarios: Record<string, string> = {};
   uploads: string[] = [];
+  /** As tabelas cuja leitura (select) falha: o caminho do erro de banco. */
+  leituraFalha = new Set<string>();
+  /** Quantas vezes cada tabela foi aberta (from), para conferir o custo. */
+  aberturas: Record<string, number> = {};
   private seq = 0;
 
   linhas(t: string) { return (this.tabelas[t] ??= []); }
@@ -147,7 +151,10 @@ export class BancoFalso {
 
   cliente() {
     return {
-      from: (t: string) => new Consulta(this, t),
+      from: (t: string) => {
+        this.aberturas[t] = (this.aberturas[t] ?? 0) + 1;
+        return new Consulta(this, t);
+      },
       rpc: async (nome: string, params: Linha): Promise<Resultado> => ({ data: this.rpcs[nome]?.(params) ?? [], error: null }),
       storage: {
         from: () => ({
@@ -243,7 +250,10 @@ class Consulta {
   }
 
   private executar(): Resultado {
-    if (this.op === 'select') return this.resposta(this.filtradas());
+    if (this.op === 'select') {
+      if (this.banco.leituraFalha.has(this.t)) return { data: null, error: { message: `leitura de ${this.t} falhou (simulado)` } };
+      return this.resposta(this.filtradas());
+    }
     if (this.op === 'insert' || this.op === 'upsert') {
       const lista = Array.isArray(this.dados) ? this.dados : [this.dados as Linha];
       const alvo = this.opcoes.onConflict ? this.opcoes.onConflict.split(',') : null;

@@ -48,8 +48,10 @@ IA vêm depois, mas o banco já nasce com os campos para eles. O desenho antigo
   min, 5, 10, 20, 40, 60) até 8 tentativas. A sincronização grande
   (`MESSAGES_SET`, `CHATS_SET`) entra em pedaços de 50 itens, cada um numa
   linha. Nada do que a função faz duplica quando repetido. Fora da fila ficam
-  o apikey que a Evolution manda no corpo, o QR code, o base64 dos arquivos e
-  os outros campos binários (miniatura, chaves do arquivo).
+  o apikey que a Evolution manda no corpo, o QR code, o base64 dos arquivos,
+  os outros campos binários (miniatura, chaves do arquivo) e o conteúdo das
+  mensagens antigas (da sincronização fica só quem é o contato; ver
+  "Histórico ao conectar").
 - **Quem escreveu**: mensagem sem `fromMe` é do cliente. Mensagem do buffet cujo
   id está em `whatsapp_envio` foi do sistema (robô ou painel); fora do registro,
   foi a equipe pelo celular. No marco 1 o sistema não envia nada.
@@ -62,8 +64,8 @@ IA vêm depois, mas o banco já nasce com os campos para eles. O desenho antigo
   (`getBase64FromMediaMessage`) e guardados no bucket privado `whatsapp-midia`,
   em `<empresa>/<conversa>/<id da mensagem>.<ext>`. O arquivo que ficou
   pendente (a execução caiu no meio) é baixado na repetição do evento. Vídeo,
-  figurinha, arquivo maior, outro formato e mensagem da sincronização do
-  histórico ficam só no celular.
+  figurinha, arquivo maior e outro formato ficam só no celular. Do histórico
+  não vem arquivo nenhum: ele nem traz a mensagem.
 - **Troca de número** (decisão do dono, 01/10/2026; a trava de número saiu): o
   buffet conecta e troca de número quantas vezes quiser, por qualquer número.
   Cada conversa é do número do buffet em que aconteceu
@@ -80,10 +82,21 @@ IA vêm depois, mas o banco já nasce com os campos para eles. O desenho antigo
   `numero_diferente` ficou só no check do banco. **Checklist a cada número**
   (decisão do dono, 01/10/2026): a `trocar_numero` zera `checklist_aceito_em`
   e `checklist_aceito_por` e a tela pede o checklist antes do QR; a troca sem
-  o botão (a do `trocar_numero` mais novo que a última `troca_de_numero` no
-  registro é a do botão) também zera, sem derrubar a conexão, e quem
-  administra vê "Conectado · checklist pendente" e confirma pela
-  `aceitar_checklist` com o número conectado.
+  o botão também zera sem derrubar a conexão e quem administra vê
+  "Conectado · checklist pendente" e confirma pela `aceitar_checklist` com o
+  número conectado. A troca é a do botão quando o último registro de troca é
+  o `trocar_numero`; a janela fecha com a `troca_de_numero` (o celular novo
+  conectou) ou com a `troca_desfeita`, gravada quando o mesmo número conecta
+  com a janela aberta (a pessoa clicou em "Trocar de número", confirmou o
+  checklist e leu o QR com o mesmo celular). Sem ela, o outro número
+  conectado sem o botão semanas depois herdava o checklist. As duas funções
+  gravam a `troca_desfeita`; uma linha a mais não muda nada. A entrada, no
+  `CONNECTION_UPDATE` que chegou depois do `trocar_numero`; a instância, no
+  status e no vigia, só com o `connectionStatus` open no `fetchInstances` (na
+  2.3.7 o `connectionState` vira open antes de o `ownerJid` novo ir para o
+  banco da Evolution, e nesse intervalo o número ainda é o anterior). A troca
+  com o checklist que já estava pendente vai para o registro com
+  `checklist_ja_pendente`.
 - **Foto do contato**: depois de gravar a mensagem nova do cliente (fora do
   histórico), se a conversa não tem foto válida e ninguém buscou nas últimas
   24 horas, a entrada pede `POST /chat/fetchProfilePictureUrl/<instância>`
@@ -132,14 +145,71 @@ IA vêm depois, mas o banco já nasce com os campos para eles. O desenho antigo
   (`podarBinarios`). O filtro do ruído roda no corpo inteiro e dentro dos 2 s
   de CPU da função: não entra nos binários que a poda tira (miniaturas byte a
   byte custavam 1,1 s numa sincronização com 500 fotos).
-- **Contato só pelo lid**: a sincronização manda o contato só pelo `@lid` e a
-  mensagem ao vivo chega já trocada para o telefone. Do histórico, o contato
-  só com lid entra apenas em conversa que já existe com aquele lid; o resto é
-  contado no registro (`historico_so_lid`), para não nascer uma segunda
-  conversa da mesma pessoa.
+- **Histórico ao conectar** (decisão do dono, 05/10/2026): ao conectar (QR,
+  troca de número, reconexão que sincroniza) o Regra+ não traz as mensagens
+  antigas do celular. O `MESSAGES_SET` e o `CHATS_SET` só anotam quem já era
+  contato do buffet. A conversa nasce vazia, com `existia_antes = true`, o
+  telefone, o lid e o nome quando vierem; sem mensagem ela fica fora da lista
+  da tela (que esconde conversa sem `ultima_mensagem_em`). A conversa que já
+  existe ganha a marca e o lid e o telefone que faltavam; o nome que faltava
+  vem só do `MESSAGES_SET` (o `pushName` do cliente), porque o nome do
+  `CHATS_SET` só batiza a conversa que nasce. É com `existia_antes` que o
+  robô vai deixar de responder sozinho o cliente que já conversava com o
+  buffet (com o limite abaixo). Do histórico não sai mensagem, arquivo,
+  segredo da edição nem busca de foto.
+  - **Só o que veio antes da conexão**: o item do `MESSAGES_SET` com
+    `messageTimestamp` depois da última mudança de status do número (o
+    `status_em`: o open, ou o QR logo antes dele) não marca. A sincronização
+    leva minutos (em 05/10/2026, de 14:04 a 14:09) e o cliente novo que
+    escreve nesse meio tempo podia cair num pedaço posterior e virar
+    `existia_antes`. A mensagem dele entra pelo `MESSAGES_UPSERT`. Sem a hora
+    (no item ou no número) marca como antes; o `CHATS_SET` não traz hora.
+  - **Na fila** fica só o mínimo: cada item do `MESSAGES_SET` vira `key`
+    (`id`, `remoteJid`, `remoteJidAlt`, `fromMe`), `pushName` (nulo quando
+    é só número e na mensagem do buffet, que traz o nome do próprio buffet)
+    e `messageTimestamp`, sem o `message`; cada conversa do `CHATS_SET` vira
+    o jid e o nome. O que não é contato (grupo, canal,
+    status) nem entra; a sincronização só com isso recebe 200 sem gravar. A
+    redução mora em `historicoReduzido` (`_shared/whatsapp-mensagem.ts`) e a
+    entrada lê a fila com a mesma função: a linha que entrou inteira antes
+    da decisão também só anota o contato.
+  - **A mensagem nova continua entrando**, inclusive a que chega atrasada
+    depois de uma queda: ela vem como `MESSAGES_UPSERT`, que não é histórico,
+    vira bolha e acende o ponto de não lida.
+  - **Contato só pelo lid**: a sincronização manda o contato só pelo `@lid` e
+    a mensagem ao vivo chega já trocada para o telefone. Do histórico, o
+    contato só com lid não cria conversa (seria uma segunda conversa da mesma
+    pessoa, com 15 dígitos que não são telefone): só marca a que já existe com
+    aquele lid. O resto é contado no registro (`historico_so_lid`, um por
+    pedaço da fila). O lid procurado sem achar não é procurado de novo no
+    mesmo pedaço (a sincronização vem conversa por conversa e o mesmo lid se
+    repete): em 05/10/2026 eram 2.844 consultas, quase todas repetidas.
+  - **Limite (alto, bloqueia o robô)**: o contato que o histórico manda só
+    pelo lid, que é a maioria, fica sem a marca. Na conexão real de 05/10/2026
+    (14:03 a 14:09, ainda com a função antiga, que tem a mesma regra) foram
+    135 conversas marcadas pelo `CHATS_SET`, 883 contatos do
+    `CHATS_SET` só pelo lid e os 2.844 itens do `MESSAGES_SET` todos só pelo
+    lid (no teste de 01/10/2026 tinham sido 103 e 23). Outros furos:
+    - marcar quando a conversa aprender o lid (tique, aviso de leitura,
+      apagada) chega tarde: isso só acontece depois da primeira mensagem, que
+      vem só com o telefone (a conversa de 05/10/2026 com mensagem está sem
+      lid). Na hora em que o robô decidiria responder, a marca ainda não
+      existe;
+    - a conversa é por número do buffet: o cliente antigo que escreve para o
+      número novo nasce com `existia_antes = false`;
+    - a Evolution 2.3.7 pula no `CHATS_SET` a conversa que já está na
+      tabela de conversas dela e no `MESSAGES_SET` a mensagem cujo id já está
+      lá (conferido no código dela; a tabela é por instância e a troca de
+      número usa a mesma instância). Na troca de número, o cliente que já
+      conversava com o número anterior não chega no histórico do novo.
+
+    Até isso ser resolvido (ver "O que vem depois"), `existia_antes = false`
+    não garante que o cliente é novo. Não bloqueia a publicação: nada lê a
+    marca hoje.
 - **Não lida**: o ponto compara a chegada da última mensagem do cliente ao
-  Regra+ com a leitura da pessoa (as duas no relógio do banco). A mensagem
-  da sincronização não acende o ponto.
+  Regra+ com a leitura da pessoa (as duas no relógio do banco). O histórico
+  não traz mensagem, então não acende o ponto (`do_historico` fica falso em
+  toda mensagem nova; a coluna continua no banco).
 - **Vigia**: a cada 10 minutos a `whatsapp-instancia` confere cada número na
   Evolution; se caiu estando conectado, pede uma reconexão e registra. O
   número pareado que está religando sozinho (a Evolution manda `connecting`)
@@ -176,6 +246,33 @@ sozinha. Os segredos antigos (`AGENTE_WHATSAPP_SECRET`, `EVOLUTION_INSTANCE`,
 fica, porque o assistente de suporte usa.
 
 ## Ordem de publicação
+
+### Rodada 3 (checklist a cada número e o histórico só anota quem já era contato)
+
+O que está no ar (conferido em 05/10/2026): `whatsapp-entrada` e
+`whatsapp-instancia` publicadas em 01/10/2026 às 16:54 de Brasília (versões
+7 e 22 na lista do Supabase), antes do checklist a cada número: nenhuma das
+duas tem a troca sem o botão zerando o checklist. A tela do commit `e0712dc`
+(com "Conectado · checklist pendente") já está no ar.
+
+1. **As duas funções juntas**, `whatsapp-entrada` e `whatsapp-instancia` (o
+   `_shared/whatsapp-mensagem.ts` e o `_shared/evolution.ts` vão junto com
+   as duas). Com só uma delas nova, a regra do checklist depende de quem
+   acha a troca primeiro: a função antiga não zera o checklist na troca sem
+   o botão nem grava a `troca_desfeita`.
+2. **Tela**, junto com as funções ou antes (não depende delas): o
+   `DialogoDoNumero.tsx` sem commit (aceitar o checklist já chama o
+   conectar) e o aviso da Evolution API, que saiu da tela do buffet e foi
+   para o "i" de Conversas em Grupos de acesso (`permissoes.ts` e
+   `GrupoAcessoDialog.tsx`).
+3. Sem migração e sem mexer no agendador.
+
+O banco em 05/10/2026, antes de publicar (só contagens): 135 conversas, 134
+vazias com `existia_antes` e uma com mensagem; 1 mensagem, nenhuma com
+`do_historico`. Não há mensagem antiga para limpar. As linhas de
+`MESSAGES_SET` e `CHATS_SET` da sincronização de 05/10/2026 já foram apagadas
+da fila (faltam os ids 137 a 351 e 353 a 530), então a fila também não
+guarda conteúdo antigo.
 
 ### Rodada 2 (troca de número, foto, edição cifrada, ruído)
 
@@ -291,12 +388,45 @@ de teste, conferir em `whatsapp_entrada.corpo`:
 - **Ruído**: depois de conectar, `whatsapp_entrada` não ganha mais
   `MESSAGES_EDITED` de protocolo interno nem linha com `keyData`.
 
+### Rodada 3 (o histórico ao conectar e a troca desistida)
+
+- **Conectar pelo QR** um celular com conversas: as linhas de `MESSAGES_SET`
+  e `CHATS_SET` em `whatsapp_entrada` só com `key`, `pushName`,
+  `messageTimestamp` (ou jid e nome), sem `message`; `whatsapp_mensagem` sem
+  nada novo; `whatsapp_conversa` com `existia_antes = true` para os contatos
+  que vieram com telefone; a lista da tela vazia até chegar mensagem nova.
+  Contar quantos vieram só pelo lid (`historico_so_lid`).
+- **Mensagem durante a queda**: tirar a internet do celular do buffet não
+  testa nada (o aparelho conectado funciona sem o celular e a Evolution
+  continua recebendo). A queda que importa é a da Evolution ou da VPS:
+  parar a instância ou o container, mandar mensagens de outro número,
+  religar e conferir que elas chegam como `MESSAGES_UPSERT` (entram, viram
+  bolha e acendem o ponto). Fazer duas vezes: parada de alguns minutos e de
+  algumas horas. Se alguma chegar dentro de um `MESSAGES_SET`, ela fica de
+  fora (antes da decisão de 05/10/2026 entrava marcada como histórico):
+  avisar antes de liberar.
+- **Reconexão sem QR** (o vigia religando): ver se a Evolution manda outro
+  `MESSAGES_SET`; se mandar, ele só marca, sem bolha.
+- **Troca desistida**: "Trocar de número", confirmar o checklist e ler o QR
+  com o mesmo celular. Conferir no registro a `troca_desfeita` e o checklist
+  aceito. Depois desconectar, conectar e ler o QR com outro celular: o
+  checklist tem de zerar ("Conectado · checklist pendente"). Conferir que o
+  `fetchInstances` traz o `connectionStatus` (sem ele, quem fecha a janela é
+  só a entrada) e, na troca pelo botão com o celular novo, que o checklist
+  confirmado fica.
+- **Cópia do histórico na VPS**: a Evolution 2.3.7 grava as conversas e as
+  mensagens do histórico no banco dela quando o `SAVE_DATA.HISTORIC` está
+  ligado (no `.env`, `DATABASE_SAVE_DATA_HISTORIC`). Se a intenção é não
+  guardar as mensagens antigas em lugar nenhum, desligar lá; o download do
+  arquivo da mensagem nova depende só do `DATABASE_SAVE_DATA_NEW_MESSAGE`.
+
 ## Onde olhar quando algo falha
 
 - `whatsapp_entrada` com `erro` preenchido e `tentativas` subindo: o evento que
   não entrou e por quê.
 - `whatsapp_registro`: troca de número (`trocar_numero` pela tela,
-  `troca_de_numero` quando o outro número conecta), conversa duplicada, vigia,
+  `troca_de_numero` quando o outro número conecta, `troca_desfeita` quando o
+  mesmo número conecta depois do botão), conversa duplicada, vigia,
   erros das ações da tela, `segredo_recusado` (o webhook chegou com o segredo
   errado: conectar de novo resolve), `historico_so_lid` e `edicao_sem_texto`
   (com o motivo).
@@ -309,9 +439,22 @@ de teste, conferir em `whatsapp_entrada.corpo`:
   mensagem voltar como "equipe pelo painel").
 - Robô com n8n e IA (`robo_ligado`, estados da conversa), com espera e
   reconferência do eco antes de marcar "pelo celular".
-- Juntar a conversa duplicada (o mesmo contato por telefone e por lid) e
-  trazer o histórico que ficou de fora por vir só pelo lid (com a versão da
-  Evolution que resolve o lid para o telefone).
+- Juntar a conversa duplicada (o mesmo contato por telefone e por lid).
+- Antes do robô (ele usa `existia_antes`), resolver o limite do histórico
+  só pelo lid:
+  - o par lid e telefone: o Baileys traz o `lidJid` e o `pnJid` de cada
+    conversa do histórico, mas a Evolution 2.3.7 repassa só o id e o nome
+    (no `CHATS_SET` e no `CONTACTS_UPSERT`; conferido no código dela). O
+    `whatsappNumbers` devolve o lid só do cache dela, que as mensagens ao
+    vivo preenchem: conferir com o chip se a primeira mensagem já deixa o lid
+    ali, ou usar uma versão da Evolution que repasse o par;
+  - ou guardar os lids do histórico por número do buffet (tabela nova,
+    migração) e, na primeira mensagem de um telefone novo, perguntar o lid
+    dele à Evolution e conferir na lista. Marcar só quando a conversa
+    aprende o lid (tique, aviso de leitura, apagada) chega tarde: é depois
+    da primeira mensagem;
+  - o robô olhar também a conversa do mesmo telefone em outro número do
+    buffet e o `cliente_id` (cliente já cadastrado), não só a marca.
 - Reconciliação periódica com o `findMessages` da Evolution (webhook se perde).
 - Nova tentativa do arquivo que `falhou` (o `pendente` já é baixado na
   repetição do evento).

@@ -36,6 +36,12 @@ export interface Funcionalidade {
    * voltar.
    */
   oculta?: boolean;
+  /**
+   * Nota que só os administradores da Regra 3 veem, no "i" da funcionalidade
+   * em Grupos de acesso (ex.: a tecnologia por trás, que o buffet não precisa
+   * saber).
+   */
+  notaAdmin?: string;
 }
 
 export const FUNCIONALIDADES: Funcionalidade[] = [
@@ -84,6 +90,10 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Conversas',
     descricao: 'WhatsApp do buffet: conectar o número e acompanhar as conversas ao vivo.',
     rota: '/comercial/conversas',
+    // A licença da Evolution API pede que o sistema avise aos administradores
+    // que ela é usada. Fica aqui, e não na tela do buffet (pedido do dono,
+    // 05/10/2026: os clientes não precisam saber a tecnologia).
+    notaAdmin: 'A conexão com o WhatsApp usa a Evolution API. Aviso exigido pela licença dela.',
   },
   {
     key: 'financeiro',

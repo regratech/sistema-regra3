@@ -324,7 +324,10 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
                   />
                   <span className="flex min-w-0 items-center gap-1 text-[13px] font-medium text-foreground">
                     {f.label}
-                    <InfoDica compacto rotulo={`Sobre: ${f.label}`}>{f.descricao}</InfoDica>
+                    <InfoDica compacto rotulo={`Sobre: ${f.label}`}>
+                      {f.descricao}
+                      {f.notaAdmin && <span className="mt-1 block text-muted-foreground">{f.notaAdmin}</span>}
+                    </InfoDica>
                   </span>
                 </label>
               ))}

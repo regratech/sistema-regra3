@@ -23,7 +23,9 @@
 //                     message.secretEncryptedMessage { secretEncType: 2,
 //                     targetMessageKey: { id, fromMe, remoteJid }, encPayload,
 //                     encIv } (conferido com o chip real em 01/10/2026).
-//   MESSAGES_SET      data = lista de itens como acima (a sincronização)
+//   MESSAGES_SET      data = lista de itens como acima (a sincronização); a
+//                     entrada guarda só a key, o pushName e a hora de cada um
+//                     (ver historicoReduzido)
 //   MESSAGES_UPDATE   data = { keyId, remoteJid, fromMe, status }; o
 //                     remoteJid é o @lid do contato (às vezes com ":NN")
 //   MESSAGES_EDITED   data = o protocolMessage { key, type, editedMessage },
@@ -35,7 +37,8 @@
 //                     apagar vem da API, o registro { id, key, message,
 //                     status: 'DELETED' } da Evolution)
 //   CONNECTION_UPDATE data = { state, statusReason, wuid?, profileName? }
-//   CHATS_SET         data = lista de { remoteJid, name? }
+//   CHATS_SET         data = lista de { remoteJid, name? }; a entrada guarda
+//                     só o jid e o nome
 
 // ── Pequenos leitores que nunca lançam ────────────────────────────────────
 
@@ -985,13 +988,86 @@ function trocarItens(data: unknown, fn: (itens: unknown[]) => unknown[]): unknow
 /**
  * O `data` que vai para a fila. Na mensagem nova (MESSAGES_UPSERT e
  * SEND_MESSAGE), o messageSecret, o encPayload e o encIv viram base64 em vez
- * de sumir: sem eles a edição cifrada não se lê. Na sincronização do histórico
- * (MESSAGES_SET) o segredo não é guardado (mensagem antiga não se edita mais:
- * o WhatsApp só deixa editar por 15 minutos) e tudo sai como em semBinarios.
+ * de sumir: sem eles a edição cifrada não se lê. Nos outros eventos tudo sai
+ * como em semBinarios. A sincronização do histórico (MESSAGES_SET e
+ * CHATS_SET) nem passa por aqui: vai reduzida (ver historicoReduzido).
  */
 export function podarBinarios(evento: string, data: unknown): unknown {
   if (evento !== "MESSAGES_UPSERT" && evento !== "SEND_MESSAGE") return semBinarios(data);
   return trocarItens(data, (itens) => itens.map(itemComOsUteis));
+}
+
+// ── A sincronização do histórico ──────────────────────────────────────────
+// Decisão do dono (05/10/2026): ao conectar, o Regra+ não traz as mensagens
+// antigas do celular. O histórico (MESSAGES_SET e CHATS_SET) só diz quem já
+// era contato do buffet; a fila guarda só isso: nada do conteúdo das
+// mensagens antigas (texto, arquivo, citação, segredo) chega a ser gravado.
+
+/** O item de MESSAGES_SET que a fila guarda: quem é o contato, de que lado
+ *  foi a mensagem, o nome que o cliente usa e a hora. Sem o `message`. */
+export interface ItemDoHistorico {
+  key: { id: string | null; remoteJid: string; remoteJidAlt: string | null; fromMe: boolean };
+  pushName: string | null;
+  messageTimestamp: number | null;
+}
+
+/** O item de CHATS_SET que a fila guarda: o jid da conversa (e o outro jid,
+ *  se vier) e o nome. */
+export interface ChatDoHistorico {
+  remoteJid: string;
+  remoteJidAlt: string | null;
+  name: string | null;
+}
+
+/**
+ * Um item de MESSAGES_SET reduzido ao que a entrada usa para anotar o
+ * contato. Nulo quando não é conversa de contato (grupo, canal, status):
+ * nada a anotar, nem a guardar. O pushName da mensagem do buffet é o nome do
+ * próprio buffet ("Você") e só número não é nome: os dois ficam nulos.
+ * Reduzir o que já foi reduzido dá o mesmo item (a entrada lê a fila com a
+ * mesma função, inclusive a linha inteira de antes da decisão). Nunca lança.
+ */
+export function itemDoHistorico(raw: unknown): ItemDoHistorico | null {
+  const item = obj(raw);
+  const key = obj(item.key);
+  const remoteJid = texto(key.remoteJid);
+  // senderPn é o nome antigo do remoteJidAlt no Baileys 6 (como em extrairMensagem).
+  const remoteJidAlt = texto(key.remoteJidAlt) ?? texto(key.senderPn);
+  if (!remoteJid || !contatoDoJid(remoteJid, remoteJidAlt)) return null;
+  const fromMe = key.fromMe === true || key.fromMe === "true";
+  return {
+    key: { id: texto(key.id), remoteJid, remoteJidAlt, fromMe },
+    pushName: fromMe ? null : nomeDoContato(item.pushName),
+    messageTimestamp: numeroLong(item.messageTimestamp),
+  };
+}
+
+/** Um item de CHATS_SET reduzido ao jid e ao nome (a Evolution manda o id da
+ *  conversa em remoteJid; o Baileys cru, em id). Nulo quando não é conversa de
+ *  contato. Nunca lança. */
+export function chatDoHistorico(raw: unknown): ChatDoHistorico | null {
+  const i = obj(raw);
+  const remoteJid = texto(i.remoteJid) ?? texto(i.id);
+  const remoteJidAlt = texto(i.remoteJidAlt);
+  if (!remoteJid || !contatoDoJid(remoteJid, remoteJidAlt)) return null;
+  return { remoteJid, remoteJidAlt, name: nomeDoContato(i.name) };
+}
+
+/**
+ * O `data` da sincronização que vai para a fila: a lista dos itens
+ * reduzidos, sem o que não é contato. A forma vira sempre lista (o isLatest e
+ * o progress da Evolution não servem para nada aqui). A mesma sincronização
+ * repetida dá a mesma lista e os mesmos pedaços na fila.
+ */
+export function historicoReduzido(evento: string, data: unknown): Array<ItemDoHistorico | ChatDoHistorico> {
+  const reduzir: (raw: unknown) => ItemDoHistorico | ChatDoHistorico | null =
+    evento === "CHATS_SET" ? chatDoHistorico : itemDoHistorico;
+  const itens: Array<ItemDoHistorico | ChatDoHistorico> = [];
+  for (const raw of itensDoEvento(data)) {
+    const r = reduzir(raw);
+    if (r) itens.push(r);
+  }
+  return itens;
 }
 
 // ── O ruído do protocolo do WhatsApp ──────────────────────────────────────

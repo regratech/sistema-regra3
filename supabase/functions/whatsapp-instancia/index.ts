@@ -49,7 +49,9 @@
 // checklist antes do QR. A troca achada sem o botão (alguém desconectou e leu
 // o QR com outro celular) também zera, mas não derruba nada: o número segue
 // conectado e quem administra confirma o checklist dele (aceitar_checklist
-// vale com o número conectado). Ver trocaPeloBotao.
+// vale com o número conectado). A troca desistida (o botão, o checklist e o QR
+// lido pelo mesmo celular) fecha a janela do botão no registro. Ver
+// trocaPeloBotao e fecharTrocaDesfeita.
 //
 // A FOTO DO CONTATO (ação fotos): a tela manda as conversas que mostrou sem
 // foto válida e esta função busca uma de cada vez na Evolution (a regra mora
@@ -301,25 +303,27 @@ async function mexerNoSegredo(ctx: Contexto, numeroId: string, campos: Obj) {
 
 // ── A troca de número e a conferência na Evolution ────────────────────────
 
+/** As origens do registro que abrem e fecham a janela do botão "Trocar de
+ *  número" (ver trocaPeloBotao). A mesma lista está na whatsapp-entrada. */
+const ORIGENS_DA_TROCA = ["trocar_numero", "troca_de_numero", "troca_desfeita"];
+
 /**
  * A troca de número que passou pelo botão já tem o checklist do número novo:
  * a trocar_numero zerou o aceite e o conectar só mostra o QR depois de a
  * pessoa confirmar de novo. A que aparece sem o botão (alguém desconectou e
  * leu o QR com outro celular) não passou por ele. Quem diz qual foi é o
- * registro: é a do botão quando o último trocar_numero é mais novo que a
- * última troca_de_numero (o celular novo da troca pelo botão grava a dele ao
- * conectar, e a próxima troca já não conta com o botão). Sem conseguir ler o
- * registro, conta como sem o botão: pedir o checklist de novo custa um
- * clique, deixar passar um número sem ele é o que o dono não quer. A mesma
- * regra está na whatsapp-entrada.
- *   O caso que escapa: depois do botão e do checklist, o QR lido de novo pelo
- * celular antigo e, mais tarde, outro número sem o botão. Esse segundo número
- * herda o checklist confirmado na troca.
+ * registro: é a do botão quando o último registro de troca é o trocar_numero.
+ * A janela fecha com a troca_de_numero (o celular novo conectou) ou com a
+ * troca_desfeita (o mesmo celular conectou de novo: a pessoa desistiu da
+ * troca, ver fecharTrocaDesfeita); depois disso, a próxima troca já não conta
+ * com o botão. Sem conseguir ler o registro, conta como sem o botão: pedir o
+ * checklist de novo custa um clique, deixar passar um número sem ele é o que
+ * o dono não quer. A mesma regra está na whatsapp-entrada.
  */
 async function trocaPeloBotao(ctx: Contexto, numeroId: string): Promise<boolean> {
   const { data, error } = await ctx.svc.from("whatsapp_registro").select("origem")
     .eq("empresa_id", ctx.empresaId).eq("numero_id", numeroId).eq("tipo", "acao")
-    .in("origem", ["trocar_numero", "troca_de_numero"])
+    .in("origem", ORIGENS_DA_TROCA)
     .order("criado_em", { ascending: false }).order("id", { ascending: false }).limit(1);
   if (error) {
     console.error("whatsapp-instancia: registro não lido:", paraOLog(error));
@@ -329,16 +333,38 @@ async function trocaPeloBotao(ctx: Contexto, numeroId: string): Promise<boolean>
 }
 
 /**
+ * O mesmo número conectou com a janela do botão aberta: a pessoa clicou em
+ * "Trocar de número", confirmou o checklist e leu o QR com o mesmo celular.
+ * Sem fechar a janela, o trocar_numero seguia como o último registro de troca
+ * para sempre, e o outro número conectado sem o botão semanas depois herdava
+ * o checklist. Roda a cada conexão aberta com o mesmo número (o registro só
+ * ganha linha quando a janela está aberta). A whatsapp-entrada faz o mesmo no
+ * CONNECTION_UPDATE: as duas podem gravar juntas, e a linha a mais não muda
+ * nada (vale o último registro). Sem conseguir ler o registro, não grava: a
+ * próxima conferência (o vigia, a cada 10 minutos) tenta de novo.
+ */
+async function fecharTrocaDesfeita(ctx: Contexto, n: Numero) {
+  if (!(await trocaPeloBotao(ctx, n.id))) return;
+  await registrar(ctx, n.id, "acao", "troca_desfeita", {
+    final: finalDoTelefone(n.telefone),
+    por: ctx.usuarioId ? "tela" : "vigia",
+  });
+}
+
+/**
  * O número conectado passa a ser o gravado (o primeiro, ou outro: o buffet
  * trocou de número). O update só vale se o gravado ainda é o que foi lido: a
  * whatsapp-entrada (CONNECTION_UPDATE) e o vigia também gravam a troca, e ela
  * vai para o registro uma vez só, com os 4 últimos dígitos de cada número.
  *   A troca sem o botão zera o checklist no mesmo update (ver trocaPeloBotao):
  * o número continua conectado e fica com o checklist pendente. O primeiro
- * número não zera nada (o checklist acabou de ser aceito para ele).
+ * número não zera nada (o checklist acabou de ser aceito para ele). A troca
+ * com o checklist que já estava pendente não tem o que zerar: o registro diz
+ * isso (checklist_ja_pendente), para não parecer uma troca pelo botão.
  */
 async function trocarNumeroGravado(ctx: Contexto, n: Numero, conectado: string): Promise<Numero> {
-  const zerar = !!n.telefone && !!n.checklist_aceito_em && !(await trocaPeloBotao(ctx, n.id));
+  const pendente = !n.checklist_aceito_em;
+  const zerar = !!n.telefone && !pendente && !(await trocaPeloBotao(ctx, n.id));
   const campos: Partial<Numero> = {
     telefone: conectado,
     ...(zerar ? { checklist_aceito_em: null, checklist_aceito_por: null } : {}),
@@ -356,6 +382,7 @@ async function trocarNumeroGravado(ctx: Contexto, n: Numero, conectado: string):
       final_novo: finalDoTelefone(conectado),
       por: ctx.usuarioId ? "tela" : "vigia",
       checklist_zerado: zerar,
+      ...(pendente ? { checklist_ja_pendente: true } : {}),
     });
   }
   return { ...n, ...campos };
@@ -391,10 +418,17 @@ async function conferirNaEvolution(ctx: Contexto, n: Numero, opcoes: { forcar?: 
   const campos: Partial<Numero> = {};
   if (novo === "conectado") {
     const lista = await evo(`/instance/fetchInstances?instanceName=${inst(n)}`);
-    const info = lista.status < 400 ? extrairInstancia(lista.corpo, n.instance_name) : { telefone: null, nomePerfil: null };
+    const info = lista.status < 400
+      ? extrairInstancia(lista.corpo, n.instance_name)
+      : { telefone: null, nomePerfil: null, aberta: false };
     if (info.nomePerfil && info.nomePerfil !== n.nome_perfil) campos.nome_perfil = info.nomePerfil;
     const comparacao = compararNumero(n.telefone, info.telefone);
     if (comparacao === "primeiro" || comparacao === "outro") n = await trocarNumeroGravado(ctx, n, info.telefone!);
+    // "Mesmo" só fecha a janela do botão com o número já gravado pela Evolution
+    // (info.aberta): logo depois da leitura do QR o fetchInstances ainda
+    // devolve o número anterior, e fechar ali faria o celular novo da troca
+    // pelo botão perder o checklist que acabou de ser confirmado.
+    else if (comparacao === "mesmo" && info.aberta) await fecharTrocaDesfeita(ctx, n);
   }
   // O connectionState não diz o motivo da queda: fica o que o evento gravou.
   // Conectado de novo, o "Reconectando" sai.

@@ -30,14 +30,27 @@
 //
 // O QUE NÃO VAI PARA A FILA: o apikey que a Evolution manda no corpo (é o token
 // da instância, que pode tudo nela), o QR code (quem lê o QR conecta um
-// aparelho), o arquivo em base64 (a mídia é baixada à parte) e os outros
-// campos binários (miniatura, chaves do arquivo). Também não entra o
-// protocolMessage interno do WhatsApp que a Evolution manda como
-// MESSAGES_EDITED (as chaves de sincronização do aparelho, o aviso de
+// aparelho), o arquivo em base64 (a mídia é baixada à parte), os outros
+// campos binários (miniatura, chaves do arquivo) e o conteúdo das mensagens
+// antigas: da sincronização fica só quem é o contato (ver O HISTÓRICO, abaixo).
+// Também não entra o protocolMessage interno do WhatsApp que a Evolution manda
+// como MESSAGES_EDITED (as chaves de sincronização do aparelho, o aviso de
 // histórico): o evento só com isso recebe 200 e não é gravado (semRuido).
 // Três binários ficam, em base64: o messageSecret da mensagem nova e o
 // encPayload e o encIv da edição cifrada (podarBinarios). Sem eles a edição
 // nova do WhatsApp não se lê.
+//
+// O HISTÓRICO (decisão do dono, 05/10/2026): ao conectar (QR, troca de número,
+// reconexão que sincroniza), o Regra+ NÃO traz as mensagens antigas do
+// celular. O MESSAGES_SET e o CHATS_SET só anotam quem já era contato do
+// buffet: a conversa nasce vazia (sem mensagem, por isso fica fora da lista
+// da tela) com existia_antes, o telefone, o lid e o nome quando vierem; a que
+// já existe ganha a marca. É com ela que o robô não vai responder sozinho o
+// cliente que já conversava com o buffet. Na fila, cada item vai reduzido à
+// key (id, remoteJid, remoteJidAlt, fromMe), ao pushName e à hora; a conversa
+// do CHATS_SET, ao jid e ao nome (historicoReduzido). A mensagem nova de
+// verdade continua entrando, inclusive a que chega atrasada depois de uma
+// queda: ela vem como MESSAGES_UPSERT, que não é histórico.
 //
 // TROCA DE NÚMERO (decisão do dono, 01/10/2026): o buffet conecta e troca de
 // número quantas vezes quiser. A conversa é do número do buffet em que ela
@@ -47,7 +60,8 @@
 // registra a troca (troca_de_numero, só os 4 últimos dígitos). A troca que não
 // passou pelo botão "Trocar de número" também zera o checklist (o dono quer o
 // checklist a cada número novo): o número segue conectado e quem administra
-// confirma o checklist dele na tela.
+// confirma o checklist dele na tela. O mesmo número conectado depois do botão
+// (a pessoa desistiu da troca) fecha a janela do botão (troca_desfeita).
 //
 // A EDIÇÃO CIFRADA (secretEncryptedMessage): o texto novo sai com o
 // messageSecret da mensagem original, guardado em whatsapp_mensagem_segredo
@@ -79,6 +93,7 @@ import { decifrarEdicao } from "../_shared/segredo-da-mensagem.ts";
 import {
   base64ParaBytes,
   caminhoDaMidia,
+  chatDoHistorico,
   classificarAutor,
   compararNumero,
   contatoDoJid,
@@ -90,6 +105,8 @@ import {
   finalDoTelefone,
   formasDoCelular,
   formasDoNumero,
+  historicoReduzido,
+  itemDoHistorico,
   itensDoEvento,
   lerJid,
   mesmoNumero,
@@ -98,6 +115,7 @@ import {
   MOTIVO_TROCA_DE_NUMERO,
   nomeDoContato,
   nomeDoEvento,
+  numeroDoTimestamp,
   podarBinarios,
   semRuido,
   statusAvanca,
@@ -133,9 +151,10 @@ const IDADE_MINIMA_NA_FILA_MS = 60_000;
 const ORCAMENTO_MS = 120_000;
 /** Depois disto o agendador (e o webhook, com vários pedaços) não começa evento novo. */
 const PARAR_DE_PEGAR_MS = 90_000;
-/** A sincronização entra na fila em pedaços deste tamanho. Cada item custa de
- *  2 a 5 idas ao banco: 2.000 mensagens numa linha só nunca cabiam nos 120 s,
- *  e cada tentativa recomeçava do primeiro item. */
+/** A sincronização entra na fila em pedaços deste tamanho. Cada contato novo
+ *  custa de 2 a 5 idas ao banco (achar, casar com o cliente, criar): 2.000
+ *  itens numa linha só não cabiam nos 120 s (cada tentativa recomeçava do
+ *  primeiro item). */
 const POR_PEDACO = 50;
 /**
  * Até quando a linha fica com quem a pegou, pela tentativa que começa (1 a 8).
@@ -229,6 +248,10 @@ interface Contexto {
   conversas: Map<string, Conversa>;
   /** Para registrar a conversa duplicada uma vez só por rodada. */
   duplicadas: Set<string>;
+  /** As chaves ("t:", "l:") procuradas nesta rodada sem achar conversa, quando
+   *  não se podia criar (o contato só pelo lid do histórico): a sincronização
+   *  vem conversa por conversa e o mesmo lid se repete no pedaço inteiro. */
+  semConversa: Set<string>;
   /** As conversas do cliente que precisam da foto, buscadas depois da marca
    *  de processado. */
   fotos: Map<string, Conversa>;
@@ -267,9 +290,10 @@ function noTempo(ctx: Contexto) {
 }
 
 /** O evento mexe numa mensagem que ainda não está gravada: ela pode estar só
- *  atrasada (falhou na hora e o agendador ainda vai gravar; ou a sincronização
- *  ainda está na fila). Nas duas primeiras tentativas o evento volta para a
- *  fila; depois, a mensagem é de antes do espelho e fica por isso. */
+ *  atrasada (falhou na hora e o agendador ainda vai gravar). Nas duas
+ *  primeiras tentativas o evento volta para a fila; depois, a mensagem é de
+ *  antes do espelho (a sincronização não traz mensagem antiga) e fica por
+ *  isso. */
 function semAlvo(ctx: Contexto, qual: string) {
   if (ctx.linha.tentativas < REPETIR_SEM_ALVO) {
     throw new Error(`a mensagem ${qual} ainda não estava gravada; o agendador tenta de novo`);
@@ -327,18 +351,25 @@ async function numeroDoSegredo(svc: SupabaseClient, instancia: string, segredo: 
   return null;
 }
 
+const ehHistorico = (evento: string) => evento === "MESSAGES_SET" || evento === "CHATS_SET";
+
 /**
  * O que fica do corpo. ALLOWLIST: event, instance, data, date_time e sender.
  * Fora: apikey (o token da instância), server_url, destination. No
- * QRCODE_UPDATED, o QR sai e fica só a marca de que havia um. Nos outros, os
- * campos binários (o base64 do arquivo, se alguém ligar na Evolution; a
- * miniatura e as chaves do arquivo) saem com podarBinarios, menos os três da
- * edição cifrada, que ficam em base64. `data` já vem sem o ruído (semRuido).
+ * QRCODE_UPDATED, o QR sai e fica só a marca de que havia um. Na
+ * sincronização do histórico, `data` vira a lista dos contatos, sem o
+ * conteúdo das mensagens (historicoReduzido; decisão de 05/10/2026). Nos
+ * outros, os campos binários (o base64 do arquivo, se alguém ligar na
+ * Evolution; a miniatura e as chaves do arquivo) saem com podarBinarios,
+ * menos os três da edição cifrada, que ficam em base64. `data` já vem sem o
+ * ruído (semRuido).
  */
 function podarCorpo(corpo: Obj, evento: string, data: unknown): Obj {
   if (evento === "QRCODE_UPDATED") {
     const q = obj(obj(data).qrcode);
     data = { tem_qr: !!(q.base64 || q.code) };
+  } else if (ehHistorico(evento)) {
+    data = historicoReduzido(evento, data);
   } else {
     data = podarBinarios(evento, data ?? null);
   }
@@ -355,7 +386,7 @@ function podarCorpo(corpo: Obj, evento: string, data: unknown): Obj {
  *  pedaço de até 50 itens (cada pedaço vira uma linha com a própria chave; a
  *  Evolution repetindo o mesmo corpo dá os mesmos pedaços e as mesmas chaves). */
 function corposDaFila(evento: string, podado: Obj): Obj[] {
-  if (evento !== "MESSAGES_SET" && evento !== "CHATS_SET") return [podado];
+  if (!ehHistorico(evento)) return [podado];
   const itens = itensDoEvento(podado.data);
   if (itens.length <= POR_PEDACO) return [podado];
   const corpos: Obj[] = [];
@@ -413,7 +444,7 @@ async function processarLinha(
   const ctx: Contexto = {
     svc, evo, numero, linha, limite,
     telefoneDoBuffet: telefoneDoBuffet(obj(linha.corpo).sender, numero.telefone),
-    conversas: new Map(), duplicadas: new Set(), fotos: new Map(),
+    conversas: new Map(), duplicadas: new Set(), semConversa: new Set(), fotos: new Map(),
   };
   try {
     await processar(ctx);
@@ -497,9 +528,10 @@ async function processar(ctx: Contexto) {
   switch (ctx.linha.evento) {
     case "MESSAGES_UPSERT":
     case "SEND_MESSAGE":
-      return await processarMensagens(ctx, data, false);
+      return await processarMensagens(ctx, data);
     case "MESSAGES_SET":
-      return await processarMensagens(ctx, data, true);
+    case "CHATS_SET":
+      return await processarHistorico(ctx, data);
     case "MESSAGES_UPDATE":
       return await processarStatus(ctx, data);
     case "MESSAGES_EDITED":
@@ -510,17 +542,17 @@ async function processar(ctx: Contexto) {
       return await processarConexao(ctx, data);
     case "QRCODE_UPDATED":
       return await processarQr(ctx, data);
-    case "CHATS_SET":
-      return await processarChats(ctx, data);
     default:
       // Evento que a central não usa: fica marcado como processado.
       return;
   }
 }
 
-async function processarMensagens(ctx: Contexto, data: unknown, historico: boolean) {
+/** A mensagem nova (MESSAGES_UPSERT e SEND_MESSAGE), inclusive a que chega
+ *  atrasada depois de uma queda: vira bolha, com arquivo, segredo e foto. A
+ *  sincronização do histórico não passa por aqui (ver processarHistorico). */
+async function processarMensagens(ctx: Contexto, data: unknown) {
   let faltouAlvo = false;
-  let soComLid = 0;
   for (const raw of itensDoEvento(data)) {
     noTempo(ctx);
     const m = extrairMensagem(raw);
@@ -551,31 +583,17 @@ async function processarMensagens(ctx: Contexto, data: unknown, historico: boole
       // O pushName da mensagem do buffet é o nome do próprio buffet ("Você").
       nome: m.fromMe ? null : nomeDoContato(m.pushName),
       doCliente: !m.fromMe,
-      historico,
-      // A sincronização manda o contato só pelo lid (a chave do histórico não
-      // traz o remoteJidAlt) e a mensagem ao vivo chega só pelo telefone (a
-      // Evolution troca o @lid pelo número): criar a conversa pelo lid aqui
-      // dava duas conversas da mesma pessoa, uma com 15 dígitos que não são
-      // telefone. Do histórico, só com lid, entra só em conversa que já existe.
-      criar: !historico || !!contato.telefone,
+      historico: false,
+      criar: true,
     });
-    if (!conversa) {
-      soComLid++;
-      continue;
-    }
-    await gravarMensagem(ctx, conversa, m, historico);
-    // A foto só com a mensagem nova do cliente: a sincronização traria
-    // centenas de buscas de uma vez.
-    if (!historico && !m.fromMe && ctx.fotos.size < FOTOS_POR_EVENTO && precisaBuscarFoto(conversa)) {
+    if (!conversa) continue;
+    await gravarMensagem(ctx, conversa, m);
+    // A foto só com a mensagem do cliente (a do buffet não diz nada do contato).
+    if (!m.fromMe && ctx.fotos.size < FOTOS_POR_EVENTO && precisaBuscarFoto(conversa)) {
       ctx.fotos.set(conversa.id, conversa);
     }
   }
-  if (soComLid) {
-    await registrar(ctx.svc, ctx.numero, "acao", "historico_so_lid", { evento: ctx.linha.evento, puladas: soComLid });
-  }
-  // A sincronização traz reação e edição de mensagem que ficou fora dela:
-  // repetir não adianta.
-  if (faltouAlvo && !historico) semAlvo(ctx, "da reação, edição ou apagada");
+  if (faltouAlvo) semAlvo(ctx, "da reação, edição ou apagada");
 }
 
 /** A mensagem alvo, pelo id do WhatsApp. O número amarra o buffet (o id de
@@ -810,7 +828,7 @@ async function acharConversas(ctx: Contexto, contato: { telefone: string | null;
  * Grava o @lid que faltava na conversa. A Evolution 2.3.7 troca o @lid do
  * cliente pelo telefone antes de mandar a mensagem, então a conversa nasce sem
  * ele; mas a edição cifrada do cliente só abre com o @lid (ver
- * aplicarEdicaoCifrada), e a sincronização só com lid só entra em conversa que
+ * aplicarEdicaoCifrada), e a sincronização só com lid só marca conversa que
  * já o tem. Ele aparece no tique e no aviso de leitura da mensagem do cliente
  * (MESSAGES_UPDATE, o remoteJid) e na apagada
  * (MESSAGES_DELETE, remoteJid com o remoteJidAlt). O lid que já é de outra
@@ -910,6 +928,10 @@ async function conversaDoContato(
   let conversa = chaves.map((k) => ctx.conversas.get(k)).find(Boolean) ?? null;
 
   if (!conversa) {
+    // O contato que esta rodada já procurou sem achar, sem poder criar, não
+    // vai ao banco de novo: no histórico só pelo lid eram uma consulta por
+    // item (2.844 em 05/10/2026), quase todas repetidas e sem resultado.
+    if (!opcoes.criar && chaves.every((k) => ctx.semConversa.has(k))) return null;
     const achadas = await acharConversas(ctx, contato);
     if (achadas.length > 1) {
       const ids = achadas.map((c) => c.id);
@@ -919,16 +941,20 @@ async function conversaDoContato(
         await registrar(ctx.svc, ctx.numero, "erro", "conversa_duplicada", { conversas: ids });
       }
     }
-    if (!achadas.length && !opcoes.criar) return null;
+    if (!achadas.length && !opcoes.criar) {
+      for (const k of chaves) ctx.semConversa.add(k);
+      return null;
+    }
     conversa = achadas[0] ?? await criarConversa(ctx, contato, opcoes);
   }
 
   const mudancas: Partial<Conversa> = {};
   if (contato.lid && !conversa.lid) mudancas.lid = contato.lid;
   if (contato.telefone && !conversa.telefone) mudancas.telefone = contato.telefone;
-  // A sincronização traz mensagem velha: o jid e o nome ficam os da mensagem
-  // ao vivo. O histórico só preenche o nome que ainda não existe (e o pushName
-  // que ele manda às vezes é o nome da agenda do buffet, "Maria noiva 15/03").
+  // A sincronização é velha: o jid e o nome ficam os da mensagem ao vivo. O
+  // MESSAGES_SET só preenche o nome que ainda não existe (e o pushName que ele
+  // manda às vezes é o nome da agenda do buffet, "Maria noiva 15/03"); o
+  // CHATS_SET vem com doCliente false e só batiza a conversa que nasce.
   if (opcoes.doCliente && !opcoes.historico && opcoes.jid && conversa.jid !== opcoes.jid) mudancas.jid = opcoes.jid;
   if (opcoes.doCliente && opcoes.nome && conversa.nome_contato !== opcoes.nome
       && (!opcoes.historico || !conversa.nome_contato)) {
@@ -964,7 +990,7 @@ async function conversaDoContato(
  * achou, foi a equipe pelo celular. No marco 1 o sistema não envia nada, então
  * toda mensagem do buffet é pelo celular.
  */
-async function gravarMensagem(ctx: Contexto, conversa: Conversa, m: MensagemLida, historico: boolean) {
+async function gravarMensagem(ctx: Contexto, conversa: Conversa, m: MensagemLida) {
   const { svc, numero } = ctx;
   type Envio = { id: string; origem: string; usuario_id: string | null; estado: string };
   let envio: Envio | null = null;
@@ -976,7 +1002,7 @@ async function gravarMensagem(ctx: Contexto, conversa: Conversa, m: MensagemLida
   }
   const noRegistro = envio?.origem === "robo" ? "robo" : envio?.origem === "painel" ? "painel" : null;
   const autor = classificarAutor({ fromMe: m.fromMe, noRegistro });
-  const midiaStatus = statusDaMidia(m.tipo, m.midia, { historico });
+  const midiaStatus = statusDaMidia(m.tipo, m.midia);
 
   const { data: inserida, error } = await svc.from("whatsapp_mensagem").upsert({
     numero_id: numero.id,
@@ -988,7 +1014,9 @@ async function gravarMensagem(ctx: Contexto, conversa: Conversa, m: MensagemLida
     autor_usuario_id: autor === "equipe_painel" ? envio?.usuario_id ?? null : null,
     tipo: m.tipo,
     texto: m.texto,
-    do_historico: historico,
+    // A sincronização não grava mais mensagem (decisão de 05/10/2026): toda
+    // mensagem daqui é nova e pode acender o ponto de não lida.
+    do_historico: false,
     midia: m.midia,
     midia_status: midiaStatus,
     responde_a: m.respondeA,
@@ -1004,7 +1032,7 @@ async function gravarMensagem(ctx: Contexto, conversa: Conversa, m: MensagemLida
   }
 
   const nova = ((inserida ?? []) as Array<{ id: string; conversa_id: string }>)[0] ?? null;
-  if (m.segredo && !historico) await guardarSegredo(ctx, m, nova?.id ?? null);
+  if (m.segredo) await guardarSegredo(ctx, m, nova?.id ?? null);
 
   if (midiaStatus !== "pendente") return;
   let gravada = nova;
@@ -1202,26 +1230,58 @@ async function atualizarNumero(ctx: Contexto, campos: Obj) {
   if (error) throw new Error(`número não atualizado: ${paraOLog(error)}`);
 }
 
+/** As origens do registro que abrem e fecham a janela do botão "Trocar de
+ *  número" (ver trocaPeloBotao). A mesma lista está na whatsapp-instancia. */
+const ORIGENS_DA_TROCA = ["trocar_numero", "troca_de_numero", "troca_desfeita"];
+
 /**
  * A troca que passou pelo botão "Trocar de número" já tem o checklist do
  * número novo (a trocar_numero zerou o aceite e a tela só mostra o QR depois
  * de a pessoa confirmar de novo); a que aparece sem o botão (alguém
  * desconectou e leu o QR com outro celular) não. Quem diz qual foi é o
- * registro: é a do botão quando o último trocar_numero é mais novo que a
- * última troca_de_numero. Sem conseguir ler o registro, conta como sem o
- * botão (pedir o checklist de novo custa um clique). A mesma regra está na
- * whatsapp-instancia, com o caso que escapa.
+ * registro: é a do botão quando o último registro de troca é o trocar_numero.
+ * A janela fecha com a troca_de_numero (o celular novo conectou) ou com a
+ * troca_desfeita (o mesmo celular conectou de novo, ver fecharTrocaDesfeita).
+ * Sem conseguir ler o registro, conta como sem o botão (pedir o checklist de
+ * novo custa um clique). A mesma regra está na whatsapp-instancia.
  */
 async function trocaPeloBotao(ctx: Contexto, numero: Numero): Promise<boolean> {
-  const { data, error } = await ctx.svc.from("whatsapp_registro").select("origem")
+  return (await ultimaTroca(ctx, numero))?.origem === "trocar_numero";
+}
+
+/** O último registro de troca do número (ver trocaPeloBotao). Nulo sem
+ *  registro ou sem conseguir ler (vai para o log). */
+async function ultimaTroca(ctx: Contexto, numero: Numero): Promise<{ origem: string; criado_em: string } | null> {
+  const { data, error } = await ctx.svc.from("whatsapp_registro").select("origem, criado_em")
     .eq("empresa_id", numero.empresa_id).eq("numero_id", numero.id).eq("tipo", "acao")
-    .in("origem", ["trocar_numero", "troca_de_numero"])
+    .in("origem", ORIGENS_DA_TROCA)
     .order("criado_em", { ascending: false }).order("id", { ascending: false }).limit(1);
   if (error) {
     console.error("whatsapp-entrada: registro não lido:", paraOLog(error));
-    return false;
+    return null;
   }
-  return (data as Array<{ origem?: string }> | null)?.[0]?.origem === "trocar_numero";
+  return (data as Array<{ origem: string; criado_em: string }> | null)?.[0] ?? null;
+}
+
+/**
+ * O mesmo número conectou com a janela do botão aberta (a pessoa clicou em
+ * "Trocar de número", confirmou o checklist e leu o QR com o mesmo celular):
+ * a janela fecha com o registro troca_desfeita. Sem isso, o trocar_numero
+ * seguia como o último registro de troca para sempre e o outro número
+ * conectado sem o botão semanas depois herdava o checklist. Só o open que
+ * chegou depois do trocar_numero fecha: o open de antes do botão, repetido
+ * pela fila, não é a pessoa desistindo. A whatsapp-instancia faz o mesmo no
+ * status e no vigia: as duas podem gravar juntas, e a linha a mais não muda
+ * nada (vale o último registro). Sem conseguir ler o registro, não grava.
+ */
+async function fecharTrocaDesfeita(ctx: Contexto, numero: Numero) {
+  const ultima = await ultimaTroca(ctx, numero);
+  if (ultima?.origem !== "trocar_numero") return;
+  if (!(Date.parse(ctx.linha.recebido_em) > Date.parse(ultima.criado_em))) return;
+  await registrar(ctx.svc, numero, "acao", "troca_desfeita", {
+    final: finalDoTelefone(numero.telefone),
+    por: "conexao",
+  });
 }
 
 /**
@@ -1231,10 +1291,13 @@ async function trocaPeloBotao(ctx: Contexto, numero: Numero): Promise<boolean> {
  * só. O registro guarda só os 4 últimos dígitos de cada número.
  *   A troca sem o botão zera o checklist no mesmo update: o número continua
  * conectado (nada é derrubado) e fica com o checklist pendente. O primeiro
- * número não zera nada (o checklist acabou de ser aceito para ele).
+ * número não zera nada (o checklist acabou de ser aceito para ele). A troca
+ * com o checklist que já estava pendente não tem o que zerar: o registro diz
+ * isso (checklist_ja_pendente), para não parecer uma troca pelo botão.
  */
 async function trocarNumeroGravado(ctx: Contexto, numero: Numero, conectado: string) {
-  const zerar = !!numero.telefone && !!numero.checklist_aceito_em && !(await trocaPeloBotao(ctx, numero));
+  const pendente = !numero.checklist_aceito_em;
+  const zerar = !!numero.telefone && !pendente && !(await trocaPeloBotao(ctx, numero));
   const campos: Obj = {
     telefone: conectado,
     ...(zerar ? { checklist_aceito_em: null, checklist_aceito_por: null } : {}),
@@ -1249,6 +1312,7 @@ async function trocarNumeroGravado(ctx: Contexto, numero: Numero, conectado: str
     final_novo: finalDoTelefone(conectado),
     por: "conexao",
     checklist_zerado: zerar,
+    ...(pendente ? { checklist_ja_pendente: true } : {}),
   });
 }
 
@@ -1273,6 +1337,7 @@ async function processarConexao(ctx: Contexto, data: unknown) {
     // buffet. Sem o número no evento, quem confere é o status da tela ou o vigia.
     const comparacao = compararNumero(numero.telefone, c.telefone);
     if (comparacao === "primeiro" || comparacao === "outro") await trocarNumeroGravado(ctx, numero, c.telefone!);
+    else if (comparacao === "mesmo") await fecharTrocaDesfeita(ctx, numero);
   }
   // A queda que a troca de número pede (o logout) não apaga o motivo da troca.
   let motivo = c.motivo;
@@ -1301,20 +1366,62 @@ async function processarQr(ctx: Contexto, data: unknown) {
   await atualizarNumero(ctx, { status: "aguardando_qr", status_motivo: null, status_em: ctx.linha.recebido_em });
 }
 
-/** CHATS_SET (a sincronização ao conectar): as conversas que já existiam no
- *  celular nascem vazias e marcadas, para a tela separar o que é antigo. A
- *  que vem só pelo lid não nasce (ver processarMensagens): só marca a que já
- *  existe. */
-async function processarChats(ctx: Contexto, data: unknown) {
+// ── O histórico ao conectar ───────────────────────────────────────────────
+
+/**
+ * O contato de um item da sincronização. Lê o item reduzido na porta e
+ * também o inteiro (a linha que entrou na fila antes da decisão de
+ * 05/10/2026): os dois dão o mesmo. No CHATS_SET, doCliente false: como
+ * antes, o nome da conversa só batiza a conversa que nasce e não troca nem
+ * completa o de uma que já existe.
+ */
+function contatoDoHistorico(evento: string, raw: unknown) {
+  if (evento === "CHATS_SET") {
+    const c = chatDoHistorico(raw);
+    return c && { jid: c.remoteJid, jidAlt: c.remoteJidAlt, nome: c.name, doCliente: false, quando: null };
+  }
+  const m = itemDoHistorico(raw);
+  return m && {
+    jid: m.key.remoteJid, jidAlt: m.key.remoteJidAlt, nome: m.pushName, doCliente: !m.key.fromMe,
+    quando: numeroDoTimestamp(m.messageTimestamp),
+  };
+}
+
+/**
+ * MESSAGES_SET e CHATS_SET (a sincronização ao conectar). Decisão do dono
+ * (05/10/2026): nenhuma mensagem antiga entra no Regra+. Cada item só anota
+ * que o contato já conversava com o buffet: a conversa nasce vazia com
+ * existia_antes (a lista da tela esconde conversa sem mensagem) ou, se já
+ * existe, ganha a marca e o lid e o telefone que faltavam (e o nome, só pelo
+ * MESSAGES_SET: o CHATS_SET só batiza a conversa que nasce). Nada de
+ * mensagem, arquivo, segredo ou foto daqui.
+ *   O contato só pelo lid não cria conversa: a sincronização manda o contato
+ * só pelo @lid e a mensagem ao vivo chega já trocada para o telefone (a
+ * Evolution 2.3.7 troca o @lid pelo número); criar pelo lid dava duas
+ * conversas da mesma pessoa, uma com 15 dígitos que não são telefone. Ele só
+ * marca a conversa que já tem aquele lid; o resto vai contado no registro
+ * (historico_so_lid), um por pedaço da fila. LIMITE (conexão real de
+ * 05/10/2026): 135 conversas marcadas, mas 883 contatos do CHATS_SET e os
+ * 2.844 itens do MESSAGES_SET vieram só pelo lid, então existia_antes falso
+ * não garante cliente novo (ver docs/CENTRAL-DE-CONVERSAS.md antes do robô).
+ *   A mensagem do MESSAGES_SET mandada depois da conexão não marca: a
+ * sincronização leva minutos (05/10/2026: 4 minutos) e o cliente novo que
+ * escreve nesse meio tempo pode cair num pedaço posterior. A conexão é a
+ * última mudança de status do número (status_em: o open, ou o QR logo antes
+ * dele); a mensagem mesma entra pelo MESSAGES_UPSERT. Sem a hora, marca como
+ * antes. O CHATS_SET não traz hora.
+ */
+async function processarHistorico(ctx: Contexto, data: unknown) {
   let soComLid = 0;
-  for (const item of itensDoEvento(data)) {
+  const conectouEm = ctx.numero.status_em ? Date.parse(ctx.numero.status_em) : NaN;
+  for (const raw of itensDoEvento(data)) {
     noTempo(ctx);
-    const i = obj(item);
-    const jid = textoDe(i.remoteJid) ?? textoDe(i.id);
-    const contato = contatoDoJid(jid, i.remoteJidAlt);
-    if (!contato) continue;
+    const item = contatoDoHistorico(ctx.linha.evento, raw);
+    const contato = item ? contatoDoJid(item.jid, item.jidAlt) : null;
+    if (!item || !contato) continue;
+    if (item.quando && Number.isFinite(conectouEm) && item.quando.getTime() > conectouEm) continue;
     const conversa = await conversaDoContato(ctx, contato, {
-      jid, nome: nomeDoContato(i.name), doCliente: false, historico: true, criar: !!contato.telefone,
+      jid: item.jid, nome: item.nome, doCliente: item.doCliente, historico: true, criar: !!contato.telefone,
     });
     if (!conversa) soComLid++;
   }
@@ -1365,6 +1472,9 @@ Deno.serve(async (req) => {
     const limpo = semRuido(evento, corpo.data ?? null);
     if (limpo.descartar) return json({ ok: true, ignorado: true });
     const podado = podarCorpo(corpo, evento, limpo.data);
+    // A sincronização sem nenhum contato (só grupo, canal, status) não tem o
+    // que anotar: nem entra na fila.
+    if (ehHistorico(evento) && !itensDoEvento(podado.data).length) return json({ ok: true, ignorado: true });
     const novas = await Promise.all(corposDaFila(evento, podado).map(async (c) => ({
       numero_id: numero.id,
       instance_name: numero.instance_name,

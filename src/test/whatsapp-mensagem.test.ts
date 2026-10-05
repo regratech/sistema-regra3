@@ -17,6 +17,7 @@ import {
   binarioEmBase64,
   bytesDoBinario,
   caminhoDaMidia,
+  chatDoHistorico,
   classificarAutor,
   compararNumero,
   contatoDoJid,
@@ -29,6 +30,8 @@ import {
   finalDoTelefone,
   formasDoCelular,
   formasDoNumero,
+  historicoReduzido,
+  itemDoHistorico,
   itensDoEvento,
   lerJid,
   mesmoNumero,
@@ -632,5 +635,75 @@ describe('os binários e o ruído antes da fila', () => {
     const r = semRuido('MESSAGES_SET', fotos);
     expect(performance.now() - inicio).toBeLessThan(250);
     expect(r.descartar).toBe(false);
+  });
+});
+
+describe('a sincronização do histórico (decisão de 05/10/2026: só quem já era contato)', () => {
+  const LID = '123456789012345@lid';
+  /** O Uint8Array passado por JSON, como a Evolution manda. */
+  const bytes = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i), i % 256]));
+
+  it('itemDoHistorico guarda só a key, o pushName e a hora, sem o message', () => {
+    const cheio = item(
+      { audioMessage: { mimetype: 'audio/ogg', mediaKey: bytes(32) }, messageContextInfo: { messageSecret: bytes(32) } },
+      { contextInfo: { stanzaId: 'X', quotedMessage: { conversation: 'citada' } } },
+    );
+    const reduzido = itemDoHistorico(cheio);
+    expect(reduzido).toEqual({
+      key: { id: '3EB0A1B2C3D4E5F6A7B8', remoteJid: CLIENTE, remoteJidAlt: null, fromMe: false },
+      pushName: 'Ana Souza',
+      messageTimestamp: TS,
+    });
+    // Reduzir o reduzido dá o mesmo (a entrada lê a fila com a mesma função).
+    expect(itemDoHistorico(reduzido)).toEqual(reduzido);
+  });
+
+  it('itemDoHistorico: o nome do buffet e o número não são nome; senderPn e Long são lidos', () => {
+    const doBuffet = item({ conversation: 'oi' }, { key: { id: 'B1', remoteJid: CLIENTE, fromMe: true }, pushName: 'Buffet A' });
+    expect(itemDoHistorico(doBuffet)).toMatchObject({ key: { fromMe: true }, pushName: null });
+    const soNumero = item({ conversation: 'oi' }, {
+      key: { id: 'L1', remoteJid: LID, senderPn: CLIENTE, fromMe: 'false' }, pushName: '123456789012345', messageTimestamp: { low: TS, high: 0 },
+    });
+    expect(itemDoHistorico(soNumero)).toEqual({
+      key: { id: 'L1', remoteJid: LID, remoteJidAlt: CLIENTE, fromMe: false }, pushName: null, messageTimestamp: TS,
+    });
+    // Sem o id e sem a hora ainda é um contato.
+    expect(itemDoHistorico({ key: { remoteJid: CLIENTE } })).toEqual({
+      key: { id: null, remoteJid: CLIENTE, remoteJidAlt: null, fromMe: false }, pushName: null, messageTimestamp: null,
+    });
+  });
+
+  it('itemDoHistorico e chatDoHistorico: o que não é contato vira nulo e nada lança', () => {
+    for (const jid of ['120363025246125486@g.us', 'status@broadcast', '120363170000000000@newsletter', '123@broadcast', 'lixo']) {
+      expect(itemDoHistorico(item({ conversation: 'oi' }, { key: { id: 'G', remoteJid: jid } })), jid).toBeNull();
+      expect(chatDoHistorico({ remoteJid: jid, name: 'Grupo' }), jid).toBeNull();
+    }
+    for (const lixo of [null, undefined, 5, 'texto', [], {}, { key: null }, { key: { remoteJid: 5 } }]) {
+      expect(itemDoHistorico(lixo), JSON.stringify(lixo)).toBeNull();
+      expect(chatDoHistorico(lixo), JSON.stringify(lixo)).toBeNull();
+    }
+  });
+
+  it('chatDoHistorico guarda só o jid e o nome', () => {
+    expect(chatDoHistorico({ remoteJid: CLIENTE, name: 'Ana Souza', instanceId: 'x', lastMessage: { conversation: 'oi' } }))
+      .toEqual({ remoteJid: CLIENTE, remoteJidAlt: null, name: 'Ana Souza' });
+    expect(chatDoHistorico({ id: LID, name: '123456789012345' })).toEqual({ remoteJid: LID, remoteJidAlt: null, name: null });
+    expect(chatDoHistorico({ remoteJid: LID, remoteJidAlt: CLIENTE })).toEqual({ remoteJid: LID, remoteJidAlt: CLIENTE, name: null });
+  });
+
+  it('historicoReduzido devolve a lista dos contatos, em qualquer forma que o data venha', () => {
+    const contato = item({ conversation: 'oi' });
+    const grupo = item({ conversation: 'oi' }, { key: { id: 'G', remoteJid: '1203@g.us' } });
+    const esperado = [itemDoHistorico(contato)];
+    expect(historicoReduzido('MESSAGES_SET', [contato, grupo])).toEqual(esperado);
+    expect(historicoReduzido('MESSAGES_SET', { messages: [grupo, contato], isLatest: true, progress: 100 })).toEqual(esperado);
+    expect(historicoReduzido('CHATS_SET', [{ remoteJid: CLIENTE, name: 'Ana' }, { remoteJid: '1203@g.us' }]))
+      .toEqual([{ remoteJid: CLIENTE, remoteJidAlt: null, name: 'Ana' }]);
+    expect(historicoReduzido('CHATS_SET', { chats: [{ remoteJid: CLIENTE }] })).toEqual([{ remoteJid: CLIENTE, remoteJidAlt: null, name: null }]);
+    for (const vazio of [null, undefined, [], {}, { messages: [], isLatest: true }, 'lixo']) {
+      expect(historicoReduzido('MESSAGES_SET', vazio), JSON.stringify(vazio)).toEqual([]);
+    }
+    // A mesma sincronização dá a mesma lista (as mesmas chaves na fila).
+    expect(JSON.stringify(historicoReduzido('MESSAGES_SET', [contato]))).toBe(JSON.stringify(historicoReduzido('MESSAGES_SET', [contato])));
   });
 });

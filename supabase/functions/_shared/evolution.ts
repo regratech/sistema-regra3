@@ -11,6 +11,7 @@
 // e o nome do perfil.
 //
 // Sem Deno.* aqui: a função lê os segredos e passa para clienteEvolution.
+import { telefoneDoJid } from "./whatsapp-mensagem.ts";
 
 type Obj = Record<string, unknown>;
 
@@ -72,9 +73,18 @@ export function estadoDaConexao(corpo: unknown): string | null {
 }
 
 /** O número e o nome do perfil de uma instância, a partir do fetchInstances.
- *  v2: campos no topo (name, ownerJid, profileName); versões antigas: dentro
- *  de `instance`. O resto do item (inclusive o token) não sai daqui. */
-export function extrairInstancia(corpo: unknown, nome: string): { telefone: string | null; nomePerfil: string | null } {
+ *  v2: campos no topo (name, ownerJid, profileName, connectionStatus);
+ *  versões antigas: dentro de `instance`. O resto do item (inclusive o token)
+ *  não sai daqui.
+ *    `aberta`: o banco da Evolution já gravou a conexão aberta. Na 2.3.7 o
+ *  connectionState vira open ANTES de o ownerJid novo ir para o banco (no
+ *  meio vem a busca da foto do perfil); nesse intervalo o fetchInstances
+ *  ainda devolve o número da conexão anterior, com connectionStatus
+ *  "connecting" (o do QR). Só com `aberta` o número é o desta conexão. */
+export function extrairInstancia(
+  corpo: unknown,
+  nome: string,
+): { telefone: string | null; nomePerfil: string | null; aberta: boolean } {
   const lista = Array.isArray(corpo) ? corpo : [];
   for (const item of lista) {
     const plano = obj(item);
@@ -82,11 +92,17 @@ export function extrairInstancia(corpo: unknown, nome: string): { telefone: stri
     const nomeItem = plano.name ?? plano.instanceName ?? aninhado.instanceName;
     if (nomeItem !== nome) continue;
     const jid = plano.ownerJid ?? aninhado.ownerJid ?? aninhado.owner;
-    const telefone = jid ? String(jid).split("@")[0].split(":")[0].replace(/\D/g, "") || null : null;
+    // Só jid de telefone vale, com a mesma leitura do CONNECTION_UPDATE na
+    // whatsapp-entrada (telefoneDoJid): os dígitos de um ownerJid em @lid
+    // virariam "outro número", o checklist zeraria e o número gravado ficaria
+    // indo e voltando entre as duas funções. Sem telefone, quem confere a troca
+    // é o evento de conexão.
+    const telefone = telefoneDoJid(jid);
     const perfil = plano.profileName ?? aninhado.profileName;
-    return { telefone, nomePerfil: typeof perfil === "string" && perfil.trim() ? perfil.trim() : null };
+    const aberta = (plano.connectionStatus ?? aninhado.connectionStatus ?? aninhado.status) === "open";
+    return { telefone, nomePerfil: typeof perfil === "string" && perfil.trim() ? perfil.trim() : null, aberta };
   }
-  return { telefone: null, nomePerfil: null };
+  return { telefone: null, nomePerfil: null, aberta: false };
 }
 
 /** Só o número conectado (dígitos), a partir do fetchInstances. */

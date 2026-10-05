@@ -63,7 +63,11 @@ const conversa = (id: string, nome: string, telefoneDoBuffet: string) => ({
   nome_contato: nome, cliente_id: null, lead_id: null, estado: 'equipe', assumida_por: null, assumida_em: null,
   ultima_mensagem_em: '2026-10-01T10:00:00Z', ultima_mensagem_previa: 'Oi', ultima_do_cliente_em: null,
   ultima_da_equipe_em: null, existia_antes: false, ignorada: false, criado_em: '2026-10-01T09:00:00Z',
-  telefone_do_buffet: telefoneDoBuffet, foto_url: null, foto_expira_em: null, foto_buscada_em: '2026-10-01T09:30:00Z',
+  // Foto buscada há uma hora, relativa a hoje: com uma data fixa, dias depois
+  // a tela via a busca como vencida (mais de 24 h), pedia as fotos de novo e
+  // recarregava a lista, e o teste quebrava só pela passagem do tempo.
+  telefone_do_buffet: telefoneDoBuffet, foto_url: null, foto_expira_em: null,
+  foto_buscada_em: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
   lida_ate: null,
 });
 

@@ -238,15 +238,18 @@ describe('whatsapp-entrada: o contato e o cliente', () => {
     expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ telefone: '5511987650001', nome_contato: 'Maria' })]);
   });
 
-  it('a sincronização só com lid entra na conversa que já existe com aquele lid', async () => {
+  it('a sincronização só com lid marca a conversa que já existe com aquele lid, sem trazer a mensagem', async () => {
     const { banco, chamar, esperar } = await cenario();
     const LID = '123456789012345@lid';
     await chamar(webhook('messages.upsert', texto('V1', 'oi', { key: { id: 'V1', remoteJid: LID, fromMe: false } })));
     await esperar();
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ existia_antes: false })]);
     await chamar(webhook('messages.set', [texto('H1', 'antiga', { key: { id: 'H1', remoteJid: LID, fromMe: false } })]));
     await esperar();
-    expect(banco.linhas('whatsapp_conversa')).toHaveLength(1);
-    expect(banco.linhas('whatsapp_mensagem').map((m) => m.wa_id).sort()).toEqual(['H1', 'V1']);
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ lid: '123456789012345', existia_antes: true })]);
+    expect(banco.linhas('whatsapp_mensagem').map((m) => m.wa_id)).toEqual(['V1']);
+    // Achou a conversa: nada a contar.
+    expect(banco.linhas('whatsapp_registro').filter((r) => r.origem === 'historico_so_lid')).toEqual([]);
   });
 
   it('o histórico não troca o nome que o cliente usa ao vivo, nem vira número', async () => {
@@ -442,7 +445,7 @@ describe('whatsapp-entrada: a fila', () => {
     expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
   });
 
-  it('a sincronização grande entra em pedaços de 50, cada um com a sua linha', async () => {
+  it('a sincronização grande entra em pedaços de 50 (cada um com a sua linha) e só anota os contatos', async () => {
     const { banco, chamar, esperar } = await cenario();
     const lista = Array.from({ length: 120 }, (_, i) =>
       texto(`H${i}`, `antiga ${i}`, { key: { id: `H${i}`, remoteJid: `55119876${String(i).padStart(5, '0')}@s.whatsapp.net`, fromMe: false } }));
@@ -452,10 +455,14 @@ describe('whatsapp-entrada: a fila', () => {
     const fila = banco.linhas('whatsapp_entrada');
     expect(fila.map((l) => ((l.corpo as { data: unknown[] }).data).length)).toEqual([50, 50, 20]);
     expect(new Set(fila.map((l) => l.chave)).size).toBe(3);
-    expect(fila.every((l) => l.processado_em)).toBe(true);
-    expect(banco.linhas('whatsapp_mensagem')).toHaveLength(120);
-    // A mensagem da sincronização não acende o ponto de não lida (o gatilho olha do_historico).
-    expect(banco.linhas('whatsapp_mensagem').every((m) => m.do_historico === true)).toBe(true);
+    expect(fila.every((l) => l.processado_em && !l.erro)).toBe(true);
+    // Nenhuma mensagem antiga entra (decisão de 05/10/2026): cada contato vira
+    // uma conversa vazia e marcada, que a lista da tela não mostra.
+    expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
+    const conversas = banco.linhas('whatsapp_conversa');
+    expect(conversas).toHaveLength(120);
+    expect(conversas.every((c) => c.existia_antes === true)).toBe(true);
+    expect(JSON.stringify(fila.map((l) => l.corpo))).not.toContain('antiga');
     // A mesma sincronização repetida dá os mesmos pedaços: nada duplica.
     expect(await (await chamar(webhook('messages.set', { messages: lista, isLatest: true }))).json()).toEqual({ ok: true, duplicado: true });
   });
@@ -473,6 +480,205 @@ describe('whatsapp-entrada: a fila', () => {
     expect(guardado).not.toMatch(/jpegThumbnail|mediaKey|fileSha256|"63":63/);
     expect(guardado).toContain('O salão');
     expect(banco.linhas('whatsapp_mensagem')).toEqual([expect.objectContaining({ tipo: 'imagem', texto: 'O salão' })]);
+  });
+});
+
+// Decisão do dono (05/10/2026): ao conectar, o Regra+ não traz as mensagens
+// antigas do celular. O histórico só anota quem já era contato (existia_antes),
+// que é o que o robô vai usar para não responder sozinho quem já conversava
+// com o buffet.
+describe('whatsapp-entrada: o histórico ao conectar só anota quem já era contato', () => {
+  const LID = '123456789012345';
+  /** A mensagem antiga com tudo o que a Evolution manda (arquivo, citação,
+   *  segredo, miniatura): nada disso pode chegar à fila. */
+  const antigaCheia = (id: string, key: Record<string, unknown>, pushName: string) => texto(id, '', {
+    key: { id, ...key },
+    pushName,
+    message: {
+      audioMessage: { mimetype: 'audio/ogg; codecs=opus', seconds: 7, fileLength: 4, mediaKey: { 0: 1, 1: 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9 } },
+      messageContextInfo: { messageSecret: { 0: 9, 1: 9, 2: 9, 3: 9, 4: 9, 5: 9, 6: 9, 7: 9, 8: 9 } },
+    },
+    messageType: 'audioMessage',
+    contextInfo: { stanzaId: 'CITADA', quotedMessage: { conversation: 'Texto citado da conversa antiga' } },
+  });
+
+  it('MESSAGES_SET: a conversa nasce vazia e marcada, sem mensagem, arquivo, segredo nem foto', async () => {
+    const chamadas = evolucaoFalsa();
+    const { banco, chamar, esperar } = await cenario({ env: EVO });
+    const r = await chamar(webhook('messages.set', { messages: [
+      texto('H1', 'Oi, quero orçar para março', { pushName: 'Ana Souza' }),
+      antigaCheia('H2', { remoteJid: `${LID}@lid`, remoteJidAlt: '5521955554444@s.whatsapp.net', fromMe: false }, 'Bia'),
+      // A mensagem do buffet: o pushName é o nome do próprio buffet.
+      antigaCheia('H3', { remoteJid: '5531977776666@s.whatsapp.net', fromMe: true }, 'Buffet A'),
+    ], isLatest: true }));
+    expect(await r.json()).toEqual({ ok: true, duplicado: false });
+    await esperar();
+
+    expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
+    expect(banco.linhas('whatsapp_mensagem_segredo')).toEqual([]);
+    expect(banco.uploads).toEqual([]);
+    // Nem arquivo nem foto: a Evolution não é chamada.
+    expect(chamadas).toEqual([]);
+    const porTelefone = Object.fromEntries(banco.linhas('whatsapp_conversa').map((c) => [c.telefone, c]));
+    expect(Object.keys(porTelefone).sort()).toEqual(['5511987650001', '5521955554444', '5531977776666']);
+    expect(porTelefone['5511987650001']).toMatchObject({ existia_antes: true, nome_contato: 'Ana Souza', lid: null, telefone_do_buffet: '5511999990000' });
+    expect(porTelefone['5521955554444']).toMatchObject({ existia_antes: true, nome_contato: 'Bia', lid: LID });
+    expect(porTelefone['5531977776666']).toMatchObject({ existia_antes: true, nome_contato: null });
+    expect(banco.linhas('whatsapp_entrada')[0]).toMatchObject({ processado_em: expect.any(String), erro: null });
+  });
+
+  it('MESSAGES_SET: a fila guarda só a key, o pushName e a hora de cada item', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    await chamar(webhook('messages.set', [
+      texto('H1', 'Oi, quero orçar para março'),
+      antigaCheia('H2', { remoteJid: `${LID}@lid`, senderPn: '5521955554444@s.whatsapp.net', fromMe: false }, '+55 21 95555-4444'),
+      antigaCheia('H3', { remoteJid: '5531977776666@s.whatsapp.net', fromMe: true }, 'Buffet A'),
+    ]));
+    await esperar();
+    const [linha] = banco.linhas('whatsapp_entrada');
+    expect(Object.keys(linha.corpo as object).sort()).toEqual(['data', 'date_time', 'event', 'instance', 'sender']);
+    expect((linha.corpo as { data: unknown }).data).toEqual([
+      { key: { id: 'H1', remoteJid: CLIENTE, remoteJidAlt: null, fromMe: false }, pushName: 'Ana Souza', messageTimestamp: 1790000000 },
+      // O senderPn (o nome antigo do campo) vira o remoteJidAlt; só número não é nome.
+      { key: { id: 'H2', remoteJid: `${LID}@lid`, remoteJidAlt: '5521955554444@s.whatsapp.net', fromMe: false }, pushName: null, messageTimestamp: 1790000000 },
+      // O nome do próprio buffet não fica.
+      { key: { id: 'H3', remoteJid: '5531977776666@s.whatsapp.net', remoteJidAlt: null, fromMe: true }, pushName: null, messageTimestamp: 1790000000 },
+    ]);
+    const guardado = JSON.stringify(linha.corpo);
+    for (const conteudo of ['orçar', 'Texto citado', 'audioMessage', 'messageSecret', 'mediaKey', 'Buffet A', 'TOKEN-DA-INSTANCIA', 'android']) {
+      expect(guardado).not.toContain(conteudo);
+    }
+  });
+
+  it('CHATS_SET: a fila guarda só o jid e o nome; a conversa nasce vazia e marcada', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    await chamar(webhook('chats.set', [
+      { remoteJid: CLIENTE, name: 'Ana Souza', instanceId: 'b5c1d2e3', unreadCount: 2, lastMessage: { message: { conversation: 'Última mensagem antiga' } } },
+      // O Baileys cru manda o jid em id; só número não é nome.
+      { id: '5521955554444@s.whatsapp.net', name: '5521955554444' },
+      { remoteJid: '120363025246125486@g.us', name: 'Grupo da família' },
+    ]));
+    await esperar();
+    const [linha] = banco.linhas('whatsapp_entrada');
+    expect((linha.corpo as { data: unknown }).data).toEqual([
+      { remoteJid: CLIENTE, remoteJidAlt: null, name: 'Ana Souza' },
+      { remoteJid: '5521955554444@s.whatsapp.net', remoteJidAlt: null, name: null },
+    ]);
+    expect(JSON.stringify(linha.corpo)).not.toMatch(/Última mensagem|Grupo da família|instanceId|unreadCount/);
+    expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
+    expect(banco.linhas('whatsapp_conversa').map((c) => [c.telefone, c.nome_contato, c.existia_antes]).sort()).toEqual([
+      ['5511987650001', 'Ana Souza', true],
+      ['5521955554444', null, true],
+    ]);
+  });
+
+  it('a mensagem nova continua entrando: na conversa marcada e a que chega atrasada depois de uma queda', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    await chamar(webhook('messages.set', [texto('H1', 'antiga')]));
+    await esperar();
+    await chamar(webhook('messages.upsert', texto('M1', 'Voltei, ainda tem a data?')));
+    // O buffet ficou fora do ar: a mensagem chega horas depois, com a hora de quando foi mandada.
+    await chamar(webhook('messages.upsert', texto('M2', 'Oi, vi vocês no Instagram', {
+      key: { id: 'M2', remoteJid: '5521955554444@s.whatsapp.net', fromMe: false }, pushName: 'Bia', messageTimestamp: 1789990000,
+    })));
+    await esperar();
+    const porId = Object.fromEntries(banco.linhas('whatsapp_mensagem').map((m) => [m.wa_id, m]));
+    expect(Object.keys(porId).sort()).toEqual(['M1', 'M2']);
+    expect(porId.M1).toMatchObject({ texto: 'Voltei, ainda tem a data?', do_historico: false });
+    expect(porId.M2).toMatchObject({ do_historico: false, enviada_em: new Date(1789990000 * 1000).toISOString() });
+    const porTelefone = Object.fromEntries(banco.linhas('whatsapp_conversa').map((c) => [c.telefone, c]));
+    // A conversa marcada pelo histórico continua marcada; a do contato novo, não.
+    expect(porTelefone['5511987650001']).toMatchObject({ id: porId.M1.conversa_id, existia_antes: true });
+    expect(porTelefone['5521955554444']).toMatchObject({ id: porId.M2.conversa_id, existia_antes: false });
+  });
+
+  it('a linha do histórico que entrou inteira na fila antes da decisão também só anota o contato', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const { banco, chamar } = await cenario({ env: EVO });
+    const chamadas = evolucaoFalsa();
+    banco.linhas('whatsapp_entrada').push({
+      id: 1, numero_id: 'numero-a', instance_name: INSTANCIA, evento: 'MESSAGES_SET', chave: 'sha-antiga',
+      corpo: webhook('messages.set', [antigaCheia('H1', { remoteJid: CLIENTE, fromMe: false }, 'Ana Souza')]),
+      recebido_em: new Date(Date.now() - 5 * 60_000).toISOString(), processado_em: null, tentativas: 0, proxima_em: null, erro: null,
+    });
+    expect(await (await chamar({}, { 'x-fila-secret': 'segredo-da-fila' })).json()).toMatchObject({ processados: 1, falharam: 0 });
+    expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
+    expect(banco.uploads).toEqual([]);
+    expect(chamadas).toEqual([]);
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ telefone: '5511987650001', nome_contato: 'Ana Souza', existia_antes: true })]);
+  });
+
+  it('a sincronização só de grupo, canal e status não entra na fila', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    const grupo = texto('G1', 'oi grupo', { key: { id: 'G1', remoteJid: '120363025246125486@g.us', fromMe: false, participant: CLIENTE } });
+    const status = texto('S1', 'status', { key: { id: 'S1', remoteJid: 'status@broadcast', fromMe: false } });
+    expect(await (await chamar(webhook('messages.set', [grupo, status]))).json()).toEqual({ ok: true, ignorado: true });
+    expect(await (await chamar(webhook('chats.set', [{ remoteJid: '120363170000000000@newsletter', name: 'Canal' }]))).json())
+      .toEqual({ ok: true, ignorado: true });
+    await esperar();
+    expect(banco.linhas('whatsapp_entrada')).toEqual([]);
+    expect(banco.linhas('whatsapp_conversa')).toEqual([]);
+  });
+
+  it('a mensagem do histórico mandada depois da conexão não marca o contato (o cliente novo no meio da sincronização)', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    // O número conectou às 10:00 (status_em do cenário); a sincronização leva minutos.
+    const depois = Date.parse('2026-09-30T10:03:00.000Z') / 1000;
+    await chamar(webhook('messages.set', [
+      texto('H1', 'antiga'),
+      texto('H2', 'Oi, vi vocês no Instagram', {
+        key: { id: 'H2', remoteJid: '5521955554444@s.whatsapp.net', fromMe: false }, pushName: 'Bia', messageTimestamp: depois,
+      }),
+    ]));
+    await esperar();
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ telefone: '5511987650001', existia_antes: true })]);
+    // A mensagem dela entra pelo MESSAGES_UPSERT, numa conversa de cliente novo.
+    await chamar(webhook('messages.upsert', texto('H2', 'Oi, vi vocês no Instagram', {
+      key: { id: 'H2', remoteJid: '5521955554444@s.whatsapp.net', fromMe: false }, pushName: 'Bia', messageTimestamp: depois,
+    })));
+    await esperar();
+    expect(banco.linhas('whatsapp_conversa').find((c) => c.telefone === '5521955554444')).toMatchObject({ existia_antes: false });
+    // Sem a hora da conexão (o número sem status_em), marca como antes.
+    const semHora = await cenario();
+    semHora.banco.linhas('whatsapp_numero')[0].status_em = null;
+    await semHora.chamar(webhook('messages.set', [texto('H3', 'antiga', {
+      key: { id: 'H3', remoteJid: '5521955554444@s.whatsapp.net', fromMe: false }, messageTimestamp: depois,
+    })]));
+    await semHora.esperar();
+    expect(semHora.banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ telefone: '5521955554444', existia_antes: true })]);
+  });
+
+  it('o mesmo lid repetido no pedaço vai ao banco uma vez só', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    // A sincronização vem conversa por conversa: 30 itens de um lid e 20 de outro.
+    const lista = Array.from({ length: 50 }, (_, i) =>
+      texto(`L${i}`, `antiga ${i}`, { key: { id: `L${i}`, remoteJid: `${i < 30 ? '100000000000001' : '100000000000002'}@lid`, fromMe: false } }));
+    await chamar(webhook('messages.set', lista));
+    await esperar();
+    expect(banco.aberturas.whatsapp_conversa).toBe(2);
+    expect(banco.linhas('whatsapp_registro').map((r) => r.detalhe)).toEqual([{ evento: 'MESSAGES_SET', puladas: 50 }]);
+    // O lid que uma conversa já tem continua marcando, mesmo repetido.
+    banco.linhas('whatsapp_conversa').push({
+      id: 'conversa-lid', numero_id: 'numero-a', empresa_id: EMPRESA, telefone_do_buffet: '5511999990000', jid: '5511987650001@s.whatsapp.net',
+      telefone: '5511987650001', lid: '100000000000001', nome_contato: null, existia_antes: false, criado_em: '2026-09-30T11:00:00.000Z',
+    });
+    await chamar(webhook('messages.set', lista.slice(0, 3)));
+    await esperar();
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ id: 'conversa-lid', existia_antes: true })]);
+  });
+
+  it('o contato só pelo lid continua contado no registro, um por pedaço da fila', async () => {
+    const { banco, chamar, esperar } = await cenario();
+    const lista = Array.from({ length: 70 }, (_, i) =>
+      texto(`L${i}`, `antiga ${i}`, { key: { id: `L${i}`, remoteJid: `${100000000000000 + i}@lid`, fromMe: false } }));
+    await chamar(webhook('messages.set', lista));
+    await esperar();
+    expect(banco.linhas('whatsapp_entrada').map((l) => ((l.corpo as { data: unknown[] }).data).length)).toEqual([50, 20]);
+    expect(banco.linhas('whatsapp_conversa')).toEqual([]);
+    expect(banco.linhas('whatsapp_registro').map((r) => r.detalhe)).toEqual([
+      { evento: 'MESSAGES_SET', puladas: 50 },
+      { evento: 'MESSAGES_SET', puladas: 20 },
+    ]);
   });
 });
 
@@ -606,6 +812,91 @@ describe('whatsapp-entrada: a conexão', () => {
     });
   });
 
+  it('a reconexão do mesmo número (com e sem o nono dígito) não zera o checklist nem registra nada', async () => {
+    const { banco, chamar, esperar } = await cenario({ status: 'desconectado' });
+    banco.linhas('whatsapp_numero')[0].status_em = '2026-01-01T00:00:00.000Z';
+    // A última troca já fechou: nada de janela do botão aberta.
+    banco.linhas('whatsapp_registro').push(
+      { id: 1, empresa_id: EMPRESA, numero_id: 'numero-a', tipo: 'acao', origem: 'troca_de_numero', criado_em: '2026-09-20T10:00:00.000Z' },
+    );
+    for (const wuid of ['5511999990000@s.whatsapp.net', '551199990000@s.whatsapp.net']) {
+      await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid }));
+      await esperar();
+      expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({
+        status: 'conectado', telefone: '5511999990000', checklist_aceito_em: '2026-09-30T09:00:00.000Z', checklist_aceito_por: 'user-admin',
+      });
+      Object.assign(banco.linhas('whatsapp_numero')[0], { status: 'desconectado', status_em: '2026-01-01T00:00:00.000Z' });
+    }
+    expect(banco.linhas('whatsapp_registro')).toHaveLength(1);
+  });
+
+  it('a troca desistida (o botão e o QR lido pelo mesmo celular) fecha a janela: o outro número depois zera o checklist', async () => {
+    const { banco, chamar, esperar } = await cenario({ status: 'aguardando_qr' });
+    banco.linhas('whatsapp_numero')[0].status_em = '2026-01-01T00:00:00.000Z';
+    // O botão, e a pessoa confirmou o checklist de novo antes do QR.
+    banco.linhas('whatsapp_registro').push(
+      { id: 1, empresa_id: EMPRESA, numero_id: 'numero-a', tipo: 'acao', origem: 'trocar_numero', criado_em: '2026-09-30T08:00:00.000Z' },
+    );
+    // Leu o QR com o mesmo celular (sem o nono dígito, como o WhatsApp manda às vezes).
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '551199990000@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({ status: 'conectado', telefone: '5511999990000', checklist_aceito_em: '2026-09-30T09:00:00.000Z' });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({
+      tipo: 'acao', origem: 'troca_desfeita', empresa_id: EMPRESA, detalhe: { final: '0000', por: 'conexao' },
+    });
+    // O open repetido não grava outra: a janela já fechou.
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '5511999990000@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_registro')).toHaveLength(2);
+
+    // Semanas depois: desconectou e outro celular leu o QR, sem o botão.
+    Object.assign(banco.linhas('whatsapp_numero')[0], { status: 'aguardando_qr', status_em: '2026-01-01T00:00:00.000Z' });
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '5521988887777@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({ telefone: '5521988887777', checklist_aceito_em: null, checklist_aceito_por: null });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({
+      origem: 'troca_de_numero', detalhe: { final_anterior: '0000', final_novo: '7777', por: 'conexao', checklist_zerado: true },
+    });
+  });
+
+  it('o open que chegou antes do botão (repetido pela fila) não fecha a janela', async () => {
+    const { banco, chamar, esperar } = await cenario({ status: 'aguardando_qr' });
+    banco.linhas('whatsapp_numero')[0].status_em = '2026-01-01T00:00:00.000Z';
+    // O trocar_numero é mais novo que o evento (a hora de chegada dele aqui).
+    const depoisDoEvento = new Date(Date.now() + 60 * 60_000).toISOString();
+    banco.linhas('whatsapp_registro').push(
+      { id: 1, empresa_id: EMPRESA, numero_id: 'numero-a', tipo: 'acao', origem: 'trocar_numero', criado_em: depoisDoEvento },
+    );
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '5511999990000@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_registro').map((l) => l.origem)).toEqual(['trocar_numero']);
+  });
+
+  it('sem conseguir ler o registro, a troca conta como sem o botão e zera o checklist', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { banco, chamar, esperar } = await cenario({ status: 'aguardando_qr' });
+    banco.linhas('whatsapp_numero')[0].status_em = '2026-01-01T00:00:00.000Z';
+    banco.linhas('whatsapp_registro').push(
+      { id: 1, empresa_id: EMPRESA, numero_id: 'numero-a', tipo: 'acao', origem: 'trocar_numero', criado_em: '2026-09-30T08:00:00.000Z' },
+    );
+    banco.leituraFalha.add('whatsapp_registro');
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '5521988887777@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({ status: 'conectado', telefone: '5521988887777', checklist_aceito_em: null });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({ origem: 'troca_de_numero', detalhe: { checklist_zerado: true } });
+  });
+
+  it('a troca com o checklist já pendente diz isso no registro (não parece a do botão)', async () => {
+    const { banco, chamar, esperar } = await cenario({ status: 'aguardando_qr' });
+    Object.assign(banco.linhas('whatsapp_numero')[0], { status_em: '2026-01-01T00:00:00.000Z', checklist_aceito_em: null, checklist_aceito_por: null });
+    await chamar(webhook('connection.update', { instance: INSTANCIA, state: 'open', statusReason: 200, wuid: '5521988887777@s.whatsapp.net' }));
+    await esperar();
+    expect(banco.linhas('whatsapp_registro')).toEqual([expect.objectContaining({
+      origem: 'troca_de_numero',
+      detalhe: { final_anterior: '0000', final_novo: '7777', por: 'conexao', checklist_zerado: false, checklist_ja_pendente: true },
+    })]);
+  });
+
   it('a queda que a troca de número pede não troca o motivo "Troca de número"', async () => {
     const { banco, chamar, esperar } = await cenario({ status: 'desconectado' });
     Object.assign(banco.linhas('whatsapp_numero')[0], { status_motivo: 'Troca de número', status_em: '2026-01-01T00:00:00.000Z' });
@@ -693,7 +984,7 @@ describe('whatsapp-entrada: o ruído do protocolo do WhatsApp', () => {
     expect(banco.linhas('whatsapp_entrada').map((l) => l.evento)).toEqual(['MESSAGES_EDITED', 'MESSAGES_EDITED']);
   });
 
-  it('na lista de mensagens sai só o item de protocolo; a mensagem do lado fica', async () => {
+  it('na lista de mensagens sai só o item de protocolo; o contato do lado fica anotado', async () => {
     const { banco, chamar, esperar } = await cenario();
     await chamar(webhook('messages.set', [
       texto('H1', 'antiga'),
@@ -702,7 +993,9 @@ describe('whatsapp-entrada: o ruído do protocolo do WhatsApp', () => {
     await esperar();
     const [linha] = banco.linhas('whatsapp_entrada');
     expect(JSON.stringify(linha.corpo)).not.toContain('appStateSyncKeyShare');
-    expect(banco.linhas('whatsapp_mensagem').map((m) => m.wa_id)).toEqual(['H1']);
+    expect((linha.corpo as { data: Array<{ key: { id: string } }> }).data.map((i) => i.key.id)).toEqual(['H1']);
+    expect(banco.linhas('whatsapp_mensagem')).toEqual([]);
+    expect(banco.linhas('whatsapp_conversa')).toEqual([expect.objectContaining({ telefone: '5511987650001', existia_antes: true })]);
     // Só protocolo interno: nada gravado.
     expect(await (await chamar(webhook('messages.upsert', texto('P2', '', {
       message: { protocolMessage: { type: 'HISTORY_SYNC_NOTIFICATION', historySyncNotification: {} } }, messageType: 'protocolMessage',

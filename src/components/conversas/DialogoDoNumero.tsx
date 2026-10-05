@@ -36,7 +36,7 @@ import { format } from 'date-fns';
 import { KeyRound, Loader2, QrCode, RefreshCw, Repeat, Trash2, Unplug } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import TelefoneInput from '@/components/TelefoneInput';
@@ -184,9 +184,10 @@ export default function DialogoDoNumero({
     },
   });
 
-  // Na troca, o checklist confirmado segue direto para o QR do número novo.
-  // Com o número conectado (o checklist que ficou pendente), só grava o
-  // aceite: a conexão não muda.
+  // O checklist confirmado segue direto para o QR, na primeira conexão e na
+  // troca de número (pedido do dono, 05/10/2026: aceitar e ainda clicar em
+  // "Conectar" era um passo sobrando). Com o número conectado (o checklist que
+  // ficou pendente), só grava o aceite: a conexão não muda.
   const mAceitar = useMutation({
     mutationFn: () => invocarNumero<RespostaDoStatus>('aceitar_checklist'),
     onSuccess: (r) => {
@@ -194,8 +195,8 @@ export default function DialogoDoNumero({
       if (!abertoAgora.current) return;
       setAceiteNaTela('aceito');
       setMarcados(new Set());
-      if (trocando) mConectar.mutate();
-      else if (r?.status === 'conectado') toast.success('Checklist confirmado');
+      if (r?.status === 'conectado') toast.success('Checklist confirmado');
+      else mConectar.mutate();
     },
     onError: (e) => toast.error((e as Error).message || 'Não foi possível registrar o checklist'),
   });
@@ -532,11 +533,10 @@ export default function DialogoDoNumero({
             )}
           </div>
 
-          <DialogFooter className="sm:justify-start">
-            {/* Pedido da licença da Evolution API: avisar, visível para quem
-                administra, que ela é usada. */}
-            <p className="text-[11px] text-muted-foreground">Usa a Evolution API</p>
-          </DialogFooter>
+          {/* O aviso de que a central usa a Evolution API (condição da licença
+              dela) fica só para os administradores da Regra 3, no "i" da
+              funcionalidade Conversas em Grupos de acesso: os buffets não
+              precisam saber a tecnologia (pedido do dono, 05/10/2026). */}
         </DialogContent>
       </Dialog>
 

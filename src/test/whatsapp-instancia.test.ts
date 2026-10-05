@@ -58,10 +58,11 @@ function cenario(extra: { nivel?: string; telefone?: string | null; status?: str
   return { banco, chamar };
 }
 
-/** A Evolution com o outro celular já conectado na instância. */
-const OUTRO_CELULAR = (telefone: string) => ({
+/** A Evolution com o outro celular já conectado na instância (o banco dela já
+ *  gravou a conexão: connectionStatus open). */
+const OUTRO_CELULAR = (telefone: string, connectionStatus = 'open') => ({
   '/instance/connectionState/': { corpo: { instance: { state: 'open' } } },
-  '/instance/fetchInstances': { corpo: [{ name: INSTANCIA, ownerJid: `${telefone}@s.whatsapp.net`, profileName: 'Buffet Novo' }] },
+  '/instance/fetchInstances': { corpo: [{ name: INSTANCIA, ownerJid: `${telefone}@s.whatsapp.net`, profileName: 'Buffet Novo', connectionStatus }] },
 });
 
 beforeAll(() => { compilar('whatsapp-instancia'); });
@@ -155,6 +156,94 @@ describe('whatsapp-instancia: trocar de número', () => {
       origem: 'troca_de_numero', usuario_id: null,
       detalhe: { final_anterior: '0000', final_novo: '6666', por: 'vigia', checklist_zerado: true },
     });
+  });
+
+  it('a reconexão do mesmo número sem o nono dígito não zera o checklist nem registra nada', async () => {
+    evolucaoFalsa(OUTRO_CELULAR('551199990000'));
+    const { banco, chamar } = cenario({ status: 'desconectado' });
+    const r = await chamar({ acao: 'status' });
+    expect(await r.json()).toMatchObject({ status: 'conectado', telefone: '5511999990000', checklist_aceito_em: '2026-09-30T09:00:00.000Z' });
+    expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({ telefone: '5511999990000', checklist_aceito_por: 'user-antigo' });
+    expect(banco.linhas('whatsapp_registro')).toEqual([]);
+  });
+
+  it('a troca desistida (botão, checklist e o QR lido pelo mesmo celular) fecha a janela: o outro número depois zera', async () => {
+    evolucaoFalsa(OUTRO_CELULAR('5511999990000'));
+    const { banco, chamar } = cenario();
+    expect((await chamar({ acao: 'trocar_numero' })).status).toBe(200);
+    expect((await chamar({ acao: 'aceitar_checklist' })).status).toBe(200);
+    // O mesmo celular leu o QR: a janela do botão fecha no registro.
+    expect(await (await chamar({ acao: 'status' })).json()).toMatchObject({ status: 'conectado', telefone: '5511999990000' });
+    expect(banco.linhas('whatsapp_registro').map((l) => [l.origem, l.detalhe])).toEqual([
+      ['trocar_numero', { final_anterior: '0000', checklist_zerado: true }],
+      ['aceitar_checklist', {}],
+      ['troca_desfeita', { final: '0000', por: 'tela' }],
+    ]);
+    // A conferência seguinte com o mesmo número não grava outra.
+    await chamar({ acao: 'status' });
+    expect(banco.linhas('whatsapp_registro')).toHaveLength(3);
+
+    // Semanas depois, outro celular conectado sem o botão: o checklist zera.
+    const aceito = banco.linhas('whatsapp_numero')[0].checklist_aceito_em;
+    expect(aceito).toEqual(expect.any(String));
+    vi.unstubAllGlobals();
+    evolucaoFalsa(OUTRO_CELULAR('5521988887777'));
+    Object.assign(banco.linhas('whatsapp_numero')[0], { status: 'desconectado' });
+    expect(await (await chamar({ acao: 'status' })).json()).toMatchObject({ status: 'conectado', telefone: '5521988887777', checklist_aceito_em: null });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({
+      origem: 'troca_de_numero', detalhe: { final_anterior: '0000', final_novo: '7777', por: 'tela', checklist_zerado: true },
+    });
+  });
+
+  it('logo depois do QR (a Evolution ainda sem o número novo no banco) o "mesmo" não fecha a janela do botão', async () => {
+    evolucaoFalsa(OUTRO_CELULAR('5511999990000'));
+    const { banco, chamar } = cenario();
+    expect((await chamar({ acao: 'trocar_numero' })).status).toBe(200);
+    expect((await chamar({ acao: 'aceitar_checklist' })).status).toBe(200);
+    const aceito = banco.linhas('whatsapp_numero')[0].checklist_aceito_em;
+    // O celular novo leu o QR: o connectionState já diz open, mas o
+    // fetchInstances ainda traz o número anterior, com o connectionStatus do QR.
+    vi.unstubAllGlobals();
+    evolucaoFalsa(OUTRO_CELULAR('5511999990000', 'connecting'));
+    await chamar({ acao: 'status' });
+    expect(banco.linhas('whatsapp_registro').map((l) => l.origem)).toEqual(['trocar_numero', 'aceitar_checklist']);
+    // Na conferência seguinte, o número novo: é a troca pelo botão e o checklist fica.
+    vi.unstubAllGlobals();
+    evolucaoFalsa(OUTRO_CELULAR('5521988887777'));
+    expect(await (await chamar({ acao: 'status' })).json()).toMatchObject({ telefone: '5521988887777', checklist_aceito_em: aceito });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({ origem: 'troca_de_numero', detalhe: { checklist_zerado: false } });
+  });
+
+  it('sem conseguir ler o registro, a troca conta como sem o botão e zera; com o checklist já pendente, o registro diz', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    evolucaoFalsa(OUTRO_CELULAR('5521988887777'));
+    const { banco, chamar } = cenario({ status: 'desconectado' });
+    banco.linhas('whatsapp_registro').push(
+      { id: 1, empresa_id: EMPRESA, numero_id: 'numero-a', tipo: 'acao', origem: 'trocar_numero', criado_em: '2026-09-30T08:00:00.000Z' },
+    );
+    banco.leituraFalha.add('whatsapp_registro');
+    await chamar({ acao: 'status' });
+    expect(banco.linhas('whatsapp_numero')[0]).toMatchObject({ telefone: '5521988887777', checklist_aceito_em: null, checklist_aceito_por: null });
+    expect(banco.linhas('whatsapp_registro').at(-1)).toMatchObject({ origem: 'troca_de_numero', detalhe: { checklist_zerado: true } });
+
+    const pendente = cenario({ status: 'desconectado', checklist: null });
+    await pendente.chamar({ acao: 'status' });
+    expect(pendente.banco.linhas('whatsapp_registro')).toEqual([expect.objectContaining({
+      origem: 'troca_de_numero',
+      detalhe: { final_anterior: '0000', final_novo: '7777', por: 'tela', checklist_zerado: false, checklist_ja_pendente: true },
+    })]);
+  });
+
+  it('o ownerJid em @lid não é telefone: o número gravado e o checklist ficam', async () => {
+    evolucaoFalsa({
+      '/instance/connectionState/': { corpo: { instance: { state: 'open' } } },
+      '/instance/fetchInstances': { corpo: [{ name: INSTANCIA, ownerJid: '123456789012345@lid', profileName: 'Buffet A' }] },
+    });
+    const { banco, chamar } = cenario({ status: 'desconectado' });
+    expect(await (await chamar({ acao: 'status' })).json()).toMatchObject({
+      status: 'conectado', telefone: '5511999990000', checklist_aceito_em: '2026-09-30T09:00:00.000Z',
+    });
+    expect(banco.linhas('whatsapp_registro')).toEqual([]);
   });
 
   it('aceitar o checklist com o número conectado confirma a pendência sem mexer na conexão', async () => {

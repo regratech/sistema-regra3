@@ -370,6 +370,26 @@ describe('DialogoDoNumero: trocar de número', () => {
     expect(ordem.indexOf('conectar')).toBeGreaterThan(ordem.indexOf('aceitar_checklist'));
   });
 
+  it('primeira conexão: aceitar o checklist já mostra o QR, sem outro clique, e a janela não fala da Evolution API', async () => {
+    sb.estado.invoke.mockImplementation(async (_n, { body }) => {
+      if (body.acao === 'status') return { data: { existe: false }, error: null };
+      if (body.acao === 'aceitar_checklist') {
+        return { data: { existe: true, status: 'nao_conectado', checklist_aceito_em: '2026-10-05T09:00:00Z' }, error: null };
+      }
+      if (body.acao === 'conectar') return { data: { status: 'aguardando_qr', qr_base64: 'QUJD' }, error: null };
+      return { data: {}, error: null };
+    });
+    abrir(null as unknown as NumeroWhatsApp);
+    expect(await screen.findByText('Antes de conectar')).toBeInTheDocument();
+    marcarChecklist();
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar e continuar' }));
+
+    expect(await screen.findByAltText('QR code para conectar o WhatsApp')).toHaveAttribute('src', 'data:image/png;base64,QUJD');
+    const ordem = acoes();
+    expect(ordem.indexOf('conectar')).toBeGreaterThan(ordem.indexOf('aceitar_checklist'));
+    expect(screen.queryByText(/Evolution API/)).toBeNull();
+  });
+
   it('na troca, o código de pareamento também manda digitar no celular do número novo', async () => {
     comTroca({ codigo_pareamento: { data: { codigo: 'ABCD1234' }, error: null } });
     abrir();
