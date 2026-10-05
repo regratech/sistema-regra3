@@ -147,11 +147,80 @@ async function buscarPagina(
   return { ok: false, erro: "nenhuma grafia de filtro de data foi aceita" };
 }
 
-/** Grava um lote de vendas e mantém o resumo do comprador em dia. */
+/**
+ * Quantas vendas do lote são NOVAS (compra paga que não estava aqui como paga,
+ * ver abaixo) e quantas MUDARAM de situação, lido do banco ANTES do upsert.
+ *
+ * Por que existe: o upsert regrava todas as linhas da página, e o botão
+ * Atualizar mostrava essas regravações como vendas trazidas. Em 05/10/2026 ele
+ * disse "35 venda(s) trazida(s)" em quatro cliques seguidos sem nenhuma venda
+ * nova. O que interessa a quem clica é o que mudou, e isso só se sabe olhando o
+ * que já estava gravado antes de gravar por cima.
+ *
+ * Falhar aqui NÃO para a importação, que é o trabalho de verdade: devolve null
+ * e a tela diz só que a busca terminou, sem número. Número errado no aviso foi
+ * justamente o defeito que trouxe esta função.
+ */
+async function contarMudancas(
+  admin: SupabaseClient, linhas: Array<Record<string, unknown>>,
+): Promise<{ novas: number; statusMudou: number } | null> {
+  const ids = [...new Set(linhas.map((l) => String(l.transacao_id)))];
+  const antes = new Map<string, string>();
+  try {
+    // Uma consulta por lote. O corte em 100 é só proteção: o filtro `.in()` vai
+    // na URL, e uma página grande do histórico passaria do tamanho que o caminho
+    // até o banco aceita. A página do botão (30 dias) cabe numa consulta só.
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await admin.schema(CAL).from("guru_vendas")
+        .select("transacao_id, status").in("transacao_id", ids.slice(i, i + 100));
+      if (error) {
+        console.error("guru-importar: não conferiu as vendas já gravadas.", error.message);
+        return null;
+      }
+      for (const r of (data ?? []) as Array<Record<string, unknown>>) {
+        antes.set(String(r.transacao_id), (texto(r.status) ?? "").toLowerCase());
+      }
+    }
+  } catch (e) {
+    console.error("guru-importar: não conferiu as vendas já gravadas.", String((e as Error)?.message ?? e));
+    return null;
+  }
+
+  // VENDA NOVA é compra paga que não estava aqui como paga: a transação que não
+  // existia e já chega paga, ou a que existia sem pagar (boleto, pix) e agora
+  // pagou. É o que vira linha nova na lista de Clientes, que mostra só compra
+  // aprovada, com o contador "N compras aprovadas" ao lado do botão. Contar
+  // toda transação que não existia diria "1 venda nova" para um pix cancelado
+  // ou expirado (15 das 35 transações do Guru nos 30 dias até 05/10/2026), e o
+  // contador ao lado não mexeria. A transação nova que não pagou não entra em
+  // conta nenhuma: para quem olha a lista, nada aconteceu.
+  let novas = 0;
+  let statusMudou = 0;
+  // A mesma transação duas vezes no lote conta uma vez só.
+  const vistas = new Set<string>();
+  for (const l of linhas) {
+    const id = String(l.transacao_id);
+    if (vistas.has(id)) continue;
+    vistas.add(id);
+    const anterior = antes.get(id);
+    const agora = String(l.status ?? "");
+    if (PAGOU.has(agora) && (anterior === undefined || !PAGOU.has(anterior))) novas++;
+    else if (anterior !== undefined && anterior !== agora) statusMudou++;
+  }
+  return { novas, statusMudou };
+}
+
+/**
+ * Grava um lote de vendas e mantém o resumo do comprador em dia.
+ *
+ * `vendas` é tudo o que o upsert gravou, inclusive o que só foi regravado igual.
+ * `novas` e `statusMudou` são o que de fato mudou (null quando a conferência do
+ * que já estava gravado falhou).
+ */
 async function gravarLote(
   admin: SupabaseClient, vendas: Array<Record<string, unknown>>, pepper: string,
   token: string, orcamento: { contatos: number },
-): Promise<{ vendas: number; compradores: number }> {
+): Promise<{ vendas: number; compradores: number; novas: number | null; statusMudou: number | null }> {
   const compradores = new Map<string, Record<string, unknown>>();
   const linhas: Array<Record<string, unknown>> = [];
   // E-mail sem id de contato já resolvido neste lote: a mesma pessoa em várias
@@ -266,12 +335,19 @@ async function gravarLote(
       .upsert(grupo, { onConflict: "comprador_id", ignoreDuplicates: false });
     if (error) throw new Error(`falha ao gravar compradores: ${error.message}`);
   }
+  // A conferência vem antes do upsert das vendas: depois dele toda transação
+  // do lote já existe e tudo pareceria regravação.
+  let mudancas: { novas: number; statusMudou: number } | null = { novas: 0, statusMudou: 0 };
   if (linhas.length) {
+    mudancas = await contarMudancas(admin, linhas);
     const { error } = await admin.schema(CAL).from("guru_vendas")
       .upsert(linhas, { onConflict: "transacao_id", ignoreDuplicates: false });
     if (error) throw new Error(`falha ao gravar vendas: ${error.message}`);
   }
-  return { vendas: linhas.length, compradores: compradores.size };
+  return {
+    vendas: linhas.length, compradores: compradores.size,
+    novas: mudancas?.novas ?? null, statusMudou: mudancas?.statusMudou ?? null,
+  };
 }
 
 // ── Contatos: a data de inscrição ─────────────────────────────────────────
@@ -499,6 +575,13 @@ Deno.serve(async (req) => {
     let erro: string | null = null;
     let nestaChamada = 0;
     let compradoresNestaChamada = 0;
+    // O que mudou de verdade nesta chamada, somado página a página. Uma página
+    // sem a conferência deixa a soma inteira em null: um total que esconde uma
+    // página sem contagem diria menos do que aconteceu.
+    let novasNestaChamada: number | null = 0;
+    let statusMudouNestaChamada: number | null = 0;
+    const somar = (total: number | null, desta: number | null) =>
+      total == null || desta == null ? null : total + desta;
     // Quantas idas à API do Guru esta chamada pode gastar buscando data de
     // inscrição de comprador novo. 40 cobre com folga o uso real do botão
     // "Buscar vendas novas" (poucos compradores em 30 dias) e impede que uma
@@ -522,6 +605,8 @@ Deno.serve(async (req) => {
           totalVendas += g.vendas;
           nestaChamada += g.vendas;
           compradoresNestaChamada += g.compradores;
+          novasNestaChamada = somar(novasNestaChamada, g.novas);
+          statusMudouNestaChamada = somar(statusMudouNestaChamada, g.statusMudou);
         } catch (e) {
           // Para aqui e SALVA o progresso. Continuar depois de um lote recusado
           // acumularia buraco no meio do histórico sem ninguém notar.
@@ -589,7 +674,16 @@ Deno.serve(async (req) => {
       ok: !erro,
       erro,
       terminou,
+      // Tudo o que o upsert gravou, inclusive o que só foi regravado igual. Fica
+      // pela tela publicada antes de 05/10/2026, que ainda lê este campo.
       importadas_nesta_chamada: nestaChamada,
+      // O que o botão Atualizar mostra: compras pagas que não estavam aqui como
+      // pagas (transação nova paga, ou boleto e pix que pagaram agora) e as
+      // outras mudanças de situação. Transação nova sem pagamento não conta.
+      // null quando a conferência falhou em alguma página; a tela então não
+      // mostra número.
+      novas_nesta_chamada: novasNestaChamada,
+      status_mudou_nesta_chamada: statusMudouNestaChamada,
       total_vendas: totalVendas,
       total_compradores: totalCompradores,
       paginas,

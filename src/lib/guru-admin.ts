@@ -49,11 +49,46 @@ export interface ResultadoDaBusca {
   ok: boolean;
   erro?: string | null;
   terminou?: boolean;
+  /**
+   * Tudo o que o upsert gravou, inclusive o que só foi regravado igual. NÃO é
+   * venda nova: foi por ler este campo que o aviso dizia "35 venda(s)
+   * trazida(s)" sem nenhuma venda nova (05/10/2026).
+   */
   importadas_nesta_chamada?: number;
+  /**
+   * Compras pagas que não estavam aqui como pagas (transação nova já paga, ou
+   * boleto e pix que pagaram agora), só desta chamada da Edge Function. É o que
+   * vira linha nova na lista de Clientes, que só mostra compra aprovada; por
+   * isso transação nova cancelada, expirada ou esperando pagamento não conta.
+   * Ausente na função publicada antes de 05/10/2026; null quando a conferência
+   * falhou.
+   */
+  novas_nesta_chamada?: number | null;
+  /**
+   * Transações que já existiam e mudaram de situação sem virar venda nova (um
+   * reembolso, um pix que expirou), só desta chamada. Idem.
+   */
+  status_mudou_nesta_chamada?: number | null;
+  /**
+   * As duas de cima somadas em todas as chamadas encadeadas por
+   * `importarVendas`. undefined quando alguma chamada não trouxe a contagem: aí
+   * o aviso não mostra número nenhum.
+   */
+  novas?: number;
+  status_mudou?: number;
+  /** Todas as linhas de `guru_vendas`, de qualquer situação e das duas plataformas. */
   total_vendas?: number;
   total_compradores?: number;
   recado?: string;
 }
+
+/**
+ * Soma a contagem de mais uma chamada. Uma chamada sem a contagem (função
+ * antiga, ou conferência que falhou) apaga a soma de vez: um total que deixa
+ * de fora uma parte da busca diria menos do que aconteceu.
+ */
+const somarContagem = (total: number | undefined, desta: unknown): number | undefined =>
+  total === undefined || typeof desta !== 'number' || !Number.isFinite(desta) ? undefined : total + desta;
 
 /**
  * Varre os últimos `dias` no Guru e traz o que ainda não está aqui.
@@ -71,19 +106,51 @@ export interface ResultadoDaBusca {
  *
  * Regravar venda que já existe não faz mal: a chave é a transação e o upsert
  * atualiza no lugar.
+ *
+ * O resultado é o da última chamada, com `novas` e `status_mudou` somados de
+ * TODAS: cada chamada só conta o que ela mesma gravou, e devolver só a última
+ * esconderia o que as anteriores trouxeram.
  */
 export async function importarVendas(dias = 30): Promise<ResultadoDaBusca> {
   let ultima: ResultadoDaBusca = { ok: false, erro: 'sem resposta' };
   let corpo: Record<string, unknown> = { dias, reiniciar: true };
+  let novas: number | undefined = 0;
+  let statusMudou: number | undefined = 0;
 
   for (let volta = 0; volta < 10; volta++) {
     const { data, error } = await supabase.functions.invoke('guru-importar', { body: corpo });
     if (error) throw error;
     ultima = (data ?? {}) as ResultadoDaBusca;
+    novas = somarContagem(novas, ultima.novas_nesta_chamada);
+    statusMudou = somarContagem(statusMudou, ultima.status_mudou_nesta_chamada);
     if (!ultima.ok || ultima.terminou) break;
     corpo = { dias };
   }
-  return ultima;
+  return { ...ultima, novas, status_mudou: statusMudou };
+}
+
+const plural = (n: number, um: string, varios: string) =>
+  n === 1 ? `1 ${um}` : `${n.toLocaleString('pt-BR')} ${varios}`;
+
+/**
+ * O aviso do botão Atualizar depois de uma busca que deu certo.
+ *
+ * Sempre começa por "Guru": o botão só consulta a API do Guru, e as vendas do
+ * Kirvano chegam sozinhas pelo webhook. Sem o nome, "nenhuma venda nova" leria
+ * como "nenhuma venda nova em lugar nenhum".
+ *
+ * Sem a contagem (a função publicada antes de 05/10/2026 não manda, ou a
+ * conferência falhou), nenhum número: a frase antiga contava regravação como
+ * venda trazida, e é esse engano que este aviso existe para não repetir. O
+ * total da base também saiu: contava todas as situações e as duas plataformas,
+ * e não batia com as compras aprovadas da lista logo abaixo.
+ */
+export function avisoDaBusca(r: Pick<ResultadoDaBusca, 'novas' | 'status_mudou'>, dias: number): string {
+  if (r.novas === undefined || r.status_mudou === undefined) return 'Guru: busca concluída.';
+  if (!r.novas && !r.status_mudou) return `Guru: nenhuma venda nova nos últimos ${dias} dias.`;
+  const novas = r.novas ? plural(r.novas, 'venda nova', 'vendas novas') : 'nenhuma venda nova';
+  if (!r.status_mudou) return `Guru: ${novas}.`;
+  return `Guru: ${novas} e ${r.status_mudou.toLocaleString('pt-BR')} com situação atualizada.`;
 }
 
 // ── Enviar e-mail para um cliente ─────────────────────────────────────────
