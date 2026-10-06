@@ -850,8 +850,13 @@ lado), Edge Function `guru-ofertas`, agendador em
 
 - O catálogo (`guru_ofertas_do_catalogo`) junta as vendas com as linhas de
   `guru_ofertas` que ainda não venderam. A sem venda aparece se está ativa e, se
-  veio da busca no Guru, foi criada ou alterada lá nos últimos 60 dias. Com grupo
-  ou vencimento ela aparece sempre (o diálogo do grupo depende disso).
+  veio da busca no Guru, foi CRIADA lá nos últimos 60 dias. Com grupo ou
+  vencimento ela aparece sempre (o diálogo do grupo depende disso).
+- A data de ALTERAÇÃO do Guru não decide nada (migrações 20261006170000 e
+  20261006180000, decisão do dono de 06/10/2026): a API devolve o `updated_at`
+  da oferta como o instante da consulta. Com ela contando, as 71 ofertas ativas
+  sem venda viravam "Nova" e cada rodada regravava 300 linhas. Ela só é gravada
+  quando a oferta entra, como informação.
 - Guru: a `guru-ofertas` lê `GET /products` e `/products/{id}/offers` (cerca de
   141 chamadas por rodada, no máximo 240 por minuto, respeitando o 429) e grava
   pela RPC `guru_ofertas_sincronizar`. Ela só mexe em nome, ativa, datas da
@@ -871,8 +876,8 @@ lado), Edge Function `guru-ofertas`, agendador em
   `items[].offer`, que é como o order bump do Kirvano chega), `guru_direitos` e as
   pendências abertas. Por isso o bump `kirvano:50db6f54` aparece como "vendida
   como order bump" e não como sem vendas.
-- Selo "Nova": sem venda, ativa e criada ou alterada nos últimos 30 dias, em dia
-  de Brasília. É a mesma conta de `guru_oferta_nova`, que decide as "ofertas
+- Selo "Nova": sem venda, ativa e criada nos últimos 30 dias, em dia de
+  Brasília. É a mesma conta de `guru_oferta_nova`, que decide as "ofertas
   novas" do aviso do botão Atualizar ofertas: o aviso só nomeia o que a tela marca
   e põe no topo.
 
