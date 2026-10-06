@@ -633,9 +633,9 @@ export default function OfertasDosGrupos() {
             As ofertas do Guru aparecem aqui assim que são criadas, antes da primeira venda: o sistema busca as
             novas a cada 10 minutos e o botão Atualizar ofertas busca na hora. O Kirvano não tem essa
             busca: use Adicionar oferta do Kirvano e cole o link do checkout. Oferta sem vendas criada nos
-            últimos {DIAS_DE_OFERTA_NOVA} dias (ou alterada no Guru nesse prazo) fica no topo com o selo Nova.
-            Oferta sem vendas desativada no Guru, ou que não foi criada nem alterada no Guru nos
-            últimos {DIAS_DE_OFERTA_RECENTE} dias, sai da lista, a não ser que já tenha grupo ou vencimento.
+            últimos {DIAS_DE_OFERTA_NOVA} dias fica no topo com o selo Nova. Oferta sem vendas desativada
+            no Guru, ou criada no Guru há mais de {DIAS_DE_OFERTA_RECENTE} dias, sai da lista, a não ser
+            que já tenha grupo ou vencimento.
           </InfoDica>
         </div>
       </div>
@@ -783,7 +783,7 @@ export default function OfertasDosGrupos() {
                     {nova ? (
                       <div className="flex flex-wrap items-baseline gap-x-1.5">
                         {linhaDoNome}
-                        <span title={`Oferta sem vendas criada ou alterada nos últimos ${DIAS_DE_OFERTA_NOVA} dias`}
+                        <span title={`Oferta sem vendas criada nos últimos ${DIAS_DE_OFERTA_NOVA} dias`}
                           className="inline-flex rounded bg-petrol/10 px-1.5 py-px text-[10.5px] font-semibold text-petrol">
                           Nova
                         </span>

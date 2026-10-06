@@ -212,11 +212,12 @@ select o.fonte,
                                or (o.ativa and (o.fonte <> 'api'
                                    or calendario.guru_oferta_recente(o.criada_na_plataforma, o.alterada_na_plataforma)))))
          as aparecem_sem_venda,
-       -- A data do selo: a da plataforma; sem ela, a de entrada aqui (menos
-       -- na linha da busca no Guru), a mesma regra da tela.
+       -- A data do selo: a de criação na plataforma; sem ela, a de entrada
+       -- aqui (menos na linha da busca no Guru), a mesma regra da tela. A
+       -- alteração no Guru não conta desde 06/10/2026 (migração 20261006170000).
        count(*) filter (where c.oferta_id is null and o.ativa
                           and calendario.guru_oferta_nova(
-                                coalesce(greatest(o.criada_na_plataforma, o.alterada_na_plataforma),
+                                coalesce(o.criada_na_plataforma,
                                          case when o.fonte <> 'api' then o.criado_em end), null))
          as com_selo_nova,
        count(*) filter (where c.oferta_id is null and o.fonte = 'api' and o.ativa

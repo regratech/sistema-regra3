@@ -198,17 +198,19 @@ describe('o catálogo e as contas da oferta sem venda', () => {
     // Da busca no Guru sem a data da plataforma: a entrada aqui NÃO vale, senão
     // a primeira busca marcaria como nova toda oferta antiga.
     expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', adicionada_em: '2026-10-05T12:00:00Z' }, hoje)).toBe(false);
-    // Revisão final: a oferta antiga relançada (alterada no Guru há pouco) é
-    // nova, como no banco (guru_oferta_nova), que é quem anuncia no aviso.
-    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-09-28T12:00:00Z' }, hoje)).toBe(true);
-    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', alterada_na_plataforma: '2026-10-01T12:00:00Z' }, hoje)).toBe(true);
-    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-08-01T12:00:00Z' }, hoje)).toBe(false);
+    // Decisão do dono de 06/10/2026: só a criação conta. A alteração no Guru
+    // não faz oferta antiga virar nova (o Guru mexeu em todas em outubro), como
+    // no banco (guru_oferta_nova), que é quem anuncia no aviso.
+    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-09-28T12:00:00Z' }, hoje)).toBe(false);
+    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', alterada_na_plataforma: '2026-10-01T12:00:00Z' }, hoje)).toBe(false);
+    expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2026-09-28T12:00:00Z', alterada_na_plataforma: '2026-10-04T12:00:00Z' }, hoje)).toBe(true);
     // Desativada no Guru (só fica na lista com grupo ou vencimento) não é nova.
     expect(ehOfertaNova({ sem_vendas: true, ativa: false, criada_na_plataforma: '2026-10-04T12:00:00Z' }, hoje)).toBe(false);
   });
 
-  it('a data da oferta sem venda: a mais recente da plataforma; sem ela, a de entrada, menos na busca do Guru', () => {
-    expect(dataDaOferta({ criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-09-28T12:00:00Z' })).toBe('2026-09-28T12:00:00Z');
+  it('a data da oferta sem venda: a criação na plataforma; sem ela, a de entrada, menos na busca do Guru', () => {
+    expect(dataDaOferta({ criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-09-28T12:00:00Z' })).toBe('2025-01-10T12:00:00Z');
+    expect(dataDaOferta({ fonte: 'api', alterada_na_plataforma: '2026-09-28T12:00:00Z' })).toBeNull();
     expect(dataDaOferta({ criada_na_plataforma: '2026-09-28T12:00:00Z', alterada_na_plataforma: null })).toBe('2026-09-28T12:00:00Z');
     expect(dataDaOferta({ fonte: 'manual', adicionada_em: '2026-10-01T12:00:00Z' })).toBe('2026-10-01T12:00:00Z');
     expect(dataDaOferta({ fonte: 'api', adicionada_em: '2026-10-01T12:00:00Z' })).toBeNull();
@@ -233,8 +235,10 @@ describe('o catálogo e as contas da oferta sem venda', () => {
       .toBe('Vendida,Velha,Antiga,Bump,Nova,NovaRecente');
   });
 
-  it('lançadas por último: a relançada no Guru vai para o topo e a da busca sem data não sobe pela entrada', () => {
+  it('lançadas por último: a alterada no Guru fica pela data de criação e a da busca sem data não sobe pela entrada', () => {
     const vendida = { nome: 'Vendida', primeira_venda_paga: '2026-10-01T12:00:00Z', ultima_venda: '2026-10-02T12:00:00Z' };
+    // Criada em 2025 e alterada no Guru há pouco: a alteração não a põe no topo
+    // (decisão do dono de 06/10/2026).
     const relancada = { nome: 'Relançada', sem_vendas: true, fonte: 'api', criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-10-03T12:00:00Z' };
     // Apareceu por ter grupo, sem data da plataforma: a data da primeira busca
     // (hoje) não a põe acima das vendidas.
@@ -242,7 +246,7 @@ describe('o catálogo e as contas da oferta sem venda', () => {
     const velha = { nome: 'Velha', primeira_venda_paga: '2026-05-01T12:00:00Z' };
     const nomes = (l: Array<{ nome: string }>) => l.map((x) => x.nome).join(',');
     expect(nomes(ordenarOfertas([semData, velha, vendida, relancada], 'lancamento', '2026-10-05')))
-      .toBe('Relançada,Vendida,Velha,Sem data');
+      .toBe('Vendida,Velha,Relançada,Sem data');
   });
 
   it('nome de A a Z: vale o nome que a tela mostra (o do produto ou o código quando a oferta não tem nome)', () => {
@@ -432,7 +436,7 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     expect(nomeDaNova.textContent).toBe('Escola PRO lote 2');
     const selo = nomeDaNova.nextElementSibling!;
     expect(selo.textContent).toBe('Nova');
-    expect(selo).toHaveAttribute('title', 'Oferta sem vendas criada ou alterada nos últimos 30 dias');
+    expect(selo).toHaveAttribute('title', 'Oferta sem vendas criada nos últimos 30 dias');
     expect(nomeDaNova.contains(selo)).toBe(false);
     expect(screen.getByText('Guru · sem vendas · criada em 04/10/26 · R$ 99,90')).toBeInTheDocument();
     const link = screen.getByRole('link', { name: 'Abrir o checkout de Escola PRO lote 2' });
@@ -475,8 +479,9 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     // A de onde vêm: a busca, o selo e o corte das antigas.
     fireEvent.click(await screen.findByRole('button', { name: 'Como as ofertas entram na lista' }, ESPERA));
     const deOnde = await screen.findByText(/o sistema busca as novas a cada 10 minutos e o botão Atualizar ofertas busca na hora/, {}, ESPERA);
-    expect(deOnde).toHaveTextContent(/Oferta sem vendas criada nos últimos 30 dias \(ou alterada no Guru nesse prazo\) fica no topo com o selo Nova/);
-    expect(deOnde).toHaveTextContent(/ou que não foi criada nem alterada no Guru nos últimos 60 dias, sai da lista/);
+    expect(deOnde).toHaveTextContent(/Oferta sem vendas criada nos últimos 30 dias fica no topo com o selo Nova/);
+    expect(deOnde).toHaveTextContent(/ou criada no Guru há mais de 60 dias, sai da lista/);
+    expect(deOnde).not.toHaveTextContent(/alterada/);
     // O vencimento não mora mais nela.
     expect(deOnde).not.toHaveTextContent(/As plataformas não informam o vencimento/);
 

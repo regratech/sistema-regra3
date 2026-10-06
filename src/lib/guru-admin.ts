@@ -344,8 +344,9 @@ export interface OfertaDoCatalogo {
   /** Quando a oferta foi criada no Guru (a API informa). Kirvano: null. */
   criada_na_plataforma?: string | null;
   /**
-   * Quando a oferta foi alterada no Guru. O banco usa no corte das antigas (a
-   * relançada volta a aparecer); a tela não ordena por ela.
+   * Quando a oferta foi alterada no Guru. Só informativa: desde 06/10/2026 nem
+   * o corte das antigas nem o selo Nova usam esta data (o Guru mexeu em todas
+   * as ofertas de uma vez em outubro de 2026).
    */
   alterada_na_plataforma?: string | null;
   /** Quando a linha entrou em guru_ofertas. */

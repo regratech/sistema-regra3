@@ -53,17 +53,16 @@ export function vendeuDepoisDoVencimento(
 }
 
 /**
- * Até quantos dias depois de criada (ou alterada no Guru) uma oferta sem
- * vendas ganha o selo "Nova". O banco usa o mesmo número
- * (calendario.guru_oferta_nova): mudou lá, muda aqui.
+ * Até quantos dias depois de criada uma oferta sem vendas ganha o selo "Nova".
+ * O banco usa o mesmo número (calendario.guru_oferta_nova): mudou lá, muda aqui.
  */
 export const DIAS_DE_OFERTA_NOVA = 30;
 
 /**
- * A oferta da busca no Guru que nunca vendeu só fica na lista se foi criada ou
- * alterada lá nos últimos tantos dias (ou se já tem grupo ou vencimento). Quem
- * corta é o banco (calendario.guru_oferta_recente, migração 20261005200000);
- * aqui o número só vai para a explicação da tela. Mudou lá, muda aqui.
+ * A oferta da busca no Guru que nunca vendeu só fica na lista se foi criada lá
+ * nos últimos tantos dias (ou se já tem grupo ou vencimento). Quem corta é o
+ * banco (calendario.guru_oferta_recente, migração 20261006170000); aqui o
+ * número só vai para a explicação da tela. Mudou lá, muda aqui.
  */
 export const DIAS_DE_OFERTA_RECENTE = 60;
 
@@ -80,22 +79,24 @@ interface OrigemDaOferta {
 
 /**
  * A data que vale para a oferta sem venda (selo "Nova" e "Lançadas por
- * último"): a mais recente entre a criação e a última alteração na plataforma
- * (a oferta antiga relançada no Guru conta como nova). Sem nenhuma das duas,
- * a data em que a linha entrou aqui (Kirvano pelo link, linha nascida de
- * gravação), MENOS na oferta que veio da busca no Guru: lá a falta da data é
- * defeito da leitura e cair para a entrada marcaria como nova toda oferta
- * antiga na primeira busca.
+ * último"): a da CRIAÇÃO na plataforma. Sem ela, a data em que a linha entrou
+ * aqui (Kirvano pelo link, linha nascida de gravação), MENOS na oferta que
+ * veio da busca no Guru: lá a falta da data é defeito da leitura e cair para a
+ * entrada marcaria como nova toda oferta antiga na primeira busca.
+ *
+ * A data de ALTERAÇÃO no Guru não conta (decisão do dono de 06/10/2026): na
+ * primeira busca as 71 ofertas ativas sem venda vieram todas alteradas em
+ * outubro de 2026, criadas entre 2023 e setembro, e todas ganhariam o selo.
+ * Oferta antiga relançada aparece depois da primeira venda ou quando ganha
+ * grupo pela tela.
  *
  * É a mesma conta do banco (calendario.guru_oferta_nova, migração
- * 20261005200000), que decide as "ofertas novas" do aviso do botão
- * Atualizar ofertas: o aviso só nomeia o que a tela marca e põe no topo
- * (revisão final de 05/10/2026).
+ * 20261006170000), que decide as "ofertas novas" do aviso do botão
+ * Atualizar ofertas: o aviso só nomeia o que a tela marca e põe no topo.
  */
 export function dataDaOferta(o: OrigemDaOferta): string | null {
-  const datas = [o.criada_na_plataforma, o.alterada_na_plataforma]
-    .filter((d): d is string => !!d && Number.isFinite(new Date(d).getTime()));
-  if (datas.length) return datas.reduce((a, b) => (new Date(b).getTime() > new Date(a).getTime() ? b : a));
+  const criada = o.criada_na_plataforma;
+  if (criada && Number.isFinite(new Date(criada).getTime())) return criada;
   return o.fonte === 'api' ? null : (o.adicionada_em ?? null);
 }
 
