@@ -327,14 +327,49 @@ export interface OfertaDoCatalogo {
   ultima_venda_paga?: string | null;
   /** aaaa-mm-dd. Último dia de acesso de quem comprou (vale até o fim do dia). */
   data_vencimento?: string | null;
+  // ── Migração 20261005200000: ofertas antes da primeira venda ──
+  /** Como a linha nasceu: venda, busca na API do Guru ou link do Kirvano. null com o banco antigo. */
+  fonte?: 'venda' | 'api' | 'manual' | null;
+  /** A oferta não tem nenhuma venda (está na lista porque foi cadastrada). false com o banco antigo. */
+  sem_vendas?: boolean;
+  /**
+   * Vezes em que a oferta foi vendida como ITEM de outra compra (order bump do
+   * Kirvano), sem linha própria em `guru_vendas`. 0 com o banco que não conta.
+   * Oferta com isto acima de zero NÃO é "sem vendas": tem comprador esperando
+   * o grupo dela (crítica de 05/10/2026, o bump kirvano:50db6f54).
+   */
+  vendas_como_item?: number;
+  /** Ativa na plataforma. true com o banco antigo. */
+  ativa?: boolean;
+  /** Quando a oferta foi criada no Guru (a API informa). Kirvano: null. */
+  criada_na_plataforma?: string | null;
+  /**
+   * Quando a oferta foi alterada no Guru. O banco usa no corte das antigas (a
+   * relançada volta a aparecer); a tela não ordena por ela.
+   */
+  alterada_na_plataforma?: string | null;
+  /** Quando a linha entrou em guru_ofertas. */
+  adicionada_em?: string | null;
+  /** Preço em reais, quando a plataforma informa. */
+  valor?: number | null;
+  /** Link do checkout (sempre https). */
+  checkout_url?: string | null;
 }
 
 /**
- * Todas as ofertas que já venderam, da que vendeu mais recentemente para a
- * mais antiga.
+ * As ofertas da aba Ofertas: as que já venderam, da que vendeu mais
+ * recentemente para a mais antiga e depois as cadastradas que ainda não
+ * venderam (migração 20261005200000), pela data de criação.
  *
- * Sai das vendas, não de `guru_ofertas`: aquela tabela só se preenche quando um
- * webhook chega, e o histórico foi importado direto para `guru_vendas`.
+ * As vendidas saem das vendas, não de `guru_ofertas`: aquela tabela só se
+ * preenche quando um webhook chega e o histórico foi importado direto para
+ * `guru_vendas`. As sem venda saem de `guru_ofertas`, que agora também recebe
+ * as ofertas buscadas na API do Guru (Edge Function guru-ofertas) e as do
+ * Kirvano adicionadas pelo link do checkout. É isso que deixa o dono escolher o
+ * grupo e o vencimento ANTES de abrir as vendas.
+ *
+ * Com o banco antigo os campos novos não vêm: a linha fica `sem_vendas: false`
+ * e `ativa: true` e a tela se comporta como antes.
  */
 export async function listarOfertasDoCatalogo(): Promise<OfertaDoCatalogo[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -345,6 +380,11 @@ export async function listarOfertasDoCatalogo(): Promise<OfertaDoCatalogo[]> {
       ...o,
       vendas: Number(o.vendas ?? 0),
       vendas_pagas: o.vendas_pagas == null ? null : Number(o.vendas_pagas),
+      sem_vendas: o.sem_vendas === true,
+      vendas_como_item: Number(o.vendas_como_item ?? 0) || 0,
+      ativa: o.ativa == null ? true : !!o.ativa,
+      // numeric do Postgres pode chegar como texto pelo PostgREST.
+      valor: o.valor == null || !Number.isFinite(Number(o.valor)) ? null : Number(o.valor),
     }));
 }
 
@@ -449,6 +489,389 @@ export async function definirOfertasDoGrupo(
   return Number(data ?? 0);
 }
 
+// ── Ofertas antes da primeira venda (Edge Function guru-ofertas) ──────────
+//
+// Pedido do dono (05/10/2026): oferta nova do Guru e do Kirvano aparece em
+// Grupos de acesso, Ofertas ANTES da primeira venda, para ele marcar o grupo e
+// o vencimento antes de abrir as vendas. O Guru tem API de ofertas, então a
+// guru-ofertas busca sozinha de 10 em 10 minutos e o botão "Atualizar ofertas"
+// busca na hora. O Kirvano não tem: o dono cola o link do checkout, a função lê
+// o produto e o preço e a tela grava pela RPC guru_oferta_kirvano_adicionar.
+
+/** Uma oferta que a busca no Guru acabou de trazer para a lista. */
+export interface NovaOferta { oferta_id: string; nome: string | null; produto_nome: string | null }
+
+export interface ResultadoDasOfertas {
+  ok: boolean;
+  // `string & {}`: a função pode ganhar um código novo antes da tela; ele cai
+  // no aviso de erro com a frase que veio, em vez de quebrar.
+  codigo?: 'ocupado' | 'sem_token' | 'guru_recusou' | 'guru_fora' | 'banco_antigo' | 'erro'
+         | 'nao_publicada' | 'sem_conexao' | 'recusado' | (string & Record<never, never>);
+  erro?: string;
+  /**
+   * Nenhum produto ficou de fora por motivo PASSAGEIRO (tempo, erro do Guru,
+   * 429 repetido). Os recusados não contam aqui: veja `produtos_recusados`.
+   */
+  completa?: boolean;
+  /** Dos que ficaram de fora, algum foi pelo prazo da busca. */
+  parou_pelo_tempo?: boolean;
+  /**
+   * Produtos cujas ofertas o Guru recusou mostrar (403, 404 ou 422 só naquele
+   * produto: co-produção, marketplace). Não é falha passageira: a próxima
+   * rodada vai recusar de novo, então não pode virar "a busca parou"
+   * (crítica de 05/10/2026).
+   */
+  produtos_recusados?: number;
+  /** Os que ficaram de fora por motivo passageiro (sem os recusados). */
+  produtos_com_falha?: number;
+  ofertas_novas?: number;
+  novas?: NovaOferta[];
+  ofertas_desativadas?: number;
+  produtos_lidos?: number;
+  ofertas_lidas?: number;
+}
+
+/** As frases de quando a Edge Function nem respondeu como devia. */
+interface FrasesDaFuncao {
+  naoPublicada: string;
+  semConexao: string;
+  recusado: string;
+  comErro: (status: number) => string;
+  semResposta: string;
+}
+
+const FRASES_DA_ATUALIZACAO: FrasesDaFuncao = {
+  naoPublicada: 'A atualização das ofertas ainda não está publicada.',
+  semConexao: 'Sem conexão com a atualização das ofertas.',
+  recusado: 'A atualização das ofertas não aceitou o pedido desta tela.',
+  comErro: (status) => `A atualização das ofertas respondeu com erro (${status}).`,
+  semResposta: 'Não foi possível chamar a atualização das ofertas.',
+};
+
+const FRASES_DA_LEITURA: FrasesDaFuncao = {
+  naoPublicada: 'A leitura do link do Kirvano ainda não está publicada.',
+  semConexao: 'Sem conexão com a leitura do link do Kirvano.',
+  recusado: 'A leitura do link do Kirvano não aceitou o pedido desta tela.',
+  comErro: (status) => `A leitura do link do Kirvano respondeu com erro (${status}).`,
+  semResposta: 'Não foi possível chamar a leitura do link do Kirvano.',
+};
+
+/**
+ * O que dizer quando o `invoke` falhou. O mesmo jeito de `erroDoProcessador` e
+ * de `enviarEmailPara`: 404 é função não publicada, falha de rede é sem
+ * conexão, 401 e 403 são a porta recusando e nos outros status a função manda
+ * a frase no corpo (`erro`), que o `invoke` esconde atrás de um "non-2xx".
+ */
+async function falhaDaFuncao(e: unknown, frases: FrasesDaFuncao): Promise<{ ok: false; codigo: string; erro: string }> {
+  const erro = e as { name?: string; context?: { status?: unknown; json?: () => Promise<unknown> } } | null;
+  const status = typeof erro?.context?.status === 'number' ? erro.context.status : null;
+  if (status === 404) return { ok: false, codigo: 'nao_publicada', erro: frases.naoPublicada };
+  if (erro?.name === 'FunctionsFetchError' || erro?.name === 'FunctionsRelayError' || e instanceof TypeError) {
+    return { ok: false, codigo: 'sem_conexao', erro: frases.semConexao };
+  }
+  if (status === 401 || status === 403) return { ok: false, codigo: 'recusado', erro: frases.recusado };
+  if (status) {
+    let corpo: unknown = null;
+    try {
+      corpo = typeof erro?.context?.json === 'function' ? await erro.context.json() : null;
+    } catch {
+      corpo = null;
+    }
+    const frase = corpo && typeof corpo === 'object' ? (corpo as { erro?: unknown }).erro : null;
+    return {
+      ok: false, codigo: 'erro',
+      erro: typeof frase === 'string' && frase.trim() ? frase.trim() : frases.comErro(status),
+    };
+  }
+  return { ok: false, codigo: 'erro', erro: frases.semResposta };
+}
+
+/** Número que veio da função, ou undefined (nunca NaN na tela). */
+const numeroOuNada = (v: unknown): number | undefined =>
+  v == null || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v);
+
+const textoOuNulo = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+const corpoDaFuncao = (data: unknown): Record<string, unknown> | null =>
+  data && typeof data === 'object' && !Array.isArray(data) ? data as Record<string, unknown> : null;
+
+/**
+ * Busca no Guru as ofertas novas agora (o botão "Atualizar ofertas"). O mesmo
+ * que o agendador faz de 10 em 10 minutos.
+ *
+ * NUNCA lança: o botão só mostra o aviso. Resposta da função com `ok: false`
+ * (Guru recusou o token, outra busca em curso, banco sem a migração) vem com o
+ * código e a frase dela. Qualquer corpo que não diga `ok: true` com todas as
+ * letras não prova que a busca rodou.
+ */
+export async function atualizarOfertas(): Promise<ResultadoDasOfertas> {
+  try {
+    const { data, error } = await supabase.functions.invoke('guru-ofertas', { body: { modo: 'sincronizar' } });
+    if (error) return await falhaDaFuncao(error, FRASES_DA_ATUALIZACAO);
+    const corpo = corpoDaFuncao(data);
+    if (corpo?.ok === true) {
+      const novas = (Array.isArray(corpo.novas) ? corpo.novas : [])
+        .map(corpoDaFuncao)
+        .filter((n): n is Record<string, unknown> => !!n && typeof n.oferta_id === 'string' && !!n.oferta_id)
+        .map((n) => ({
+          oferta_id: String(n.oferta_id), nome: textoOuNulo(n.nome), produto_nome: textoOuNulo(n.produto_nome),
+        }));
+      return {
+        ok: true,
+        completa: typeof corpo.completa === 'boolean' ? corpo.completa : undefined,
+        parou_pelo_tempo: typeof corpo.parou_pelo_tempo === 'boolean' ? corpo.parou_pelo_tempo : undefined,
+        produtos_recusados: numeroOuNada(corpo.produtos_recusados),
+        produtos_com_falha: numeroOuNada(corpo.produtos_com_falha),
+        ofertas_novas: numeroOuNada(corpo.ofertas_novas),
+        novas,
+        ofertas_desativadas: numeroOuNada(corpo.ofertas_desativadas),
+        produtos_lidos: numeroOuNada(corpo.produtos_lidos),
+        ofertas_lidas: numeroOuNada(corpo.ofertas_lidas),
+      };
+    }
+    const frase = textoOuNulo(corpo?.erro);
+    if (corpo?.ok === false && frase) {
+      return { ok: false, codigo: textoOuNulo(corpo.codigo) ?? 'erro', erro: frase };
+    }
+    return { ok: false, codigo: 'erro', erro: 'A atualização das ofertas não confirmou o resultado.' };
+  } catch (e) {
+    return falhaDaFuncao(e, FRASES_DA_ATUALIZACAO);
+  }
+}
+
+/**
+ * A busca deixou de fora produto que a próxima rodada pega: parou pelo tempo
+ * ou teve falha passageira. Produto que o Guru RECUSA (403 só nas ofertas
+ * dele) não conta: ele recusaria sempre e o aviso "continua sozinha" ficaria
+ * na tela para sempre, prometendo o que não vem (crítica de 05/10/2026). A
+ * guru-ofertas já deixa os recusados fora do `completa`, então basta ele.
+ */
+const buscaParouAntesDoFim = (r: ResultadoDasOfertas): boolean => r.completa === false;
+
+/**
+ * O aviso do botão "Atualizar ofertas": o tipo do toast, a frase e, quando há
+ * oferta nova, os nomes. Sempre começa por "Guru": o Kirvano não tem busca, e
+ * "nenhuma oferta nova" leria como "em lugar nenhum".
+ */
+export function avisoDasOfertas(r: ResultadoDasOfertas): {
+  tipo: 'success' | 'warning' | 'info' | 'error'; titulo: string; descricao?: string;
+} {
+  if (!r.ok && r.codigo === 'ocupado') {
+    return { tipo: 'info', titulo: 'As ofertas do Guru já estão sendo atualizadas. Tente de novo em 1 minuto.' };
+  }
+  if (!r.ok) return { tipo: 'error', titulo: r.erro || 'Não foi possível atualizar as ofertas.' };
+
+  const n = r.ofertas_novas ?? 0;
+  let titulo = n === 0 ? 'Guru: nenhuma oferta nova.'
+    : n === 1 ? 'Guru: 1 oferta nova.'
+      : `Guru: ${n.toLocaleString('pt-BR')} ofertas novas.`;
+  const parou = buscaParouAntesDoFim(r);
+  if (parou) titulo += ' A busca parou antes do fim e continua sozinha em alguns minutos.';
+
+  const partes: string[] = [];
+  if (n > 0) {
+    const nomes = (r.novas ?? []).slice(0, 3).map((o) => (o.nome || o.produto_nome || o.oferta_id).replace(/\s+/g, ' ').trim());
+    if (nomes.length) partes.push(`${nomes.join('; ')}${n > 3 ? ` e mais ${(n - 3).toLocaleString('pt-BR')}` : ''}`);
+  }
+  // Os recusados vão na descrição, sem virar aviso amarelo: não há o que o
+  // dono fazer, mas sem a frase ele não saberia por que a oferta daquele
+  // produto não aparece.
+  const recusados = r.produtos_recusados ?? 0;
+  if (recusados > 0) {
+    partes.push(recusados === 1
+      ? 'O Guru não deixou ler as ofertas de 1 produto.'
+      : `O Guru não deixou ler as ofertas de ${recusados.toLocaleString('pt-BR')} produtos.`);
+  }
+  return {
+    tipo: parou ? 'warning' : 'success',
+    titulo,
+    ...(partes.length ? { descricao: partes.join('. ') } : {}),
+  };
+}
+
+/** A oferta principal do link do Kirvano, como a guru-ofertas leu. */
+export interface OfertaKirvanoLida {
+  oferta_uuid: string; oferta_id: string; produto_id: string | null; produto_nome: string | null;
+  valor: number | null; checkout_url: string; ja_existe: boolean; tem_vendas: boolean;
+}
+/** Um order bump da oferta lida (o JSON do checkout lista os uuids deles). */
+export interface OrderBumpKirvano {
+  oferta_uuid: string; oferta_id: string; nome: string | null; produto_id: string | null;
+  produto_nome: string | null; valor: number | null; ja_existe: boolean;
+}
+export interface LeituraKirvano {
+  ok: boolean;
+  codigo?: 'link_invalido' | 'nao_encontrada' | 'nao_publicada' | 'sem_conexao' | 'recusado' | 'erro'
+         | (string & Record<never, never>);
+  erro?: string;
+  /** O produto e o preço vieram do Kirvano. false: o dono escolhe o produto. */
+  lida?: boolean;
+  motivo?: string | null;
+  oferta?: OfertaKirvanoLida;
+  order_bumps?: OrderBumpKirvano[];
+}
+
+const ofertaKirvanoDaResposta = (x: unknown): OfertaKirvanoLida | null => {
+  const o = corpoDaFuncao(x);
+  const uuid = textoOuNulo(o?.oferta_uuid);
+  const id = textoOuNulo(o?.oferta_id);
+  if (!o || !uuid || !id) return null;
+  return {
+    oferta_uuid: uuid, oferta_id: id,
+    produto_id: textoOuNulo(o.produto_id), produto_nome: textoOuNulo(o.produto_nome),
+    valor: numeroOuNada(o.valor) ?? null,
+    checkout_url: textoOuNulo(o.checkout_url) ?? `https://pay.kirvano.com/${uuid}`,
+    ja_existe: o.ja_existe === true, tem_vendas: o.tem_vendas === true,
+  };
+};
+
+const bumpDaResposta = (x: unknown): OrderBumpKirvano | null => {
+  const b = corpoDaFuncao(x);
+  const uuid = textoOuNulo(b?.oferta_uuid);
+  const id = textoOuNulo(b?.oferta_id);
+  if (!b || !uuid || !id) return null;
+  return {
+    oferta_uuid: uuid, oferta_id: id, nome: textoOuNulo(b.nome),
+    produto_id: textoOuNulo(b.produto_id), produto_nome: textoOuNulo(b.produto_nome),
+    valor: numeroOuNada(b.valor) ?? null, ja_existe: b.ja_existe === true,
+  };
+};
+
+/**
+ * Lê o link do checkout do Kirvano na guru-ofertas (modo kirvano_ler): o uuid
+ * da oferta, o produto, o preço e os order bumps. Não grava nada; quem grava é
+ * `adicionarOfertaKirvano`. NUNCA lança.
+ */
+export async function lerOfertaKirvano(link: string): Promise<LeituraKirvano> {
+  try {
+    const { data, error } = await supabase.functions.invoke('guru-ofertas', { body: { modo: 'kirvano_ler', link } });
+    if (error) return await falhaDaFuncao(error, FRASES_DA_LEITURA);
+    const corpo = corpoDaFuncao(data);
+    if (corpo?.ok === true) {
+      const oferta = ofertaKirvanoDaResposta(corpo.oferta);
+      if (oferta) {
+        return {
+          ok: true,
+          lida: corpo.lida === true,
+          motivo: textoOuNulo(corpo.motivo),
+          oferta,
+          order_bumps: (Array.isArray(corpo.order_bumps) ? corpo.order_bumps : [])
+            .map(bumpDaResposta)
+            .filter((b): b is OrderBumpKirvano => !!b),
+        };
+      }
+    } else {
+      const frase = textoOuNulo(corpo?.erro);
+      if (corpo?.ok === false && frase) return { ok: false, codigo: textoOuNulo(corpo.codigo) ?? 'erro', erro: frase };
+    }
+    return { ok: false, codigo: 'erro', erro: 'A leitura do link do Kirvano não confirmou o resultado.' };
+  } catch (e) {
+    return falhaDaFuncao(e, FRASES_DA_LEITURA);
+  }
+}
+
+export interface OfertaKirvanoAdicionada {
+  oferta_id: string; produto_id: string; nome: string; produto_nome: string | null;
+  ja_existia: boolean; tem_vendas: boolean;
+}
+
+/**
+ * Grava a oferta do Kirvano em `guru_ofertas` (RPC guru_oferta_kirvano_adicionar):
+ * `oferta` é o uuid, o link ou `kirvano:<uuid>`; o banco tira o uuid e confere
+ * o produto. Nunca muda grupo, vencimento nem o produto de oferta que já existe.
+ * Lança o erro do banco.
+ */
+export async function adicionarOfertaKirvano(c: {
+  oferta: string; produto_id: string; produto_nome?: string | null; nome?: string | null; valor?: number | null;
+}): Promise<OfertaKirvanoAdicionada> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('guru_oferta_kirvano_adicionar', {
+    p_oferta: c.oferta,
+    p_produto_id: c.produto_id,
+    p_produto_nome: c.produto_nome ?? null,
+    p_nome: c.nome ?? null,
+    p_valor: c.valor ?? null,
+  });
+  if (error) throw error;
+  const d = corpoDaFuncao(data) ?? {};
+  return {
+    oferta_id: String(d.oferta_id ?? ''),
+    produto_id: String(d.produto_id ?? c.produto_id),
+    nome: typeof d.nome === 'string' ? d.nome : '',
+    produto_nome: textoOuNulo(d.produto_nome),
+    ja_existia: d.ja_existia === true,
+    tem_vendas: d.tem_vendas === true,
+  };
+}
+
+/**
+ * Tira da lista a oferta do Kirvano adicionada pelo link e ainda sem venda
+ * (RPC guru_oferta_kirvano_remover; o banco recusa as outras). Lança o erro.
+ */
+export async function removerOfertaKirvano(ofertaId: string): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (cal() as any).rpc('guru_oferta_kirvano_remover', { p_oferta_id: ofertaId });
+  if (error) throw error;
+}
+
+/** Os produtos do Kirvano que o sistema conhece (guru_produtos com id 'kirvano:%'), por nome. Lança. */
+export async function listarProdutosKirvano(): Promise<Array<{ produto_id: string; nome: string }>> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).from('guru_produtos')
+    .select('produto_id, nome').like('produto_id', 'kirvano:%').order('nome');
+  if (error) throw error;
+  return ((data ?? []) as Array<{ produto_id: string; nome: string | null }>)
+    .map((p) => ({ produto_id: p.produto_id, nome: (p.nome ?? '').replace(/\s+/g, ' ').trim() }));
+}
+
+/** Frase do banco com ponto final, para não emendar na frase seguinte. */
+const comPonto = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+
+/**
+ * A frase do erro das RPCs do Kirvano para o toast. PGRST202 é o banco sem a
+ * migração 20261005200000 (o site pode ir antes do banco).
+ */
+export function erroDaOfertaKirvano(e: unknown, acao: 'adicionar' | 'remover'): string {
+  const erro = e as { code?: string; message?: string } | null;
+  if (erro?.code === 'PGRST202') {
+    return acao === 'adicionar'
+      ? 'A adição de ofertas do Kirvano ainda não está disponível: falta aplicar no banco a atualização das ofertas.'
+      : 'A remoção de ofertas do Kirvano ainda não está disponível: falta aplicar no banco a atualização das ofertas.';
+  }
+  const msg = (erro?.message ?? '').trim();
+  return `Não foi possível ${acao} a oferta${msg ? `: ${comPonto(msg)}` : '.'}`;
+}
+
+export interface EstadoDasOfertas {
+  ultima_em: string | null; ultima_completa: boolean | null;
+  ultimo_erro: string | null; ultimo_erro_em: string | null; rodando_desde: string | null;
+}
+
+/**
+ * A linha de guru_ofertas_sincronizacao: quando a busca no Guru rodou por
+ * último e a última falha. null em QUALQUER erro (banco antigo, sem
+ * permissão): o aviso de falha só some, nunca quebra a tela.
+ */
+export async function lerEstadoDasOfertas(): Promise<EstadoDasOfertas | null> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (cal() as any).from('guru_ofertas_sincronizacao')
+      .select('ultima_em, ultima_completa, ultimo_erro, ultimo_erro_em, rodando_desde')
+      .maybeSingle();
+    const d = corpoDaFuncao(data);
+    if (error || !d) return null;
+    return {
+      ultima_em: textoOuNulo(d.ultima_em),
+      ultima_completa: typeof d.ultima_completa === 'boolean' ? d.ultima_completa : null,
+      ultimo_erro: textoOuNulo(d.ultimo_erro),
+      ultimo_erro_em: textoOuNulo(d.ultimo_erro_em),
+      rodando_desde: textoOuNulo(d.rodando_desde),
+    };
+  } catch {
+    return null;
+  }
+}
+
 // ── Vendas paradas de volta à fila ────────────────────────────────────────
 
 export interface ResultadoDoProcessamento {
@@ -536,6 +959,13 @@ export interface FiltroClienteOferta {
   conta?: '' | 'sim' | 'nao';
   /** A plataforma que vendeu. Vazio = as duas. */
   origem?: '' | Origem;
+  /**
+   * O período da COMPRA, em aaaa-mm-dd, pelo dia de Brasília (o banco faz a
+   * conta do fuso). Os dois valem sozinhos: só `de` é "daquele dia em diante"
+   * e só `ate` é "até aquele dia". Vazio = sem limite daquele lado.
+   */
+  de?: string;
+  ate?: string;
 }
 
 export async function listarClientesOfertas(
@@ -556,6 +986,12 @@ export async function listarClientesOfertas(
     // A origem NÃO entra na busca livre: digitar "guru" devolveria a base
     // inteira. Ela tem filtro próprio, no cabeçalho da coluna.
     p_origem: filtro.origem ?? '',
+    // O período só vai quando está escolhido (06/10/2026). Sem período a
+    // chamada é a mesma de antes do filtro, e a lista continua abrindo com o
+    // banco ainda sem p_de e p_ate: o PostgREST recusa nome de parâmetro que a
+    // função não tem, até com valor nulo.
+    ...(filtro.de ? { p_de: filtro.de } : {}),
+    ...(filtro.ate ? { p_ate: filtro.ate } : {}),
   });
   if (error) throw error;
 

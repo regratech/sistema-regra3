@@ -103,7 +103,7 @@ const PRONTOS: { rotulo: string; calcular: () => Periodo }[] = [
 ];
 
 export default function FiltroPeriodo({
-  valor, onChange, className, compacto = true, atalhos = false,
+  valor, onChange, className, compacto = true, atalhos = false, titulo = 'período',
 }: {
   valor: Periodo;
   onChange: (v: Periodo) => void;
@@ -115,6 +115,12 @@ export default function FiltroPeriodo({
    * escolher duas datas para isso seria trabalho a mais todo dia.
    */
   atalhos?: boolean;
+  /**
+   * Qual data o filtro usa, em minúscula, para a dica do botão ("Filtrar por
+   * data da compra"). Serve à tela com mais de uma coluna de data, onde
+   * "período" não diz qual delas. Sem ele, fica "período", como sempre foi.
+   */
+  titulo?: string;
 }) {
   const [aberto, setAberto] = React.useState(false);
   const ligado = !!valor.de;
@@ -145,7 +151,7 @@ export default function FiltroPeriodo({
       <PopoverTrigger asChild>
         <button
           type="button"
-          title={ligado ? `Período: ${rotulo}` : 'Filtrar por período'}
+          title={ligado ? `${titulo.charAt(0).toUpperCase()}${titulo.slice(1)}: ${rotulo}` : `Filtrar por ${titulo}`}
           className={cn(
             'glass-input flex h-10 min-w-0 items-center gap-2 rounded-lg text-sm font-medium text-foreground transition-colors',
             'focus:outline-none focus:ring-2 focus:ring-primary/30',

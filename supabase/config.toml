@@ -59,3 +59,13 @@ verify_jwt = false
 # ligado o gateway recusaria o vigia.
 [functions.whatsapp-instancia]
 verify_jwt = false
+
+# Ofertas antes da primeira venda (Configurações, Grupos de acesso, Ofertas).
+# Quem chama de tempos em tempos é o pg_cron (supabase/agendador/guru-ofertas.sql),
+# sem JWT: a porta é o cabeçalho x-ofertas-secret, conferido contra o Vault
+# pela RPC guru_ofertas_segredo_confere (só service_role), porque o segredo
+# mora só no banco. O botão "Atualizar ofertas" e a leitura do link do Kirvano
+# mandam o JWT do admin, e a própria função confere a conta e o papel de
+# admin. Com verify_jwt ligado o gateway recusaria o agendador.
+[functions.guru-ofertas]
+verify_jwt = false

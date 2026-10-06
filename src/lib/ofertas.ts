@@ -52,6 +52,78 @@ export function vendeuDepoisDoVencimento(
   return new Date(ultimaVendaPaga).getTime() > new Date(fimDoDiaEmSP(vencimento)).getTime();
 }
 
+/**
+ * Até quantos dias depois de criada (ou alterada no Guru) uma oferta sem
+ * vendas ganha o selo "Nova". O banco usa o mesmo número
+ * (calendario.guru_oferta_nova): mudou lá, muda aqui.
+ */
+export const DIAS_DE_OFERTA_NOVA = 30;
+
+/**
+ * A oferta da busca no Guru que nunca vendeu só fica na lista se foi criada ou
+ * alterada lá nos últimos tantos dias (ou se já tem grupo ou vencimento). Quem
+ * corta é o banco (calendario.guru_oferta_recente, migração 20261005200000);
+ * aqui o número só vai para a explicação da tela. Mudou lá, muda aqui.
+ */
+export const DIAS_DE_OFERTA_RECENTE = 60;
+
+/** O pedaço da oferta que diz se ela já vendeu e quando nasceu. */
+interface OrigemDaOferta {
+  sem_vendas?: boolean | null;
+  vendas_como_item?: number | null;
+  fonte?: string | null;
+  ativa?: boolean | null;
+  criada_na_plataforma?: string | null;
+  alterada_na_plataforma?: string | null;
+  adicionada_em?: string | null;
+}
+
+/**
+ * A data que vale para a oferta sem venda (selo "Nova" e "Lançadas por
+ * último"): a mais recente entre a criação e a última alteração na plataforma
+ * (a oferta antiga relançada no Guru conta como nova). Sem nenhuma das duas,
+ * a data em que a linha entrou aqui (Kirvano pelo link, linha nascida de
+ * gravação), MENOS na oferta que veio da busca no Guru: lá a falta da data é
+ * defeito da leitura e cair para a entrada marcaria como nova toda oferta
+ * antiga na primeira busca.
+ *
+ * É a mesma conta do banco (calendario.guru_oferta_nova, migração
+ * 20261005200000), que decide as "ofertas novas" do aviso do botão
+ * Atualizar ofertas: o aviso só nomeia o que a tela marca e põe no topo
+ * (revisão final de 05/10/2026).
+ */
+export function dataDaOferta(o: OrigemDaOferta): string | null {
+  const datas = [o.criada_na_plataforma, o.alterada_na_plataforma]
+    .filter((d): d is string => !!d && Number.isFinite(new Date(d).getTime()));
+  if (datas.length) return datas.reduce((a, b) => (new Date(b).getTime() > new Date(a).getTime() ? b : a));
+  return o.fonte === 'api' ? null : (o.adicionada_em ?? null);
+}
+
+/**
+ * A oferta não vendeu de jeito nenhum: nem venda própria nem como item de
+ * outra compra. A venda como item (order bump do Kirvano) não tem linha em
+ * `guru_vendas` e foi por isso que o bump kirvano:50db6f54, com 2 compradores
+ * parados, aparecia como "sem vendas" e "Nova" (crítica de 05/10/2026).
+ */
+export function semNenhumaVenda(o: OrigemDaOferta): boolean {
+  return o.sem_vendas === true && !(Number(o.vendas_como_item ?? 0) > 0);
+}
+
+/**
+ * Oferta "Nova": sem nenhuma venda, ativa e com a data de `dataDaOferta` há no
+ * máximo DIAS_DE_OFERTA_NOVA dias, contados em dia de Brasília como o resto
+ * deste arquivo. Data no futuro também conta como nova. A desativada no Guru
+ * (que só fica na lista com grupo ou vencimento) não é nova.
+ */
+export function ehOfertaNova(o: OrigemDaOferta, hoje: string): boolean {
+  if (!semNenhumaVenda(o) || o.ativa === false) return false;
+  const data = dataDaOferta(o);
+  if (!data) return false;
+  const dia = diaEmSP(data);
+  if (!dia) return false;
+  return differenceInCalendarDays(parseISO(hoje), parseISO(dia)) <= DIAS_DE_OFERTA_NOVA;
+}
+
 export type OrdemDasOfertas = 'lancamento' | 'ultima_venda' | 'nome' | 'vencimento' | 'grupo';
 
 export interface OpcoesDaOrdem {
@@ -64,34 +136,50 @@ export interface OpcoesDaOrdem {
 /**
  * Ordena a lista de ofertas (sem mexer na original).
  *
- * As plataformas não dizem quando uma oferta foi criada (a API do Guru tem a
- * data de cadastro, mas nunca buscamos; a Kirvano nem tem API de ofertas), então
- * as datas que existem são as das VENDAS. No sentido natural:
- *   lancamento    primeira venda paga, a mais recente primeiro: as ofertas
- *                 lançadas por último no topo
+ * Desde 05/10/2026 a API do Guru dá a data de criação da oferta (buscada pela
+ * Edge Function guru-ofertas, migração 20261005200000); o Kirvano não tem API
+ * de ofertas e a oferta dele adicionada pelo link fica com a data em que
+ * entrou aqui. Nas vendidas, o retrato de quando a oferta começou a valer
+ * continua sendo a primeira venda paga. No sentido natural:
+ *   lancamento    as ofertas NOVAS (ehOfertaNova) no topo, da mais recente para
+ *                 a mais antiga, para o dono escolher o grupo antes de abrir as
+ *                 vendas; depois a primeira venda paga, a mais recente primeiro
+ *                 (as lançadas por último) e a sem venda pela data de
+ *                 `dataDaOferta`
  *   ultima_venda  última venda paga, a mais recente primeiro: o que está vendendo
  *   nome          de A a Z
  *   vencimento    o que vence hoje ou depois, do mais próximo ao mais longe;
  *                 depois as vencidas, da que venceu por último à mais antiga
  *   grupo         pelo nome do grupo, de A a Z
  * Invertida, cada uma vai no sentido contrário (o vencimento, do mais distante
- * ao mais antigo). Em qualquer sentido, quem não tem o dado vai para o fim:
- * sem vencimento, sem grupo. Oferta que nunca teve venda paga cai para a última
- * venda qualquer (boleto expirado, cartão recusado) e, sem nada, vai para o fim.
+ * ao mais antigo) e as novas não têm lugar reservado. Em qualquer sentido,
+ * quem não tem o dado vai para o fim: sem vencimento, sem grupo, sem venda na
+ * ordem da última venda. Oferta que nunca teve venda paga cai para a última
+ * venda qualquer (boleto expirado, cartão recusado), depois para a data de
+ * `dataDaOferta` e, sem nada, vai para o fim. O nome é o que a tela mostra
+ * (o da oferta, senão o do produto, senão o código): a oferta sem nome não
+ * vai para o fim na ordem de A a Z.
  */
 export function ordenarOfertas<T extends {
   primeira_venda_paga?: string | null; ultima_venda_paga?: string | null;
   ultima_venda?: string | null; data_vencimento?: string | null; nome?: string | null;
+  produto_nome?: string | null; oferta_id?: string | null;
   group_id?: string | null;
-}>(lista: T[], ordem: OrdemDasOfertas, hoje: string = hojeEmSP(), opcoes: OpcoesDaOrdem = {}): T[] {
+} & OrigemDaOferta>(lista: T[], ordem: OrdemDasOfertas, hoje: string = hojeEmSP(), opcoes: OpcoesDaOrdem = {}): T[] {
   const { invertida = false, nomeDoGrupo } = opcoes;
   const instante = (iso: string | null | undefined) => (iso ? new Date(iso).getTime() : null);
-  const porNome = (a: T, b: T) => (a.nome ?? '').localeCompare(b.nome ?? '', 'pt-BR');
+  const nomeNaTela = (o: T) => (o.nome || o.produto_nome || o.oferta_id || '').trim();
+  const porNome = (a: T, b: T) => nomeNaTela(a).localeCompare(nomeNaTela(b), 'pt-BR');
+  // As novas vão para o topo só na ordem de lançamento, no sentido natural.
+  const novas = ordem === 'lancamento' && !invertida
+    ? new Set(lista.filter((o) => ehOfertaNova(o, hoje)))
+    : null;
   const chave = (o: T): number | string | null => {
     switch (ordem) {
-      case 'lancamento': return instante(o.primeira_venda_paga) ?? instante(o.ultima_venda);
+      case 'lancamento':
+        return instante(o.primeira_venda_paga) ?? instante(o.ultima_venda) ?? instante(dataDaOferta(o));
       case 'ultima_venda': return instante(o.ultima_venda_paga) ?? instante(o.ultima_venda);
-      case 'nome': return (o.nome ?? '').trim() || null;
+      case 'nome': return nomeNaTela(o) || null;
       case 'vencimento': return o.data_vencimento ?? null;
       case 'grupo': return o.group_id ? (nomeDoGrupo?.(o.group_id) || o.group_id) : null;
     }
@@ -103,6 +191,7 @@ export function ordenarOfertas<T extends {
   const decrescente = (ordem === 'lancamento' || ordem === 'ultima_venda') !== invertida;
 
   return [...lista].sort((a, b) => {
+    if (novas && novas.has(a) !== novas.has(b)) return novas.has(a) ? -1 : 1;
     const ka = chave(a);
     const kb = chave(b);
     if (ka == null && kb == null) return porNome(a, b);

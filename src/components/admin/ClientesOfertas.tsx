@@ -24,6 +24,7 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InfoDica from '@/components/InfoDica';
 import CampoBusca from '@/components/CampoBusca';
+import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import BotaoBuscarVendas from '@/components/admin/BotaoBuscarVendas';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -345,9 +346,23 @@ function PreviaDoEnvio({
   );
 }
 
+/*
+  O dia de Brasília, qualquer que seja o fuso de quem abre (06/10/2026). É o
+  mesmo dia que o filtro de período usa no banco: com o navegador em outro
+  fuso, a compra das 00:30 do dia 6 em Brasília aparecia como dia 5 na coluna
+  Compra e só entrava no filtro do dia 6. Data sem hora (aaaa-mm-dd) não tem
+  fuso e vai como está.
+*/
+const DIA_DE_BRASILIA = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: '2-digit',
+});
 const dia = (iso: string | null) => {
   if (!iso) return '';
-  try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return ''; }
+  try {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return format(parseISO(iso), 'dd/MM/yy');
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : DIA_DE_BRASILIA.format(d);
+  } catch { return ''; }
 };
 
 /**
@@ -558,6 +573,10 @@ export default function ClientesOfertas() {
   // base só, e a pergunta "quem comprou o quê" não muda de acordo com o
   // checkout. Quem precisa separar, separa aqui.
   const [origem, setOrigem] = useState<'' | Origem>('');
+  // O período da COMPRA (pedido do dono em 06/10/2026, "filtro por data
+  // entre"). É a data da coluna Compra, pelo dia de Brasília; quem filtra é o
+  // banco, então o contador e as páginas acompanham.
+  const [periodo, setPeriodo] = useState<Periodo>(PERIODO_VAZIO);
   const [pagina, setPagina] = useState(0);
   const [campo, setCampo] = useState<OrdemClienteOferta>('compra');
   const [asc, setAsc] = useState<boolean | undefined>(undefined);
@@ -674,7 +693,14 @@ export default function ClientesOfertas() {
 
   // A chave do React Query é este objeto inteiro, então o filtro novo já
   // invalida a consulta sozinho.
-  const filtro = { busca, conta, origem };
+  // No calendário, o primeiro clique já filtra aquele dia e o segundo fecha o
+  // período (como no Funil e na Agenda): sem o último dia, o fim é o próprio
+  // primeiro dia. Vazio, nenhum dos dois vai para o banco.
+  const filtro = {
+    busca, conta, origem,
+    de: periodo.de,
+    ate: periodo.de ? periodo.ate || periodo.de : '',
+  };
 
   // O endereço de quem está na confirmação, conferido no navegador. Junto com os
   // motivos da prévia, é o que trava o Enviar: deixou de ser só aviso.
@@ -690,6 +716,11 @@ export default function ClientesOfertas() {
 
   const linhas = data?.linhas ?? [];
   const total = data?.total ?? 0;
+  // Sem dado e sem estar carregando, a consulta falhou: a tela diz isso, em
+  // vez de "nenhuma compra". O caso que mais pesa é o período escolhido com o
+  // banco ainda sem p_de e p_ate (site publicado antes, ou o ROLLBACK rodado
+  // com o site novo no ar): o PostgREST recusa e a lista vinha vazia.
+  const falhou = !isLoading && !data;
   const ultima = Math.max(0, Math.ceil(total / POR_PAGINA) - 1);
 
   const ordenar = (novo: OrdemClienteOferta) => {
@@ -704,13 +735,27 @@ export default function ClientesOfertas() {
           era o primeiro a ser espremido quando faltava espaço, e colado na
           borda direita era o primeiro a ser cortado. */}
       {/* No celular, busca, Origem e o ícone de atualizar dividem a primeira
-          linha (pedido do dono em 15/09/2026) e o contador desce sozinho. */}
+          linha (pedido do dono em 15/09/2026), o período fica com a segunda
+          inteira e o contador desce sozinho. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:flex sm:flex-wrap">
         <CampoBusca
           value={busca}
           onChange={(v) => { setBusca(v); setPagina(0); }}
           placeholder="Buscar por nome, e-mail, telefone, produto ou oferta..."
           className="sm:min-w-[220px] sm:max-w-96 sm:flex-1"
+        />
+        {/* No computador o período vem logo depois da busca, junto dos outros
+            filtros. No celular o `order` o leva para a linha de baixo: sem
+            ele, o período no meio da grade empurrava a Origem e o atualizar
+            para fora da primeira linha. Com o rótulo inteiro (`compacto`
+            desligado), porque lá a linha é só dele. */}
+        <FiltroPeriodo
+          valor={periodo}
+          onChange={(v) => { setPeriodo(v); setPagina(0); }}
+          compacto={false}
+          // A tabela tem duas datas (Compra e Inscrição): a dica diz qual é.
+          titulo="data da compra"
+          className="order-1 col-span-3 sm:order-none sm:w-48 sm:shrink-0"
         />
         {/* O filtro de plataforma fica À VISTA, e não só no cabeçalho da coluna
             Origem: no celular a coluna some e o filtro sumia junto. As opções
@@ -733,19 +778,30 @@ export default function ClientesOfertas() {
           // `ml-auto` empurra para a direita; `shrink-0 whitespace-nowrap`
           // garante que ele não é espremido nem quebrado ao chegar lá — sem os
           // dois, colado na borda, era o primeiro a ser cortado.
-          <span className="col-span-3 shrink-0 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
+          <span className="order-2 col-span-3 shrink-0 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground sm:order-none sm:ml-auto">
             {total.toLocaleString('pt-BR')} {total === 1 ? 'compra aprovada' : 'compras aprovadas'}
           </span>
         )}
       </div>
 
       {isLoading && !linhas.length && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
-      {!isLoading && !linhas.length && (
+      {falhou && (
+        <p className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2.5 text-[13px] text-destructive">
+          Não foi possível carregar as compras.
+        </p>
+      )}
+      {!isLoading && !falhou && !linhas.length && (
         <p className="py-6 text-sm text-muted-foreground">
           {/* A origem entra no teste: filtrar por Kirvano sem venda nenhuma
               dizia "Nenhuma compra aprovada ainda", que é mentira sobre a base
-              inteira. */}
-          {busca || conta || origem ? 'Ninguém com esse filtro.' : 'Nenhuma compra aprovada ainda.'}
+              inteira. O período também: um dia sem venda não é base vazia.
+              Só com o período a frase fala dele; com mais algum filtro junto,
+              pode haver compra no período que o outro filtro tirou. */}
+          {busca || conta || origem
+            ? 'Ninguém com esse filtro.'
+            : periodo.de
+              ? 'Nenhuma compra aprovada neste período.'
+              : 'Nenhuma compra aprovada ainda.'}
         </p>
       )}
 

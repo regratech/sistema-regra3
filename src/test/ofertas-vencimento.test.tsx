@@ -689,7 +689,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     responder(previaPadrao);
     abrir();
     await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
-    const situacao = screen.getByTitle('Filtrar pelo vencimento e pelo grupo');
+    const situacao = screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas');
     fireEvent.keyDown(situacao, { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vencimento' }, ESPERA));
     fireEvent.keyDown(situacao, { key: 'Escape' });
@@ -703,7 +703,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
 
     // Trocar o filtro para "Vencida" solta a lista: a oferta, que agora vence
     // hoje, sai, e a Escalada entra.
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento e pelo grupo'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vencimento' }, ESPERA));
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Vencida' }, ESPERA));
     await waitFor(() => expect(screen.queryByText('Mesas & Receitas (teste)')).not.toBeInTheDocument(), ESPERA);
@@ -779,7 +779,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
   it('filtro de situação: só as vencidas', async () => {
     abrir();
     await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento e pelo grupo'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Vencida' }, ESPERA));
     await waitFor(() => expect(screen.queryByText('Mesas & Receitas (teste)')).not.toBeInTheDocument(), ESPERA);
     expect(screen.getByText('A Escalada pré-venda 01')).toBeInTheDocument();

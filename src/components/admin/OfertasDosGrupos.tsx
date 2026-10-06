@@ -17,14 +17,22 @@
 // cima da tabela: aviso e confirmação flutuam, e a lista fica parada enquanto
 // se edita. A regra e a gravação estão na migração 20260915210000.
 //
-// A lista sai das VENDAS (guru_ofertas_do_catalogo), não de guru_ofertas: das
-// 351 ofertas vendidas, só 5 tinham linha lá. Gravar cria a linha.
+// A lista junta as VENDAS com as ofertas cadastradas que ainda não venderam
+// (guru_ofertas_do_catalogo, migração 20261005200000). Pedido do dono em
+// 05/10/2026: escolher o grupo e o vencimento ANTES de abrir as vendas. As do
+// Guru chegam pela busca na API (Edge Function guru-ofertas, sozinha de tempos
+// em tempos e no botão Atualizar ofertas); as do Kirvano, que não tem API de
+// ofertas, pelo link do checkout (Adicionar oferta do Kirvano). A oferta sem
+// venda criada há pouco ganha o selo "Nova" e vai para o topo. Gravar grupo ou
+// vencimento numa oferta sem venda é a mesma gravação de sempre: a linha já
+// existe em guru_ofertas.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import {
-  AlertTriangle, Ban, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, Clock, Loader2,
+  AlertTriangle, Ban, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, Clock, ExternalLink, Loader2,
+  Plus, Trash2,
 } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
 import CampoData from '@/components/CampoData';
@@ -32,7 +40,10 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import InfoDica from '@/components/InfoDica';
 import Selecao from '@/components/Selecao';
+import BotaoAtualizarOfertas from '@/components/admin/BotaoAtualizarOfertas';
 import GrupoPicker from '@/components/admin/GrupoPicker';
+import OfertaKirvanoDialog from '@/components/admin/OfertaKirvanoDialog';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -40,12 +51,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { cn } from '@/lib/utils';
 import { listarGrupos, type GrupoAcesso } from '@/lib/permissoes';
 import {
-  listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, processarVendasParadas, salvarOferta,
-  type OfertaDoCatalogo, type PreviaDaOferta,
+  erroDaOfertaKirvano, listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, processarVendasParadas,
+  removerOfertaKirvano, salvarOferta, type OfertaDoCatalogo, type PreviaDaOferta,
 } from '@/lib/guru-admin';
 import {
-  DIAS_DE_AVISO, diaEmSP, diaNaTela, diasParaVencer, hojeEmSP, ordenarOfertas, pedeConfirmacao, situacaoDaOferta,
-  vendeuDepoisDoVencimento, type OrdemDasOfertas,
+  DIAS_DE_AVISO, DIAS_DE_OFERTA_NOVA, DIAS_DE_OFERTA_RECENTE, diaEmSP, diaNaTela, diasParaVencer, ehOfertaNova, hojeEmSP, ordenarOfertas,
+  pedeConfirmacao, semNenhumaVenda, situacaoDaOferta, vendeuDepoisDoVencimento, type OrdemDasOfertas,
 } from '@/lib/ofertas';
 
 const POR_PAGINA = 50;
@@ -75,6 +86,8 @@ const diaCurto = (iso: string | null | undefined) => {
   try { return format(parseISO(iso), 'dd/MM/yy'); } catch { return ''; }
 };
 
+const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 /** Frase do banco com ponto final, para não emendar na frase seguinte. */
 const comPonto = (s: string) => (/[.!?]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
 
@@ -92,9 +105,10 @@ interface Ordem {
   invertida: boolean;
 }
 
-// As três ordens do título "Oferta". As datas são as de VENDA: as plataformas
-// não informam quando a oferta foi criada, e a primeira venda paga é o melhor
-// retrato de quando ela começou a valer.
+// As três ordens do título "Oferta". Nas vendidas, as datas são as de VENDA: a
+// primeira venda paga é o melhor retrato de quando a oferta começou a valer.
+// Na sem venda vale a data de criação (Guru) ou de entrada aqui (Kirvano) e a
+// nova vai para o topo em "Lançadas por último" (ordenarOfertas).
 const ORDENS_DA_OFERTA: Array<{ value: OrdemDasOfertas; label: string; rotuloCurto: string }> = [
   { value: 'lancamento', label: 'Lançadas por último', rotuloCurto: 'Lançadas' },
   { value: 'ultima_venda', label: 'Vendidas por último', rotuloCurto: 'Vendidas' },
@@ -177,6 +191,7 @@ const OPCOES_SITUACAO = [
   { value: 'vence_em_breve', label: `Vence em até ${DIAS_DE_AVISO} dias` },
   { value: 'vencida', label: 'Vencida' },
   { value: 'vendeu_depois', label: 'Vendeu depois de vencer' },
+  { value: 'sem_vendas', label: 'Sem vendas' },
 ];
 
 // Colunas do `lg` para cima: oferta, vencimento, dias, grupo e o sinal de
@@ -236,6 +251,10 @@ export default function OfertasDosGrupos() {
    * ou ordem solta a lista.
    */
   const [congelada, setCongelada] = useState<string[] | null>(null);
+  const [kirvanoAberto, setKirvanoAberto] = useState(false);
+  /** A oferta do Kirvano esperando a confirmação para sair da lista. */
+  const [remover, setRemover] = useState<OfertaDoCatalogo | null>(null);
+  const [removendo, setRemovendo] = useState(false);
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -263,6 +282,7 @@ export default function OfertasDosGrupos() {
         const bate = situacao.some((f) =>
           (f === 'sem_grupo' && !o.group_id)
           || (f === 'vendeu_depois' && vendeuDepoisDoVencimento(o.data_vencimento, o.ultima_venda_paga))
+          || (f === 'sem_vendas' && semNenhumaVenda(o))
           || f === s);
         if (!bate) return false;
       }
@@ -484,8 +504,42 @@ export default function OfertasDosGrupos() {
     }
   };
 
+  /**
+   * Tira da lista a oferta do Kirvano adicionada pelo link e ainda sem venda.
+   * O banco confere de novo (só a de fonte 'manual', sem venda e sem direito) e
+   * apaga a linha, com o grupo e o vencimento dela. A caixa fica aberta com
+   * "Removendo…" até o banco responder.
+   */
+  const confirmarRemocao = async () => {
+    const alvo = remover;
+    if (!alvo || removendo) return;
+    const nome = nomeDaOferta(alvo);
+    setRemovendo(true);
+    try {
+      await removerOfertaKirvano(alvo.oferta_id);
+      // A linha sai na hora, sem esperar a lista inteira voltar.
+      qc.setQueryData<OfertaDoCatalogo[]>(CHAVE_CATALOGO, (lista) =>
+        (lista ?? []).filter((x) => x.oferta_id !== alvo.oferta_id));
+      toast.success('Oferta removida.', { description: nome });
+      qc.invalidateQueries({ queryKey: CHAVE_CATALOGO });
+      if (montado.current) setRemover(null);
+    } catch (e) {
+      toast.error(erroDaOfertaKirvano(e, 'remover'), { description: nome });
+    } finally {
+      if (montado.current) setRemovendo(false);
+    }
+  };
+
+  /**
+   * Oferta nova chegou (Atualizar ofertas ou Adicionar oferta do Kirvano):
+   * solta a lista parada durante a edição e volta para a primeira página, onde
+   * a nova fica (no topo de "Lançadas por último"). Sem isso a lista parada
+   * escondia a oferta que o aviso acabava de anunciar.
+   */
+  const soltarLista = () => { setCongelada(null); setPagina(0); };
+
   // Mexer em filtro, busca ou ordem solta a lista parada durante a edição.
-  const filtrar = (set: (v: string[]) => void) => (v: string[]) => { set(v); setPagina(0); setCongelada(null); };
+  const filtrar =(set: (v: string[]) => void) => (v: string[]) => { set(v); setPagina(0); setCongelada(null); };
   const mudarOrdem = (nova: Ordem) => { setOrdem(nova); setPagina(0); setCongelada(null); };
   /** Clique num título: a mesma coluna inverte, outra coluna começa no sentido natural. */
   const ordenarPor = (campo: OrdemDasOfertas) =>
@@ -527,7 +581,7 @@ export default function OfertasDosGrupos() {
           multi
           rotuloTodos="Todas as situações"
           rotuloTodosCurto="Situação"
-          title="Filtrar pelo vencimento e pelo grupo"
+          title="Filtrar pelo vencimento, pelo grupo e pelas vendas"
           className="sm:w-52"
         />
         {/* Só no celular: do lg para cima quem ordena são os títulos das
@@ -544,7 +598,7 @@ export default function OfertasDosGrupos() {
         <span className="col-span-2 flex items-center gap-1.5 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground sm:ml-auto">
           {visiveis.length.toLocaleString('pt-BR')} de {catalogo.length.toLocaleString('pt-BR')} ofertas
           <InfoDica compacto rotulo="Como funciona o vencimento das ofertas">
-            As plataformas não informam data de oferta, então o vencimento é definido aqui. O vencimento vale
+            As plataformas não informam o vencimento da oferta, então ele é definido aqui. O vencimento vale
             para todo mundo que comprou a oferta, não importa quando comprou: o acesso que ela dá vale até o fim
             desse dia e acaba depois dele. Sem vencimento, o acesso não vence. Quem também tem o grupo por prazo manual continua com ele.
             Escolher a data ou o grupo já grava. Quem já tem acesso por essa oferta tem o prazo recalculado
@@ -552,9 +606,38 @@ export default function OfertasDosGrupos() {
             processadas em seguida. Se alguém que tem acesso
             hoje fosse perder o acesso ou ficar com ele mais curto, ou se a data escolhida já passou, o sistema
             mostra quantas pessoas são afetadas e pede confirmação antes. Nenhum e-mail é enviado. Lançadas por último ordena pela primeira venda paga
-            de cada oferta.
+            de cada oferta. Na oferta sem vendas vale a data de criação ou da última alteração no Guru (no Kirvano,
+            a data em que ela foi adicionada).
           </InfoDica>
         </span>
+        {/* No celular, um botão em cada coluna; do sm para cima, na mesma
+            linha, depois do contador. Os dois soltam a lista parada durante a
+            edição: a oferta que acabou de entrar precisa aparecer. */}
+        <BotaoAtualizarOfertas onAtualizou={soltarLista} />
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Button
+            variant="outline" size="sm"
+            onClick={() => setKirvanoAberto(true)}
+            title="Cole o link do checkout do Kirvano para a oferta aparecer aqui antes da primeira venda."
+            aria-label="Adicionar oferta do Kirvano"
+            className="h-10 min-w-0 flex-1 gap-2 sm:flex-none"
+          >
+            <Plus className="h-4 w-4 shrink-0" />
+            <span className="hidden sm:inline">Adicionar oferta do Kirvano</span>
+            <span className="truncate sm:hidden">Oferta do Kirvano</span>
+          </Button>
+          {/* De onde vêm as ofertas fica junto dos dois botões que as trazem;
+              o vencimento fica no contador. O corte das antigas é do banco: a
+              frase só repete o número dele. */}
+          <InfoDica compacto rotulo="Como as ofertas entram na lista">
+            As ofertas do Guru aparecem aqui assim que são criadas, antes da primeira venda: o sistema busca as
+            novas a cada 10 minutos e o botão Atualizar ofertas busca na hora. O Kirvano não tem essa
+            busca: use Adicionar oferta do Kirvano e cole o link do checkout. Oferta sem vendas criada nos
+            últimos {DIAS_DE_OFERTA_NOVA} dias (ou alterada no Guru nesse prazo) fica no topo com o selo Nova.
+            Oferta sem vendas desativada no Guru, ou que não foi criada nem alterada no Guru nos
+            últimos {DIAS_DE_OFERTA_RECENTE} dias, sai da lista, a não ser que já tenha grupo ou vencimento.
+          </InfoDica>
+        </div>
       </div>
 
       {isLoading && <p className="py-6 text-sm text-muted-foreground">Carregando…</p>}
@@ -567,7 +650,7 @@ export default function OfertasDosGrupos() {
       )}
       {!isLoading && !isError && !visiveis.length && (
         <p className="py-6 text-sm text-muted-foreground">
-          {catalogo.length ? 'Nenhuma oferta com esse filtro.' : 'Nenhuma oferta vendida ainda.'}
+          {catalogo.length ? 'Nenhuma oferta com esse filtro.' : 'Nenhuma oferta ainda.'}
         </p>
       )}
 
@@ -615,15 +698,50 @@ export default function OfertasDosGrupos() {
             const pagas = o.vendas_pagas ?? o.vendas;
             const primeira = diaCurto(o.primeira_venda_paga);
             const ultimaVenda = diaCurto(o.ultima_venda_paga);
+            const semVenda = semNenhumaVenda(o);
+            // Sem linha em guru_vendas, mas com compra de outro jeito: quase
+            // sempre vendida como item de outra compra (order bump do Kirvano),
+            // às vezes só um direito ou uma venda parada. Tem comprador
+            // esperando, não é "sem vendas". Só o banco novo manda 0 vendas.
+            const soComoItem = !semVenda && o.vendas === 0;
+            const comoItem = (o.vendas_como_item ?? 0) > 0;
+            const nova = ehOfertaNova(o, hoje);
+            const criada = diaCurto(o.criada_na_plataforma);
+            const adicionada = diaCurto(o.adicionada_em);
             // Plataforma, vendas e quando vendeu: a linha de detalhe, sempre na
             // mesma ordem. O produto, quando é outro nome, fica numa linha dele.
-            const detalhe = [
-              o.origem ? nomeDaOrigem(o.origem) : null,
-              `${pagas.toLocaleString('pt-BR')} ${pagas === 1 ? 'venda paga' : 'vendas pagas'}`,
-              primeira && ultimaVenda
-                ? (primeira === ultimaVenda ? `vendeu em ${primeira}` : `vendeu de ${primeira} a ${ultimaVenda}`)
-                : null,
-            ].filter(Boolean).join(' · ');
+            // Na oferta que ainda não vendeu, no lugar das vendas: quando nasceu,
+            // o preço e se o Guru a desativou (ela só fica na lista desativada
+            // quando já tem grupo ou vencimento).
+            const detalhe = semVenda || soComoItem
+              ? [
+                o.origem ? nomeDaOrigem(o.origem) : null,
+                semVenda ? 'sem vendas' : comoItem ? 'vendida como order bump' : 'com compra recebida',
+                criada ? `criada em ${criada}` : adicionada ? `adicionada em ${adicionada}` : null,
+                o.valor != null ? reais(o.valor) : null,
+                o.ativa === false ? 'desativada no Guru' : null,
+              ].filter(Boolean).join(' · ')
+              : [
+                o.origem ? nomeDaOrigem(o.origem) : null,
+                `${pagas.toLocaleString('pt-BR')} ${pagas === 1 ? 'venda paga' : 'vendas pagas'}`,
+                primeira && ultimaVenda
+                  ? (primeira === ultimaVenda ? `vendeu em ${primeira}` : `vendeu de ${primeira} a ${ultimaVenda}`)
+                  : null,
+              ].filter(Boolean).join(' · ');
+            const checkout = o.checkout_url?.startsWith('https://') ? o.checkout_url : null;
+            // Só a oferta do Kirvano que entrou pelo link e nunca vendeu: as
+            // outras voltariam na próxima busca ou têm comprador.
+            const podeRemover = o.fonte === 'manual' && semVenda;
+            const botaoRemover = (
+              <button type="button" onClick={() => setRemover(o)}
+                aria-label={`Remover ${nome}`} title="Remover esta oferta da lista"
+                className="-m-2 inline-flex h-8 w-8 items-center justify-center rounded text-muted-foreground transition-colors hover:text-destructive focus:outline-none focus:ring-2 focus:ring-primary/30 lg:m-0 lg:h-4 lg:w-4">
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            );
+            // O nome fica SOZINHO no `p[title]`; o selo vai num irmão, na mesma
+            // linha. Sem selo, o nome fica direto no bloco, como sempre foi.
+            const linhaDoNome = <p className={cn('text-[13.5px] font-medium leading-snug text-foreground', nova && 'min-w-0')} title={nome}>{nome}</p>;
             const diasNaTela = faltam == null || faltam < 0 ? '' : faltam === 0 ? 'Hoje' : faltam.toLocaleString('pt-BR');
             const corDosDias = sit === 'vence_em_breve' ? 'font-semibold text-amber-700 dark:text-amber-400' : 'text-foreground';
             const girando = <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" aria-label={`Gravando ${nome}`} />;
@@ -662,15 +780,34 @@ export default function OfertasDosGrupos() {
                     )}
                   </div>
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    <p className="text-[13.5px] font-medium leading-snug text-foreground" title={nome}>{nome}</p>
+                    {nova ? (
+                      <div className="flex flex-wrap items-baseline gap-x-1.5">
+                        {linhaDoNome}
+                        <span title={`Oferta sem vendas criada ou alterada nos últimos ${DIAS_DE_OFERTA_NOVA} dias`}
+                          className="inline-flex rounded bg-petrol/10 px-1.5 py-px text-[10.5px] font-semibold text-petrol">
+                          Nova
+                        </span>
+                      </div>
+                    ) : linhaDoNome}
                     {produto && produto !== nome && (
                       <p className="text-[12px] leading-snug text-muted-foreground">{produto}</p>
                     )}
-                    <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground/80">{detalhe}</p>
+                    <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground/80">
+                      {detalhe}
+                      {checkout && (
+                        <a href={checkout} target="_blank" rel="noopener noreferrer" title="Abrir o checkout"
+                          aria-label={`Abrir o checkout de ${nome}`}
+                          className="ml-1 inline-flex align-middle text-muted-foreground transition-colors hover:text-foreground">
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </p>
                   </div>
-                  {/* No celular o sinal de gravando fica ao lado do nome; do lg
-                      para cima, na última coluna. */}
-                  {ocupada && <span className="lg:hidden">{girando}</span>}
+                  {/* No celular o sinal de gravando (ou a lixeira) fica ao lado
+                      do nome; do lg para cima, na última coluna. */}
+                  {ocupada
+                    ? <span className="lg:hidden">{girando}</span>
+                    : podeRemover && <span className="lg:hidden">{botaoRemover}</span>}
                 </div>
 
                 <div className={campoComRotulo}>
@@ -717,7 +854,7 @@ export default function OfertasDosGrupos() {
                 </div>
 
                 <div className="hidden items-center justify-center lg:flex">
-                  {ocupada && girando}
+                  {ocupada ? girando : podeRemover ? botaoRemover : null}
                 </div>
 
               </div>
@@ -770,6 +907,25 @@ export default function OfertasDosGrupos() {
           />
         )}
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={!!remover}
+        onOpenChange={(aberto) => { if (!aberto && !removendo) setRemover(null); }}
+        title="Remover oferta do Kirvano"
+        description={remover ? nomeDaOferta(remover) : ''}
+        confirmLabel={removendo ? 'Removendo…' : 'Remover'}
+        destrutiva
+        confirmDisabled={removendo}
+        fecharAoConfirmar={false}
+        onConfirm={() => { void confirmarRemocao(); }}
+      >
+        <p className="text-[12.5px] leading-relaxed text-muted-foreground">
+          A oferta sai da lista e o grupo e o vencimento escolhidos para ela são apagados. Se alguém comprar por ela
+          depois, ela volta sozinha.
+        </p>
+      </ConfirmDialog>
+
+      <OfertaKirvanoDialog open={kirvanoAberto} onOpenChange={setKirvanoAberto} onAdicionou={soltarLista} />
     </div>
   );
 }

@@ -836,6 +836,75 @@ forma de fechar as contradições da documentação antes de escrever o parser.
 Não há sandbox: o teste ponta a ponta é compra real de valor mínimo, reembolsada
 em seguida.
 
+## Ofertas antes da venda (05/10/2026)
+
+Pedido do dono: a oferta nova do Guru e do Kirvano aparece em Configurações,
+Grupos de acesso, Ofertas ANTES da primeira venda, para ele escolher o grupo e o
+vencimento antes de abrir as vendas. Até aqui a aba saía só de `guru_vendas`.
+Peças: migração `20261005200000_ofertas_antes_da_venda.sql` (e o ROLLBACK ao
+lado), Edge Function `guru-ofertas`, agendador em
+`supabase/agendador/guru-ofertas.sql` e, na tela, `BotaoAtualizarOfertas` e
+`OfertaKirvanoDialog`.
+
+**Como funciona**
+
+- O catálogo (`guru_ofertas_do_catalogo`) junta as vendas com as linhas de
+  `guru_ofertas` que ainda não venderam. A sem venda aparece se está ativa e, se
+  veio da busca no Guru, foi criada ou alterada lá nos últimos 60 dias. Com grupo
+  ou vencimento ela aparece sempre (o diálogo do grupo depende disso).
+- Guru: a `guru-ofertas` lê `GET /products` e `/products/{id}/offers` (cerca de
+  141 chamadas por rodada, no máximo 240 por minuto, respeitando o 429) e grava
+  pela RPC `guru_ofertas_sincronizar`. Ela só mexe em nome, ativa, datas da
+  plataforma, valor e link do checkout: nunca em grupo, vencimento, dias,
+  prioridade nem no produto de oferta existente. Linha sem grupo não dá acesso a
+  ninguém.
+- A oferta que sumiu da listagem só é desativada com leitura completa, só no
+  produto que veio com pelo menos uma oferta e só se alguma oferta lida casou com
+  venda. Uma leitura completa em que nenhuma oferta casa com venda não grava nada.
+- Kirvano não tem API de ofertas. Em "Adicionar oferta do Kirvano" o dono cola o
+  link `pay.kirvano.com/<uuid>`; a função lê o produto, o preço e os order bumps
+  (o JSON do checkout, com a página pública como plano B) e a tela grava pela RPC
+  `guru_oferta_kirvano_adicionar`. Sem leitura, o dono escolhe um produto do
+  Kirvano que o sistema já conhece; sem produto nada é gravado. Só a oferta que
+  entrou pelo link e nunca vendeu pode ser removida.
+- "Tem venda" (`guru_ofertas_com_venda`) olha `guru_vendas`, os eventos (inclusive
+  `items[].offer`, que é como o order bump do Kirvano chega), `guru_direitos` e as
+  pendências abertas. Por isso o bump `kirvano:50db6f54` aparece como "vendida
+  como order bump" e não como sem vendas.
+- Selo "Nova": sem venda, ativa e criada ou alterada nos últimos 30 dias, em dia
+  de Brasília. É a mesma conta de `guru_oferta_nova`, que decide as "ofertas
+  novas" do aviso do botão Atualizar ofertas: o aviso só nomeia o que a tela marca
+  e põe no topo.
+
+**Agendador.** `cron.schedule('guru-ofertas', '9-59/10 * * * *', ...)`, um POST
+com o cabeçalho `x-ofertas-secret`. A função precisa estar publicada com
+`verify_jwt = false`: o MCP `deploy_edge_function` não lê o `config.toml` e liga o
+`verify_jwt` se ninguém mandar desligar. O botão da tela manda o JWT do admin.
+Uma busca por vez (trava de 3 minutos em `guru_ofertas_sincronizacao`); a última
+falha aparece no triângulo ao lado do botão. O roteiro completo da publicação,
+com o ensaio que não grava nada, está no cabeçalho do arquivo do agendador.
+
+**Segredos.** No Vault: `guru_ofertas_url` (o endereço da função) e
+`guru_ofertas_secret` (aleatório, nasce dentro do bloco B e ninguém precisa ver).
+A função confere o cabeçalho pela RPC `guru_ofertas_segredo_confere`, que só o
+`service_role` executa. Nenhum segredo de ambiente novo: ela usa os que já
+existem (`GURU_API_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`).
+
+**Como desligar.**
+
+| Quero | Faço |
+|---|---|
+| Parar a busca automática | `select cron.unschedule('guru-ofertas');` (bloco E). O botão Atualizar ofertas continua |
+| Tirar os segredos | `delete from vault.secrets where name in ('guru_ofertas_url', 'guru_ofertas_secret');`, só depois de parar o agendador |
+| Desfazer tudo | bloco E, depois o `ROLLBACK-20261005200000_ofertas_antes_da_venda.sql`, depois voltar o site. O ROLLBACK apaga só as linhas da busca ou do link sem grupo, sem vencimento e sem venda; as configuradas ficam e o catálogo antigo as mostra no fim, com 0 vendas |
+
+**Quando a rodada do agendador falha** (resposta em `net._http_response`):
+401 sem o campo `erro` é o gateway (função publicada com `verify_jwt` ligado);
+401 com `{"erro":"Não autorizado."}` é o segredo diferente do Vault; 503 é o
+segredo que falta no Vault; `guru_recusou` é o token do Guru; "não casaram com
+nenhuma venda" quer dizer que os ids da API não batem com os das vendas, e nada
+foi gravado.
+
 ## Problemas comuns
 
 **"Cliente pagou e não recebeu acesso."** Desde 16/09/2026 a aba Plataformas
@@ -868,8 +937,7 @@ disjuntor de volume; backfill dos alunos que já compraram; devolução de e-mai
 abrindo pendência.
 
 **Fase 3 — recorrência e polimento.** Assinaturas completas, **só se a Regra 3
-vender recorrência pelo Guru**; rotina de catálogo (oferta nova aparece em
-Configurações antes da primeira venda); modo senha-do-telefone por produto, se for a decisão do
+vender recorrência pelo Guru**; modo senha-do-telefone por produto, se for a decisão do
 dono; expurgo do payload cru preservando dado de negócio e prova de aceite.
 
 **Fora de escopo por enquanto:** SSO com o Guru (ver decisão 9) e vínculo
