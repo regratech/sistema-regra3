@@ -46,6 +46,8 @@ const ofertaDoGrupo: OfertaDoCatalogo = {
   oferta_id: 'a2b2cbfa-d8a0-481e-b122-642a20eb2f10', nome: 'Mesas & Receitas (teste)',
   produto_id: 'a29ce9f5-5250-45d2-a46b-ad972fe0d81f', produto_nome: 'Mesas & Receitas', vendas: 1,
   ultima_venda: '2026-09-08T17:23:35+00:00', group_id: grupo.id, vendas_pagas: 1,
+  // Com prazo: oferta sem prazo não entra em grupo (07/10/2026), e tem teste próprio.
+  duracao_dias: 30,
 };
 // Vendeu e ainda não tem grupo: é a que o admin escolhe no teste.
 const ofertaNova: OfertaDoCatalogo = {
@@ -192,6 +194,44 @@ describe('diálogo do grupo: salvar grava as ofertas e nada de produto', { timeo
     expect(processarVendasParadas.mock.invocationCallOrder[0])
       .toBeGreaterThan(definirOfertasDoGrupo.mock.invocationCallOrder[0]);
     semNadaDeProduto();
+  });
+
+  it('oferta sem prazo não entra no grupo: avisa com o nome dela e não salva nada', async () => {
+    catalogo = [ofertaDoGrupo, { ...ofertaNova, duracao_dias: null }, ofertaDeFora];
+    abrir(grupo);
+    await waitFor(() => expect(screen.getByTitle(GATILHO)).toHaveTextContent('Mesas & Receitas (teste)'), ESPERA);
+    await escolherOferta('Escola PRO lote 1');
+    expect(await screen.findByText(/Sem prazo: Escola PRO lote 1\. Oferta com grupo precisa de prazo/, {}, ESPERA))
+      .toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
+      'A oferta escolhida está sem prazo. Defina a validade dela em Ofertas antes de ligar ao grupo.'), ESPERA);
+    expect(atualizarGrupo).not.toHaveBeenCalled();
+    expect(definirOfertasDoGrupo).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+
+  it('grupo sem tela nenhuma (o "Nenhum"): a oferta sem prazo entra sem aviso e salva', async () => {
+    catalogo = [ofertaDoGrupo, { ...ofertaNova, duracao_dias: null }, ofertaDeFora];
+    abrir({ ...grupo, name: 'Nenhum', features: [] });
+    await waitFor(() => expect(screen.getByTitle(GATILHO)).toHaveTextContent('Mesas & Receitas (teste)'), ESPERA);
+    await escolherOferta('Escola PRO lote 1');
+    expect(screen.queryByText(/Sem prazo:/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), ESPERA);
+    expect(definirOfertasDoGrupo).toHaveBeenCalledTimes(1);
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('a oferta que já dava o grupo sem prazo (dado antigo) não trava o Salvar', async () => {
+    catalogo = [{ ...ofertaDoGrupo, duracao_dias: null }, ofertaNova, ofertaDeFora];
+    abrir(grupo);
+    await waitFor(() => expect(screen.getByTitle(GATILHO)).toHaveTextContent('Mesas & Receitas (teste)'), ESPERA);
+    expect(screen.queryByText(/Sem prazo:/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false), ESPERA);
+    expect(definirOfertasDoGrupo).toHaveBeenCalledTimes(1);
   });
 
   it('sem oferta nova no grupo: salvar não chama o processador', async () => {

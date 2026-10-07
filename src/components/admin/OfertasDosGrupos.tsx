@@ -42,7 +42,9 @@ import {
 import CampoBusca from '@/components/CampoBusca';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import FiltroDropdown from '@/components/FiltroDropdown';
-import InfoDica from '@/components/InfoDica';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog';
 import Selecao from '@/components/Selecao';
 import BotaoAtualizarOfertas from '@/components/admin/BotaoAtualizarOfertas';
 import GrupoPicker from '@/components/admin/GrupoPicker';
@@ -56,7 +58,7 @@ import {
   removerOfertaKirvano, salvarOferta, type OfertaDoCatalogo, type PreviaDaOferta,
 } from '@/lib/guru-admin';
 import {
-  DIAS_DE_OFERTA_NOVA, compradoresCortados, cortaQuemComprou, diaEmSP, diaNaTela, ehOfertaNova,
+  AVISO_GRUPO_SEM_PRAZO, DIAS_DE_OFERTA_NOVA, compradoresCortados, grupoLiberaAlgo, grupoSemPrazo, cortaQuemComprou, diaEmSP, diaNaTela, ehOfertaNova,
   hojeEmSP, lerDiasDeValidade, ordenarOfertas, pedeConfirmacao, semNenhumaVenda, textoDosDias, ultimoDiaDeAcesso,
   type OrdemDasOfertas,
 } from '@/lib/ofertas';
@@ -172,12 +174,14 @@ function TituloQueOrdena({
  * dígitos; vazio é sem prazo. O Esc desfaz o que foi digitado.
  */
 function CampoDias({
-  valor, onConfirmar, nome, disabled, className,
+  valor, onConfirmar, nome, disabled, faltando, className,
 }: {
   valor: number | null;
   onConfirmar: (dias: number | null) => void;
   nome: string;
   disabled?: boolean;
+  /** Oferta com grupo e sem prazo (dado de antes da regra): o campo fica em vermelho. */
+  faltando?: boolean;
   className?: string;
 }) {
   // O texto só existe enquanto se digita; fora disso o campo mostra o gravado
@@ -211,8 +215,11 @@ function CampoDias({
         // dígitos ("1.000" virava "1.00" e gravava 100 dias). O teto é de
         // lerDiasDeValidade, que avisa e não grava.
         aria-label={`Validade em dias de ${nome}`}
-        title={`Validade de ${nome}, em dias contados da compra`}
-        placeholder="Sem prazo"
+        title={faltando
+          ? 'Esta oferta tem grupo e precisa de prazo: digite a validade em dias'
+          : `Validade de ${nome}, em dias contados da compra`}
+        aria-invalid={faltando || undefined}
+        placeholder={faltando ? 'Falta o prazo' : 'Sem prazo'}
         value={mostrado}
         disabled={disabled}
         onChange={(e) => {
@@ -236,6 +243,7 @@ function CampoDias({
           'glass-input h-9 w-full rounded-lg pl-2 text-right text-[12.5px] font-medium tabular-nums text-foreground',
           'placeholder:font-normal placeholder:text-muted-foreground',
           'focus:outline-none focus:ring-2 focus:ring-primary/30 disabled:cursor-not-allowed disabled:opacity-50',
+          faltando && !mostrado && 'ring-1 ring-destructive/60 placeholder:text-destructive',
           mostrado ? 'pr-10' : 'pr-2',
         )}
       />
@@ -245,6 +253,74 @@ function CampoDias({
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * O prazo pedido ao escolher grupo numa oferta sem prazo (ver grupoSemPrazo).
+ * O campo já abre com o cursor; Enter salva, Esc ou clique fora cancela sem
+ * gravar nada.
+ */
+function PrazoDoGrupoDialog({
+  alvo, hoje, onCancelar, onSalvar,
+}: {
+  alvo: { oferta: string; grupo: string } | null;
+  hoje: string;
+  onCancelar: () => void;
+  onSalvar: (dias: number) => void;
+}) {
+  const [texto, setTexto] = useState('');
+  const campo = useRef<HTMLInputElement>(null);
+  // Cada abertura começa vazia e com o cursor no campo. O foco vai depois de
+  // um tique: o seletor de grupo, ao fechar, devolve o foco ao botão dele.
+  const aberto = !!alvo;
+  useEffect(() => {
+    if (!aberto) return;
+    setTexto('');
+    const t = setTimeout(() => campo.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [aberto]);
+  const lido = lerDiasDeValidade(texto);
+  const salvar = () => { if (lido.dias != null) onSalvar(lido.dias); };
+
+  return (
+    <Dialog open={!!alvo} onOpenChange={(aberto) => { if (!aberto) onCancelar(); }}>
+      <DialogContent className="glass-strong sm:max-w-md"
+        onOpenAutoFocus={(e) => { e.preventDefault(); campo.current?.focus(); }}>
+        <DialogHeader>
+          <TituloComDica dica="Oferta com grupo precisa de prazo. O acesso vale esse número de dias a partir da compra de cada pessoa, contando o dia da compra. Grupo e prazo são salvos juntos.">
+            Prazo para o grupo {alvo?.grupo}
+          </TituloComDica>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{alvo?.oferta}</p>
+        </DialogHeader>
+        <label className="flex items-center gap-2">
+          <input
+            ref={campo}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            aria-label="Validade em dias"
+            placeholder="Ex.: 30"
+            value={texto}
+            onChange={(e) => setTexto(e.target.value.replace(/\D/g, ''))}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } }}
+            className="glass-input h-10 w-28 rounded-lg px-3 text-right text-sm font-medium tabular-nums text-foreground placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          <span className="text-sm text-muted-foreground">dias contados da compra</span>
+        </label>
+        {(lido.erro || lido.dias != null) && (
+          <p className={cn('text-[12.5px] leading-relaxed', lido.erro ? 'text-destructive' : 'text-muted-foreground')}>
+            {lido.erro ?? exemploDeHoje(lido.dias, hoje)}
+          </p>
+        )}
+        <DialogFooter className="flex-row gap-2">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={onCancelar}>Cancelar</Button>
+          <Button className="flex-1 sm:flex-none" disabled={lido.dias == null} onClick={salvar}>
+            Salvar grupo e prazo
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -314,6 +390,12 @@ export default function OfertasDosGrupos() {
   /** A oferta do Kirvano esperando a confirmação para sair da lista. */
   const [remover, setRemover] = useState<OfertaDoCatalogo | null>(null);
   const [removendo, setRemovendo] = useState(false);
+  /**
+   * O grupo escolhido numa oferta sem prazo: espera a validade, que é
+   * obrigatória com grupo (ver grupoSemPrazo). Grupo e prazo gravam juntos;
+   * cancelar não grava nada.
+   */
+  const [pedirPrazo, setPedirPrazo] = useState<{ oferta: OfertaDoCatalogo; groupId: string } | null>(null);
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -329,6 +411,9 @@ export default function OfertasDosGrupos() {
 
   const nomeDoGrupo = (id: string | null) =>
     id ? grupos.find((g) => g.id === id)?.name ?? (grupos.length ? 'grupo removido' : '') : '';
+  /** Oferta num grupo que libera alguma tela e sem prazo; o "Nenhum" (sem telas) não pede prazo. */
+  const faltaPrazo = (campos: { group_id: string | null; duracao_dias: number | null }) =>
+    grupoSemPrazo(campos, (id) => grupoLiberaAlgo(grupos, id));
 
   const filtrada = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -489,6 +574,12 @@ export default function OfertasDosGrupos() {
     const id = o.oferta_id;
     const esperado = camposGravados(o);
     if (iguais(campos, esperado) || ocupadas.current.has(id)) return Promise.resolve();
+    // A rede de baixo: o campo e o seletor já não pedem isso, mas o Desfazer
+    // pode (tirar o prazo que acabou de entrar numa oferta antiga com grupo).
+    if (faltaPrazo(campos)) {
+      toast.error(AVISO_GRUPO_SEM_PRAZO, { description: nomeDaOferta(o) });
+      return Promise.resolve();
+    }
     ocupadas.current.add(id);
     setEmCurso((m) => ({ ...m, [id]: campos }));
     const idsVisiveis = visiveis.map((x) => x.oferta_id);
@@ -840,6 +931,7 @@ export default function OfertasDosGrupos() {
                     onConfirmar={(dias) => { void aplicar(o, { ...camposGravados(o), duracao_dias: dias }); }}
                     nome={nome}
                     disabled={ocupada}
+                    faltando={!ocupada && faltaPrazo(c)}
                     className="min-w-0"
                   />
                 </div>
@@ -849,7 +941,15 @@ export default function OfertasDosGrupos() {
                   <GrupoPicker
                     grupos={grupos}
                     value={c.group_id ?? ''}
-                    onChange={(id) => { void aplicar(o, { ...camposGravados(o), group_id: id || null }); }}
+                    onChange={(id) => {
+                      const campos = { ...camposGravados(o), group_id: id || null };
+                      // Grupo numa oferta sem prazo: o prazo vem antes de gravar.
+                      if (faltaPrazo(campos)) {
+                        setPedirPrazo({ oferta: o, groupId: campos.group_id! });
+                        return;
+                      }
+                      void aplicar(o, campos);
+                    }}
                     placeholder="Sem grupo"
                     rotuloSemGrupo="Sem grupo"
                     ariaLabel={`Grupo de acesso de ${nome}`}
@@ -913,6 +1013,23 @@ export default function OfertasDosGrupos() {
           />
         )}
       </ConfirmDialog>
+
+      {/* Grupo escolhido numa oferta sem prazo: o prazo é obrigatório com
+          grupo, e os dois gravam juntos. */}
+      <PrazoDoGrupoDialog
+        alvo={pedirPrazo && {
+          oferta: nomeDaOferta(pedirPrazo.oferta),
+          grupo: nomeDoGrupo(pedirPrazo.groupId) || 'escolhido',
+        }}
+        hoje={hoje}
+        onCancelar={() => setPedirPrazo(null)}
+        onSalvar={(dias) => {
+          const alvo = pedirPrazo;
+          if (!alvo) return;
+          setPedirPrazo(null);
+          void aplicar(alvo.oferta, { group_id: alvo.groupId, duracao_dias: dias });
+        }}
+      />
 
       <ConfirmDialog
         open={!!remover}

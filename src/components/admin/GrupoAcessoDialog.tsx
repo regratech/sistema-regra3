@@ -131,8 +131,23 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
       return f;
     });
 
+  // Oferta que ENTRA neste grupo sem prazo: com grupo o prazo é obrigatório
+  // (ver grupoSemPrazo). As que já davam este grupo ficam como estão: tirar
+  // delas não é papel deste diálogo, e o vermelho da tabela de Ofertas avisa.
+  // Grupo sem funcionalidade nenhuma (o "Nenhum") não libera tela, então não
+  // há acesso para vencer e o prazo não é pedido.
+  const entramSemPrazo = features.size === 0 ? [] : catalogo.filter(
+    (o) => ofertas.includes(o.oferta_id) && o.duracao_dias == null && o.group_id !== grupo?.id,
+  );
+
   const salvar = async () => {
     if (!name.trim()) { toast.error('Dê um nome ao grupo'); return; }
+    if (entramSemPrazo.length) {
+      toast.error(entramSemPrazo.length === 1
+        ? 'A oferta escolhida está sem prazo. Defina a validade dela em Ofertas antes de ligar ao grupo.'
+        : `${entramSemPrazo.length} ofertas escolhidas estão sem prazo. Defina a validade delas em Ofertas antes de ligar ao grupo.`);
+      return;
+    }
     setSalvando(true);
     try {
       const payload = { name: name.trim(), description: description.trim(), features: [...features] };
@@ -259,6 +274,13 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
                 </p>
               );
             })()}
+            {entramSemPrazo.length > 0 && (
+              <p className="mt-1.5 text-[11.5px] text-destructive [overflow-wrap:anywhere]">
+                {entramSemPrazo.length === 1 ? 'Sem prazo: ' : `${entramSemPrazo.length} sem prazo: `}
+                {entramSemPrazo.map((o) => o.nome || o.produto_nome || o.oferta_id).join('; ')}.
+                {' '}Oferta com grupo precisa de prazo: defina a validade em Ofertas antes.
+              </p>
+            )}
           </div>
 
           {/* O nome vem DEPOIS da oferta de propósito: na prática o grupo É a

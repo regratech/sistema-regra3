@@ -701,7 +701,8 @@ describe('a lista parada solta quando chega oferta nova', { timeout: 30_000 }, (
   };
 
   it('a oferta que a busca no Guru trouxe aparece mesmo com a lista parada', async () => {
-    catalogoDoBanco = [VENDIDA, NOVA_DO_GURU];
+    // Com prazo: oferta com grupo precisa dele (07/10/2026), e o teste é o da lista parada.
+    catalogoDoBanco = [VENDIDA, { ...NOVA_DO_GURU, duracao_dias: '30' }];
     gravarGrupoPeloBanco();
     banco.invoke.mockImplementation(async () => {
       catalogoDoBanco = [...catalogoDoBanco, NOVA_DA_BUSCA];

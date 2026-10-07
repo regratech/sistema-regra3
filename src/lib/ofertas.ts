@@ -82,6 +82,38 @@ export function lerDiasDeValidade(texto: string): { dias: number | null; erro: s
 }
 
 /**
+ * Oferta com grupo precisa de prazo (pedido do dono de 07/10/2026): sem ele o
+ * acesso que a oferta dá nunca vence. Vale para a oferta que ganha grupo e
+ * para a que perde o prazo tendo grupo; tirar o grupo é sempre livre.
+ *
+ * O grupo que não libera tela nenhuma (o "Nenhum", sem funcionalidades) não
+ * precisa de prazo: não há acesso para vencer (o dono, no mesmo dia: "Nenhum,
+ * teoricamente não precisa de prazo"). `liberaAlgo` diz se o grupo libera
+ * alguma tela; sem ela, todo grupo conta como liberando, o lado seguro.
+ */
+export function grupoSemPrazo(
+  campos: { group_id: string | null; duracao_dias: number | null },
+  liberaAlgo: (groupId: string) => boolean = () => true,
+): boolean {
+  return campos.group_id != null && campos.duracao_dias == null && liberaAlgo(campos.group_id);
+}
+
+/**
+ * Se o grupo libera alguma tela: tem ao menos uma funcionalidade. O grupo que
+ * ainda não chegou na lista conta como liberando (pede o prazo, o lado seguro).
+ */
+export function grupoLiberaAlgo(
+  grupos: ReadonlyArray<{ id: string; features?: readonly string[] | null }>,
+  groupId: string,
+): boolean {
+  const grupo = grupos.find((g) => g.id === groupId);
+  return !grupo || (grupo.features?.length ?? 0) > 0;
+}
+
+export const AVISO_GRUPO_SEM_PRAZO =
+  'Oferta com grupo precisa de prazo. Para deixar sem prazo, tire o grupo antes.';
+
+/**
  * A validade nova corta mais gente que a de antes: põe prazo numa oferta que
  * não tinha ou diminui os dias. Aumentar ou tirar o prazo só amplia.
  */
