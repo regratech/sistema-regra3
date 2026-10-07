@@ -7,24 +7,29 @@
 // vários, e o que a pessoa enxerga é a UNIÃO de todos os vigentes. Esta tela
 // mostra essa união explicitamente ("Acesso efetivo"), porque é a pergunta que
 // o admin realmente faz: *o que essa pessoa está vendo hoje?*
+//
+// Acesso de compra (origem 'guru') é só de leitura aqui desde a decisão do dono
+// de 07/10/2026: sem lixeira e sem campo de prazo. Ele muda pelo grupo e pela
+// validade da oferta (Configurações, Grupos de acesso, Ofertas), por reembolso
+// ou pela sincronização. O acesso manual continua livre.
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { toast } from 'sonner';
-import { CalendarClock, History, Plus, ShoppingCart, Trash2, UserCog } from 'lucide-react';
+import { CalendarClock, CalendarDays, History, Plus, ShoppingCart, Trash2, UserCog } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { TituloComDica } from '@/components/InfoDica';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import CampoData from '@/components/CampoData';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import {
   adicionarGrupo, definirDataFim, diaDoVencimento, getHistoricoDoUsuario,
-  removerGrupo, rotuloFuncionalidade, unirFuncionalidades, vinculoVigente,
-  type GrupoAcesso, type Vinculo,
+  ONDE_MUDA_O_ACESSO_DE_COMPRA, removerGrupo, rotuloFuncionalidade, unirFuncionalidades,
+  vinculoDeCompra, vinculoVigente, type GrupoAcesso, type Vinculo,
 } from '@/lib/permissoes';
 
 interface Props {
@@ -38,6 +43,13 @@ interface Props {
 }
 
 const dataCurta = (iso: string) => format(parseISO(iso), "dd/MM/yyyy", { locale: ptBR });
+
+/** O prazo como texto, no dia de Brasília (o mesmo que o CampoData mostraria). */
+const prazoEmTexto = (dataFim: string | null): string => {
+  if (!dataFim) return 'Sem prazo';
+  const [ano, mes, dia] = diaDoVencimento(dataFim).split('-');
+  return `${dia}/${mes}/${ano}`;
+};
 
 export default function GruposDoUsuarioDialog({
   open, onOpenChange, userId, nome, grupos, vinculos, onCriarNovoGrupo,
@@ -82,19 +94,17 @@ export default function GruposDoUsuarioDialog({
     }
   };
 
+  // Só a linha manual chega aqui: a de compra não tem campo de prazo.
+  // Recarrega também no erro: "nada mudou" quer dizer que a lista daqui estava
+  // velha (outro admin tirou a linha), como no "tirar todo o acesso".
   const mudarPrazo = async (v: Vinculo, dia: string) => {
     try {
       await definirDataFim(userId, v.group_id, dia);
-      recarregar();
-      // A linha de compra vira manual ao receber prazo escolhido aqui: dizer,
-      // senão o selo "Compra" some sem explicação.
-      toast.success(dia ? `Vale até ${format(parseISO(dia), 'dd/MM/yyyy')}` : 'Passou a não expirar', {
-        description: v.origem === 'guru'
-          ? 'O prazo passou a ser manual e não segue mais a validade da oferta. Só compras feitas depois desta mudança podem ampliá-lo.'
-          : undefined,
-      });
+      toast.success(dia ? `Vale até ${format(parseISO(dia), 'dd/MM/yyyy')}` : 'Passou a não expirar');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao mudar o prazo');
+    } finally {
+      recarregar();
     }
   };
 
@@ -102,17 +112,18 @@ export default function GruposDoUsuarioDialog({
     if (!removendo) return;
     try {
       await removerGrupo(userId, removendo.group_id);
-      recarregar();
       toast.success('Acesso removido');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao remover o acesso');
     } finally {
+      recarregar();
       setRemovendo(null);
     }
   };
 
   const linhaDeVinculo = (v: Vinculo, vigente: boolean) => {
     const g = porId.get(v.group_id);
+    const deCompra = vinculoDeCompra(v);
     return (
       <div
         key={v.group_id}
@@ -147,23 +158,46 @@ export default function GruposDoUsuarioDialog({
           </span>
         </div>
 
-        <CampoData
-          valor={diaDoVencimento(v.data_fim)}
-          onChange={(dia) => mudarPrazo(v, dia)}
-          title="Vale até"
-          placeholder="Sem prazo"
-          compacto={false}
-          className="w-[150px] shrink-0"
-        />
+        {deCompra ? (
+          <>
+            {/* Compra: o prazo é o da oferta e aparece só como texto, no lugar
+                e na largura do campo, para as linhas continuarem alinhadas. */}
+            <div
+              title={v.data_fim ? `Vale até: ${prazoEmTexto(v.data_fim)}` : 'Sem prazo'}
+              data-prazo-de-compra=""
+              className="flex w-[150px] shrink-0 items-center gap-2 px-3 py-2 text-[13.5px] font-medium text-muted-foreground"
+            >
+              <CalendarDays className="h-4 w-4 shrink-0" />
+              <span className="truncate">{prazoEmTexto(v.data_fim)}</span>
+            </div>
+            {/* O "i" fica no lugar da lixeira, na mesma largura. */}
+            <span className="flex w-7 shrink-0 justify-center">
+              <InfoDica rotulo="Sobre: acesso de compra">
+                {ONDE_MUDA_O_ACESSO_DE_COMPRA} Aqui ele não se tira nem muda de prazo.
+              </InfoDica>
+            </span>
+          </>
+        ) : (
+          <>
+            <CampoData
+              valor={diaDoVencimento(v.data_fim)}
+              onChange={(dia) => mudarPrazo(v, dia)}
+              title="Vale até"
+              placeholder="Sem prazo"
+              compacto={false}
+              className="w-[150px] shrink-0"
+            />
 
-        <button
-          type="button"
-          title={`Remover o acesso ao grupo ${g?.name ?? ''}`}
-          onClick={() => setRemovendo(v)}
-          className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
+            <button
+              type="button"
+              title={`Remover o acesso ao grupo ${g?.name ?? ''}`}
+              onClick={() => setRemovendo(v)}
+              className="shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </>
+        )}
       </div>
     );
   };
@@ -173,7 +207,7 @@ export default function GruposDoUsuarioDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-h-[88vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <TituloComDica dica="Cada oferta comprada libera um grupo e o que a pessoa enxerga é a soma de todos os grupos vigentes. Comprar uma oferta menor nunca tira o que uma maior já liberou. Um grupo com prazo deixa de contar no dia seguinte ao vencimento, sozinho.">
+            <TituloComDica dica="Cada oferta comprada libera um grupo e o que a pessoa enxerga é a soma de todos os grupos vigentes. Comprar uma oferta menor nunca tira o que uma maior já liberou. Um grupo com prazo deixa de contar no dia seguinte ao vencimento, sozinho. O acesso de compra só muda pela oferta: aqui se acrescenta, muda ou tira só o acesso manual.">
               Acessos de {nome}
             </TituloComDica>
           </DialogHeader>

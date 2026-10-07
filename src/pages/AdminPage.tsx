@@ -31,8 +31,9 @@ import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import GruposDoUsuarioDialog from '@/components/admin/GruposDoUsuarioDialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import {
-  adicionarGrupo, listarGrupos, getVinculosDosUsuarios, removerTodosOsGrupos,
-  rotuloFuncionalidade, unirFuncionalidades, vinculoVigente, type Vinculo,
+  adicionarGrupo, listarGrupos, getVinculosDosUsuarios, ONDE_MUDA_O_ACESSO_DE_COMPRA,
+  removerTodosOsGrupos, rotuloFuncionalidade, unirFuncionalidades, vinculoDeCompra,
+  vinculoVigente, type Vinculo,
 } from '@/lib/permissoes';
 import { toast } from 'sonner';
 import { Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
@@ -250,19 +251,30 @@ export default function AdminPage() {
   const [acessosDe, setAcessosDe] = useState<OwnerProfile | null>(null);
   const [revogando, setRevogando] = useState<OwnerProfile | null>(null);
 
-  // Revogar de verdade é APAGAR os vínculos. Antes isto atribuía o grupo
-  // "Nenhum", e com a união isso deixou de tirar qualquer coisa — somar zero
-  // funcionalidades não subtrai nada, e o admin veria "atualizado" com o
-  // cliente continuando com tudo.
+  // A pessoa tem acesso de compra valendo hoje. Ele continua depois do "tirar
+  // todo o acesso": só muda pelo grupo e pela validade da oferta.
+  const temCompraVigente = (userId: string) =>
+    (vinculos[userId] ?? []).some((v) => vinculoDeCompra(v) && vinculoVigente(v));
+  const revogandoTemCompra = revogando ? temCompraVigente(revogando.user_id) : false;
+
+  // Revogar de verdade é APAGAR os vínculos e só os MANUAIS (decisão do dono
+  // de 07/10/2026): o acesso que veio de compra não se tira à mão. Antes isto
+  // atribuía o grupo "Nenhum" e com a união isso deixou de tirar qualquer
+  // coisa: somar zero funcionalidades não subtrai nada e o admin veria
+  // "atualizado" com o cliente continuando com tudo.
   const handleRevogarTudo = async () => {
     if (!revogando) return;
+    const ficaACompra = revogandoTemCompra;
     try {
       await removerTodosOsGrupos(revogando.user_id);
-      qc.invalidateQueries({ queryKey: ['user-access-groups'] });
-      toast.success('Acesso removido');
+      toast.success(ficaACompra ? 'Acesso manual removido' : 'Acesso removido', {
+        description: ficaACompra ? 'O acesso de compra continua, pelo grupo da oferta.' : undefined,
+      });
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao remover o acesso');
     } finally {
+      // Também no erro: "nada mudou" quer dizer que a lista daqui estava velha.
+      qc.invalidateQueries({ queryKey: ['user-access-groups'] });
       setRevogando(null);
     }
   };
@@ -429,6 +441,17 @@ export default function AdminPage() {
                     const nFn = unirFuncionalidades(meus, grupos).size;
                     const proximo = vigentes
                       .map((v) => v.data_fim).filter(Boolean).sort()[0] as string | undefined;
+                    // O "tirar todo o acesso" só alcança o que foi dado à mão.
+                    // Quem só tem acesso de compra vê o botão desligado, com o
+                    // porquê no title.
+                    const compraVigente = vigentes.some(vinculoDeCompra);
+                    const soCompra = vigentes.length > 0 && vigentes.every(vinculoDeCompra);
+                    const nome = label(o.name, o.email);
+                    const tituloDoTirar = soCompra
+                      ? `${nome} só tem acesso de compra. ${ONDE_MUDA_O_ACESSO_DE_COMPRA}`
+                      : compraVigente
+                        ? `Tirar os acessos manuais de ${nome}`
+                        : `Tirar todo o acesso de ${nome}`;
                     // O bloco do grupo de acesso é desenhado uma vez e mora em
                     // DOIS lugares: na coluna própria do `sm` para cima e embaixo
                     // do nome no celular. Com a coluna no celular sobravam uns
@@ -473,9 +496,11 @@ export default function AdminPage() {
                         </button>
                         <button
                           type="button"
-                          title={`Tirar todo o acesso de ${label(o.name, o.email)}`}
+                          title={tituloDoTirar}
+                          aria-label={tituloDoTirar}
+                          disabled={soCompra}
                           onClick={() => setRevogando(o)}
-                          className={`shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive ${
+                          className={`shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground ${
                             vigentes.length === 0 ? 'invisible' : ''
                           }`}
                         >
@@ -686,13 +711,15 @@ export default function AdminPage() {
       <ConfirmDialog
         open={!!revogando}
         onOpenChange={(o) => !o && setRevogando(null)}
-        title="Tirar todo o acesso?"
+        title={revogandoTemCompra ? 'Tirar os acessos manuais?' : 'Tirar todo o acesso?'}
         description={
-          revogando
-            ? `${label(revogando.name, revogando.email)} deixa de ter acesso a qualquer tela. Ao entrar, verá o recado de acesso encerrado e não abre o sistema. A conta e os dados continuam; o histórico guarda o que ela tinha.`
-            : ''
+          !revogando
+            ? ''
+            : revogandoTemCompra
+              ? `${label(revogando.name, revogando.email)} perde os acessos dados à mão. O acesso de compra continua, pelo grupo da oferta.`
+              : `${label(revogando.name, revogando.email)} deixa de ter acesso a qualquer tela. Ao entrar, verá o recado de acesso encerrado e não abre o sistema. A conta e os dados continuam; o histórico guarda o que ela tinha.`
         }
-        confirmLabel="Tirar o acesso"
+        confirmLabel={revogandoTemCompra ? 'Tirar os manuais' : 'Tirar o acesso'}
         destrutiva
         onConfirm={handleRevogarTudo}
       />

@@ -338,7 +338,10 @@ export interface Vinculo {
   /** Instante em que deixa de valer. null = não expira. */
   data_fim: string | null;
   data_inicio: string;
-  /** `manual` = o admin deu; `guru` = veio de compra. */
+  /**
+   * `manual` = o admin deu (livre na tela); `guru` = veio de compra, do Guru ou
+   * da Kirvano (só de leitura na tela, ver vinculoDeCompra).
+   */
   origem: 'manual' | 'guru';
   origem_id: string | null;
 }
@@ -425,45 +428,83 @@ export async function adicionarGrupo(
   if (error) throw error;
 }
 
-/** Tira UM grupo. O histórico guarda que ele existiu. */
+// ── Acesso de compra: só de leitura na tela ───────────────────────────────
+//
+// Decisão do dono de 07/10/2026 ("tira essa regra de retirado à mão e
+// impossibilita isso, tem que ser pelo grupo de acesso"): o vínculo que veio de
+// compra (origem 'guru') não se mexe à mão. Nem apagar, nem mudar o prazo, nem
+// virar manual. Ele só muda pelo grupo e pela validade da oferta (Configurações,
+// Grupos de acesso, Ofertas), por reembolso ou pela sincronização das compras.
+// À mão, só o vínculo manual (a cortesia do admin).
+//
+// Por isso as três funções abaixo filtram `origem = 'manual'` no próprio pedido:
+// a linha de compra nunca entra no delete nem no update, mesmo que alguém chame
+// com o grupo errado. E o pedido devolve as linhas que mudou (`.select()`), para
+// "não achou linha manual" virar erro em vez de um "deu certo" mentiroso.
+
+/** O vínculo veio de compra (Guru ou Kirvano): só de leitura na tela. */
+export const vinculoDeCompra = (v: Pick<Vinculo, 'origem'>): boolean => v.origem === 'guru';
+
+/** Por onde o acesso de compra muda. Vai no "i" da linha e nos recados de erro. */
+export const ONDE_MUDA_O_ACESSO_DE_COMPRA =
+  'Acesso de compra só muda pelo grupo de acesso e pela validade da oferta, em Configurações, Grupos de acesso, Ofertas.';
+
+/** O recado de quando o pedido não acha o acesso manual daquele grupo. */
+export const ERRO_ACESSO_DE_COMPRA =
+  `Nada mudou: este acesso veio de compra ou já não existe. ${ONDE_MUDA_O_ACESSO_DE_COMPRA}`;
+
+/** O recado de quando a pessoa não tem acesso manual nenhum para tirar. */
+export const ERRO_SEM_ACESSO_MANUAL =
+  `Nada mudou: não há acesso dado à mão para tirar. ${ONDE_MUDA_O_ACESSO_DE_COMPRA}`;
+
+/** Tira UM grupo dado à mão. O histórico guarda que ele existiu. */
 export async function removerGrupo(userId: string, groupId: string): Promise<void> {
-  const { error } = await cal()
+  const { data, error } = await cal()
     .from('user_access_groups' as never)
-    .delete().eq('user_id', userId).eq('group_id', groupId);
+    .delete().eq('user_id', userId).eq('group_id', groupId).eq('origem', 'manual')
+    .select('group_id');
   if (error) throw error;
+  if (!data?.length) throw new Error(ERRO_ACESSO_DE_COMPRA);
 }
 
 /**
- * Tira TODOS os grupos — a revogação de verdade.
+ * Tira TODOS os grupos dados à mão. Devolve quantos saíram.
  *
- * Antes isso era feito atribuindo o grupo "Nenhum", e com a união isso deixou
- * de tirar qualquer coisa: somar um grupo de zero funcionalidades não subtrai
- * nada, e o admin veria "atualizado" com o cliente continuando com tudo.
+ * O acesso de compra continua, pelo grupo da oferta: quem só tem acesso de
+ * compra não tem o que tirar aqui e o pedido vira erro.
+ *
+ * Antes a revogação era feita atribuindo o grupo "Nenhum" e com a união isso
+ * deixou de tirar qualquer coisa: somar um grupo de zero funcionalidades não
+ * subtrai nada e o admin veria "atualizado" com o cliente continuando com tudo.
  */
-export async function removerTodosOsGrupos(userId: string): Promise<void> {
-  const { error } = await cal()
-    .from('user_access_groups' as never).delete().eq('user_id', userId);
+export async function removerTodosOsGrupos(userId: string): Promise<number> {
+  const { data, error } = await cal()
+    .from('user_access_groups' as never)
+    .delete().eq('user_id', userId).eq('origem', 'manual')
+    .select('group_id');
   if (error) throw error;
+  if (!data?.length) throw new Error(ERRO_SEM_ACESSO_MANUAL);
+  return data.length;
 }
 
 /**
- * Muda o prazo de um vínculo. `dia` vazio = passa a não expirar.
+ * Muda o prazo de um vínculo manual. `dia` vazio = passa a não expirar.
  *
- * O vínculo passa a ser MANUAL, mesmo o que veio de compra (origem 'guru'):
- * prazo que o admin escolhe é decisão dele, e a sincronização das compras grava
- * a data calculada nas linhas de compra. Sem virar manual, a mudança feita aqui
- * era desfeita no próximo evento da pessoa ou no próximo salvar da oferta
- * (revisão de 15/09/2026). Manual, a compra só consegue ampliar o prazo.
+ * Só a linha manual: a de compra não é tocada e continua seguindo a validade da
+ * oferta. Até 07/10/2026 a linha de compra virava manual ao receber prazo aqui
+ * (revisão de 15/09/2026); isso acabou com a decisão do dono de 07/10/2026.
  */
 export async function definirDataFim(
   userId: string, groupId: string, dia: string,
 ): Promise<void> {
-  const { error } = await cal()
+  const { data, error } = await cal()
     .from('user_access_groups' as never)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    .update({ data_fim: dia ? fimDoDiaEmSP(dia) : null, origem: 'manual', origem_id: null } as any)
-    .eq('user_id', userId).eq('group_id', groupId);
+    .update({ data_fim: dia ? fimDoDiaEmSP(dia) : null } as any)
+    .eq('user_id', userId).eq('group_id', groupId).eq('origem', 'manual')
+    .select('group_id');
   if (error) throw error;
+  if (!data?.length) throw new Error(ERRO_ACESSO_DE_COMPRA);
 }
 
 // ── Histórico (tabela calendario.user_access_log) ─────────────────────────
