@@ -36,7 +36,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import {
-  Ban, ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ExternalLink, Loader2,
+  ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ExternalLink, Loader2,
   Trash2,
 } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
@@ -54,8 +54,8 @@ import {
 import { cn } from '@/lib/utils';
 import { listarGrupos, type GrupoAcesso } from '@/lib/permissoes';
 import {
-  erroDaOfertaKirvano, listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, processarVendasParadas,
-  removerOfertaKirvano, salvarOferta, type OfertaDoCatalogo, type PreviaDaOferta,
+  erroDaOfertaKirvano, listarCompradoresDaPrevia, listarOfertasDoCatalogo, nomeDaOrigem, OPCOES_ORIGEM, processarVendasParadas,
+  removerOfertaKirvano, salvarOferta, type CompradorDaPrevia, type OfertaDoCatalogo, type PreviaDaOferta,
 } from '@/lib/guru-admin';
 import {
   AVISO_GRUPO_SEM_PRAZO, DIAS_DE_OFERTA_NOVA, compradoresCortados, grupoLiberaAlgo, grupoSemPrazo, cortaQuemComprou, diaEmSP, diaNaTela, ehOfertaNova,
@@ -414,6 +414,18 @@ export default function OfertasDosGrupos() {
   /** Oferta num grupo que libera alguma tela e sem prazo; o "Nenhum" (sem telas) não pede prazo. */
   const faltaPrazo = (campos: { group_id: string | null; duracao_dias: number | null }) =>
     grupoSemPrazo(campos, (id) => grupoLiberaAlgo(grupos, id));
+
+  // A lista de quem comprou na confirmação. Fica aqui, e não no miolo dela,
+  // para o Confirmar esperar a lista que o dono pediu para ver antes de decidir
+  // (só a primeira leitura: se ela falhar, o miolo mostra o número e libera).
+  const diasDaConfirmacao = confirmar?.campos.duracao_dias ?? null;
+  const listaDaConfirmacao = useQuery({
+    queryKey: ['oferta-compradores-previa', confirmar?.previa.oferta_id ?? '', diasDaConfirmacao],
+    queryFn: () => listarCompradoresDaPrevia(confirmar!.previa.oferta_id, diasDaConfirmacao),
+    enabled: !!confirmar && confirmar.previa.compradores > 0,
+    staleTime: 0,
+    retry: false,
+  });
 
   const filtrada = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -997,7 +1009,7 @@ export default function OfertasDosGrupos() {
         description={confirmar ? nomeDaOferta(confirmar.oferta) : ''}
         confirmLabel={gravandoConfirmada ? 'Gravando…' : 'Confirmar'}
         destrutiva
-        confirmDisabled={gravandoConfirmada}
+        confirmDisabled={gravandoConfirmada || listaDaConfirmacao.isLoading}
         // A caixa fica aberta com "Gravando…" até a gravação terminar: o
         // recálculo de uma oferta com muitas contas leva alguns segundos.
         fecharAoConfirmar={false}
@@ -1009,7 +1021,10 @@ export default function OfertasDosGrupos() {
             campos={confirmar.campos}
             gravado={camposGravados(confirmar.oferta)}
             nomeDoGrupo={nomeDoGrupo}
-            hoje={hoje}
+            liberaAlgo={!!confirmar.campos.group_id && grupoLiberaAlgo(grupos, confirmar.campos.group_id)}
+            lista={listaDaConfirmacao.data}
+            carregando={listaDaConfirmacao.isLoading}
+            falhou={listaDaConfirmacao.isError}
           />
         )}
       </ConfirmDialog>
@@ -1053,39 +1068,88 @@ export default function OfertasDosGrupos() {
 }
 
 /**
- * O miolo da confirmação: o que muda e para quantas pessoas. Os números vêm do
- * banco (guru_oferta_salvar em modo simulação), nunca da conta da tela.
+ * O miolo da confirmação. Pedido do dono de 07/10/2026: "texto bem menor e, em
+ * vez de texto, a prévia dos clientes que terão acesso e até quando, deixando
+ * as datas dos que passaram em branco". Então: o que muda em uma ou duas
+ * linhas, a lista de quem comprou (data da compra e até quando fica o acesso
+ * pela validade nova) e, só quando houver, uma linha curta para cada efeito.
+ *
+ * A lista vem do banco (guru_oferta_compradores_previa), uma linha por pessoa
+ * como o banco libera, e é lida pela tela de cima para o Confirmar esperar por
+ * ela; se a leitura falhar, fica o número de compradores. Sem grupo, ou com um
+ * grupo que não libera tela nenhuma (o "Nenhum"), ninguém tem acesso pela
+ * oferta: o "Acesso até" fica em branco para todos.
  */
 function PreviaDaMudanca({
-  previa, campos, gravado, nomeDoGrupo, hoje,
+  previa, campos, gravado, nomeDoGrupo, liberaAlgo, lista, carregando, falhou,
 }: {
   previa: PreviaDaOferta;
   campos: CamposDaOferta;
   gravado: CamposDaOferta;
   nomeDoGrupo: (id: string | null) => string;
-  hoje: string;
+  /** O grupo da mudança existe e libera alguma tela. */
+  liberaAlgo: boolean;
+  lista: CompradorDaPrevia[] | undefined;
+  carregando: boolean;
+  falhou: boolean;
 }) {
   const pessoas = (n: number) => (n === 1 ? '1 pessoa' : `${n.toLocaleString('pt-BR')} pessoas`);
   const contas = (n: number) => (n === 1 ? '1 conta' : `${n.toLocaleString('pt-BR')} contas`);
+  const mudaGrupo = campos.group_id !== gravado.group_id;
   const mudancas: string[] = [];
-  if (campos.group_id !== gravado.group_id) {
-    mudancas.push(`Grupo de acesso: ${nomeDoGrupo(gravado.group_id) || 'sem grupo'} para ${nomeDoGrupo(campos.group_id) || 'sem grupo'}.`);
+  if (mudaGrupo) {
+    mudancas.push(`Grupo: ${nomeDoGrupo(gravado.group_id) || 'sem grupo'} para ${nomeDoGrupo(campos.group_id) || 'sem grupo'}`);
   }
   if (campos.duracao_dias !== gravado.duracao_dias) {
-    mudancas.push(`Validade: ${textoDosDias(gravado.duracao_dias)} para ${textoDosDias(campos.duracao_dias)}.`);
+    mudancas.push(`Validade: ${textoDosDias(gravado.duracao_dias)} para ${textoDosDias(campos.duracao_dias)}`);
   }
-  const dias = campos.duracao_dias;
+
   // Vermelho só quando ESTA mudança encurta a validade (ou põe a primeira) e
   // isso deixa sem acesso quem já comprou: a mesma regra de pedeConfirmacao.
-  const cortaCompradores = cortaQuemComprou(previa, gravado.duracao_dias);
-  // Os que esta mudança corta (vermelho) e os que já estavam de fora antes
-  // dela (texto neutro). Sem corte, todos os de prazo acabado já estavam.
-  const cortados = cortaCompradores ? compradoresCortados(previa) : 0;
-  const jaDeFora = previa.compradores_prazo_acabado - cortados;
+  // Com a lista na mão, conta por pessoa quem estava no prazo e sai dele
+  // (vale_antes e não vale); sem ela, o número do banco.
+  const encurta = liberaAlgo && cortaQuemComprou(previa, gravado.duracao_dias);
+  const cortados = !encurta ? 0
+    : lista?.length ? lista.filter((c) => c.vale_antes && !c.vale).length
+      : compradoresCortados(previa);
   const semVinculo = previa.contas_voltam_sem_vinculo ?? 0;
-  // As sem vínculo também entram em contas_voltam (o banco conta as duas): o
-  // verde fica só com as outras, para a mesma conta não aparecer duas vezes.
+  // As sem vínculo também entram em contas_voltam (o banco conta as duas): a
+  // linha verde fica só com as outras, para a mesma conta não aparecer duas vezes.
   const voltam = Math.max(0, previa.contas_voltam - semVinculo);
+  // Trocar de um grupo para outro que libera algo não deixa a conta sem acesso:
+  // ela sai do grupo de antes. Sem grupo (ou com o "Nenhum"), perde o acesso.
+  const trocaDeGrupo = mudaGrupo && liberaAlgo && !!gravado.group_id;
+  const efeitos: Array<{ texto: string; cor: string }> = [];
+  if (!liberaAlgo) {
+    efeitos.push({
+      texto: campos.group_id
+        ? `O grupo ${nomeDoGrupo(campos.group_id)} não libera nenhuma tela: ninguém tem acesso por esta oferta.`
+        : 'Sem grupo, ninguém tem acesso por esta oferta.',
+      cor: 'text-muted-foreground',
+    });
+  }
+  if (cortados > 0) {
+    efeitos.push({ texto: `${pessoas(cortados)} ${cortados === 1 ? 'fica' : 'ficam'} sem acesso: o prazo já acabou.`, cor: 'text-destructive' });
+  }
+  const perdem = previa.contas_perdem_agora;
+  if (perdem > 0) {
+    efeitos.push(trocaDeGrupo
+      ? { texto: `${contas(perdem)} ${perdem === 1 ? 'sai' : 'saem'} do grupo ${nomeDoGrupo(gravado.group_id)} agora.`, cor: 'text-warning' }
+      : { texto: `${contas(perdem)} ${perdem === 1 ? 'perde' : 'perdem'} o acesso agora.`, cor: 'text-destructive' });
+  }
+  if (previa.contas_encurtam > 0) {
+    efeitos.push({ texto: `${contas(previa.contas_encurtam)} ${previa.contas_encurtam === 1 ? 'passa' : 'passam'} a vencer mais cedo.`, cor: 'text-warning' });
+  }
+  if (semVinculo > 0) {
+    efeitos.push({ texto: `${contas(semVinculo)} sem o grupo hoje ${semVinculo === 1 ? 'volta' : 'voltam'} a ter acesso.`, cor: 'text-warning' });
+  }
+  if (voltam > 0) {
+    efeitos.push({ texto: `${contas(voltam)} ${voltam === 1 ? 'volta' : 'voltam'} a ter acesso.`, cor: 'text-success' });
+  }
+
+  /** "Acesso até" de uma pessoa: em branco fora do prazo ou sem acesso pela oferta. */
+  const acessoAte = (c: CompradorDaPrevia) =>
+    (!liberaAlgo || !c.vale ? '' : c.fim ? diaNaTela(diaEmSP(c.fim)) : 'Sem prazo');
 
   return (
     <div className="space-y-3 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
@@ -1093,70 +1157,57 @@ function PreviaDaMudanca({
         {mudancas.map((m) => <li key={m}>{m}</li>)}
       </ul>
 
-      {cortaCompradores && dias != null && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/[0.06] px-3 py-2.5 text-[12.5px] text-destructive">
-          <p className="flex items-center gap-1.5 font-semibold">
-            <Ban className="h-4 w-4 shrink-0" />
-            O prazo de quem comprou há mais tempo já acabou
-          </p>
-          <p className="mt-1">
-            {pessoas(cortados)} que {cortados === 1 ? 'comprou' : 'compraram'} esta
-            oferta {cortados === 1 ? 'passa' : 'passam'} a ficar sem acesso por ela: o prazo de {textoDosDias(dias)} contado
-            da compra já acabou.
-            {previa.contas_perdem_agora > 0 && ` ${contas(previa.contas_perdem_agora)} ${previa.contas_perdem_agora === 1 ? 'perde' : 'perdem'} o acesso agora.`}
-          </p>
+      {previa.compradores === 0 ? (
+        <p className="text-[12.5px] text-muted-foreground">Ninguém comprou esta oferta ainda.</p>
+      ) : carregando ? (
+        <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando quem comprou…
+        </p>
+      ) : falhou || !lista?.length ? (
+        <p className="text-[12.5px] text-muted-foreground">
+          {pessoas(previa.compradores)} {previa.compradores === 1 ? 'comprou' : 'compraram'} esta oferta.
+        </p>
+      ) : (
+        <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
+          {/* table-fixed: com a largura automática o nome ou o e-mail longo
+              esticava a coluna e empurrava as datas para fora no celular. */}
+          <table className="w-full table-fixed text-[12.5px]" aria-label="Quem comprou e até quando tem acesso">
+            <colgroup>
+              <col />
+              <col className="w-[5.75rem]" />
+              <col className="w-[5.75rem]" />
+            </colgroup>
+            <thead className="sticky top-0 bg-muted/90 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+              <tr>
+                <th className="px-2.5 py-1.5 text-left">Cliente</th>
+                <th className="px-2.5 py-1.5 text-right">Compra</th>
+                <th className="px-2.5 py-1.5 text-right">Acesso até</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {lista.map((c) => (
+                <tr key={c.chave} className={liberaAlgo && c.vale ? 'text-foreground' : 'text-muted-foreground'}>
+                  <td className="min-w-0 px-2.5 py-1.5" title={[c.nome, c.email].filter(Boolean).join(' · ')}>
+                    <span className="block truncate font-medium">{c.nome || c.email || 'Sem nome'}</span>
+                    {c.nome && c.email && <span className="block truncate text-[11px] text-muted-foreground">{c.email}</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+                    {c.compra_em ? diaNaTela(diaEmSP(c.compra_em)) : ''}
+                  </td>
+                  {/* Quem já passou do prazo fica em branco, a pedido do dono. */}
+                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">{acessoAte(c)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      <div className="space-y-1 text-[12.5px] text-muted-foreground">
-        <p>
-          {previa.compradores === 0
-            ? 'Ninguém comprou esta oferta com pagamento confirmado.'
-            : `${pessoas(previa.compradores)} ${previa.compradores === 1 ? 'comprou' : 'compraram'} esta oferta com pagamento confirmado.`}
-        </p>
-        {dias != null ? (
-          <p>
-            O acesso de quem comprou vale {textoDosDias(dias)} a partir da compra, contando o dia da
-            compra. {exemploDeHoje(dias, hoje)}
-          </p>
-        ) : (
-          <p>Sem validade, o acesso não vence.</p>
-        )}
-        {dias != null && jaDeFora > 0 && (
-          <p>
-            {pessoas(jaDeFora)} que {jaDeFora === 1 ? 'comprou' : 'compraram'} esta oferta já {jaDeFora === 1 ? 'está' : 'estão'} com
-            o prazo acabado e {jaDeFora === 1 ? 'continua' : 'continuam'} sem acesso por ela.
-          </p>
-        )}
-        {previa.contas_perdem_agora > 0 && !cortaCompradores && (
-          <p className="font-medium text-warning">
-            {contas(previa.contas_perdem_agora)} {previa.contas_perdem_agora === 1 ? 'perde' : 'perdem'} agora o grupo que esta oferta dava.
-          </p>
-        )}
-        {previa.contas_encurtam > 0 && (
-          <p className="font-medium text-warning">
-            {contas(previa.contas_encurtam)} {previa.contas_encurtam === 1 ? 'passa' : 'passam'} a ter o acesso encerrado mais cedo
-            {previa.primeiro_corte_em ? `, a primeira em ${diaNaTela(diaEmSP(previa.primeiro_corte_em))}` : ''}.
-          </p>
-        )}
-        {voltam > 0 && (
-          <p className="font-medium text-success">
-            {contas(voltam)} {voltam === 1 ? 'volta' : 'voltam'} a ter acesso por esta oferta.
-          </p>
-        )}
-        {semVinculo > 0 && (
-          <p className="font-medium text-warning">
-            {contas(semVinculo)} que {semVinculo === 1 ? 'comprou' : 'compraram'} esta oferta e hoje {semVinculo === 1 ? 'está' : 'estão'} sem
-            o grupo {semVinculo === 1 ? 'volta' : 'voltam'} a ter acesso. Se alguém tirou o grupo à mão, esta mudança devolve.
-          </p>
-        )}
-        <p>
-          {previa.contas_com_acesso_hoje === 0
-            ? 'Hoje nenhuma conta tem acesso por esta oferta. A regra vale para quem for liberado depois.'
-            : `${contas(previa.contas_com_acesso_hoje)} ${previa.contas_com_acesso_hoje === 1 ? 'tem' : 'têm'} acesso por esta oferta hoje e ${previa.contas_com_acesso_hoje === 1 ? 'terá' : 'terão'} o prazo recalculado.`}
-        </p>
-        <p>Nenhum e-mail é enviado.</p>
-      </div>
+      {efeitos.length > 0 && (
+        <ul className="space-y-0.5 text-[12.5px] font-medium">
+          {efeitos.map((e) => <li key={e.texto} className={e.cor}>{e.texto}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

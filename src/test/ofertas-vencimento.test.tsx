@@ -18,7 +18,7 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
-import type { OfertaDoCatalogo, PreviaDaOferta, ResultadoDoProcessamento } from '@/lib/guru-admin';
+import type { CompradorDaPrevia, OfertaDoCatalogo, PreviaDaOferta, ResultadoDoProcessamento } from '@/lib/guru-admin';
 import type { GrupoAcesso } from '@/lib/permissoes';
 
 // O cliente de mentira só responde o que as funções de verdade de guru-admin
@@ -67,12 +67,15 @@ const ESCALADA = 'A Escalada pré-venda 01';
 let catalogo: OfertaDoCatalogo[] = [base, comPrazo];
 const salvarOferta = vi.fn<(id: string, campos: unknown, simular?: boolean) => Promise<PreviaDaOferta>>();
 const processarVendasParadas = vi.fn<() => Promise<ResultadoDoProcessamento>>();
+/** A lista de quem comprou na confirmação (guru_oferta_compradores_previa). */
+const listarCompradoresDaPrevia = vi.fn<(id: string, dias: number | null) => Promise<CompradorDaPrevia[]>>();
 
 vi.mock('@/lib/guru-admin', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/guru-admin')>()),
   listarOfertasDoCatalogo: vi.fn(async () => catalogo),
   salvarOferta: (id: string, campos: unknown, simular?: boolean) => salvarOferta(id, campos, simular),
   processarVendasParadas: () => processarVendasParadas(),
+  listarCompradoresDaPrevia: (id: string, dias: number | null) => listarCompradoresDaPrevia(id, dias),
 }));
 vi.mock('@/lib/permissoes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissoes')>()),
@@ -429,6 +432,8 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     salvarOferta.mockReset();
     processarVendasParadas.mockReset();
     processarVendasParadas.mockResolvedValue({ ok: true });
+    listarCompradoresDaPrevia.mockReset();
+    listarCompradoresDaPrevia.mockResolvedValue([]);
     toast.success.mockReset();
     toast.error.mockReset();
     toast.warning.mockReset();
@@ -759,21 +764,32 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       compradores: 23, compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: 3,
       contas_com_acesso_hoje: 0, contas_perdem_agora: 0,
     });
+    // Ana comprou em 05/10 (7 dias: até 11/10). Bia comprou em 15/09: pelos 30
+    // dias de agora ainda vale, pelos 7 não (ESTA mudança a corta). Caio já
+    // estava de fora pelos 30. Os dois últimos ficam em branco.
+    listarCompradoresDaPrevia.mockResolvedValue([
+      { chave: 'ana@exemplo.com', nome: 'Ana Souza', email: 'ana@exemplo.com', compra_em: '2026-10-05T15:00:00Z', fim: '2026-10-12T02:59:59.999Z', vale: true, vale_antes: true },
+      { chave: 'bia@exemplo.com', nome: null, email: 'bia@exemplo.com', compra_em: '2026-09-15T12:00:00Z', fim: '2026-09-22T02:59:59.999Z', vale: false, vale_antes: true },
+      { chave: 'caio@exemplo.com', nome: 'Caio', email: 'caio@exemplo.com', compra_em: '2026-08-01T12:00:00Z', fim: '2026-08-08T02:59:59.999Z', vale: false, vale_antes: false },
+    ]);
     abrir();
     await digitarDias(ESCALADA, '7');
 
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    const alerta = within(dialogo).getByRole('alert');
-    expect(alerta).toHaveTextContent('O prazo de quem comprou há mais tempo já acabou');
-    // No vermelho só os que ESTA mudança corta; os que já estavam, no texto neutro.
-    expect(alerta).toHaveTextContent('7 pessoas que compraram esta oferta passam a ficar sem acesso por ela: o prazo de 7 dias contado da compra já acabou.');
-    expect(within(dialogo).getByText('3 pessoas que compraram esta oferta já estão com o prazo acabado e continuam sem acesso por ela.'))
-      .toBeInTheDocument();
-    expect(within(dialogo).getByText('Validade: 30 dias para 7 dias.')).toBeInTheDocument();
-    expect(within(dialogo).getByText(
-      `O acesso de quem comprou vale 7 dias a partir da compra, contando o dia da compra. Quem comprar hoje tem acesso até ${ateHoje(7)}.`,
-    )).toBeInTheDocument();
-    expect(within(dialogo).getByText('Hoje nenhuma conta tem acesso por esta oferta. A regra vale para quem for liberado depois.')).toBeInTheDocument();
+    expect(within(dialogo).getByText('Validade: 30 dias para 7 dias')).toBeInTheDocument();
+    // A lista pedida ao banco com a validade nova, em vez do texto de antes.
+    expect(listarCompradoresDaPrevia).toHaveBeenCalledWith(comPrazo.oferta_id, 7);
+    const tabela = await within(dialogo).findByRole('table', { name: 'Quem comprou e até quando tem acesso' }, ESPERA);
+    const celulas = within(tabela).getAllByRole('row').slice(1).map((l) => within(l).getAllByRole('cell').map((c) => c.textContent));
+    expect(celulas).toEqual([
+      ['Ana Souzaana@exemplo.com', '05/10/2026', '11/10/2026'],
+      ['bia@exemplo.com', '15/09/2026', ''],
+      ['Caiocaio@exemplo.com', '01/08/2026', ''],
+    ]);
+    // No vermelho só quem ESTA mudança corta, contado pela lista (a Bia); o
+    // Caio já estava de fora. Sem a lista seria o número do banco (10 - 3).
+    expect(within(dialogo).getByText('1 pessoa fica sem acesso: o prazo já acabou.')).toHaveClass('text-destructive');
+    expect(within(dialogo).queryByText(/contando o dia da compra|Nenhum e-mail|nenhuma conta tem acesso/)).not.toBeInTheDocument();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
     // Enquanto espera a decisão, o campo mostra o novo e fica travado.
     expect(campoDias(ESCALADA, true)).toHaveValue('7');
@@ -785,16 +801,83 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
   });
 
-  it('a primeira validade numa oferta sem prazo também pede confirmação quando corta quem comprou', async () => {
+  it('a primeira validade numa oferta antiga com grupo e sem prazo também pede confirmação quando corta quem comprou', async () => {
+    catalogo = [{ ...base, group_id: grupo.id }, comPrazo];
     responder({ ...previaPadrao, compradores: 4, compradores_prazo_acabado: 1, contas_perdem_agora: 1, contas_com_acesso_hoje: 1 });
     abrir();
     await digitarDias(MESAS, '30');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).getByRole('alert')).toHaveTextContent(
-      '1 pessoa que comprou esta oferta passa a ficar sem acesso por ela: o prazo de 30 dias contado da compra já acabou. 1 conta perde o acesso agora.');
-    expect(within(dialogo).getByText('Validade: sem prazo para 30 dias.')).toBeInTheDocument();
-    // A perda de agora já está no vermelho: não repete embaixo.
-    expect(within(dialogo).queryByText(/perde agora o grupo/)).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('1 pessoa fica sem acesso: o prazo já acabou.')).toHaveClass('text-destructive');
+    expect(within(dialogo).getByText('1 conta perde o acesso agora.')).toHaveClass('text-destructive');
+    expect(within(dialogo).getByText('Validade: sem prazo para 30 dias')).toBeInTheDocument();
+  });
+
+  it('sem grupo ninguém tem acesso: a coluna fica em branco e uma linha curta diz por quê', async () => {
+    catalogo = [mesasComPrazo, comPrazo];
+    responder({ ...previaPadrao, group_id: null, contas_com_acesso_hoje: 1, contas_perdem_agora: 1, compradores: 1 });
+    listarCompradoresDaPrevia.mockResolvedValue([
+      { chave: 'ana@exemplo.com', nome: 'Ana Souza', email: null, compra_em: '2026-10-05T15:00:00Z', fim: '2026-12-03T02:59:59.999Z', vale: true, vale_antes: true },
+    ]);
+    abrir();
+    await digitarDias(MESAS, '30');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    const tabela = await within(dialogo).findByRole('table', {}, ESPERA);
+    expect(within(within(tabela).getAllByRole('row')[1]).getAllByRole('cell').map((c) => c.textContent))
+      .toEqual(['Ana Souza', '05/10/2026', '']);
+    expect(within(dialogo).getByText('Sem grupo, ninguém tem acesso por esta oferta.')).toBeInTheDocument();
+    // Sem grupo não há prazo a cortar: nada de "fica sem acesso pelo prazo".
+    expect(within(dialogo).queryByText(/sem acesso: o prazo já acabou/)).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('1 conta perde o acesso agora.')).toHaveClass('text-destructive');
+  });
+
+  it('trocar de um grupo para outro: quem tinha acesso sai do grupo de antes, em âmbar, e a coluna mostra as datas', async () => {
+    const outro: GrupoAcesso = { ...grupo, id: 'g-outro', slug: 'outro', name: 'Calendário teste', sort_order: 3 };
+    gruposDaLista = [grupo, outro];
+    responder({ ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: outro.id, contas_com_acesso_hoje: 1, contas_perdem_agora: 1 });
+    listarCompradoresDaPrevia.mockResolvedValue([
+      { chave: 'ana@exemplo.com', nome: 'Ana Souza', email: null, compra_em: '2026-10-05T15:00:00Z', fim: '2026-11-04T02:59:59.999Z', vale: true, vale_antes: true },
+    ]);
+    abrir();
+    await escolherGrupo(ESCALADA, 'Calendário teste');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).getByText('Grupo: Organização 2026 para Calendário teste')).toBeInTheDocument();
+    expect(within(dialogo).getByText('1 conta sai do grupo Organização 2026 agora.')).toHaveClass('text-warning');
+    expect(within(dialogo).queryByText(/perde o acesso agora/)).not.toBeInTheDocument();
+    const tabela = await within(dialogo).findByRole('table', {}, ESPERA);
+    expect(within(within(tabela).getAllByRole('row')[1]).getAllByRole('cell').map((c) => c.textContent))
+      .toEqual(['Ana Souza', '05/10/2026', '03/11/2026']);
+  });
+
+  it('o Confirmar espera a lista carregar; leitura que falha fica no número e libera; ninguém comprou', async () => {
+    catalogo = [mesasComPrazo, comPrazo];
+    responder({ ...previaPadrao, contas_com_acesso_hoje: 1, contas_perdem_agora: 1, compradores: 2 });
+    let soltar: (l: CompradorDaPrevia[]) => void = () => {};
+    listarCompradoresDaPrevia.mockImplementation(() => new Promise((ok) => { soltar = ok; }));
+    abrir();
+    await digitarDias(MESAS, '');
+    let dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(listarCompradoresDaPrevia).toHaveBeenCalledWith(base.oferta_id, null);
+    expect(within(dialogo).getByText('Carregando quem comprou…')).toBeInTheDocument();
+    expect(within(dialogo).getByRole('button', { name: 'Confirmar' })).toBeDisabled();
+    act(() => { soltar([{ chave: 'ana@exemplo.com', nome: 'Ana Souza', email: null, compra_em: '2026-10-05T15:00:00Z', fim: null, vale: true, vale_antes: true }]); });
+    await within(dialogo).findByRole('table', {}, ESPERA);
+    expect(within(dialogo).getByRole('button', { name: 'Confirmar' })).not.toBeDisabled();
+    fireEvent.click(within(dialogo).getByRole('button', { name: /Cancelar/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+
+    listarCompradoresDaPrevia.mockRejectedValue(new Error('rede'));
+    await digitarDias(MESAS, '');
+    dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(await within(dialogo).findByText('2 pessoas compraram esta oferta.', {}, ESPERA)).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByRole('button', { name: /Cancelar/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+
+    listarCompradoresDaPrevia.mockClear();
+    responder({ ...previaPadrao, contas_com_acesso_hoje: 1, contas_perdem_agora: 1, compradores: 0 });
+    await digitarDias(MESAS, '');
+    dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).getByText('Ninguém comprou esta oferta ainda.')).toBeInTheDocument();
+    expect(listarCompradoresDaPrevia).not.toHaveBeenCalled();
   });
 
   it('aumentar a validade não pede confirmação, mesmo com compradores que continuam de fora', async () => {
@@ -817,10 +900,10 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     await escolherGrupo(ESCALADA, 'Sem grupo');
 
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).getByText('Grupo de acesso: Organização 2026 para sem grupo.')).toBeInTheDocument();
-    expect(within(dialogo).getByText('2 contas perdem agora o grupo que esta oferta dava.')).toBeInTheDocument();
-    expect(within(dialogo).getByText('2 contas têm acesso por esta oferta hoje e terão o prazo recalculado.')).toBeInTheDocument();
-    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('Grupo: Organização 2026 para sem grupo')).toBeInTheDocument();
+    expect(within(dialogo).getByText('2 contas perdem o acesso agora.')).toBeInTheDocument();
+    // A validade não muda: ninguém fica de fora pelo prazo.
+    expect(within(dialogo).queryByText(/sem acesso: o prazo já acabou/)).not.toBeInTheDocument();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
     // Com a confirmação aberta, o resto da tela fica escondido para leitor de
     // tela, daí o `hidden`. A linha não aceita outra mudança.
@@ -843,11 +926,9 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     // A conta sem vínculo também está em contas_voltam: aparece uma vez só, no
     // aviso dela, e não de novo no verde.
-    expect(within(dialogo).queryByText('1 conta volta a ter acesso por esta oferta.')).not.toBeInTheDocument();
-    expect(within(dialogo).getByText(
-      '1 conta que comprou esta oferta e hoje está sem o grupo volta a ter acesso. Se alguém tirou o grupo à mão, esta mudança devolve.',
-    )).toBeInTheDocument();
-    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialogo).queryByText('1 conta volta a ter acesso.')).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('1 conta sem o grupo hoje volta a ter acesso.')).toHaveClass('text-warning');
+    expect(within(dialogo).queryByText(/sem acesso: o prazo já acabou/)).not.toBeInTheDocument();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
@@ -862,8 +943,8 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     abrir();
     await digitarDias(ESCALADA, '60');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).getByText('2 contas voltam a ter acesso por esta oferta.')).toBeInTheDocument();
-    expect(within(dialogo).getByText(/^1 conta que comprou esta oferta e hoje está sem o grupo volta a ter acesso\./)).toBeInTheDocument();
+    expect(within(dialogo).getByText('2 contas voltam a ter acesso.')).toHaveClass('text-success');
+    expect(within(dialogo).getByText('1 conta sem o grupo hoje volta a ter acesso.')).toBeInTheDocument();
   });
 
   it('cancelar a confirmação não grava e a linha volta ao que estava', async () => {
@@ -873,9 +954,8 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     await escolherGrupo(MESAS, 'Organização 2026');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     // Encurta e volta: diz as duas coisas.
-    expect(within(dialogo).getByText('2 contas passam a ter o acesso encerrado mais cedo, a primeira em 30/11/2026.')).toBeInTheDocument();
-    expect(within(dialogo).getByText('1 conta volta a ter acesso por esta oferta.')).toBeInTheDocument();
-    expect(within(dialogo).getByText(/O acesso de quem comprou vale 60 dias a partir da compra/)).toBeInTheDocument();
+    expect(within(dialogo).getByText('2 contas passam a vencer mais cedo.')).toHaveClass('text-warning');
+    expect(within(dialogo).getByText('1 conta volta a ter acesso.')).toBeInTheDocument();
     const combo = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}`, hidden: true });
     expect(combo).toHaveTextContent('Organização 2026');
 
@@ -891,7 +971,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     abrir();
     await digitarDias(ESCALADA, '10');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).getByText(/3 contas passam a ter o acesso encerrado mais cedo/)).toBeInTheDocument();
+    expect(within(dialogo).getByText('3 contas passam a vencer mais cedo.')).toBeInTheDocument();
     fireEvent.click(within(dialogo).getByRole('button', { name: /Cancelar/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
     expect(campoDias(ESCALADA)).toHaveValue('30');
@@ -978,12 +1058,11 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     abrir();
     await escolherGrupo(ESCALADA, 'Sem grupo');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
-    expect(within(dialogo).getByText('20 pessoas que compraram esta oferta já estão com o prazo acabado e continuam sem acesso por ela.'))
-      .toBeInTheDocument();
-    expect(within(dialogo).getByText(
-      `O acesso de quem comprou vale 30 dias a partir da compra, contando o dia da compra. Quem comprar hoje tem acesso até ${ateHoje(30)}.`,
-    )).toBeInTheDocument();
+    // Os 20 de prazo acabado já estavam de fora: nada em vermelho por eles.
+    expect(within(dialogo).queryByText(/sem acesso: o prazo já acabou/)).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('3 contas perdem o acesso agora.')).toBeInTheDocument();
+    // A lista vazia (dublê) cai no número de compradores.
+    expect(within(dialogo).getByText('23 pessoas compraram esta oferta.')).toBeInTheDocument();
   });
 
   it('prévia indisponível (banco sem a migração): nada grava, avisa e a linha volta', async () => {

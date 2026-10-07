@@ -523,6 +523,51 @@ export async function salvarOferta(
   };
 }
 
+/** Uma pessoa (pelo e-mail) na prévia da mudança de uma oferta. */
+export interface CompradorDaPrevia {
+  /** O e-mail normalizado da pessoa; sem e-mail, o id do comprador. */
+  chave: string;
+  nome: string | null;
+  email: string | null;
+  /** A compra paga mais recente desta oferta (confirmação, senão pedido). */
+  compra_em: string | null;
+  /** Até quando vale pela validade pedida; null é sem prazo. */
+  fim: string | null;
+  /** Ainda dentro do prazo (ou sem prazo). Fora dele a tela deixa a data em branco. */
+  vale: boolean;
+  /** Dentro do prazo pela validade gravada agora. vale_antes e não vale = ESTA mudança corta. */
+  vale_antes: boolean;
+}
+
+/**
+ * Quem comprou a oferta e até quando cada um fica com acesso pela validade
+ * `dias` (null: sem prazo), contada da compra de cada um. Uma linha por
+ * pessoa (e-mail), como o banco libera; direito retirado à mão não vale (RPC
+ * guru_oferta_compradores_previa, migrações 20261007150000 e 20261007160000).
+ * O grupo não entra: sem grupo ninguém tem acesso, e quem decide isso é a
+ * tela. Só lê.
+ */
+export async function listarCompradoresDaPrevia(
+  ofertaId: string,
+  dias: number | null,
+): Promise<CompradorDaPrevia[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (cal() as any).rpc('guru_oferta_compradores_previa', {
+    p_oferta_id: ofertaId,
+    p_duracao_dias: dias,
+  });
+  if (error) throw error;
+  return ((data ?? []) as Array<Record<string, unknown>>).map((l, i) => ({
+    chave: String(l.chave ?? l.comprador_id ?? i),
+    nome: (l.nome as string | null) ?? null,
+    email: (l.email as string | null) ?? null,
+    compra_em: (l.compra_em as string | null) ?? null,
+    fim: (l.fim as string | null) ?? null,
+    vale: l.vale !== false,
+    vale_antes: l.vale_antes !== false,
+  }));
+}
+
 /**
  * Define, de uma vez, quais ofertas dão este grupo. É SUBSTITUIÇÃO: o que saiu
  * da lista perde o vínculo.
