@@ -1312,3 +1312,58 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     expect(screen.getByText(MESAS)).toBeInTheDocument();
   });
 });
+
+describe('"Ver quem tem acesso" na linha da oferta', { timeout: 20_000 }, () => {
+  beforeEach(() => {
+    catalogo = [base, comPrazo];
+    gruposDaLista = [grupo];
+    listarCompradoresDaPrevia.mockReset();
+    listarCompradoresDaPrevia.mockResolvedValue([
+      { chave: 'ana@exemplo.com', nome: 'Ana Souza', email: 'ana@exemplo.com', compra_em: '2026-10-05T15:00:00Z', fim: '2026-11-04T02:59:59.999Z', vale: true, vale_antes: true },
+      { chave: 'bia@exemplo.com', nome: null, email: 'bia@exemplo.com', compra_em: '2026-08-01T12:00:00Z', fim: '2026-08-31T02:59:59.999Z', vale: false, vale_antes: false },
+    ]);
+  });
+
+  const celulas = (tabela: HTMLElement) =>
+    within(tabela).getAllByRole('row').slice(1).map((l) => within(l).getAllByRole('cell').map((c) => c.textContent));
+
+  it('abre a lista com a validade e o grupo gravados: quem tem acesso e até quando, em branco para quem passou', async () => {
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: `Ver quem tem acesso por ${ESCALADA}` }, ESPERA));
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(listarCompradoresDaPrevia).toHaveBeenCalledWith(comPrazo.oferta_id, 30);
+    expect(within(dialogo).getByText('Quem tem acesso')).toBeInTheDocument();
+    expect(within(dialogo).getByText(ESCALADA)).toBeInTheDocument();
+    expect(within(dialogo).getByText('Organização 2026, 30 dias contados da compra')).toBeInTheDocument();
+    expect(await within(dialogo).findByText('1 pessoa com acesso hoje, 1 sem acesso.', {}, ESPERA)).toBeInTheDocument();
+    expect(celulas(within(dialogo).getByRole('table'))).toEqual([
+      ['Ana Souzaana@exemplo.com', '05/10/2026', '03/11/2026'],
+      ['bia@exemplo.com', '01/08/2026', ''],
+    ]);
+    // Só lê: nada é gravado.
+    expect(salvarOferta).not.toHaveBeenCalled();
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Fechar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+  });
+
+  it('oferta sem grupo: ninguém tem acesso e a coluna fica em branco para todos', async () => {
+    abrir();
+    fireEvent.click(await screen.findByRole('button', { name: `Ver quem tem acesso por ${MESAS}` }, ESPERA));
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(listarCompradoresDaPrevia).toHaveBeenCalledWith(base.oferta_id, null);
+    expect(within(dialogo).queryByText(/sem prazo/)).not.toBeInTheDocument();
+    expect(await within(dialogo).findByText('Sem grupo, ninguém tem acesso por esta oferta.', {}, ESPERA)).toBeInTheDocument();
+    expect(celulas(within(dialogo).getByRole('table')).map((l) => l[2])).toEqual(['', '']);
+  });
+
+  it('oferta sem venda paga não tem o botão; leitura que falha avisa', async () => {
+    catalogo = [{ ...base, vendas: 0, vendas_pagas: 0 }, comPrazo];
+    listarCompradoresDaPrevia.mockRejectedValue(new Error('rede'));
+    abrir();
+    await screen.findByText(ESCALADA, {}, ESPERA);
+    expect(screen.queryByRole('button', { name: `Ver quem tem acesso por ${MESAS}` })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: `Ver quem tem acesso por ${ESCALADA}` }));
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(await within(dialogo).findByText('Não foi possível carregar a lista. Tente de novo.', {}, ESPERA)).toBeInTheDocument();
+  });
+});

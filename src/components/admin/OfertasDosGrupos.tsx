@@ -37,7 +37,7 @@ import { format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, ChevronUp, ExternalLink, Loader2,
-  Trash2,
+  Trash2, Users,
 } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -396,6 +396,8 @@ export default function OfertasDosGrupos() {
    * cancelar não grava nada.
    */
   const [pedirPrazo, setPedirPrazo] = useState<{ oferta: OfertaDoCatalogo; groupId: string } | null>(null);
+  /** A oferta do "Ver quem tem acesso" aberto. */
+  const [verAcesso, setVerAcesso] = useState<OfertaDoCatalogo | null>(null);
   const montado = useRef(true);
   useEffect(() => {
     montado.current = true;
@@ -920,6 +922,13 @@ export default function OfertasDosGrupos() {
                     )}
                     <p className="mt-0.5 text-[11.5px] leading-snug text-muted-foreground/80">
                       {detalhe}
+                      {pagas > 0 && (
+                        <button type="button" onClick={() => setVerAcesso(o)}
+                          aria-label={`Ver quem tem acesso por ${nome}`}
+                          className="ml-1.5 inline-flex items-center gap-1 align-middle font-medium text-primary transition-colors hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30">
+                          <Users className="h-3 w-3" /> Ver quem tem acesso
+                        </button>
+                      )}
                       {checkout && (
                         <a href={checkout} target="_blank" rel="noopener noreferrer" title="Abrir o checkout"
                           aria-label={`Abrir o checkout de ${nome}`}
@@ -1028,6 +1037,8 @@ export default function OfertasDosGrupos() {
           />
         )}
       </ConfirmDialog>
+
+      <QuemTemAcessoDialog oferta={verAcesso} grupos={grupos} onFechar={() => setVerAcesso(null)} />
 
       {/* Grupo escolhido numa oferta sem prazo: o prazo é obrigatório com
           grupo, e os dois gravam juntos. */}
@@ -1147,10 +1158,6 @@ function PreviaDaMudanca({
     efeitos.push({ texto: `${contas(voltam)} ${voltam === 1 ? 'volta' : 'voltam'} a ter acesso.`, cor: 'text-success' });
   }
 
-  /** "Acesso até" de uma pessoa: em branco fora do prazo ou sem acesso pela oferta. */
-  const acessoAte = (c: CompradorDaPrevia) =>
-    (!liberaAlgo || !c.vale ? '' : c.fim ? diaNaTela(diaEmSP(c.fim)) : 'Sem prazo');
-
   return (
     <div className="space-y-4 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <ul className="space-y-0.5 text-foreground">
@@ -1168,42 +1175,7 @@ function PreviaDaMudanca({
           {pessoas(previa.compradores)} {previa.compradores === 1 ? 'comprou' : 'compraram'} esta oferta.
         </p>
       ) : (
-        <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
-          {/* table-fixed: com a largura automática o nome ou o e-mail longo
-              esticava a coluna e empurrava as datas para fora no celular. As
-              datas têm largura fixa para o cabeçalho caber numa linha só. */}
-          <table className="w-full table-fixed text-[12.5px]" aria-label="Quem comprou e até quando tem acesso">
-            <colgroup>
-              <col />
-              <col className="w-[5.5rem] sm:w-[6.5rem]" />
-              <col className="w-[5.5rem] sm:w-[6.5rem]" />
-            </colgroup>
-            <thead className="sticky top-0 z-10 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-              <tr>
-                <th className="whitespace-nowrap px-3 py-2 text-left font-semibold">Cliente</th>
-                <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Compra</th>
-                <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Acesso até</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {lista.map((c) => (
-                <tr key={c.chave} className={liberaAlgo && c.vale ? 'text-foreground' : 'text-muted-foreground'}>
-                  <td className="min-w-0 px-3 py-2.5 align-middle" title={[c.nome, c.email].filter(Boolean).join(' · ')}>
-                    <span className="block truncate font-medium leading-snug">{c.nome || c.email || 'Sem nome'}</span>
-                    {c.nome && c.email && (
-                      <span className="mt-0.5 block truncate text-[11.5px] leading-snug text-muted-foreground">{c.email}</span>
-                    )}
-                  </td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">
-                    {c.compra_em ? diaNaTela(diaEmSP(c.compra_em)) : ''}
-                  </td>
-                  {/* Quem já passou do prazo fica em branco, a pedido do dono. */}
-                  <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">{acessoAte(c)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <TabelaDeCompradores lista={lista} liberaAlgo={liberaAlgo} />
       )}
 
       {efeitos.length > 0 && (
@@ -1214,3 +1186,127 @@ function PreviaDaMudanca({
     </div>
   );
 }
+
+/**
+ * A lista de quem comprou uma oferta: o nome (e o e-mail), a data da compra e
+ * até quando fica o acesso. Em branco para quem já passou do prazo e para todo
+ * mundo quando a oferta não libera nada (sem grupo ou com o "Nenhum"), a pedido
+ * do dono (07/10/2026). Usada na confirmação da mudança e no "Ver quem tem
+ * acesso" da linha.
+ */
+function TabelaDeCompradores({ lista, liberaAlgo }: { lista: CompradorDaPrevia[]; liberaAlgo: boolean }) {
+  /** "Acesso até" de uma pessoa: em branco fora do prazo ou sem acesso pela oferta. */
+  const acessoAte = (c: CompradorDaPrevia) =>
+    (!liberaAlgo || !c.vale ? '' : c.fim ? diaNaTela(diaEmSP(c.fim)) : 'Sem prazo');
+  return (
+    <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
+      {/* table-fixed: com a largura automática o nome ou o e-mail longo
+          esticava a coluna e empurrava as datas para fora no celular. As
+          datas têm largura fixa para o cabeçalho caber numa linha só. */}
+      <table className="w-full table-fixed text-[12.5px]" aria-label="Quem comprou e até quando tem acesso">
+        <colgroup>
+          <col />
+          <col className="w-[5.5rem] sm:w-[6.5rem]" />
+          <col className="w-[5.5rem] sm:w-[6.5rem]" />
+        </colgroup>
+        <thead className="sticky top-0 z-10 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <tr>
+            <th className="whitespace-nowrap px-3 py-2 text-left font-semibold">Cliente</th>
+            <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Compra</th>
+            <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Acesso até</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-border">
+          {lista.map((c) => (
+            <tr key={c.chave} className={liberaAlgo && c.vale ? 'text-foreground' : 'text-muted-foreground'}>
+              <td className="min-w-0 px-3 py-2.5 align-middle" title={[c.nome, c.email].filter(Boolean).join(' · ')}>
+                <span className="block truncate font-medium leading-snug">{c.nome || c.email || 'Sem nome'}</span>
+                {c.nome && c.email && (
+                  <span className="mt-0.5 block truncate text-[11.5px] leading-snug text-muted-foreground">{c.email}</span>
+                )}
+              </td>
+              <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">
+                {c.compra_em ? diaNaTela(diaEmSP(c.compra_em)) : ''}
+              </td>
+              {/* Quem já passou do prazo fica em branco, a pedido do dono. */}
+              <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">{acessoAte(c)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/**
+ * "Ver quem tem acesso" de uma oferta (pedido do dono de 07/10/2026): a lista
+ * de quem comprou com a validade e o grupo GRAVADOS agora, a mesma da
+ * confirmação (guru_oferta_compradores_previa, uma linha por pessoa, direito
+ * retirado não vale). Em cima, quantos têm acesso hoje e quantos já passaram do
+ * prazo. Só lê.
+ */
+function QuemTemAcessoDialog({
+  oferta, grupos, onFechar,
+}: {
+  oferta: OfertaDoCatalogo | null;
+  grupos: GrupoAcesso[];
+  onFechar: () => void;
+}) {
+  const dias = oferta?.duracao_dias ?? null;
+  const { data: lista, isLoading, isError } = useQuery({
+    queryKey: ['oferta-compradores-previa', oferta?.oferta_id ?? '', dias],
+    queryFn: () => listarCompradoresDaPrevia(oferta!.oferta_id, dias),
+    enabled: !!oferta,
+    staleTime: 0,
+    retry: false,
+  });
+  const grupo = oferta?.group_id ? grupos.find((g) => g.id === oferta.group_id) : undefined;
+  const liberaAlgo = !!oferta?.group_id && grupoLiberaAlgo(grupos, oferta.group_id);
+  const comAcesso = liberaAlgo ? (lista ?? []).filter((c) => c.vale).length : 0;
+  const semAcesso = (lista ?? []).length - comAcesso;
+  const pessoas = (n: number) => (n === 1 ? '1 pessoa' : `${n.toLocaleString('pt-BR')} pessoas`);
+  const resumo = !liberaAlgo
+    ? (oferta?.group_id
+      ? `O grupo ${grupo?.name ?? 'desta oferta'} não libera nenhuma tela: ninguém tem acesso por esta oferta.`
+      : 'Sem grupo, ninguém tem acesso por esta oferta.')
+    : [
+      `${pessoas(comAcesso)} com acesso hoje`,
+      semAcesso > 0 ? `${semAcesso.toLocaleString('pt-BR')} sem acesso` : null,
+    ].filter(Boolean).join(', ') + '.';
+
+  return (
+    <Dialog open={!!oferta} onOpenChange={(aberto) => { if (!aberto) onFechar(); }}>
+      <DialogContent className="glass-strong sm:max-w-md">
+        <DialogHeader>
+          <TituloComDica dica="Quem comprou esta oferta com pagamento confirmado, uma linha por pessoa. O acesso vale a validade da oferta contada da compra de cada um; em branco, o prazo já acabou ou o acesso foi revogado por reembolso.">
+            Quem tem acesso
+          </TituloComDica>
+          <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">{oferta ? nomeDaOferta(oferta) : ''}</p>
+        </DialogHeader>
+        <div className="space-y-3 text-[13px] leading-relaxed">
+          {/* Sem grupo, a linha do resumo já diz tudo. */}
+          {oferta?.group_id && (
+            <p className="text-foreground">
+              {grupo?.name ?? 'Grupo removido'}, {textoDosDias(dias)}{dias != null ? ' contados da compra' : ''}
+            </p>
+          )}
+          {isLoading ? (
+            <p className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Carregando quem comprou…
+            </p>
+          ) : isError ? (
+            <p className="text-[12.5px] text-destructive">Não foi possível carregar a lista. Tente de novo.</p>
+          ) : !lista?.length ? (
+            <p className="text-[12.5px] text-muted-foreground">Ninguém comprou esta oferta com pagamento confirmado.</p>
+          ) : (
+            <>
+              <p className={cn('text-[12.5px] font-medium', liberaAlgo ? 'text-foreground' : 'text-muted-foreground')}>{resumo}</p>
+              <TabelaDeCompradores lista={lista} liberaAlgo={liberaAlgo} />
+            </>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
