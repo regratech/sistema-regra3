@@ -103,9 +103,13 @@ export default function ThArrastavel({
     );
   }
 
+  // A mesma seta do cabeçalho só clicável: sem ela o admin não via que a
+  // coluna ordena (só aparecia a seta da coluna que já mandava).
+  const SetaDoAdmin = ordenacao === 'asc' ? ArrowUp : ordenacao === 'desc' ? ArrowDown : ArrowUpDown;
   return (
     <th
       draggable
+      aria-sort={onOrdenar ? (ordenacao === 'asc' ? 'ascending' : ordenacao === 'desc' ? 'descending' : 'none') : undefined}
       onDragStart={(e) => { e.stopPropagation(); arrastou.current = true; setArrastada(id); }}
       onDragEnd={() => {
         setArrastada(null);
@@ -130,8 +134,9 @@ export default function ThArrastavel({
       <span className="inline-flex items-center gap-1">
         <GripVertical className="h-3 w-3 shrink-0 text-muted-foreground/0 transition-colors group-hover:text-muted-foreground/60" />
         {children}
-        {ordenacao === 'asc' && <ArrowUp className="h-3 w-3 shrink-0 text-primary" />}
-        {ordenacao === 'desc' && <ArrowDown className="h-3 w-3 shrink-0 text-primary" />}
+        {onOrdenar && (
+          <SetaDoAdmin className={cn('h-3 w-3 shrink-0', ordenacao ? 'text-primary' : 'opacity-40')} />
+        )}
         {lixeira}
       </span>
     </th>

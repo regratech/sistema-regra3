@@ -74,6 +74,28 @@ describe('ThArrastavel', () => {
     fireEvent.click(th);
     expect(onOrdenar).toHaveBeenCalledTimes(1);
   });
+
+  it('admin: a seta aparece em toda coluna que ordena, não só na que manda', () => {
+    const { container, rerender } = emTabela(
+      <ThArrastavel id="data" arrastar={arrastar(true)} onOrdenar={vi.fn()}>Entrega</ThArrastavel>,
+    );
+    expect(container.querySelector('.lucide-arrow-up-down')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader')).toHaveAttribute('aria-sort', 'none');
+    rerender(
+      <table><thead><tr>
+        <ThArrastavel id="data" arrastar={arrastar(true)} onOrdenar={vi.fn()} ordenacao="desc">Entrega</ThArrastavel>
+      </tr></thead></table>,
+    );
+    expect(container.querySelector('.lucide-arrow-down')).toBeInTheDocument();
+    expect(container.querySelector('.lucide-arrow-up-down')).toBeNull();
+    // Sem onOrdenar o admin só arrasta: nenhuma seta.
+    rerender(
+      <table><thead><tr>
+        <ThArrastavel id="data" arrastar={arrastar(true)}>Entrega</ThArrastavel>
+      </tr></thead></table>,
+    );
+    expect(container.querySelector('[class*="lucide-arrow"]')).toBeNull();
+  });
 });
 
 describe('ThOrd', () => {
