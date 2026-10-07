@@ -162,7 +162,8 @@ export function esperaAteReler(expiraEm: string, agora: number = Date.now(), per
  * Relê o acesso ao voltar para a aba (na própria query), ao navegar e no
  * instante do vencimento. Quando a conta comum fica sem nenhuma tela, pergunta
  * ao banco o motivo: `vencido` encerra a sessão e leva ao login com a data;
- * qualquer outro motivo segue como antes (a tela /sem-acesso). Falha ao
+ * `bloqueado` encerra e leva ao login com o recado do bloqueio; qualquer outro
+ * motivo segue como antes (a tela /sem-acesso). Falha ao
  * perguntar não derruba ninguém: fica como está até a próxima leitura.
  *
  * O admin nunca passa por aqui: não relê ao navegar, não tem prazo e nunca
@@ -206,7 +207,9 @@ export function useVigiaDoAcesso(ativo: boolean): void {
   const { data: situacao, isPlaceholderData, dataUpdatedAt: respondidoEm } = status;
   useEffect(() => {
     if (!ativo || !userId || !situacao || isPlaceholderData) return;
-    if (situacao.motivo !== 'vencido') return;
+    // Bloqueio (07/10/2026) encerra igual ao vencimento: o buffet bloqueado ou
+    // o membro bloqueado sai do sistema e lê o recado no login.
+    if (situacao.motivo !== 'vencido' && situacao.motivo !== 'bloqueado') return;
     const marca = `${userId}:${respondidoEm}`;
     if (tratada.current === marca) return;
     tratada.current = marca;

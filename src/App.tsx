@@ -113,7 +113,8 @@ function PublicRoute({ children }: { children: React.ReactNode }) {
   if (acesso.loading) return <FullSpinner />;
   if (acesso.semTela) {
     if (status.isPending) return <FullSpinner />;
-    if (status.data?.motivo === 'vencido') return <>{children}</>;
+    // Bloqueada (07/10/2026) também: a vigia encerra e o recado aparece aqui.
+    if (status.data?.motivo === 'vencido' || status.data?.motivo === 'bloqueado') return <>{children}</>;
   }
   return <Navigate to={acesso.rotaInicial} replace />;
 }

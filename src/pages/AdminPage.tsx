@@ -4,9 +4,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
-  getAllOwners, getAllMembers, editUser, criarUsuario, sendRecoveryEmail, DbMember, OwnerProfile,
-  type ErroDaFuncao,
+  getAllOwners, getAllMembers, editUser, criarUsuario, sendRecoveryEmail, mudarSituacaoDoBuffet,
+  DbMember, OwnerProfile, type ErroDaFuncao,
 } from '@/lib/supabase-store';
+import {
+  CHAVE_BUFFETS_SITUACAO, MOTIVO_PROTEGIDO_ADMIN, ROTULO_SITUACAO, invalidarSituacaoDoBuffet,
+  listarSituacaoDosBuffets, type BuffetSituacao, type SituacaoBuffet,
+} from '@/lib/buffet-situacao';
+import ExcluirBuffetDialog from '@/components/admin/ExcluirBuffetDialog';
+import BuffetsEmExclusao from '@/components/admin/BuffetsEmExclusao';
 import { validarEndereco } from '@/lib/email-envio';
 import RecadoDoEndereco from '@/components/RecadoDoEndereco';
 import TeamManager from '@/components/TeamManager';
@@ -36,7 +42,7 @@ import {
   vinculoVigente, type Vinculo,
 } from '@/lib/permissoes';
 import { toast } from 'sonner';
-import { Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
+import { ChevronRight, Users, Pencil, Mail, UserPlus, X, Lock, LockOpen, Trash2 } from 'lucide-react';
 import CampoBusca from '@/components/CampoBusca';
 import ThOrd, { compararPor, type Ordem } from '@/components/ThOrd';
 import OrdenarPorMenu from '@/components/OrdenarPorMenu';
@@ -279,6 +285,71 @@ export default function AdminPage() {
     }
   };
 
+  /*
+    A SITUAÇÃO DE CADA BUFFET (pedido do dono, 07/10/2026): ativo, bloqueado
+    ou em exclusão. Quem grava é a situacao-buffet no servidor; aqui a lista só
+    lê. Buffet sem entrada no mapa (a lista ainda carregando ou uma conta
+    nova) conta como ativo e sem proteção: o servidor recusa o que não pode.
+  */
+  const { data: situacoes = [] } = useQuery({
+    queryKey: CHAVE_BUFFETS_SITUACAO, enabled: isAdmin, queryFn: listarSituacaoDosBuffets,
+  });
+  const situacaoPorDono = useMemo(() => {
+    const map: Record<string, BuffetSituacao> = {};
+    situacoes.forEach((s) => { map[s.owner_id] = s; });
+    return map;
+  }, [situacoes]);
+  const situacaoDe = (id: string): SituacaoBuffet => situacaoPorDono[id]?.situacao ?? 'ativo';
+  const protegido = (id: string) => situacaoPorDono[id]?.protegido ?? false;
+
+  // Bloquear, ativar e desfazer a exclusão passam pela mesma confirmação;
+  // excluir tem a sua (ExcluirBuffetDialog), com a frase digitada.
+  type PedidoDeSituacao = { ownerId: string; nome: string; acao: 'bloquear' | 'ativar' | 'desfazer_exclusao' };
+  const [pedido, setPedido] = useState<PedidoDeSituacao | null>(null);
+  const [excluindo, setExcluindo] = useState<{ ownerId: string; nome: string } | null>(null);
+  const [mudando, setMudando] = useState<string | null>(null);
+
+  const TEXTO_DO_PEDIDO: Record<PedidoDeSituacao['acao'], (nome: string) => {
+    titulo: string; descricao: string; botao: string; destrutiva: boolean; sucesso: string;
+  }> = {
+    bloquear: (nome) => ({
+      titulo: 'Bloquear o buffet?',
+      descricao: `${nome} e toda a equipe deixam de entrar no sistema na hora. Nada é apagado e você pode ativar de novo quando quiser.`,
+      botao: 'Bloquear', destrutiva: true, sucesso: 'Buffet bloqueado',
+    }),
+    ativar: (nome) => ({
+      titulo: 'Ativar o buffet?',
+      descricao: `${nome} e a equipe voltam a entrar como antes. Quem foi bloqueado um a um continua bloqueado.`,
+      botao: 'Ativar', destrutiva: false, sucesso: 'Buffet ativado',
+    }),
+    desfazer_exclusao: (nome) => ({
+      titulo: 'Desfazer a exclusão?',
+      descricao: `${nome} volta a ficar ativo, com a equipe, como estava antes.`,
+      botao: 'Desfazer', destrutiva: false, sucesso: 'Exclusão desfeita',
+    }),
+  };
+  const textoDoPedido = pedido ? TEXTO_DO_PEDIDO[pedido.acao](pedido.nome) : null;
+
+  const handleMudarSituacao = async () => {
+    if (!pedido) return;
+    const { ownerId, acao } = pedido;
+    const sucesso = TEXTO_DO_PEDIDO[acao](pedido.nome).sucesso;
+    setMudando(ownerId);
+    try {
+      const r = await mudarSituacaoDoBuffet(ownerId, acao);
+      // O banco mudou, mas o Auth falhou em alguma conta: o aviso diz o que
+      // fazer (repetir a ação, que é idempotente).
+      if (r.aviso) toast.warning(r.aviso);
+      else toast.success(sucesso);
+    } catch (e) {
+      toast.error((e as Error).message || 'Não foi possível concluir agora. Tente de novo.');
+    } finally {
+      setMudando(null);
+      // Também no erro: a lista da tela podia estar velha.
+      invalidarSituacaoDoBuffet(qc, ownerId);
+    }
+  };
+
   const membersByOwner = useMemo(() => {
     const map: Record<string, DbMember[]> = {};
     allMembers.forEach((m) => { (map[m.owner_id] ??= []).push(m); });
@@ -326,9 +397,13 @@ export default function AdminPage() {
       membros: (o) => membersByOwner[o.user_id]?.length ?? 0,
       criado: (o) => o.created_at,
     };
-    return owners.filter((o) => matchOwner(o.user_id)).sort(compararPor(valor[ordem.campo], ordem.asc));
+    // A lista principal é só de buffets ativos e bloqueados: o que está em
+    // exclusão mora na área própria, abaixo da tabela.
+    return owners
+      .filter((o) => situacaoDe(o.user_id) !== 'em_exclusao' && matchOwner(o.user_id))
+      .sort(compararPor(valor[ordem.campo], ordem.asc));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owners, membersByOwner, q, ordem, vinculos, grupos]);
+  }, [owners, membersByOwner, q, ordem, vinculos, grupos, situacaoPorDono]);
 
   if (loading) {
     return (
@@ -426,7 +501,9 @@ export default function AdminPage() {
                   <ThOrd campo="acesso" label="Grupo de acesso" cls="hidden sm:table-cell" {...ordProps} />
                   <ThOrd campo="membros" label="Membros" cls="hidden text-center sm:table-cell" {...ordProps} />
                   <ThOrd campo="criado" label="Criado em" cls="hidden whitespace-nowrap lg:table-cell" {...ordProps} />
-                  <th className="w-[72px] px-1 py-2.5 text-right sm:w-auto sm:px-4">Ações</th>
+                  {/* Quatro ícones no celular (editar, link, bloquear ou
+                      ativar e excluir): 4 de 28px com os vãos. */}
+                  <th className="w-[128px] px-1 py-2.5 text-right sm:w-auto sm:px-4">Ações</th>
                 </tr>
               </thead>
               <tbody>
@@ -447,6 +524,14 @@ export default function AdminPage() {
                     const compraVigente = vigentes.some(vinculoDeCompra);
                     const soCompra = vigentes.length > 0 && vigentes.every(vinculoDeCompra);
                     const nome = label(o.name, o.email);
+                    const situacao = situacaoDe(o.user_id);
+                    const bloqueado = situacao === 'bloqueado';
+                    // O buffet do admin (e a própria conta de quem está aqui,
+                    // que é admin) não se bloqueia nem se exclui: os três
+                    // botões ficam desligados, com o porquê no title.
+                    const travado = protegido(o.user_id);
+                    const ocupado = mudando === o.user_id;
+                    const nomeDoPedido = o.name?.trim() || o.email || '';
                     const tituloDoTirar = soCompra
                       ? `${nome} só tem acesso de compra. ${ONDE_MUDA_O_ACESSO_DE_COMPRA}`
                       : compraVigente
@@ -525,7 +610,14 @@ export default function AdminPage() {
                                 </div>
                               )}
                               <div className="min-w-0">
-                                <span className="block truncate font-medium text-foreground">{o.name || ''}</span>
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span className="block truncate font-medium text-foreground">{o.name || ''}</span>
+                                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                                    bloqueado ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success'
+                                  }`}>
+                                    {ROTULO_SITUACAO[situacao]}
+                                  </span>
+                                </span>
                                 {/* O e-mail vem para cá quando a coluna dele sai */}
                                 <span className="block truncate text-xs text-muted-foreground lg:hidden">{o.email || ''}</span>
                               </div>
@@ -547,10 +639,32 @@ export default function AdminPage() {
                                 className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary">
                                 <Pencil className="h-4 w-4" />
                               </button>
-                              <button type="button" onClick={() => handleSendRecovery(o)} disabled={recoveryBusy === o.user_id}
-                                title="Enviar e-mail de recuperação de senha"
-                                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50">
+                              <button type="button" onClick={() => handleSendRecovery(o)}
+                                disabled={recoveryBusy === o.user_id || bloqueado}
+                                title={bloqueado ? 'Buffet bloqueado: o link não sai.' : 'Enviar e-mail de recuperação de senha'}
+                                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
                                 <Mail className="h-4 w-4" />
+                              </button>
+                              {bloqueado ? (
+                                <button type="button" disabled={travado || ocupado}
+                                  onClick={() => setPedido({ ownerId: o.user_id, nome, acao: 'ativar' })}
+                                  title={travado ? MOTIVO_PROTEGIDO_ADMIN : 'Ativar o buffet'}
+                                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-success/10 hover:text-success disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
+                                  <LockOpen className="h-4 w-4" />
+                                </button>
+                              ) : (
+                                <button type="button" disabled={travado || ocupado}
+                                  onClick={() => setPedido({ ownerId: o.user_id, nome, acao: 'bloquear' })}
+                                  title={travado ? MOTIVO_PROTEGIDO_ADMIN : 'Bloquear o buffet'}
+                                  className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
+                                  <Lock className="h-4 w-4" />
+                                </button>
+                              )}
+                              <button type="button" disabled={travado || ocupado}
+                                onClick={() => setExcluindo({ ownerId: o.user_id, nome: nomeDoPedido })}
+                                title={travado ? MOTIVO_PROTEGIDO_ADMIN : 'Excluir o buffet'}
+                                className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted-foreground">
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </div>
                           </td>
@@ -561,7 +675,13 @@ export default function AdminPage() {
                               <TeamManager
                                 ownerId={o.user_id}
                                 filter={q}
-                                onChanged={() => qc.invalidateQueries({ queryKey: ['admin-all-members'] })}
+                                buffetBloqueado={situacao !== 'ativo'}
+                                onChanged={() => {
+                                  qc.invalidateQueries({ queryKey: ['admin-all-members'] });
+                                  // Convidar, bloquear e liberar mudam as contas da
+                                  // equipe que a lista de situações mostra.
+                                  qc.invalidateQueries({ queryKey: CHAVE_BUFFETS_SITUACAO });
+                                }}
                               />
                             </td>
                           </tr>
@@ -577,6 +697,14 @@ export default function AdminPage() {
           <p className="mt-3 text-xs text-muted-foreground">
             {visible.length} usuário(s){q ? ' encontrado(s)' : ''}.
           </p>
+
+          <BuffetsEmExclusao
+            buffets={situacoes}
+            busca={search}
+            onDesfazer={(b) => setPedido({
+              ownerId: b.owner_id, nome: label(b.nome, b.email), acao: 'desfazer_exclusao',
+            })}
+          />
         </TabsContent>
       </Tabs>
 
@@ -722,6 +850,24 @@ export default function AdminPage() {
         confirmLabel={revogandoTemCompra ? 'Tirar os manuais' : 'Tirar o acesso'}
         destrutiva
         onConfirm={handleRevogarTudo}
+      />
+
+      {/* Bloquear, ativar e desfazer a exclusão de um buffet. */}
+      <ConfirmDialog
+        open={!!pedido}
+        onOpenChange={(o) => !o && setPedido(null)}
+        title={textoDoPedido?.titulo ?? ''}
+        description={textoDoPedido?.descricao ?? ''}
+        confirmLabel={textoDoPedido?.botao}
+        destrutiva={textoDoPedido?.destrutiva}
+        onConfirm={handleMudarSituacao}
+      />
+
+      <ExcluirBuffetDialog
+        ownerId={excluindo?.ownerId ?? null}
+        nome={excluindo?.nome ?? ''}
+        onFechar={() => setExcluindo(null)}
+        onExcluido={() => setExcluindo(null)}
       />
     </div>
   );

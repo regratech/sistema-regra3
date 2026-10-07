@@ -174,6 +174,8 @@ export type Database = {
       }
       members: {
         Row: {
+          acesso_bloqueado_em: string | null
+          acesso_bloqueado_por: string | null
           cargo_id: string | null
           created_at: string
           email: string | null
@@ -185,6 +187,8 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          acesso_bloqueado_em?: string | null
+          acesso_bloqueado_por?: string | null
           cargo_id?: string | null
           created_at?: string
           email?: string | null
@@ -196,6 +200,8 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          acesso_bloqueado_em?: string | null
+          acesso_bloqueado_por?: string | null
           cargo_id?: string | null
           created_at?: string
           email?: string | null

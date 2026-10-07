@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const loja = vi.hoisted(() => ({
   addMember: vi.fn(async () => ({})),
-  createMemberLogin: vi.fn(async () => undefined),
+  convidarMembro: vi.fn(async () => ({ ok: true, member_user_id: 'u-m2', papel: 'admin_equipe', convite: 'enviado' })),
   setMemberRole: vi.fn(async () => undefined),
 }));
 
@@ -15,8 +15,8 @@ vi.mock('@/lib/supabase-store', () => ({
   getCargos: vi.fn(async () => []),
   addMember: loja.addMember,
   deleteMember: vi.fn(), deleteMemberWithLogin: vi.fn(),
-  createMemberLogin: loja.createMemberLogin,
-  resetMemberPassword: vi.fn(), revokeMemberAccess: vi.fn(),
+  convidarMembro: loja.convidarMembro,
+  bloquearMembro: vi.fn(), liberarMembro: vi.fn(),
   editMember: vi.fn(), sendRecoveryEmail: vi.fn(),
   setMemberRole: loja.setMemberRole,
   setMemberCargo: vi.fn(), criarCargo: vi.fn(),
@@ -191,15 +191,18 @@ describe('Minha equipe: a ordem guardada ("equipe.membros")', () => {
   });
 });
 
-describe('Minha equipe: criar o acesso', () => {
-  it('não rebaixa a editor quem já é admin da equipe', async () => {
+// Dar acesso é mandar um convite por e-mail (pedido do dono, 07/10/2026):
+// ninguém digita senha para outra pessoa e o papel inicial é do servidor.
+describe('Minha equipe: dar o acesso', { timeout: 20_000 }, () => {
+  it("Enviar convite chama convidarMembro('m2') e não chama setMemberRole", async () => {
     montar();
     const rafael = within(linhaDe('Rafael Drummond'));
-    fireEvent.click(rafael.getByRole('button', { name: 'Sem acesso: clique para criar o acesso' }));
-    const senha = document.querySelector('input[type="password"]') as HTMLInputElement;
-    fireEvent.change(senha, { target: { value: 'senha-forte-1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Criar acesso' }));
-    await waitFor(() => expect(loja.createMemberLogin).toHaveBeenCalledWith('m2', 'senha-forte-1'));
+    fireEvent.click(rafael.getByRole('button', { name: 'Enviar convite' }));
+    expect(await screen.findByText('Enviar convite?')).toBeInTheDocument();
+    // Nenhum campo de senha em lugar nenhum.
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Enviar convite' }));
+    await waitFor(() => expect(loja.convidarMembro).toHaveBeenCalledWith('m2'));
     expect(loja.setMemberRole).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import {
   PASSO_DA_ORDEM, escolheuOutraColuna, estaNoLugarDoPrazo, posicaoPelaEntrega, type OrdenacaoDoBloco,
 } from '@/lib/acoes-ordem';
 import { validarEndereco } from '@/lib/email-envio';
+import type { AcaoBuffet, SituacaoBuffet } from '@/lib/buffet-situacao';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
 
@@ -1494,8 +1495,9 @@ export async function getAllOwners(): Promise<OwnerProfile[]> {
 }
 
 // ── LOGIN DOS MEMBROS (Edge Functions com service role) ──
-// Criar acesso, trocar senha e excluir exigem privilégios de admin do Supabase,
-// então rodam no servidor. Cada função valida que o chamador é o dono OU admin.
+// Convidar, bloquear, liberar e excluir exigem privilégios de admin do
+// Supabase, então rodam no servidor. Cada função valida que o chamador é o
+// dono OU admin.
 
 /**
  * O erro vira TEXTO legível, seja qual for o formato que chegou.
@@ -1561,18 +1563,46 @@ async function invokeMemberFn(fn: string, body: Record<string, unknown>): Promis
   return data;
 }
 
-export const createMemberLogin = (memberId: string, password: string) =>
-  invokeMemberFn('criar-membro', { member_id: memberId, password });
-
-export const resetMemberPassword = (memberId: string, password: string) =>
-  invokeMemberFn('resetar-senha-membro', { member_id: memberId, password });
-
 export const deleteMemberWithLogin = (memberId: string) =>
   invokeMemberFn('excluir-membro', { member_id: memberId });
 
-// Remove só o login (mantém o membro na lista, volta a "sem acesso").
-export const revokeMemberAccess = (memberId: string) =>
-  invokeMemberFn('revogar-acesso-membro', { member_id: memberId });
+/*
+  O ACESSO DO MEMBRO (pedido do dono, 07/10/2026): ninguém cria senha para
+  outra pessoa. Dar acesso é mandar um convite por e-mail (o membro cria a
+  própria senha pelo link); tirar é BLOQUEAR, sem apagar a conta nem o
+  calendário; liberar devolve o mesmo login, com a mesma senha. O papel inicial
+  (editor) é posto pelo servidor no convite: a tela não chama mais o
+  setMemberRole depois. Trocar a senha de alguém virou "enviar link para
+  redefinir a senha" (sendRecoveryEmail).
+*/
+export const convidarMembro = (memberId: string) =>
+  invokeMemberFn('criar-membro', {
+    member_id: memberId,
+    redirect_to: urlDaTelaDeSenha('convite', 'convite_usuario'),
+  }) as Promise<{ ok: true; member_user_id: string; papel: MemberRole; convite: 'enviado' }>;
+
+type RespostaDoBloqueio = { ok: true; member_id: string; bloqueado: boolean; ja_estava: boolean; aviso: string | null };
+
+export const bloquearMembro = (memberId: string) =>
+  invokeMemberFn('bloqueio-membro', { member_id: memberId, acao: 'bloquear' }) as Promise<RespostaDoBloqueio>;
+
+export const liberarMembro = (memberId: string) =>
+  invokeMemberFn('bloqueio-membro', { member_id: memberId, acao: 'liberar' }) as Promise<RespostaDoBloqueio>;
+
+/**
+ * Bloquear, ativar, excluir ou desfazer a exclusão de um buffet (só o admin;
+ * a situacao-buffet confere no servidor). Excluir vai com `confirmar: true`,
+ * que a função exige: é a segunda trava depois da frase digitada.
+ */
+export const mudarSituacaoDoBuffet = (ownerId: string, acao: AcaoBuffet) =>
+  invokeMemberFn('situacao-buffet', {
+    owner_id: ownerId,
+    acao,
+    ...(acao === 'excluir' ? { confirmar: true } : {}),
+  }) as Promise<{
+    ok: true; owner_id: string; situacao: SituacaoBuffet; apagar_em: string | null;
+    ja_estava: boolean; contas_afetadas: number; aviso: string | null;
+  }>;
 
 // Editar dados. Membro: dono OU admin (sincroniza e-mail/nome do login se houver).
 export const editMember = (memberId: string, data: { name: string; email: string | null }) =>

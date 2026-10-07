@@ -15,6 +15,7 @@ import { describe, it, expect, vi, afterAll } from 'vitest';
 import { createElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import {
+  RECADO_BLOQUEADO_NO_LOGIN, RECADO_BUFFET_BLOQUEADO, RECADO_MEMBRO_BLOQUEADO,
   diaDoVencimento, diasDeCalendarioAte, fimDoDiaEmSP, recadoDeAcessoEncerrado, unirFuncionalidades,
   vinculoVigente, type GrupoAcesso, type StatusDeAcesso, type Vinculo,
 } from '@/lib/permissoes';
@@ -219,6 +220,33 @@ describe('recadoDeAcessoEncerrado — o que a pessoa lê na tela de login', () =
     const recado = recadoDeAcessoEncerrado(base);
     expect(recado).toContain('ainda não tem acesso');
     expect(recado).not.toContain('venceu');
+  });
+
+  // Bloqueio (07/10/2026): o buffet bloqueado ou em exclusão fala com a
+  // Regra 3; o membro bloqueado um a um fala com o responsável do buffet.
+  it('buffet bloqueado: o recado manda falar com a Regra 3', () => {
+    const recado = recadoDeAcessoEncerrado({ tem_acesso: false, motivo: 'bloqueado', bloqueio: 'buffet' });
+    expect(recado).toBe(RECADO_BUFFET_BLOQUEADO);
+    expect(recado).toBe('Esta conta está bloqueada. Fale com a Regra 3.');
+  });
+
+  it('membro bloqueado: o recado manda falar com o responsável pelo buffet', () => {
+    const recado = recadoDeAcessoEncerrado({ tem_acesso: false, motivo: 'bloqueado', bloqueio: 'membro' });
+    expect(recado).toBe(RECADO_MEMBRO_BLOQUEADO);
+    expect(recado).toBe('Seu acesso foi bloqueado. Fale com o responsável pelo seu buffet.');
+  });
+
+  it('bloqueado sem dizer o tipo: na dúvida, o recado do buffet', () => {
+    expect(recadoDeAcessoEncerrado({ tem_acesso: false, motivo: 'bloqueado' })).toBe(RECADO_BUFFET_BLOQUEADO);
+    expect(recadoDeAcessoEncerrado({ tem_acesso: false, motivo: 'bloqueado', bloqueio: null })).toBe(RECADO_BUFFET_BLOQUEADO);
+  });
+
+  it('bloqueado não fala em vencimento nem em "ainda não tem acesso"', () => {
+    const recado = recadoDeAcessoEncerrado({ tem_acesso: false, motivo: 'bloqueado', bloqueio: 'buffet', venceu_em: '2026-09-12T23:59:59.999-03:00' });
+    expect(recado).not.toContain('venceu');
+    expect(recado).not.toContain('ainda não tem acesso');
+    // O do login (conta banida no Auth) cobre os dois casos.
+    expect(RECADO_BLOQUEADO_NO_LOGIN).toBe('Esta conta está bloqueada. Fale com a Regra 3 ou com o responsável pelo seu buffet.');
   });
 });
 

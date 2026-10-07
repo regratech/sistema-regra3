@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
-import { getStatusDeAcesso, recadoDeAcessoEncerrado } from '@/lib/permissoes';
+import { getStatusDeAcesso, RECADO_BLOQUEADO_NO_LOGIN, recadoDeAcessoEncerrado } from '@/lib/permissoes';
 
 // Autenticação real via Supabase (projeto Regra 3).
 // Cadastro é fechado: contas são criadas pelo administrador.
@@ -19,7 +19,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ error: string | null; aviso?: string | null }>;
   signOut: () => Promise<void>;
   /**
-   * Encerra a sessão de quem perdeu o acesso com ela aberta (prazo vencido) e
+   * Encerra a sessão de quem perdeu o acesso com ela aberta (prazo vencido ou
+   * conta bloqueada) e
    * deixa o recado para a tela de login. Devolve se a sessão caiu mesmo; nunca
    * lança (falha de rede deixa a sessão como está).
    */
@@ -91,13 +92,18 @@ function retirarRecadoGuardado(): string | null {
   return recadoValido(valor);
 }
 
-function traduzErro(msg: string): string {
+function traduzErro(erro: { message?: string; code?: string } | null | undefined): string {
+  const msg = erro?.message ?? '';
+  // Conta banida no Auth (buffet bloqueado ou membro bloqueado, 07/10/2026):
+  // o Supabase responde `user_banned` antes de existir sessão, então não dá
+  // para perguntar ao banco se foi o buffet ou o membro.
+  if (erro?.code === 'user_banned' || /banned/i.test(msg)) return RECADO_BLOQUEADO_NO_LOGIN;
   const mapa: Record<string, string> = {
     'Invalid login credentials': 'E-mail ou senha incorretos.',
     'Email not confirmed': 'E-mail ainda não confirmado.',
     'Too many requests': 'Muitas tentativas. Aguarde um momento e tente de novo.',
   };
-  for (const chave in mapa) if (msg?.includes(chave)) return mapa[chave];
+  for (const chave in mapa) if (msg.includes(chave)) return mapa[chave];
   return 'Não foi possível entrar. Tente novamente.';
 }
 
@@ -155,7 +161,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: email.trim(),
       password,
     });
-    if (error) return { error: traduzErro(error.message) };
+    if (error) return { error: traduzErro(error as { message?: string; code?: string }) };
 
     // Quem não tem mais acesso não entra no sistema: lê o recado aqui, na tela
     // de login. A sessão existe por um instante só porque é ela que permite

@@ -91,7 +91,7 @@ vi.mock('@/lib/supabase-store', () => ({
   getMyMembers: loja.getMyMembers,
   getCargos: vi.fn(async () => []),
   addMember: vi.fn(), deleteMember: vi.fn(), deleteMemberWithLogin: vi.fn(),
-  createMemberLogin: vi.fn(), resetMemberPassword: vi.fn(), revokeMemberAccess: vi.fn(),
+  convidarMembro: vi.fn(), bloquearMembro: vi.fn(), liberarMembro: vi.fn(),
   editMember: loja.editMember,
   setMemberRole: vi.fn(), setMemberCargo: vi.fn(), criarCargo: vi.fn(),
 }));

@@ -176,12 +176,16 @@ describe('migração 20260915235000: a regra do acesso', () => {
     const cabecalho = sql.slice(0, sql.indexOf('set local lock_timeout'));
     expect(cabecalho).toContain('email_acesso_da_conta só é\n-- definida em 20260915100000_emails_validacao');
     expect(cabecalho).not.toMatch(/vale a\s+(--\s+)?versão mais nova/);
-    // E é verdade: só aquela migração cria a função.
+    // E é verdade: até a 20260916121000 só aquela migração cria a função. A
+    // 20261007180000 (buffet bloqueado) a redefine depois de todas, o que não
+    // mexe na ordem entre esta e a 20260916121000.
     const pasta = join(RAIZ, 'supabase', 'migrations');
     const criam = readdirSync(pasta)
-      .filter((f) => f.endsWith('.sql'))
-      .filter((f) => /create (or replace )?function calendario\.email_acesso_da_conta\(/.test(ler(`supabase/migrations/${f}`)));
-    expect(criam).toEqual(['20260915100000_emails_validacao.sql']);
+      .filter((f) => /^\d{14}_.*\.sql$/.test(f))
+      .filter((f) => /create (or replace )?function calendario\.email_acesso_da_conta\(/.test(ler(`supabase/migrations/${f}`)))
+      .sort();
+    expect(criam[0]).toBe('20260915100000_emails_validacao.sql');
+    expect(criam.slice(1).every((f) => f > '20260916121000')).toBe(true);
   });
 
   it('candidatos: as três do acesso só na mensagem de acesso, na ordem grupo, vínculo e conta', () => {

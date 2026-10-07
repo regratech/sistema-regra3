@@ -44,6 +44,8 @@ vi.mock('@/components/admin/GrupoAcessoDialog', () => ({ default: () => null }))
 vi.mock('@/components/admin/GruposDoUsuarioDialog', () => ({ default: () => null }));
 vi.mock('@/components/admin/UsuariosDoGrupoDialog', () => ({ default: () => null }));
 vi.mock('@/components/admin/BotaoBuscarVendas', () => ({ default: () => null }));
+// A situação dos buffets (bloquear, ativar, excluir) não é assunto daqui.
+vi.mock('@/lib/buffet-situacao', async (o) => ({ ...(await o<typeof import('@/lib/buffet-situacao')>()), listarSituacaoDosBuffets: vi.fn(async () => []), previaDaExclusao: vi.fn() }));
 
 const DONOS = [
   { user_id: 'o1', name: 'Buffet Alegria', email: 'alegria@exemplo.com.br', created_at: '2026-01-10T12:00:00Z', avatar_url: null },

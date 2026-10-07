@@ -69,3 +69,14 @@ verify_jwt = false
 # admin. Com verify_jwt ligado o gateway recusaria o agendador.
 [functions.guru-ofertas]
 verify_jwt = false
+
+# Exclusão de buffet (Configurações, Usuários, Excluir o buffet). Excluir
+# bloqueia o buffet na hora e o deixa "em exclusão" por 30 dias; quem apaga de
+# vez, depois do prazo, é o pg_cron (supabase/agendador/apagar-buffets-vencidos.sql),
+# uma vez por dia e sem JWT: a porta é o cabeçalho x-exclusao-secret, conferido
+# contra o Vault pela RPC buffet_exclusao_segredo_confere (só service_role),
+# porque o segredo mora só no banco. O JWT de um admin entra só para o ensaio,
+# que não apaga nada. Com verify_jwt ligado o gateway recusaria o agendador e
+# nenhum buffet vencido seria apagado.
+[functions.apagar-buffets-vencidos]
+verify_jwt = false

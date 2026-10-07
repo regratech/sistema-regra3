@@ -1,113 +1,214 @@
 // Edge Function: criar-membro
-// Cria a conta de login (auth) de um membro já cadastrado e vincula em members.member_user_id.
-// Autorização: quem chama precisa ser o DONO daquele membro OU um admin.
+//
+// Dá acesso a um membro já cadastrado na equipe: CONVITE POR E-MAIL, sem senha.
+// Pedido do dono de 07/10/2026: "não quero ninguém criando senha, nem dono de
+// buffet nem adm". Até essa data quem clicava digitava a senha do membro e a
+// conta nascia pronta; agora o Supabase manda o convite e a própria pessoa
+// escolhe a senha ao abrir o link, como no Novo usuário (criar-usuario).
+// O campo `password` que o site antigo ainda manda é IGNORADO.
+//
+// O CAMINHO, nesta ordem:
+//   1. quem chama, o membro e a permissão (admin, ou o dono do membro com a
+//      própria conta livre);
+//   2. o buffet não pode estar bloqueado nem em exclusão, o membro não pode
+//      já ter login e precisa ter e-mail;
+//   3. o endereço é conferido ANTES do convite (formato, domínio no DNS e
+//      lista de bloqueio), como no criar-usuario; o bloqueio vira linha
+//      "bloqueado" na subaba Enviados, com quem clicou;
+//   4. o convite (`inviteUserByEmail`) com `precisa_definir_senha`, que trava a
+//      conta na tela de senha até a pessoa escolher a dela. O e-mail sai pelo
+//      gancho de envio do Auth (email-auth-hook), modelo "convite";
+//   5. a RPC `calendario.membro_vincular_login` grava o login no membro, com o
+//      papel inicial editor (o papel passa a ser do servidor; a tela não chama
+//      mais o setMemberRole). Se ela falhar, a conta do convite é desfeita.
+// Nada vai para o ActiveCampaign: o convite é o e-mail de boas-vindas.
+//
+// POST { "member_id": "uuid", "redirect_to": "https://... opcional" }.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
+import {
+  checarEnderecos,
+  marcarQuemDisparou,
+  PREFIXO_DE_BLOQUEIO,
+  registrarEnvio,
+  validarEndereco,
+  type MotivoDeBloqueio,
+} from "../_shared/email.ts";
+import {
+  contaBloqueada,
+  contaJaExiste,
+  contaNaoExiste,
+  cors,
+  ehAdmin,
+  ehUuid,
+  enderecoDoConvite,
+  erro,
+  erroBanco,
+  json,
+  lerCorpo,
+  metodoInvalido,
+  naoAutenticado,
+  paraOLog,
+  pedidoInvalido,
+  quemChama,
+  respostaDaRpc,
+  resultadoDaRpc,
+} from "../_shared/conta-admin.ts";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+/** Teto do DNS e da lista de bloqueio. Quem clicou está olhando; falha deixa passar. */
+const TEMPO_DAS_CHECAGENS_MS = 3_000;
 
-function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { ...cors, "Content-Type": "application/json" },
-  });
-}
-
-/**
- * Joga o novo usuário no ActiveCampaign com a tag de boas-vindas — é a tag que
- * dispara a automação com o e-mail. Nunca derruba a criação da conta: se o AC
- * estiver fora do ar ou nem configurado, o acesso já está criado e válido, e o
- * contato pode ser sincronizado depois.
- */
-async function avisarActiveCampaign(
-  url: string, serviceKey: string, dados: { email: string; nome?: string },
-): Promise<string | null> {
-  try {
-    const resp = await fetch(`${url}/functions/v1/activecampaign-contato`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${serviceKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ ...dados, tags: ["novo-usuario"] }),
-      signal: AbortSignal.timeout(12_000),
-    });
-    const corpo = await resp.json().catch(() => ({}));
-    if (!resp.ok) return String(corpo?.error ?? `HTTP ${resp.status}`);
-    return null;
-  } catch (e) {
-    return String((e as Error)?.message ?? e);
-  }
-}
-
-function traduzAuth(msg: string): string {
+/** A frase do erro do Auth no convite que não é bloqueio nem conta repetida. */
+function traduzConvite(msg: string): string {
   const m = (msg || "").toLowerCase();
-  if (m.includes("already") && m.includes("regist")) return "Já existe uma conta com esse e-mail.";
-  if (m.includes("password")) return "Senha inválida (mínimo 6 caracteres).";
-  return msg || "Erro ao criar acesso.";
+  if (m.includes("rate") || m.includes("limit")) {
+    return "Limite de e-mails atingido. Aguarde alguns minutos e tente de novo.";
+  }
+  if (m.includes("redirect")) {
+    return "Endereço de volta não autorizado no Supabase (Authentication, URL Configuration).";
+  }
+  if (m.includes("email")) return "E-mail inválido.";
+  return "Não foi possível enviar o convite agora. Tente de novo.";
+}
+
+/** Desfaz a conta do convite quando o vínculo com o membro não foi gravado. */
+async function desfazerConta(admin: SupabaseClient, userId: string): Promise<void> {
+  try {
+    const { error } = await admin.auth.admin.deleteUser(userId);
+    if (error && !contaNaoExiste(error)) {
+      console.error("criar-membro: a conta do convite não foi desfeita:", paraOLog(error));
+    }
+  } catch (e) {
+    console.error("criar-membro: a conta do convite não foi desfeita:", paraOLog(e));
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return metodoInvalido();
   try {
-    const url = Deno.env.get("SUPABASE_URL")!;
-    const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-    const admin = createClient(url, serviceKey);
+    const admin = createClient(
+      Deno.env.get("SUPABASE_URL")!,
+      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      { auth: { persistSession: false } },
+    );
 
-    // Identidade de quem chama (via JWT).
-    const token = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
-    const { data: caller, error: cErr } = await admin.auth.getUser(token);
-    if (cErr || !caller?.user) return json({ error: "Não autenticado" }, 401);
-    const callerId = caller.user.id;
+    const quem = await quemChama(admin, req);
+    if (!quem) return naoAutenticado();
 
-    const body = await req.json().catch(() => ({}));
-    const memberId = String(body.member_id ?? "");
-    const password = String(body.password ?? "");
-    if (!memberId) return json({ error: "member_id obrigatório" }, 400);
-    if (password.length < 6) return json({ error: "A senha deve ter ao menos 6 caracteres." }, 400);
+    const corpo = await lerCorpo(req);
+    if (!corpo || !ehUuid(corpo.member_id)) return pedidoInvalido();
+    const memberId = corpo.member_id;
 
-    // Membro alvo + autorização.
-    const { data: member, error: mErr } = await admin
-      .schema("calendario").from("members").select("*").eq("id", memberId).maybeSingle();
-    if (mErr) return json({ error: mErr.message }, 500);
-    if (!member) return json({ error: "Membro não encontrado" }, 404);
+    // 1. O membro e quem pode convidar.
+    const { data: membro, error: mErr } = await admin.schema("calendario").from("members")
+      .select("id, owner_id, member_user_id, name, email")
+      .eq("id", memberId)
+      .maybeSingle();
+    if (mErr) {
+      console.error("criar-membro: membro não lido:", paraOLog(mErr));
+      return erroBanco();
+    }
+    if (!membro) return erro(404, "nao_encontrado", "Membro não encontrado.");
 
-    const { data: roleRows } = await admin
-      .schema("calendario").from("user_roles").select("role").eq("user_id", callerId).eq("role", "admin");
-    const isAdmin = (roleRows?.length ?? 0) > 0;
-    if (!isAdmin && member.owner_id !== callerId) return json({ error: "Sem permissão" }, 403);
-
-    if (member.member_user_id) return json({ error: "Este membro já tem acesso." }, 400);
-    if (!member.email) return json({ error: "Cadastre um e-mail para o membro antes de criar o acesso." }, 400);
-
-    // Cria a conta (já confirmada) — o trigger do banco provisiona perfil + papel 'user'.
-    const { data: created, error: createErr } = await admin.auth.admin.createUser({
-      email: member.email,
-      password,
-      email_confirm: true,
-      // app:'calendario' → o trigger de precificação ignora este usuário.
-      user_metadata: { nome: member.name, app: "calendario" },
-    });
-    if (createErr || !created?.user) return json({ error: traduzAuth(createErr?.message ?? "") }, 400);
-
-    const { error: linkErr } = await admin
-      .schema("calendario").from("members").update({ member_user_id: created.user.id }).eq("id", memberId);
-    if (linkErr) {
-      // rollback para não deixar conta órfã
-      await admin.auth.admin.deleteUser(created.user.id);
-      return json({ error: linkErr.message }, 500);
+    const souAdmin = await ehAdmin(admin, quem.id);
+    if (!souAdmin && membro.owner_id !== quem.id) {
+      return erro(403, "sem_permissao", "Sem permissão para mexer na equipe deste buffet.");
+    }
+    if (!souAdmin && (await contaBloqueada(admin, quem.id)) !== null) {
+      return erro(403, "conta_bloqueada", "Esta conta está bloqueada.");
     }
 
-    // Boas-vindas: o e-mail sai da automação do ActiveCampaign, disparada pela
-    // tag. Falha aqui é avisada na resposta, mas não invalida o acesso criado.
-    const avisoAC = await avisarActiveCampaign(url, serviceKey, {
-      email: member.email, nome: member.name,
-    });
-    if (avisoAC) console.error("activecampaign-contato falhou:", avisoAC);
+    // 2. O buffet e o membro.
+    if ((await contaBloqueada(admin, membro.owner_id)) === "buffet") {
+      return erro(409, "buffet_bloqueado", "O buffet está bloqueado. Ative o buffet antes de convidar alguém da equipe.");
+    }
+    if (membro.member_user_id) return erro(409, "ja_tem_login", "Este membro já tem login.");
+    const cadastrado = String(membro.email ?? "").trim();
+    if (!cadastrado) return erro(400, "sem_email", "Cadastre um e-mail para o membro antes de convidar.");
 
-    return json({ ok: true, member_user_id: created.user.id, aviso_boas_vindas: avisoAC });
+    // 3. O endereço, sem rede e depois com o DNS e a lista de bloqueio.
+    const endereco = validarEndereco(cadastrado);
+    if (!endereco.ok) {
+      return json({ error: endereco.mensagem, codigo: endereco.motivo, sugestao: endereco.sugestao ?? null }, 400);
+    }
+    const email = endereco.email;
+    const nome = String(membro.name ?? "").trim();
+
+    const checagem = (await checarEnderecos(admin, [email], { tempoMs: TEMPO_DAS_CHECAGENS_MS })).get(email);
+    if (checagem && !checagem.ok) {
+      const codigo: MotivoDeBloqueio = checagem.codigo;
+      console.error(`criar-membro: bloqueado (${codigo})`);
+      await registrarEnvio(admin, {
+        para: email,
+        para_nome: nome || null,
+        modelo: "convite",
+        origem: "convite_usuario",
+        tipo_auth: "invite",
+        disparado_por: quem.id,
+        situacao: "bloqueado",
+        erro: checagem.mensagem,
+        motivo_codigo: codigo,
+        link_tipo: "convite",
+      });
+      return json({ error: checagem.mensagem, codigo, sugestao: checagem.sugestao ?? null }, 400);
+    }
+
+    // 4. O convite.
+    const redirectTo = enderecoDoConvite(
+      Deno.env.get("APP_URL") ?? "https://regramais.regra3.com.br",
+      corpo.redirect_to,
+    );
+    // `desde` marca o instante do pedido, com folga para relógio: é por ele que
+    // a linha da auditoria gravada pelo gancho é achada logo depois do convite.
+    const desde = new Date(Date.now() - 5_000).toISOString();
+    const { data: convidado, error: invErr } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: { nome: nome || email, app: "calendario", precisa_definir_senha: true },
+      redirectTo,
+    });
+    if (invErr || !convidado?.user?.id) {
+      const bruta = String(invErr?.message ?? "");
+      // O gancho barrou o convite: a linha "bloqueado" que ele gravou ganha
+      // quem clicou, e a frase dele vai como veio.
+      if (bruta.startsWith(PREFIXO_DE_BLOQUEIO)) {
+        await marcarQuemDisparou(admin, {
+          para: email, origem: "convite_usuario", disparadoPor: quem.id, desde,
+        });
+        return json({ error: bruta.slice(PREFIXO_DE_BLOQUEIO.length), codigo: "envio_bloqueado", bloqueado: true }, 400);
+      }
+      if (contaJaExiste(invErr)) {
+        return erro(409, "conta_existe", "Já existe uma conta com esse e-mail. Use outro e-mail para este membro.");
+      }
+      console.error("criar-membro: convite recusado pelo Auth:", paraOLog(invErr));
+      return erro(400, "convite_falhou", traduzConvite(bruta));
+    }
+    const novoId = convidado.user.id;
+
+    // Quem clicou, na linha que o gancho gravou. Nunca derruba o convite.
+    await marcarQuemDisparou(admin, {
+      para: email, origem: "convite_usuario", disparadoPor: quem.id, desde,
+    });
+
+    // 5. O login no membro. Se falhar, desfaz a conta: melhor não existir do
+    // que existir solta, sem membro.
+    const { data: vinculo, error: vErr } = await admin.schema("calendario").rpc("membro_vincular_login", {
+      p_member_id: memberId, p_user_id: novoId, p_por: quem.id,
+    });
+    if (vErr) console.error("criar-membro: membro_vincular_login falhou:", paraOLog(vErr));
+    const r = vErr ? null : resultadoDaRpc(vinculo);
+    if (!r || !r.ok) {
+      await desfazerConta(admin, novoId);
+      return r ? respostaDaRpc(r) ?? erroBanco() : erroBanco();
+    }
+
+    return json({
+      ok: true,
+      member_user_id: novoId,
+      papel: typeof r.papel === "string" && r.papel ? r.papel : "editor",
+      convite: "enviado",
+    });
   } catch (e) {
-    return json({ error: String((e as Error)?.message ?? e) }, 500);
+    console.error("criar-membro:", paraOLog(e));
+    return erroBanco();
   }
 });

@@ -189,6 +189,12 @@ export interface Acesso {
   grupo_id?: string | null;
   grupo: string | null;
   slug: string | null;
+  /**
+   * A conta está bloqueada (07/10/2026): 'buffet' quando o buffet dela (como
+   * dono ou como membro) está bloqueado ou em exclusão, 'membro' quando o
+   * membro foi bloqueado um a um. Bloqueada, `funcionalidades` vem vazia.
+   */
+  bloqueado?: 'buffet' | 'membro' | null;
 }
 
 export async function getMeuAcesso(): Promise<Acesso> {
@@ -207,11 +213,24 @@ export async function getMeuAcesso(): Promise<Acesso> {
 
 export interface StatusDeAcesso {
   tem_acesso: boolean;
-  motivo: 'ok' | 'admin' | 'vencido' | 'sem_acesso' | 'sem_sessao';
+  motivo: 'ok' | 'admin' | 'bloqueado' | 'vencido' | 'sem_acesso' | 'sem_sessao';
   venceu_em?: string | null;
   /** Os grupos vencidos. Não vão para o recado: o nome do grupo é interno. */
   grupos?: Array<{ nome: string; venceu_em: string }>;
+  /** Com motivo 'bloqueado': o buffet inteiro ou só este membro. */
+  bloqueio?: 'buffet' | 'membro' | null;
 }
+
+/** Recado de quem tem o buffet bloqueado ou em exclusão (dono e equipe). */
+export const RECADO_BUFFET_BLOQUEADO = 'Esta conta está bloqueada. Fale com a Regra 3.';
+/** Recado do membro bloqueado um a um, pelo dono do buffet ou pelo admin. */
+export const RECADO_MEMBRO_BLOQUEADO = 'Seu acesso foi bloqueado. Fale com o responsável pelo seu buffet.';
+/**
+ * Recado do login recusado pelo Auth (conta banida): ali não dá para saber se
+ * foi o buffet ou o membro, porque a sessão nem chega a existir.
+ */
+export const RECADO_BLOQUEADO_NO_LOGIN =
+  'Esta conta está bloqueada. Fale com a Regra 3 ou com o responsável pelo seu buffet.';
 
 /**
  * Pergunta ao banco se a sessão vale alguma coisa.
@@ -242,6 +261,12 @@ export function recadoDeAcessoEncerrado(status: StatusDeAcesso): string | null {
   // por causa de uma resposta indefinida trancaria um cliente legítimo, e os
   // dados continuam protegidos pelo RLS de qualquer forma.
   if (status.motivo === 'sem_sessao') return null;
+
+  // Bloqueio (07/10/2026): o membro bloqueado um a um fala com o dono do
+  // buffet; o buffet bloqueado ou em exclusão fala com a Regra 3.
+  if (status.motivo === 'bloqueado') {
+    return status.bloqueio === 'membro' ? RECADO_MEMBRO_BLOQUEADO : RECADO_BUFFET_BLOQUEADO;
+  }
 
   if (status.motivo === 'vencido') {
     // Sem nome de grupo (decisão do dono de 16/09/2026): o grupo é um nome

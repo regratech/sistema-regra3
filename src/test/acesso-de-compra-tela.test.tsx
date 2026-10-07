@@ -80,6 +80,8 @@ vi.mock('@/components/admin/GruposAba', () => ({ default: () => null }));
 vi.mock('@/components/admin/EmailsAba', () => ({ default: () => null }));
 vi.mock('@/components/admin/ClientesOfertas', () => ({ default: () => null }));
 vi.mock('@/components/admin/GrupoAcessoDialog', () => ({ default: () => null }));
+// A situação dos buffets (bloquear, ativar, excluir) não é assunto daqui.
+vi.mock('@/lib/buffet-situacao', async (o) => ({ ...(await o<typeof import('@/lib/buffet-situacao')>()), listarSituacaoDosBuffets: vi.fn(async () => []), previaDaExclusao: vi.fn() }));
 
 const grupo = (id: string, name: string, features: string[]): GrupoAcesso => ({
   id, slug: id, name, description: '', features: features as GrupoAcesso['features'],

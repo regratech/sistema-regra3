@@ -17,10 +17,12 @@ export default function SemAcessoPage() {
   // é o vencimento (a sessão está sendo encerrada), nada de texto: "ainda não
   // tem acesso" seria o recado errado para quem venceu. A rota /sem-acesso não
   // espera o acesso carregar, então sem o `loading` a conta vencida que
-  // recarrega a página lia esse recado antes do spinner. Falha ao perguntar
-  // mostra o texto de sempre.
+  // recarrega a página lia esse recado antes do spinner. A conta bloqueada
+  // (07/10/2026) também espera aqui enquanto a vigia derruba a sessão. Falha
+  // ao perguntar mostra o texto de sempre.
+  const motivo = status.data?.motivo;
   const conferindo = acesso.loading
-    || (acesso.semTela && (status.isPending || status.data?.motivo === 'vencido'));
+    || (acesso.semTela && (status.isPending || motivo === 'vencido' || motivo === 'bloqueado'));
   if (conferindo) {
     return (
       <div className="flex min-h-[70vh] items-center justify-center" aria-busy="true">

@@ -5,7 +5,7 @@ import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMyMembers, addMember, deleteMember, deleteMemberWithLogin,
-  createMemberLogin, resetMemberPassword, revokeMemberAccess,
+  convidarMembro, bloquearMembro, liberarMembro,
   editMember, sendRecoveryEmail, setMemberRole, DbMember, MemberRole,
   getCargos, setMemberCargo, criarCargo,
 } from '@/lib/supabase-store';
@@ -13,10 +13,11 @@ import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
+  Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 import { toast } from 'sonner';
-import { UserPlus, ShieldCheck, Eye, EyeOff, SquarePen, Mail, Briefcase, Plus, ChevronRight } from 'lucide-react';
+import { UserPlus, ShieldCheck, ShieldX, SquarePen, Mail, Briefcase, Plus } from 'lucide-react';
+import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
 import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import Selecao from '@/components/Selecao';
@@ -74,6 +75,29 @@ const ROTULO_PAPEL: Record<MemberRole, string> = {
 };
 const OPCOES_PAPEL = PAPEIS_ORDEM.map((p) => ({ value: p, label: ROTULO_PAPEL[p] }));
 
+/*
+  O ACESSO DO MEMBRO (pedido do dono, 07/10/2026) tem três estados:
+  - sem login: o membro ainda não entra; o escudo manda o convite por e-mail
+    para ele criar a própria senha (ninguém cria senha para outra pessoa);
+  - com acesso: tem login e não está bloqueado;
+  - bloqueado: tem login, mas não entra. A conta e o calendário ficam, e
+    liberar devolve o mesmo login com a mesma senha.
+*/
+type EstadoDoAcesso = 'com_acesso' | 'bloqueado' | 'sem_acesso';
+const estadoDoAcesso = (m: DbMember): EstadoDoAcesso =>
+  !m.member_user_id ? 'sem_acesso' : m.acesso_bloqueado_em ? 'bloqueado' : 'com_acesso';
+// Ordem da coluna: com acesso, bloqueado, sem acesso.
+const ORDEM_DO_ACESSO: Record<EstadoDoAcesso, number> = { com_acesso: 0, bloqueado: 1, sem_acesso: 2 };
+const SELO_DO_ACESSO: Record<EstadoDoAcesso, { texto: string; cls: string }> = {
+  com_acesso: { texto: 'Com acesso', cls: 'bg-success/10 text-success' },
+  bloqueado: { texto: 'Bloqueado', cls: 'bg-destructive/10 text-destructive' },
+  sem_acesso: { texto: 'Sem acesso', cls: 'bg-muted text-muted-foreground' },
+};
+const BUFFET_BLOQUEADO_TITULO = 'O buffet está bloqueado. Ative o buffet antes.';
+
+/** O que o escudo (e o interruptor da ficha) vai fazer, com a confirmação. */
+type PedidoDeAcesso = { membro: DbMember; acao: 'convidar' | 'bloquear' | 'liberar' };
+
 /** A mensagem que o banco manda (e-mail repetido ou vazio) chega legível. */
 function mensagemDoErro(e: unknown, padrao: string): string {
   const erro = e as { code?: string; message?: string };
@@ -84,9 +108,12 @@ function mensagemDoErro(e: unknown, padrao: string): string {
 // Gestão de membros de um dono (owner). Reutilizado em Configurações
 // (owner = usuário logado) e no painel Admin (owner = buffet expandido).
 // `filter` (opcional) filtra os membros por nome/email — usado pela busca do admin.
+// `buffetBloqueado`: o buffet está bloqueado ou em exclusão (só o admin vê
+// esta equipe nesse estado). Convidar e liberar ficam desligados; bloquear
+// continua.
 export default function TeamManager({
-  ownerId, onChanged, filter = '',
-}: { ownerId: string; onChanged?: () => void; filter?: string }) {
+  ownerId, onChanged, filter = '', buffetBloqueado = false,
+}: { ownerId: string; onChanged?: () => void; filter?: string; buffetBloqueado?: boolean }) {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -95,12 +122,7 @@ export default function TeamManager({
     'equipe.membros', ORDEM_DA_EQUIPE, { validas: CAMPOS_DA_EQUIPE },
   );
   const [deleteTarget, setDeleteTarget] = useState<DbMember | null>(null);
-  const [revokeTarget, setRevokeTarget] = useState<DbMember | null>(null);
-
-  const [pwTarget, setPwTarget] = useState<{ member: DbMember; mode: 'create' | 'reset' } | null>(null);
-  const [pw, setPw] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [pwBusy, setPwBusy] = useState(false);
+  const [pedidoDeAcesso, setPedidoDeAcesso] = useState<PedidoDeAcesso | null>(null);
 
   const [editTarget, setEditTarget] = useState<DbMember | null>(null);
   const [editName, setEditName] = useState('');
@@ -141,8 +163,9 @@ export default function TeamManager({
     const valor: Record<CampoOrdem, (m: DbMember) => string | number | null> = {
       name:       (m) => m.name,
       email:      (m) => m.email,
-      // Com acesso primeiro na ordem crescente: é o estado "resolvido".
-      acesso:     (m) => (m.member_user_id ? 0 : 1),
+      // Com acesso primeiro na ordem crescente: é o estado "resolvido". O
+      // bloqueado vem no meio: tem login, mas não entra.
+      acesso:     (m) => ORDEM_DO_ACESSO[estadoDoAcesso(m)],
       cargo:      (m) => nomeDoCargo(m.cargo_id) || null,
       papel:      (m) => PAPEIS_ORDEM.indexOf(papelDe(m)),
       created_at: (m) => m.created_at,
@@ -157,16 +180,14 @@ export default function TeamManager({
       // Quem entrou antes do e-mail ser obrigatório: abre a ficha, que só
       // salva com o e-mail.
       <button type="button" onClick={() => openEdit(m)}
-        className="rounded-full bg-rose-500/10 px-2 py-0.5 text-[11px] font-medium text-rose-700 hover:bg-rose-500/20 dark:text-rose-300">
+        className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/20">
         Falta o e-mail
       </button>
     ));
 
-  const acessoDaLinha = (hasLogin: boolean) => (
-    <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${
-      hasLogin ? 'bg-green-500/10 text-green-700 dark:text-green-300' : 'bg-muted text-muted-foreground'
-    }`}>
-      {hasLogin ? 'Com acesso' : 'Sem acesso'}
+  const acessoDaLinha = (estado: EstadoDoAcesso) => (
+    <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${SELO_DO_ACESSO[estado].cls}`}>
+      {SELO_DO_ACESSO[estado].texto}
     </span>
   );
 
@@ -255,21 +276,79 @@ export default function TeamManager({
     }
   };
 
-  const handleRevoke = async () => {
-    if (!revokeTarget) return;
-    const target = revokeTarget;
-    setRevokeTarget(null);
-    patchMember(target.id, { member_user_id: null }); // vira "sem acesso" na hora
+  /*
+    O escudo da linha e o interruptor da ficha pedem a mesma coisa: convidar
+    (sem login), bloquear (com acesso) ou liberar (bloqueado). Sempre com
+    confirmação antes.
+  */
+  const pedirAcesso = (m: DbMember) => {
+    const estado = estadoDoAcesso(m);
+    if (estado === 'com_acesso') { setPedidoDeAcesso({ membro: m, acao: 'bloquear' }); return; }
+    if (buffetBloqueado) { toast.error(BUFFET_BLOQUEADO_TITULO); return; }
+    if (estado === 'bloqueado') { setPedidoDeAcesso({ membro: m, acao: 'liberar' }); return; }
+    // O convite vai para o e-mail do membro: sem ele, não há para onde mandar.
+    if (!m.email?.trim()) { toast.error('Cadastre um e-mail para o membro antes de convidar.'); return; }
+    setPedidoDeAcesso({ membro: m, acao: 'convidar' });
+  };
+
+  const handleAcesso = async () => {
+    if (!pedidoDeAcesso) return;
+    const { membro: alvo, acao } = pedidoDeAcesso;
+    setPedidoDeAcesso(null);
+    if (acao === 'convidar') {
+      try {
+        // O servidor grava o login e o papel inicial (editor, se não houver
+        // outro): a tela não chama mais o setMemberRole aqui.
+        await convidarMembro(alvo.id);
+        toast.success(`Convite enviado para ${alvo.email}.`);
+      } catch (e) {
+        // Conta que já existe com o e-mail, endereço que não recebe ou na
+        // lista de bloqueio: a mensagem do servidor diz o que fazer.
+        toast.error((e as Error).message || 'Erro ao enviar o convite');
+      } finally {
+        // O convite fica na auditoria (Configurações, E-mails, Enviados), tenha
+        // saído ou não.
+        qc.invalidateQueries({ queryKey: CHAVE_EMAIL_ENVIOS });
+        refresh();
+      }
+      return;
+    }
+    // Bloquear e liberar mudam a linha NA HORA; o erro recarrega o que está
+    // no banco.
+    const bloquear = acao === 'bloquear';
+    patchMember(alvo.id, { acesso_bloqueado_em: bloquear ? new Date().toISOString() : null });
     try {
-      await revokeMemberAccess(target.id);
-      toast.success('Acesso removido');
-      // Sem login, a pessoa sai das listas de responsável com acesso.
-      refresh();
+      const r = bloquear ? await bloquearMembro(alvo.id) : await liberarMembro(alvo.id);
+      // O sistema já mudou, mas o login no Auth não: o aviso diz para repetir.
+      if (r?.aviso) toast.warning(r.aviso);
+      else toast.success(bloquear ? 'Acesso bloqueado' : 'Acesso liberado');
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao remover acesso');
-      refresh(); // reconcilia com o que o servidor chegou a gravar
+      toast.error((e as Error).message || (bloquear ? 'Erro ao bloquear o acesso' : 'Erro ao liberar o acesso'));
+    } finally {
+      refresh();
     }
   };
+
+  const TEXTO_DO_ACESSO: Record<PedidoDeAcesso['acao'], (m: DbMember) => {
+    titulo: string; descricao: string; botao: string; destrutiva: boolean;
+  }> = {
+    convidar: (m) => ({
+      titulo: 'Enviar convite?',
+      descricao: `${m.name} recebe um e-mail em ${m.email} para criar a própria senha e entrar no buffet.`,
+      botao: 'Enviar convite', destrutiva: false,
+    }),
+    bloquear: (m) => ({
+      titulo: 'Bloquear o acesso?',
+      descricao: `${m.name} deixa de entrar no sistema. A conta e o histórico ficam e você pode liberar de novo quando quiser.`,
+      botao: 'Bloquear', destrutiva: true,
+    }),
+    liberar: (m) => ({
+      titulo: 'Liberar o acesso?',
+      descricao: `${m.name} volta a entrar com o mesmo e-mail e a mesma senha.`,
+      botao: 'Liberar', destrutiva: false,
+    }),
+  };
+  const textoDoAcesso = pedidoDeAcesso ? TEXTO_DO_ACESSO[pedidoDeAcesso.acao](pedidoDeAcesso.membro) : null;
 
   const openEdit = (member: DbMember) => {
     setEditTarget(member);
@@ -280,20 +359,22 @@ export default function TeamManager({
   };
 
   /*
-    A ficha fica ABERTA por baixo dos diálogos de senha e das confirmações —
-    fechar só no X, clicando fora, no Cancelar ou quando o membro deixa de
-    existir. Por isso ela precisa enxergar o membro ATUALIZADO quando essas
-    interações terminam (acesso criado, acesso removido): `editTarget` é a
-    foto de quando abriu; o fresco vem do cache de membros.
+    A ficha fica ABERTA por baixo das confirmações — fechar só no X, clicando
+    fora, no Cancelar ou quando o membro deixa de existir. Por isso ela precisa
+    enxergar o membro ATUALIZADO quando essas interações terminam (convite
+    aceito no servidor, acesso bloqueado ou liberado): `editTarget` é a foto de
+    quando abriu; o fresco vem do cache de membros.
   */
   const membroDaFicha = editTarget
     ? (members.find((x) => x.id === editTarget.id) ?? editTarget)
     : null;
   const fichaTemLogin = !!membroDaFicha?.member_user_id;
+  const fichaEstado: EstadoDoAcesso = membroDaFicha ? estadoDoAcesso(membroDaFicha) : 'sem_acesso';
 
   useEffect(() => {
-    // O acesso mudou com a ficha aberta (senha criada / login removido): o
-    // papel exibido acompanha o real, senão a ficha mostraria o palpite velho.
+    // O acesso mudou com a ficha aberta (convite gravou o login com o papel
+    // inicial): o papel exibido acompanha o real, senão a ficha mostraria o
+    // palpite velho.
     if (membroDaFicha) setEditPapel(papelDe(membroDaFicha));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fichaTemLogin]);
@@ -330,6 +411,9 @@ export default function TeamManager({
     }
   };
 
+  // "Enviar link para redefinir a senha": ninguém troca a senha de outra
+  // pessoa (07/10/2026). O link vai para o e-mail do membro e ele escolhe a
+  // nova.
   const handleSendRecovery = async (member: DbMember) => {
     if (!member.email) { toast.error('Membro sem e-mail'); return; }
     setRecoveryBusy(member.id);
@@ -345,44 +429,7 @@ export default function TeamManager({
       toast.error((e as Error).message || 'Erro ao enviar e-mail');
     } finally {
       setRecoveryBusy(null);
-    }
-  };
-
-  const openPw = (member: DbMember) => {
-    setPwTarget({ member, mode: member.member_user_id ? 'reset' : 'create' });
-    setPw(''); setShowPw(false);
-  };
-
-  const handlePwConfirm = async () => {
-    if (!pwTarget) return;
-    if (pw.length < 6) { toast.error('A senha deve ter ao menos 6 caracteres'); return; }
-    if (pwTarget.mode === 'create' && !pwTarget.member.email) {
-      toast.error('Cadastre um e-mail para o membro antes de criar o acesso'); return;
-    }
-    setPwBusy(true);
-    try {
-      if (pwTarget.mode === 'create') {
-        await createMemberLogin(pwTarget.member.id, pw);
-        // Novo acesso nasce como "Editor" (pode editar o calendário do buffet).
-        // Quem já tem papel escolhido fica com ele: criar o acesso do admin da
-        // equipe não pode rebaixá-lo a editor.
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        if (!(pwTarget.member.permissions as any)?.role) {
-          await setMemberRole(pwTarget.member.id, 'editor');
-        }
-        toast.success('Acesso criado. O membro já pode entrar com o e-mail e a senha.');
-      } else {
-        await resetMemberPassword(pwTarget.member.id, pw);
-        toast.success('Senha atualizada');
-      }
-      setPwTarget(null); setPw('');
-      refresh();
-    } catch (e) {
-      toast.error((e as Error).message || 'Falha na operação');
-      // O login pode ter nascido antes de o papel falhar.
-      refresh();
-    } finally {
-      setPwBusy(false);
+      qc.invalidateQueries({ queryKey: CHAVE_EMAIL_ENVIOS });
     }
   };
 
@@ -447,6 +494,14 @@ export default function TeamManager({
             ) : (
               visibleMembers.map((m) => {
                 const hasLogin = !!m.member_user_id;
+                const estado = estadoDoAcesso(m);
+                // Com o buffet bloqueado, convidar e liberar ficam desligados
+                // (o servidor recusaria); bloquear continua.
+                const escudoTravado = buffetBloqueado && estado !== 'com_acesso';
+                const tituloDoEscudo = escudoTravado
+                  ? BUFFET_BLOQUEADO_TITULO
+                  : estado === 'com_acesso' ? 'Bloquear o acesso'
+                    : estado === 'bloqueado' ? 'Liberar o acesso' : 'Enviar convite';
                 return (
                   <tr key={m.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
                     <td className="px-3 py-2">
@@ -454,7 +509,7 @@ export default function TeamManager({
                       {/* Sem a coluna do e-mail (e, no celular, sem a do acesso),
                           os dois descem para cá. */}
                       <span className="mt-0.5 block max-w-[170px] sm:max-w-[260px] md:hidden">{emailDaLinha(m)}</span>
-                      <span className="mt-1 block sm:hidden">{acessoDaLinha(hasLogin)}</span>
+                      <span className="mt-1 block sm:hidden">{acessoDaLinha(estado)}</span>
                     </td>
                     <td className="hidden px-3 py-2 md:table-cell">
                       <span className="block max-w-[280px]">{emailDaLinha(m)}</span>
@@ -472,37 +527,41 @@ export default function TeamManager({
                         {ROTULO_PAPEL[papelDe(m)]}
                       </span>
                     </td>
-                    <td className="hidden px-3 py-2 sm:table-cell">{acessoDaLinha(hasLogin)}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell">{acessoDaLinha(estado)}</td>
                     <td className="px-3 py-2">
                       <div className="flex items-center justify-end gap-1">
-                        {/* Cada ação tem a SUA coluna: quem não tem login ganha
-                            um espaço vazio no lugar do envelope, senão os ícones
-                            escorregam e nenhuma linha alinha com a outra. */}
-                        {hasLogin ? (
+                        {/* Cada ação tem a SUA coluna: quem não tem acesso (sem
+                            login ou bloqueado) ganha um espaço vazio no lugar do
+                            envelope, senão os ícones escorregam e nenhuma linha
+                            alinha com a outra. */}
+                        {estado === 'com_acesso' ? (
                           <button type="button" onClick={() => handleSendRecovery(m)} disabled={recoveryBusy === m.id}
-                            title="Enviar e-mail de recuperação de senha"
+                            title="Enviar link para redefinir a senha"
                             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary disabled:opacity-50">
                             <Mail className="h-4 w-4" />
                           </button>
                         ) : (
                           <span className="inline-block h-7 w-7" aria-hidden />
                         )}
-                        {/* O ESCUDO liga e desliga o acesso: cinza abre a
-                            criação da senha, verde pede confirmação e remove o
-                            login. A LIXEIRA continua só na ficha ("Remover
-                            usuário"): apagar gente não merece atalho de um
-                            clique na lista. */}
+                        {/* O ESCUDO dá e tira o acesso, sempre com confirmação:
+                            cinza manda o convite por e-mail, verde bloqueia e o
+                            vermelho (bloqueado) libera de novo. A LIXEIRA
+                            continua só na ficha ("Remover usuário"): apagar
+                            gente não merece atalho de um clique na lista. */}
                         <button
                           type="button"
-                          onClick={() => (hasLogin ? setRevokeTarget(m) : openPw(m))}
-                          title={hasLogin
-                            ? 'Com acesso: clique para remover o acesso'
-                            : 'Sem acesso: clique para criar o acesso'}
-                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
-                            hasLogin ? 'hover:bg-destructive/10' : 'hover:bg-primary/10'
+                          onClick={() => pedirAcesso(m)}
+                          disabled={escudoTravado}
+                          title={tituloDoEscudo}
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent ${
+                            estado === 'com_acesso' ? 'hover:bg-destructive/10' : 'hover:bg-primary/10'
                           }`}
                         >
-                          <ShieldCheck className={`h-4 w-4 ${hasLogin ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground/40'}`} />
+                          {estado === 'bloqueado' ? (
+                            <ShieldX className="h-4 w-4 text-destructive" />
+                          ) : (
+                            <ShieldCheck className={`h-4 w-4 ${estado === 'com_acesso' ? 'text-success' : 'text-muted-foreground/40'}`} />
+                          )}
                         </button>
                         {/* EDITAR por último, no quadradinho com lápis — é a
                             porta da ficha, e no canto ela fica sempre no mesmo
@@ -557,32 +616,32 @@ export default function TeamManager({
                 <span className="flex items-center gap-1.5 text-[13px] font-medium text-foreground">
                   Acesso ao sistema
                   <InfoDica compacto rotulo="Sobre o acesso">
-                    Ligado, o membro entra com o e-mail e a senha dele. Ligar abre a
-                    criação da senha; desligar pede confirmação e remove o login (o
-                    cadastro do membro fica).
+                    Ligado, o membro entra com o e-mail e a senha dele. Sem login, ligar manda um
+                    convite por e-mail para ele criar a senha. Desligar bloqueia o acesso sem apagar nada.
                   </InfoDica>
                 </span>
-                {/* A ficha NÃO fecha: o diálogo de senha (ou a confirmação)
-                    abre por cima e, terminado, a pessoa continua aqui. */}
+                {/* A ficha NÃO fecha: a confirmação abre por cima e, terminado,
+                    a pessoa continua aqui. Com o buffet bloqueado, ligar
+                    (convidar ou liberar) fica desligado; desligar continua. */}
                 <Switch
-                  checked={fichaTemLogin}
-                  onCheckedChange={(ligar) => {
-                    const m = membroDaFicha;
-                    if (!m) return;
-                    if (ligar) openPw(m); else setRevokeTarget(m);
-                  }}
+                  checked={fichaEstado === 'com_acesso'}
+                  disabled={buffetBloqueado && fichaEstado !== 'com_acesso'}
+                  title={buffetBloqueado && fichaEstado !== 'com_acesso' ? BUFFET_BLOQUEADO_TITULO : undefined}
+                  aria-label="Acesso ao sistema"
+                  onCheckedChange={() => { if (membroDaFicha) pedirAcesso(membroDaFicha); }}
                   className="shrink-0 data-[state=checked]:bg-success"
                 />
               </div>
 
-              {fichaTemLogin && (
+              {fichaEstado === 'com_acesso' && membroDaFicha && (
                 <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                   <span className="text-[13px] font-medium text-foreground">Senha</span>
                   <Button
                     variant="outline" size="sm"
-                    onClick={() => { if (membroDaFicha) openPw(membroDaFicha); }}
+                    disabled={recoveryBusy === membroDaFicha.id}
+                    onClick={() => void handleSendRecovery(membroDaFicha)}
                   >
-                    Trocar <ChevronRight className="h-3.5 w-3.5" />
+                    Enviar link para redefinir a senha
                   </Button>
                 </div>
               )}
@@ -656,53 +715,16 @@ export default function TeamManager({
         </DialogContent>
       </Dialog>
 
-      {/* Diálogo de senha */}
-      <Dialog open={!!pwTarget} onOpenChange={(o) => { if (!o) { setPwTarget(null); setPw(''); } }}>
-        <DialogContent className="glass-strong sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{pwTarget?.mode === 'create' ? 'Criar acesso do membro' : 'Trocar senha do membro'}</DialogTitle>
-            <DialogDescription>
-              {pwTarget?.member.name}{pwTarget?.member.email ? ` · ${pwTarget.member.email}` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <div>
-            <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              {pwTarget?.mode === 'create' ? 'Senha inicial' : 'Nova senha'}
-              {pwTarget?.mode === 'create' && (
-                <InfoDica rotulo="Sobre a senha inicial">
-                  O membro entra com o e-mail acima e esta senha e passa a acessar o
-                  calendário do buffet. Começa como <strong>Editor</strong>. Você ajusta a permissão no Editar.
-                </InfoDica>
-              )}
-            </label>
-            <div className="relative">
-              <Input type={showPw ? 'text' : 'password'} value={pw} onChange={(e) => setPw(e.target.value)}
-                placeholder="Mínimo de 6 caracteres" className="pr-10"
-                onKeyDown={(e) => { if (e.key === 'Enter') handlePwConfirm(); }} autoFocus />
-              <button type="button" onClick={() => setShowPw(!showPw)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
-                aria-label={showPw ? 'Esconder senha' : 'Mostrar senha'}>
-                {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
-            </div>
-          </div>
-          {/* Mesma linha, meio a meio — o padrão dos rodapés da ficha. */}
-          <DialogFooter className="flex-row gap-2">
-            <Button variant="outline" className="flex-1" onClick={() => { setPwTarget(null); setPw(''); }}>Cancelar</Button>
-            <Button className="flex-1" onClick={handlePwConfirm} disabled={pwBusy}>
-              {pwBusy ? 'Salvando...' : pwTarget?.mode === 'create' ? 'Criar acesso' : 'Trocar senha'}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
+      {/* Dar e tirar o acesso: convite, bloquear e liberar, sempre com
+          confirmação. Ninguém digita senha para outra pessoa. */}
       <ConfirmDialog
-        open={!!revokeTarget}
-        onOpenChange={(open) => !open && setRevokeTarget(null)}
-        title="Remover o acesso do membro?"
-        description={`O login e o calendário de "${revokeTarget?.name}" serão apagados, mas o membro continua na lista (fica "sem acesso"). Você pode criar o acesso de novo depois.`}
-        onConfirm={handleRevoke}
-        confirmLabel="Remover acesso"
+        open={!!pedidoDeAcesso}
+        onOpenChange={(open) => !open && setPedidoDeAcesso(null)}
+        title={textoDoAcesso?.titulo ?? ''}
+        description={textoDoAcesso?.descricao ?? ''}
+        onConfirm={handleAcesso}
+        confirmLabel={textoDoAcesso?.botao}
+        destrutiva={textoDoAcesso?.destrutiva}
       />
 
       <ConfirmDialog
