@@ -1152,7 +1152,7 @@ function PreviaDaMudanca({
     (!liberaAlgo || !c.vale ? '' : c.fim ? diaNaTela(diaEmSP(c.fim)) : 'Sem prazo');
 
   return (
-    <div className="space-y-3 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
+    <div className="space-y-4 text-[13px] leading-relaxed [overflow-wrap:anywhere]">
       <ul className="space-y-0.5 text-foreground">
         {mudancas.map((m) => <li key={m}>{m}</li>)}
       </ul>
@@ -1168,34 +1168,37 @@ function PreviaDaMudanca({
           {pessoas(previa.compradores)} {previa.compradores === 1 ? 'comprou' : 'compraram'} esta oferta.
         </p>
       ) : (
-        <div className="max-h-64 overflow-y-auto rounded-lg border border-border">
+        <div className="max-h-72 overflow-y-auto rounded-lg border border-border">
           {/* table-fixed: com a largura automática o nome ou o e-mail longo
-              esticava a coluna e empurrava as datas para fora no celular. */}
+              esticava a coluna e empurrava as datas para fora no celular. As
+              datas têm largura fixa para o cabeçalho caber numa linha só. */}
           <table className="w-full table-fixed text-[12.5px]" aria-label="Quem comprou e até quando tem acesso">
             <colgroup>
               <col />
-              <col className="w-[5.75rem]" />
-              <col className="w-[5.75rem]" />
+              <col className="w-[5.5rem] sm:w-[6.5rem]" />
+              <col className="w-[5.5rem] sm:w-[6.5rem]" />
             </colgroup>
-            <thead className="sticky top-0 bg-muted/90 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground backdrop-blur">
+            <thead className="sticky top-0 z-10 bg-muted text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
               <tr>
-                <th className="px-2.5 py-1.5 text-left">Cliente</th>
-                <th className="px-2.5 py-1.5 text-right">Compra</th>
-                <th className="px-2.5 py-1.5 text-right">Acesso até</th>
+                <th className="whitespace-nowrap px-3 py-2 text-left font-semibold">Cliente</th>
+                <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Compra</th>
+                <th className="whitespace-nowrap px-2 py-2 text-right font-semibold sm:px-3">Acesso até</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {lista.map((c) => (
                 <tr key={c.chave} className={liberaAlgo && c.vale ? 'text-foreground' : 'text-muted-foreground'}>
-                  <td className="min-w-0 px-2.5 py-1.5" title={[c.nome, c.email].filter(Boolean).join(' · ')}>
-                    <span className="block truncate font-medium">{c.nome || c.email || 'Sem nome'}</span>
-                    {c.nome && c.email && <span className="block truncate text-[11px] text-muted-foreground">{c.email}</span>}
+                  <td className="min-w-0 px-3 py-2.5 align-middle" title={[c.nome, c.email].filter(Boolean).join(' · ')}>
+                    <span className="block truncate font-medium leading-snug">{c.nome || c.email || 'Sem nome'}</span>
+                    {c.nome && c.email && (
+                      <span className="mt-0.5 block truncate text-[11.5px] leading-snug text-muted-foreground">{c.email}</span>
+                    )}
                   </td>
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">
+                  <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">
                     {c.compra_em ? diaNaTela(diaEmSP(c.compra_em)) : ''}
                   </td>
                   {/* Quem já passou do prazo fica em branco, a pedido do dono. */}
-                  <td className="whitespace-nowrap px-2.5 py-1.5 text-right tabular-nums">{acessoAte(c)}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-right align-middle tabular-nums sm:px-3">{acessoAte(c)}</td>
                 </tr>
               ))}
             </tbody>
