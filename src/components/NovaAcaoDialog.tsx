@@ -8,9 +8,11 @@
 //
 // Aqui a ação só existe depois de completa: TODOS os campos do bloco são
 // obrigatórios, inclusive as colunas que o admin criou. Cancelar não deixa
-// rastro. A única exceção é a coluna marcada como não obrigatória
-// (`obrigatoria = false`): a que só se preenche depois que a ação acontece,
-// como o "Resultado / próximo passo" da degustação.
+// rastro. As exceções: a coluna marcada como não obrigatória
+// (`obrigatoria = false`), a que só se preenche depois que a ação acontece,
+// como o "Resultado / próximo passo" da degustação; e o responsável (pedido do
+// dono em 06/10/2026): a ação pode nascer sem dono e ser distribuída depois,
+// como as que o filtro "Sem responsável" das Próximas ações já mostra.
 import { useEffect, useMemo, useState } from 'react';
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 import {
@@ -28,6 +30,10 @@ import {
 import type { Workload } from '@/lib/supabase-store';
 
 /** O que sai daqui — já pronto para virar linha de `calendario.actions`. */
+/** O responsável é opcional aqui; o resto segue a regra da coluna. */
+const obrigatoriaAqui = (c: ColunaPersonalizada): boolean =>
+  c.chave !== 'responsavel' && colunaObrigatoria(c);
+
 export interface NovaAcao {
   what_to_do: string;
   days_to_delivery: number | null;
@@ -96,7 +102,7 @@ export default function NovaAcaoDialog({
   };
 
   const faltando = useMemo(
-    () => colunas.filter((c) => colunaObrigatoria(c) && !campoPreenchido(c, valorDa(c))),
+    () => colunas.filter((c) => obrigatoriaAqui(c) && !campoPreenchido(c, valorDa(c))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [colunas, texto, dias, data, status, responsavel, extras],
   );
@@ -194,7 +200,9 @@ export default function NovaAcaoDialog({
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="glass-strong max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <TituloComDica dica={`A ação entra no fim do bloco “${bloco}”. Todos os campos são obrigatórios, menos os marcados como opcionais. Depois de criada, dá para reposicioná-la arrastando a linha.`}>
+          {/* O lugar da nova é decidido em EventoDetalhePage (encaixeDaNova):
+              pelo prazo na etapa em ordem de entrega, no fim nas outras. */}
+          <TituloComDica dica={`A ação entra no bloco “${bloco}” pelo prazo, quando o bloco está na ordem de entrega (o que vence antes fica em cima). Se alguém escolheu outra ordem para o bloco, ela vai para o fim. Os campos são obrigatórios, menos os marcados como opcionais (o responsável pode ficar para depois). Depois de criada, dá para reposicioná-la arrastando a linha.`}>
             Nova ação
           </TituloComDica>
         </DialogHeader>
@@ -206,7 +214,7 @@ export default function NovaAcaoDialog({
             <div key={c.id} className={c.chave === 'what_to_do' ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>
               <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {c.label}
-                {!colunaObrigatoria(c) && (
+                {!obrigatoriaAqui(c) && (
                   <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground/70">(opcional)</span>
                 )}
               </label>

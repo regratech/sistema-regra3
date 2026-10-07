@@ -26,9 +26,32 @@ import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroP
 import { combinaAlgum } from '@/lib/texto';
 import { useArrastarToque } from '@/hooks/use-arrastar-toque';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
 const KANBAN_COLS = COLUNAS_DO_QUADRO;
+
+/*
+  ORDEM DA FILA (pedido do dono, 06/10/2026: "essas regras devem ter em todos
+  os lugares que têm ações"). É a ordem de tela das demais tabelas: viva, o
+  admin escolhe a de todos e quem escolhe a própria fica com a dela.
+  O status NÃO está aqui de propósito: a lista e o quadro já separam por
+  status, e a ordem escolhida manda dentro de cada seção ou coluna. Só os
+  campos que o cartão mostra, para a ordem nunca depender de algo invisível.
+*/
+type CampoOrdem = 'entrega' | 'acao' | 'evento' | 'etapa' | 'responsavel';
+const COLUNAS_DA_ORDEM: Array<{ id: CampoOrdem; label: string }> = [
+  { id: 'entrega', label: 'Data de entrega' },
+  { id: 'acao', label: 'Ação' },
+  { id: 'evento', label: 'Evento' },
+  { id: 'etapa', label: 'Etapa' },
+  { id: 'responsavel', label: 'Responsável' },
+];
+const CAMPOS_DA_ORDEM = COLUNAS_DA_ORDEM.map((c) => c.id);
+// A de sempre, que vale enquanto ninguém escolher: entrega mais antiga primeiro.
+const ORDEM_DO_SISTEMA: Ordem<CampoOrdem> = { campo: 'entrega', asc: true };
 
 function catInfo(key?: string | null) {
   if (!key) return null;
@@ -75,6 +98,11 @@ export default function ProximasAcoesPage() {
   // Trazer de volta as atrasadas que caíram fora do período escolhido.
   const [mostrarAtrasadas, setMostrarAtrasadas] = useEstadoPersistente('acoes.atrasadas', false);
   const [search, setSearch] = useEstadoPersistente('acoes.busca', '');
+  // `validas`: uma ordem guardada por coluna que esta tela não oferece (um
+  // "status" escrito à mão, por exemplo) é pulada e vale a do nível seguinte.
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoOrdem>(
+    'acoes.proximas-vendas', ORDEM_DO_SISTEMA, { validas: CAMPOS_DA_ORDEM },
+  );
   const { isAdmin } = useIsAdmin();
   const { user } = useAuth();
   useEventCategories(); // popula o mapa dinâmico de cores/labels das categorias
@@ -274,6 +302,29 @@ export default function ProximasAcoesPage() {
       .sort((x, y) => x.label.localeCompare(y.label, 'pt-BR'));
   }, [acoes, eventosMap, eventosFiltro]);
 
+  // A ordem escolhida (ou a de sempre, entrega mais antiga primeiro). O
+  // quadro, as seções da lista e o calendário repartem a fila por status (ou
+  // por dia) sem reordenar, então ela vale dentro de cada coluna, seção e dia.
+  // Sem responsável ou sem evento vai para o fim, nas duas direções (regra do
+  // compararPor).
+  const comparar = useMemo(() => {
+    const valor: Record<CampoOrdem, (a: DbAction) => string | null> = {
+      entrega:     (a) => a.delivery_date,
+      acao:        (a) => a.what_to_do,
+      evento:      (a) => eventosMap[a.event_id]?.name ?? null,
+      etapa:       (a) => a.category_key,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      responsavel: (a) => ((a as any).responsible as string) || null,
+    };
+    const porCampo = compararPor(valor[ordem.campo], ordem.asc);
+    // Empate (o mesmo evento, a mesma etapa, a mesma pessoa): a entrega mais
+    // antiga primeiro, que é a pergunta de todo dia nesta tela. Na própria
+    // entrega o empate fica como o banco devolveu, igual a antes.
+    const porEntrega = compararPor(valor.entrega, true);
+    return (a: DbAction, b: DbAction) =>
+      porCampo(a, b) || (ordem.campo === 'entrega' ? 0 : porEntrega(a, b));
+  }, [eventosMap, ordem.campo, ordem.asc]);
+
   const relevantAcoes = useMemo(() => {
     const q = search;
     return acoes.filter(a => {
@@ -302,8 +353,8 @@ export default function ProximasAcoesPage() {
       // base, escolher um período parecia não fazer nada.
       const atrasadoAberto = a.delivery_date < todayStr && a.status !== 'Concluído';
       return dentro || (mostrarAtrasadas && atrasadoAberto);
-    }).sort((a, b) => (a.delivery_date || '').localeCompare(b.delivery_date || '')); // data mais antiga primeiro
-  }, [acoes, periodo, todayStr, eventosMap, search, isMember, soMinhas, myName, responsavelFilter, cargoFiltro, cargoPorNome, mostrarAtrasadas, eventosFiltro]);
+    }).sort(comparar);
+  }, [acoes, periodo, todayStr, eventosMap, search, isMember, soMinhas, myName, responsavelFilter, cargoFiltro, cargoPorNome, mostrarAtrasadas, eventosFiltro, comparar]);
 
   /** Quantas atrasadas em aberto o período está escondendo agora. */
   const atrasadasFora = useMemo(() => {
@@ -332,8 +383,10 @@ export default function ProximasAcoesPage() {
       // ("o que estou olhando"), não recorte de período.
       if (eventosFiltro.length > 0 && !eventosFiltro.includes(a.event_id)) return false;
       return true;
-    }),
-    [acoes, eventosMap, isMember, soMinhas, myName, responsavelFilter, eventosFiltro],
+    // O calendário só reparte por dia e por situação (sort estável), então a
+    // ordem escolhida vale dentro de cada situação do dia.
+    }).sort(comparar),
+    [acoes, eventosMap, isMember, soMinhas, myName, responsavelFilter, eventosFiltro, comparar],
   );
 
   // ONDE CADA AÇÃO MORA — serve ao quadro E aos grupos da lista.
@@ -690,6 +743,27 @@ export default function ProximasAcoesPage() {
             />
           )}
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {/* ORDENAR: um controle só para as três visões (cartão não tem
+                cabeçalho para clicar), no celular e no computador. Fica
+                colado às visões porque responde a elas; no calendário vale
+                dentro de cada situação do dia escolhido. O "voltar" só
+                aparece para quem tem a ordem própria guardada. `[&>button]`:
+                o botão do menu ganha a altura dos vizinhos, senão a faixa
+                fica torta. */}
+              <>
+                <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-10 w-10 rounded-lg" />
+                <div className="flex [&>button]:h-10 [&>button]:w-10">
+                  <OrdenarPorMenu
+                    colunas={COLUNAS_DA_ORDEM}
+                    ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                    onOrdenar={(id) => ordenar(id as CampoOrdem)}
+                  />
+                </div>
+                {/* O traço separa "ordem" de "visão" só no computador: no
+                    celular a linha é curta e a busca precisa do espaço. É a
+                    mesma barra da tela gêmea (Operações > Próximas ações). */}
+                <span aria-hidden className="mx-0.5 hidden h-6 w-px shrink-0 bg-border sm:block" />
+              </>
             {viewBtn('kanban', LayoutGrid, 'Kanban')}
             {viewBtn('list', List, 'Lista')}
             {viewBtn('calendar', CalendarDays, 'Calendário')}

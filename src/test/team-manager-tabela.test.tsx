@@ -23,6 +23,28 @@ vi.mock('@/lib/supabase-store', () => ({
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
+// A ordem guardada da tabela (calendario.ordem_tabelas): as linhas que o RLS
+// devolveria (a minha e o padrão do admin) e as duas RPCs de gravação.
+const banco = vi.hoisted(() => ({
+  linhas: [] as Array<{ tabela: string; user_id: string | null; coluna: string; asc: boolean }>,
+  rpc: vi.fn(async (_nome: string, _args: unknown) => ({ data: null, error: null as unknown })),
+  admin: false,
+}));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {},
+  cal: () => ({
+    rpc: (nome: string, args: unknown) => banco.rpc(nome, args),
+    from: () => ({
+      select: () => ({
+        eq: async (_coluna: string, tabela: string) => ({
+          data: banco.linhas.filter((l) => l.tabela === tabela), error: null,
+        }),
+      }),
+    }),
+  }),
+}));
+vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: banco.admin, loading: false }) }));
+
 const { default: TeamManager } = await import('@/components/TeamManager');
 const { toast } = await import('sonner');
 
@@ -45,8 +67,14 @@ function montar() {
 }
 
 const linhaDe = (nome: string) => screen.getAllByText(nome)[0].closest('tr') as HTMLElement;
+const nomesNaOrdem = () => screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td span')?.textContent);
 
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  banco.linhas = [];
+  banco.admin = false;
+  banco.rpc.mockResolvedValue({ data: null, error: null });
+});
 
 describe('Minha equipe: a tabela', () => {
   it('mostra e-mail, cargo, papel e acesso de cada um, com as colunas ordenáveis', () => {
@@ -76,11 +104,90 @@ describe('Minha equipe: a tabela', () => {
     expect(screen.getByText('Editar membro')).toBeInTheDocument();
   });
 
-  it('ordenar por acesso põe quem tem acesso primeiro', () => {
+  it('ordenar por acesso põe quem tem acesso primeiro', async () => {
     montar();
     fireEvent.click(screen.getByRole('button', { name: /^Acesso/ }));
-    const nomes = screen.getAllByRole('row').slice(1).map((r) => r.querySelector('td span')?.textContent);
-    expect(nomes[0]).toBe('Patrícia Nogueira');
+    await waitFor(() => expect(nomesNaOrdem()[0]).toBe('Patrícia Nogueira'));
+  });
+});
+
+// Pedido do dono (06/10/2026): a ordem fica guardada. O admin escolhe a de
+// todas as equipes; o dono que clica fica com a dele até voltar à padrão.
+describe('Minha equipe: a ordem guardada ("equipe.membros")', () => {
+  it('sem nada guardado: os mais recentes primeiro, como sempre foi', async () => {
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Elias Campolina', 'Rafael Drummond', 'Patrícia Nogueira']));
+    expect(screen.queryByRole('button', { name: 'Voltar à ordem padrão' })).toBeNull();
+  });
+
+  it('o padrão do admin vale para o dono que não mexeu', async () => {
+    banco.linhas = [{ tabela: 'equipe.membros', user_id: null, coluna: 'name', asc: true }];
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Elias Campolina', 'Patrícia Nogueira', 'Rafael Drummond']));
+    expect(screen.queryByRole('button', { name: 'Voltar à ordem padrão' })).toBeNull();
+  });
+
+  it('a escolha do dono vence o padrão do admin', async () => {
+    banco.linhas = [
+      { tabela: 'equipe.membros', user_id: null, coluna: 'name', asc: true },
+      { tabela: 'equipe.membros', user_id: 'dono-1', coluna: 'name', asc: false },
+    ];
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Rafael Drummond', 'Patrícia Nogueira', 'Elias Campolina']));
+    expect(screen.getByRole('button', { name: 'Voltar à ordem padrão' })).toBeInTheDocument();
+  });
+
+  it('o dono clica: grava a dele (não o padrão) e aparece o voltar, que apaga a dele', async () => {
+    banco.linhas = [{ tabela: 'equipe.membros', user_id: null, coluna: 'name', asc: true }];
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()[0]).toBe('Elias Campolina'));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Cargo/ }));
+    expect(banco.rpc).toHaveBeenCalledWith('salvar_ordem_tabela', {
+      _tabela: 'equipe.membros', _coluna: 'cargo', _asc: true, _padrao: false,
+    });
+    // Só a Patrícia tem cargo; sem cargo vai para o fim.
+    await waitFor(() => expect(nomesNaOrdem()[0]).toBe('Patrícia Nogueira'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Voltar à ordem padrão' }));
+    expect(banco.rpc).toHaveBeenLastCalledWith('limpar_ordem_tabela', { _tabela: 'equipe.membros' });
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Elias Campolina', 'Patrícia Nogueira', 'Rafael Drummond']));
+    expect(screen.queryByRole('button', { name: 'Voltar à ordem padrão' })).toBeNull();
+  });
+
+  it('o admin clica: grava o padrão de todas as equipes e não ganha botão de voltar', async () => {
+    banco.admin = true;
+    montar();
+    fireEvent.click(screen.getByRole('button', { name: /^Nome/ }));
+    expect(banco.rpc).toHaveBeenCalledWith('salvar_ordem_tabela', {
+      _tabela: 'equipe.membros', _coluna: 'name', _asc: true, _padrao: true,
+    });
+    await waitFor(() => expect(nomesNaOrdem()[0]).toBe('Elias Campolina'));
+    expect(nomesNaOrdem()[1]).toBe('Patrícia Nogueira');
+    expect(screen.queryByRole('button', { name: 'Voltar à ordem padrão' })).toBeNull();
+  });
+
+  it('coluna guardada que a tabela não tem é ignorada: vale o próximo nível, o padrão do admin', async () => {
+    // O padrão (nome, crescente) é outro que a ordem do sistema: a conferência
+    // só passa depois de a ordem guardada chegar e a escolha inválida ser pulada.
+    banco.linhas = [
+      { tabela: 'equipe.membros', user_id: 'dono-1', coluna: 'buffet', asc: true },
+      { tabela: 'equipe.membros', user_id: null, coluna: 'name', asc: true },
+    ];
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Elias Campolina', 'Patrícia Nogueira', 'Rafael Drummond']));
+  });
+
+  it('o menu "Ordenar" traz a data de cadastro, que não tem coluna, e grava como o cabeçalho', async () => {
+    banco.linhas = [{ tabela: 'equipe.membros', user_id: null, coluna: 'name', asc: true }];
+    montar();
+    await waitFor(() => expect(nomesNaOrdem()[0]).toBe('Elias Campolina'));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Ordenar' }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Data de cadastro/ }));
+    expect(banco.rpc).toHaveBeenCalledWith('salvar_ordem_tabela', {
+      _tabela: 'equipe.membros', _coluna: 'created_at', _asc: true, _padrao: false,
+    });
+    await waitFor(() => expect(nomesNaOrdem()).toEqual(['Patrícia Nogueira', 'Rafael Drummond', 'Elias Campolina']));
   });
 });
 

@@ -2,7 +2,9 @@
 // Mantém a mesma API pública que as páginas já consomem.
 import { cal, supabase, urlDaTelaDeSenha } from '@/integrations/supabase/client';
 import { atualizarColuna, criarColuna, listarColunas, type CamposExtras } from '@/lib/colunas-store';
-import { PASSO_DA_ORDEM } from '@/lib/acoes-ordem';
+import {
+  PASSO_DA_ORDEM, escolheuOutraColuna, estaNoLugarDoPrazo, posicaoPelaEntrega, type OrdenacaoDoBloco,
+} from '@/lib/acoes-ordem';
 import { validarEndereco } from '@/lib/email-envio';
 import { Tables, TablesInsert } from '@/integrations/supabase/types';
 import { format, subDays, parseISO } from 'date-fns';
@@ -349,6 +351,30 @@ export async function propagateOrdemDasAcoes(eventName: string, eventDate: strin
 
 // ── PACOTES DE AÇÕES (templates) + PROGRESSO ──
 
+/**
+ * A posição de cada ação de um pacote no evento que nasce dele, na mesma
+ * ordem da lista: a etapa na ordem em que aparece no modelo (`category_order`
+ * 1, 2, 3) e a ação na ordem dentro da etapa dela (`sort_order` 10, 20, 30).
+ *
+ * `pack` vem na ordem do modelo (sort_order, created_at), que já está em ordem
+ * de entrega. Sem os números as ações nasciam com posição nula e a ordem
+ * ficava por conta do `created_at`, igual para todas as do mesmo insert: quem
+ * decidia era o banco. De 10 em 10 deixa buraco para a ação nova do buffet
+ * entrar pelo prazo sem renumerar a etapa.
+ */
+export function posicoesDoPacote(
+  pack: ReadonlyArray<{ category_key: string }>,
+): Array<{ category_order: number; sort_order: number }> {
+  const ordemDaEtapa = new Map<string, number>();
+  const naEtapa = new Map<string, number>();
+  return pack.map((t) => {
+    if (!ordemDaEtapa.has(t.category_key)) ordemDaEtapa.set(t.category_key, ordemDaEtapa.size + 1);
+    const n = (naEtapa.get(t.category_key) ?? 0) + 1;
+    naEtapa.set(t.category_key, n);
+    return { category_order: ordemDaEtapa.get(t.category_key)!, sort_order: n * PASSO_DA_ORDEM };
+  });
+}
+
 // Copia o pacote de ações-modelo (definido pelo admin) para um evento recém-criado.
 export async function instantiateTemplatesForEvent(
   eventId: string,
@@ -363,7 +389,9 @@ export async function instantiateTemplatesForEvent(
     .select('*')
     .eq('event_category', category)
     .eq('event_subcategory', subcategory)
-    .order('sort_order', { ascending: true });
+    // Mesmo desempate de getTemplates: a ordem do pacote é uma só.
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
   if (error) throw error;
   const list = (templates ?? []) as Array<{
     category_key: string; what_to_do: string; days_to_delivery: number | null;
@@ -374,13 +402,9 @@ export async function instantiateTemplatesForEvent(
   // acima) e jogada fora na hora de inserir: as ações nasciam sem posição e
   // quem decidia a sequência na tela era o prazo — o mesmo prazo que muda
   // quando o buffet mexe numa data. O bloco entra na ordem em que aparece no
-  // modelo; a ação, na ordem dentro do bloco dela.
-  const ordemDoBloco = new Map<string, number>();
-  list.forEach((t) => {
-    if (!ordemDoBloco.has(t.category_key)) ordemDoBloco.set(t.category_key, ordemDoBloco.size + 1);
-  });
-  const posicao = new Map<string, number>();
-  const acoes: ActionInsert[] = list.map((t) => ({
+  // modelo; a ação, na ordem dentro do bloco dela (posicoesDoPacote).
+  const posicoes = posicoesDoPacote(list);
+  const acoes: ActionInsert[] = list.map((t, i) => ({
     event_id: eventId,
     user_id: userId,
     category_key: t.category_key,
@@ -390,12 +414,8 @@ export async function instantiateTemplatesForEvent(
     status: 'Pendente',
     hidden: false,
     is_user_created: false,
-    category_order: ordemDoBloco.get(t.category_key),
-    sort_order: (() => {
-      const n = (posicao.get(t.category_key) ?? 0) + 1;
-      posicao.set(t.category_key, n);
-      return n * PASSO_DA_ORDEM;
-    })(),
+    category_order: posicoes[i].category_order,
+    sort_order: posicoes[i].sort_order,
     // Ação padrão travada pelo admin: o usuário só muda o status.
     editable: t.editable ?? true,
     // Mesma ideia do editable, para o ocultar: o admin marca no modelo se a
@@ -500,13 +520,23 @@ export async function getTemplates(category: string, subcategory: string): Promi
     .select('*')
     .eq('event_category', category)
     .eq('event_subcategory', subcategory)
-    .order('sort_order', { ascending: true });
+    // `created_at` desempata como o banco desempata ao levar a ordem do pacote
+    // para os eventos (propagar_ordem_pacote): a tela e a propagação têm de ler
+    // a mesma sequência.
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
   if (error) throw error;
   return (data ?? []) as unknown as DbActionTemplate[];
 }
-export async function addTemplate(t: Omit<DbActionTemplate, 'id'>): Promise<void> {
-  const { error } = await cal().from('action_templates').insert(t as never);
+/**
+ * Devolve a linha gravada: a tela de pacotes põe a ação nova no cache com o id
+ * de verdade, sem reler o pacote no meio de uma fila de ordem (ver
+ * criarFilaDaOrdem).
+ */
+export async function addTemplate(t: Omit<DbActionTemplate, 'id'>): Promise<DbActionTemplate> {
+  const { data, error } = await cal().from('action_templates').insert(t as never).select().single();
   if (error) throw error;
+  return data as unknown as DbActionTemplate;
 }
 export async function updateTemplate(id: string, patch: Partial<DbActionTemplate>): Promise<void> {
   const { error } = await cal().from('action_templates').update(patch as never).eq('id', id);
@@ -565,6 +595,395 @@ export async function updateSuggestedActionOrder(updates: Array<{ id: string; so
     cal().from('suggested_event_actions' as never).update({ sort_order: u.sort_order } as never).eq('id' as never, u.id)));
   const failed = results.find((r) => r.error);
   if (failed?.error) throw failed.error;
+}
+
+// ── ORDEM DOS MODELOS (pacote, evento sugerido, tipo de operação) ──
+//
+// Desde 06/10/2026 a ordem que o admin monta num modelo DESCE para os eventos
+// e operações que já existem (menos nas etapas que o buffet ordenou do jeito
+// dele; quem decide isso é o banco, nas RPCs propagar_ordem_*). As três telas
+// de modelo ordenam do mesmo jeito: o clique no cabeçalho é uma FOTO gravada
+// (a ordem não fica viva, para a linha não pular enquanto se digita) e vale
+// para UM bloco, sem mexer na posição dele. O que é igual nas três mora aqui.
+
+/** O mínimo de uma ação de modelo para ordenar e renumerar. Serve às três tabelas. */
+export interface AcaoDoModelo {
+  id: string;
+  what_to_do: string;
+  days_to_delivery: number | null;
+  sort_order: number;
+  editable: boolean;
+  hideable?: boolean;
+  campos_extras?: CamposExtras;
+}
+
+type ValorDeOrdem = string | number | null;
+
+/**
+ * O valor que a célula mostra, num tipo comparável. `coluna` é uma das nativas
+ * ('what_to_do', 'dias', 'editable', 'hideable') ou o id de uma personalizada.
+ */
+function valorNoModelo(
+  a: AcaoDoModelo,
+  coluna: string,
+  personalizada?: { id: string; tipo: string; opcoes: string[] } | null,
+): ValorDeOrdem {
+  switch (coluna) {
+    case 'what_to_do': return a.what_to_do?.trim() || null;
+    // Crescente é a ordem do calendário: o que vence antes (mais dias antes do
+    // evento) primeiro, o que é depois do evento (número negativo) no fim. Era
+    // a ordem fixa que a tela usava até 06/10/2026, e passa a ser um clique.
+    case 'dias': return a.days_to_delivery === null || a.days_to_delivery === undefined ? null : -a.days_to_delivery;
+    // Liberada primeiro na crescente; travada ou obrigatória depois.
+    case 'editable': return a.editable ? 0 : 1;
+    case 'hideable': return a.editable && a.hideable ? 0 : 1;
+  }
+  const v = (a.campos_extras ?? {})[personalizada?.id ?? coluna];
+  if (v === null || v === undefined || v === '') return null;
+  if (personalizada?.tipo === 'dropdown') {
+    // Lista: a ordem das opções, não o alfabeto. Valor que saiu da lista vai
+    // depois das opções, ainda na frente do vazio.
+    const i = personalizada.opcoes.indexOf(String(v));
+    return i < 0 ? personalizada.opcoes.length : i;
+  }
+  if (typeof v === 'boolean') return v ? 0 : 1;
+  if (typeof v === 'number') return v;
+  return String(v);
+}
+
+/**
+ * As ações de UM bloco de modelo na ordem de uma coluna. Vazio vai sempre para
+ * o fim; empate fica na ordem em que veio (o sort do JS é estável), para o
+ * segundo clique não embaralhar o que já estava arrumado.
+ */
+export function ordenarAcoesDoModelo<T extends AcaoDoModelo>(
+  itens: readonly T[],
+  coluna: string,
+  direcao: 'asc' | 'desc',
+  personalizada?: { id: string; tipo: string; opcoes: string[] } | null,
+): T[] {
+  const sinal = direcao === 'asc' ? 1 : -1;
+  return [...itens].sort((a, b) => {
+    const x = valorNoModelo(a, coluna, personalizada);
+    const y = valorNoModelo(b, coluna, personalizada);
+    if (x === null || y === null) return (x === null ? 1 : 0) - (y === null ? 1 : 0);
+    const cmp = typeof x === 'number' && typeof y === 'number'
+      ? x - y
+      : String(x).localeCompare(String(y), 'pt-BR', { sensitivity: 'base', numeric: true });
+    return sinal * cmp;
+  });
+}
+
+/**
+ * Os números novos de UM bloco depois de reordenado, sem tirar o bloco do lugar.
+ *
+ * Reaproveita os números que o bloco já tinha (em ordem crescente) na sequência
+ * nova: só as linhas do bloco mudam, e o bloco continua onde estava, inclusive
+ * quando os números dele se intercalam com os de outro bloco (dois modelos do
+ * banco estão assim). Quando os números não servem, porque se repetem dentro
+ * do bloco ou com outro bloco (o empate deixaria o desempate decidir), aí
+ * renumera o modelo inteiro 1, 2, 3, na ordem da tela, como as setas de mover
+ * etapa já fazem.
+ *
+ * `ids` é a sequência nova; as ações do bloco que não vierem nela vão para o
+ * fim, na ordem atual. Devolve só as linhas que mudam (e o mapa completo, para
+ * a tela mudar na hora), ou null quando não há o que gravar.
+ */
+export function reordenarNoBloco<T extends { id: string; sort_order: number }>(
+  itens: readonly T[],
+  blocoDe: (x: T) => string,
+  bloco: string,
+  ids: readonly string[],
+): { updates: Array<{ id: string; sort_order: number }>; nova: Map<string, number> } | null {
+  const ordenados = [...itens].sort((a, b) => a.sort_order - b.sort_order);
+  const doBloco = ordenados.filter((x) => blocoDe(x) === bloco);
+  if (doBloco.length === 0) return null;
+
+  const porId = new Map(doBloco.map((x) => [x.id, x]));
+  const pedidos = [...new Set(ids)].filter((id) => porId.has(id));
+  const sequencia = [...pedidos, ...doBloco.map((x) => x.id).filter((id) => !pedidos.includes(id))];
+
+  const nova = new Map<string, number>();
+  const numeros = doBloco.map((x) => x.sort_order);
+  const deFora = new Set(ordenados.filter((x) => blocoDe(x) !== bloco).map((x) => x.sort_order));
+  const servem = numeros.every((n, i) => (i === 0 || n > numeros[i - 1]) && !deFora.has(n));
+
+  if (servem) {
+    ordenados.forEach((x) => nova.set(x.id, x.sort_order));
+    sequencia.forEach((id, i) => nova.set(id, numeros[i]));
+  } else {
+    const nomes: string[] = [];
+    ordenados.forEach((x) => { if (!nomes.includes(blocoDe(x))) nomes.push(blocoDe(x)); });
+    let n = 1;
+    for (const nome of nomes) {
+      const ordemDoBloco = nome === bloco ? sequencia : ordenados.filter((x) => blocoDe(x) === nome).map((x) => x.id);
+      for (const id of ordemDoBloco) nova.set(id, n++);
+    }
+  }
+
+  const updates = ordenados
+    .filter((x) => nova.get(x.id) !== x.sort_order)
+    .map((x) => ({ id: x.id, sort_order: nova.get(x.id)! }));
+  return updates.length ? { updates, nova } : null;
+}
+
+/**
+ * A lista com os números de `ordem` (quem não está no mapa fica com o seu),
+ * já na sequência nova. Só mexe no `sort_order`: o resto da linha (texto,
+ * prazo, travas) continua o da lista, que pode ser mais novo que a foto.
+ */
+export function aplicarOrdem<T extends { id: string; sort_order: number }>(
+  lista: readonly T[],
+  ordem: ReadonlyMap<string, number>,
+): T[] {
+  return lista
+    .map((x) => {
+      const n = ordem.get(x.id);
+      return n === undefined || n === x.sort_order ? x : { ...x, sort_order: n };
+    })
+    .sort((a, b) => a.sort_order - b.sort_order);
+}
+
+// ── A ordem de entrega nos modelos (desde 06/10/2026) ──
+//
+// O dono criou uma ação de 20 dias numa etapa de 45, 45, 50 e ela foi para o
+// fim; perguntou por que ainda não estava arrumado. Depois pediu: "por padrão
+// deixa sempre na ordem do mais recente para o mais distante as ações, mesmo
+// quando ele cria um ou quando um adm cria". A regra (posicaoPelaEntrega e
+// escolheuOutraColuna, em acoes-ordem.ts) vale aqui em dois momentos: a ação
+// nova entra no lugar dela pelo prazo, e o prazo mudado leva a ação ao lugar
+// do prazo. Vale em qualquer etapa, inclusive na que não está toda em ordem de
+// entrega (até a parte 3 valia só na que já estava). A exceção é uma só: a
+// seta do cabeçalho da etapa em outra coluna (ver escolheuOutraOrdem). Aí a
+// nova vai para o fim e o prazo não mexe na posição.
+//
+// O lugar que o prazo dá fica no modelo, como o próprio prazo: nenhum dos dois
+// desce aos eventos e operações que já existem. Descer só a sequência, com o
+// prazo antigo lá embaixo, tirava a etapa do evento da ordem de entrega (o
+// modelo A 50, B 45, C 20 com C passando a 48 virava A 50, C 20, B 45 no
+// evento). Dali em diante a ação nova do buffet ia para o fim. Quando o dono
+// quiser que desça, é conta de banco: cada etapa do evento pelos prazos DELA
+// (como private.ordem_entrega_bloco_evento), não a sequência do modelo.
+
+/**
+ * A seta do cabeçalho diz que o admin escolheu outra ordem para a etapa nesta
+ * tela: qualquer coluna que não seja a entrega crescente (a própria ordem de
+ * entrega). Sem seta, a nova entra pelo prazo. É a mesma regra das telas de
+ * evento e de operação (escolheuOutraColuna); nas telas de modelo o id da
+ * coluna de prazo é 'dias'.
+ *
+ * Conta mesmo quando a ordem escolhida coincide com a de entrega (o "O que
+ * fazer" que por acaso deixou 50, 45, 20): a regra não pode desfazer a ordem
+ * alfabética que o admin acabou de pedir, com a seta ainda marcando a coluna.
+ *
+ * A seta dos modelos mora só no estado da tela (não há marca no banco para
+ * modelo, como calendario.ordem_propria é para evento e operação): some ao
+ * recarregar ou sair, e a etapa volta a receber a nova pelo prazo. Os "i" das
+ * três telas dizem isso. Guardar a seta no navegador não resolveria: ela
+ * ficaria velha quando outro admin (ou o mesmo, em outro aparelho) reordena o
+ * modelo, com a seta errada no cabeçalho mandando a nova para o fim.
+ */
+export function escolheuOutraOrdem(seta: OrdenacaoDoBloco | null | undefined): boolean {
+  return escolheuOutraColuna(seta);
+}
+
+/**
+ * Onde a ação nova entra na etapa: `dias` é o prazo de cada ação da etapa na
+ * ordem em que ela está, `novo` o da ação nova. Entra no lugar do prazo,
+ * esteja a etapa toda em ordem de entrega ou não (posicaoPelaEntrega). Só a
+ * seta do cabeçalho em outra coluna (`outraOrdem`, ver escolheuOutraOrdem) a
+ * manda para o fim.
+ */
+export function posicaoDaAcaoNova(
+  dias: ReadonlyArray<number | null | undefined>,
+  novo: number | null | undefined,
+  outraOrdem = false,
+): number {
+  return outraOrdem ? dias.length : posicaoPelaEntrega(dias, novo);
+}
+
+/**
+ * O número da ação nova para ela cair na posição `posicao` da etapa (0 = topo,
+ * o tamanho da etapa = fim), sem tirar a etapa do lugar.
+ *
+ * Antes a nova recebia o maior número do modelo mais um. Ficava no fim da
+ * etapa, mas com um número depois de todas as outras etapas: a etapa passava a
+ * ter números intercalados com os das seguintes, e a operação criada do tipo
+ * copia o número como está. Aqui a nova entra na sequência do modelo logo ao
+ * lado das ações da etapa dela: se há buraco entre as vizinhas, usa um número
+ * do buraco e nada mais muda; se não há (o normal, o modelo é numerado 1, 2,
+ * 3), as que vêm depois andam uma casa, e só as que precisam. Etapa que ainda
+ * não existe vai para o fim do modelo, que é onde etapa nova aparece.
+ *
+ * Devolve o número da nova, as linhas que mudam (para abrir a vaga ANTES de
+ * inserir, sem número repetido no meio do caminho) e o mapa completo das que
+ * já existiam, para a tela mudar na hora.
+ */
+export function encaixarAcaoNova<T extends { id: string; sort_order: number }>(
+  itens: readonly T[],
+  blocoDe: (x: T) => string,
+  bloco: string,
+  posicao: number,
+): { sort_order: number; updates: Array<{ id: string; sort_order: number }>; nova: Map<string, number> } {
+  const ordenados = [...itens].sort((a, b) => a.sort_order - b.sort_order);
+  const doBloco = ordenados.filter((x) => blocoDe(x) === bloco);
+  const nova = new Map(ordenados.map((x) => [x.id, x.sort_order]));
+  if (doBloco.length === 0) {
+    const fim = ordenados.length ? ordenados[ordenados.length - 1].sort_order + 1 : 1;
+    return { sort_order: fim, updates: [], nova };
+  }
+
+  // O lugar na sequência do modelo inteiro: logo antes da ação da etapa que a
+  // nova empurra para baixo, ou logo depois da última da etapa.
+  const p = Math.max(0, Math.min(Math.trunc(posicao), doBloco.length));
+  const indice = p < doBloco.length
+    ? ordenados.indexOf(doBloco[p])
+    : ordenados.indexOf(doBloco[doBloco.length - 1]) + 1;
+  // Antes da primeira linha do modelo conta como depois do zero: o número da
+  // nova não fica negativo.
+  const anterior = indice > 0 ? ordenados[indice - 1].sort_order : 0;
+  const seguinte = indice < ordenados.length ? ordenados[indice].sort_order : null;
+
+  if (seguinte === null) return { sort_order: anterior + 1, updates: [], nova };
+  if (seguinte - anterior >= 2) {
+    return { sort_order: Math.floor((anterior + seguinte) / 2), updates: [], nova };
+  }
+
+  const numero = anterior + 1;
+  let ultimo = numero;
+  for (const x of ordenados.slice(indice)) {
+    const n = x.sort_order > ultimo ? x.sort_order : ultimo + 1;
+    nova.set(x.id, n);
+    ultimo = n;
+  }
+  const updates = ordenados
+    .filter((x) => nova.get(x.id) !== x.sort_order)
+    .map((x) => ({ id: x.id, sort_order: nova.get(x.id)! }));
+  return { sort_order: numero, updates, nova };
+}
+
+/**
+ * O prazo de uma ação de modelo mudou: a sequência nova da etapa (ids), ou null
+ * quando a ação fica onde está.
+ *
+ * `doBloco` é a etapa na ordem atual com o prazo de ANTES da mudança. A ação
+ * vai para o lugar do prazo novo (posicaoPelaEntrega entre as outras), esteja
+ * a etapa toda em ordem de entrega ou não. Prazo igual ao de antes não mexe:
+ * sair do campo sem mudar nada não arruma a etapa por conta própria. Linha que
+ * já está no lugar do prazo novo também fica (prazo ajustado sem passar
+ * ninguém, ou empatando com a vizinha, ver estaNoLugarDoPrazo): o dono já
+ * reclamou de linha fugindo enquanto montava o cronograma. `outraOrdem`: a
+ * seta do cabeçalho diz que o admin escolheu outra ordem (ver
+ * escolheuOutraOrdem); a linha fica.
+ */
+export function moverPeloPrazo<T extends { id: string; days_to_delivery: number | null }>(
+  doBloco: readonly T[],
+  id: string,
+  novoPrazo: number | null,
+  outraOrdem = false,
+): string[] | null {
+  const indice = doBloco.findIndex((x) => x.id === id);
+  if (outraOrdem || indice < 0) return null;
+  if ((doBloco[indice].days_to_delivery ?? null) === (novoPrazo ?? null)) return null;
+  const resto = doBloco.filter((x) => x.id !== id);
+  const prazos = resto.map((x) => x.days_to_delivery);
+  if (estaNoLugarDoPrazo(prazos, indice, novoPrazo)) return null;
+  const ids = resto.map((x) => x.id);
+  ids.splice(posicaoPelaEntrega(prazos, novoPrazo), 0, id);
+  return ids;
+}
+
+/**
+ * A fila das mudanças de ordem de uma tela de modelo.
+ *
+ * Duas coisas que o clique solto não garante:
+ *   1. as gravações saem UMA DE CADA VEZ, na ordem dos cliques. Os números são
+ *      absolutos e calculados sobre a tela já mudada; fora de ordem, o clique
+ *      velho podia chegar por último e desfazer o novo;
+ *   2. a propagação (que passa por todos os eventos do modelo) sai UMA VEZ, no
+ *      fim da rajada. Três cliques seguidos nas setas eram três varreduras de
+ *      todos os calendários, uma em cima da outra.
+ *
+ * `alvo` identifica o modelo ("pacote|cat|sub", "sugestao|id"...): trocar de
+ * pacote no meio da rajada não pode deixar o primeiro sem propagar. `gravar`
+ * devolve se o modelo ficou como pedido (o no-op também conta: o admin pode
+ * clicar só para levar aos eventos uma ordem que o modelo já tinha). Os avisos
+ * de erro são de quem chama; a fila só não deixa um erro travar a seguinte.
+ *
+ * Quando uma gravação falha, os cliques do MESMO modelo que ainda esperam a
+ * vez não gravam: os números deles foram calculados em cima da ordem que não
+ * entrou no banco, e gravá-los deixava o modelo com número repetido ou fora
+ * de ordem (que a propagação levaria aos eventos). `desfazer` é de cada
+ * clique (volta a ordem e a seta da tela ao que eram antes dele); a fila
+ * chama o dos descartados do mais novo para o mais velho e por último o do
+ * clique que falhou, e a tela fica como estava antes da primeira falha.
+ *
+ * `propagar` nulo: a gravação não tem o que levar aos eventos. Ou ela muda
+ * números sem mudar a ordem das ações que já existiam (a ação nova que abre a
+ * vaga dela), ou a ordem nova veio do prazo, que não desce (ver
+ * escolheuOutraOrdem e o bloco da ordem de entrega acima). A propagação de
+ * outro clique da mesma rajada continua valendo.
+ */
+/**
+ * O aviso da ação nova que a fila descartou: uma gravação anterior do mesmo
+ * modelo falhou antes da vez dela, e a vaga tinha sido calculada em cima da
+ * ordem recusada. O diálogo já fechou; sem o aviso a ação sumia calada.
+ */
+export const ACAO_NOVA_DESCARTADA = 'A ação nova não foi adicionada porque a mudança anterior não gravou. Adicione de novo.';
+
+export type FilaDaOrdem = (
+  gravar: () => Promise<boolean>,
+  alvo: string,
+  propagar: (() => Promise<void>) | null,
+  desfazer?: () => void,
+) => Promise<void>;
+
+export function criarFilaDaOrdem(): FilaDaOrdem {
+  let fila: Promise<void> = Promise.resolve();
+  let pendentes = 0;
+  const aPropagar = new Map<string, () => Promise<void>>();
+  const esperando: Array<{ alvo: string; desfazer?: () => void; descartado: boolean }> = [];
+  const chamar = (fn?: () => void) => {
+    try { fn?.(); } catch { /* desfazer a tela não pode travar a fila */ }
+  };
+  return function enfileirar(
+    gravar: () => Promise<boolean>,
+    alvo: string,
+    propagar: (() => Promise<void>) | null,
+    desfazer?: () => void,
+  ): Promise<void> {
+    pendentes += 1;
+    const item = { alvo, desfazer, descartado: false };
+    esperando.push(item);
+    const vez = fila.then(async () => {
+      esperando.splice(esperando.indexOf(item), 1);
+      let gravou = false;
+      if (!item.descartado) {
+        try {
+          gravou = await gravar();
+        } catch {
+          gravou = false;
+        }
+        if (!gravou) {
+          esperando
+            .filter((x) => x.alvo === alvo && !x.descartado)
+            .reverse()
+            .forEach((x) => { x.descartado = true; chamar(x.desfazer); });
+          chamar(desfazer);
+        }
+      }
+      pendentes -= 1;
+      if (gravou && propagar) aPropagar.set(alvo, propagar);
+      if (pendentes > 0) return;
+      const todas = [...aPropagar.values()];
+      aPropagar.clear();
+      for (const p of todas) {
+        try { await p(); } catch { /* o aviso é de quem chama */ }
+      }
+    });
+    fila = vez;
+    return vez;
+  };
 }
 
 // Tudo que já foi escrito como etapa/ação, nos pacotes e nos eventos sugeridos.
@@ -630,13 +1049,17 @@ export async function getSuggestedEventActions(suggId: string): Promise<DbSugges
   const { data, error } = await cal().from('suggested_event_actions' as never)
     .select('*')
     .eq('suggested_event_id' as never, suggId)
-    .order('sort_order' as never, { ascending: true });
+    // Mesmo desempate de propagar_ordem_sugestao (ver getTemplates).
+    .order('sort_order' as never, { ascending: true })
+    .order('created_at' as never, { ascending: true });
   if (error) throw error;
   return (data ?? []) as unknown as DbSuggestedEventAction[];
 }
-export async function addSuggestedEventAction(a: Omit<DbSuggestedEventAction, 'id'>): Promise<void> {
-  const { error } = await cal().from('suggested_event_actions' as never).insert(a as never);
+/** Devolve a linha gravada, pelo mesmo motivo de addTemplate. */
+export async function addSuggestedEventAction(a: Omit<DbSuggestedEventAction, 'id'>): Promise<DbSuggestedEventAction> {
+  const { data, error } = await cal().from('suggested_event_actions' as never).insert(a as never).select().single();
   if (error) throw error;
+  return data as unknown as DbSuggestedEventAction;
 }
 export async function updateSuggestedEventAction(id: string, patch: Partial<DbSuggestedEventAction>): Promise<void> {
   const { error } = await cal().from('suggested_event_actions' as never).update(patch as never).eq('id' as never, id);
@@ -745,7 +1168,10 @@ async function getPackForSuggestion(s: DbSuggestedEvent): Promise<PackItem[]> {
 
 async function insertPackForEvent(eventId: string, userId: string, eventDate: string, pack: PackItem[]): Promise<number> {
   if (pack.length === 0) return 0;
-  const acoes: ActionInsert[] = pack.map((t) => ({
+  // Etapa e ação na ordem do modelo (getPackForSuggestion já lê nela); antes
+  // as duas iam nulas e a ordem ficava por conta do created_at, igual em todas.
+  const posicoes = posicoesDoPacote(pack);
+  const acoes: ActionInsert[] = pack.map((t, i) => ({
     event_id: eventId,
     user_id: userId,
     category_key: t.category_key,
@@ -755,6 +1181,8 @@ async function insertPackForEvent(eventId: string, userId: string, eventDate: st
     status: 'Pendente',
     hidden: false,
     is_user_created: false,
+    category_order: posicoes[i].category_order,
+    sort_order: posicoes[i].sort_order,
     editable: t.editable ?? true,
     // Mesma ideia do editable, para o ocultar: o admin marca no modelo se a
     // ação é obrigatória e a ação criada já nasce sabendo.
@@ -809,10 +1237,12 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
   if (errIns) throw errIns;
   const novos = (criados ?? []) as DbEvent[];
 
-  // E as ações de todos os eventos também de uma vez.
+  // E as ações de todos os eventos também de uma vez, cada uma já com o lugar
+  // dela: etapa e ação na ordem do modelo (ver posicoesDoPacote).
   if (pack.length > 0 && novos.length > 0) {
+    const posicoes = posicoesDoPacote(pack);
     const acoes: ActionInsert[] = novos.flatMap((ev) =>
-      pack.map((t) => ({
+      pack.map((t, i) => ({
         event_id: ev.id,
         user_id: ev.user_id,
         category_key: t.category_key,
@@ -822,6 +1252,8 @@ export async function publishSuggestedEvent(s: DbSuggestedEvent): Promise<number
         status: 'Pendente',
         hidden: false,
         is_user_created: false,
+        category_order: posicoes[i].category_order,
+        sort_order: posicoes[i].sort_order,
         editable: t.editable ?? true,
         hideable: t.hideable ?? true,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Selecao, Texto, Vazio } from '@/components/crm/Campos';
 import FornecedorForm from '@/components/crm/FornecedorForm';
-import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { cn } from '@/lib/utils';
 import ImportarDialog from '@/components/crm/ImportarDialog';
 import { COLUNAS_FORNECEDOR } from '@/lib/importacao';
 import { useFornecedores } from '@/hooks/use-crm';
@@ -24,11 +26,27 @@ import {
 } from '@/lib/crm';
 import CampoBusca from '@/components/CampoBusca';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 const normalizar = (s: string) =>
   s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 type CampoOrdem = 'buffet' | 'nome' | 'categoria' | 'contato';
+
+// A ordem mora no banco, uma para cada lista (crm.fornecedores e
+// crm.parceiros): a mesma tela, mas quem procura parceiro pode querer outra
+// ordem. Vale a do usuário, senão a do admin, senão esta, a de antes.
+const ORDEM_DO_SISTEMA: Ordem<CampoOrdem> = { campo: 'nome', asc: true };
+const COLUNAS: readonly CampoOrdem[] = ['buffet', 'nome', 'categoria', 'contato'];
+// Quem não vê a coluna "Buffet" não pode ficar preso à ordem do admin por ela.
+const COLUNAS_SEM_BUFFET = COLUNAS.filter((c) => c !== 'buffet');
+/** O "Ordenar" do celular oferece as mesmas colunas do cabeçalho. */
+const COLUNAS_DO_MENU: { id: CampoOrdem; label: string }[] = [
+  { id: 'buffet', label: 'Buffet' },
+  { id: 'nome', label: 'Nome' },
+  { id: 'categoria', label: 'Categoria' },
+  { id: 'contato', label: 'Contato' },
+];
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
 const DICAS: Record<CampoOrdem, [string, string]> = {
@@ -45,9 +63,6 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
   const { data: todos, isLoading } = useFornecedores();
   const [busca, setBusca] = useEstadoPersistente('crm.fornecedores.busca', '');
   const [categoria, setCategoria] = useEstadoPersistente('crm.fornecedores.categoria', '');
-  const [ordem, setOrdem] = useEstadoPersistente<Ordem<CampoOrdem>>(
-    'crm.fornecedores.ordem', { campo: 'nome', asc: true },
-  );
   const [importar, setImportar] = useState(false);
   const [form, setForm] = useState<{ aberto: boolean; item: Fornecedor | null }>({
     aberto: false, item: null,
@@ -55,6 +70,11 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
   const [excluir, setExcluir] = useState<Fornecedor | null>(null);
 
   const parceiro = modo === 'parceiro';
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoOrdem>(
+    parceiro ? 'crm.parceiros' : 'crm.fornecedores',
+    ORDEM_DO_SISTEMA,
+    { validas: mostrarBuffet ? COLUNAS : COLUNAS_SEM_BUFFET },
+  );
 
   const lista = useMemo(() => {
     const b = normalizar(busca.trim());
@@ -75,7 +95,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
       contato:   (f) => f.contato_nome || f.telefone,
     };
     return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
-  }, [todos, busca, categoria, parceiro, ordem, nomeDoBuffet]);
+  }, [todos, busca, categoria, parceiro, ordem.campo, ordem.asc, nomeDoBuffet]);
 
   // O filtro oferece só o que EXISTE nesta lista. O catálogo inteiro (com
   // "Hortifrúti", "Congelados"…) é para CADASTRAR; num filtro ele só dava
@@ -146,11 +166,13 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
     [busca, categoria, categorias, podeCriar, parceiro]
   );
 
-  const ordProps = {
-    ordem,
-    dicas: DICAS,
-    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
-  };
+  const ordProps = { ordem, dicas: DICAS, onOrdenar: ordenar };
+  // O "Voltar à ordem padrão" mora na ponta direita do cabeçalho. No
+  // computador, quem não edita só tem essa coluna enquanto houver o que
+  // voltar. No celular ela sempre existe: ali ficam só Nome e Contato, e o
+  // "Ordenar" da ponta é o jeito de ver e escolher a ordem por outra coluna.
+  const colunaDaPonta = podeEditar || personalizada;
+  const colunasDoMenu = mostrarBuffet ? COLUNAS_DO_MENU : COLUNAS_DO_MENU.filter((c) => c.id !== 'buffet');
 
   return (
     <div className="space-y-4">
@@ -195,7 +217,18 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                 {/* Condições é texto montado de vários campos: ordenar por ele
                     não diria nada útil. */}
                 <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">Condições</th>
-                {podeEditar && <th className="px-4 py-2.5" />}
+                <th className={cn('px-1 py-2.5 sm:px-2', !colunaDaPonta && 'sm:hidden')}>
+                  <div className="flex items-center justify-end gap-0.5">
+                    <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1.5" />
+                    <div className="-my-1.5 sm:hidden">
+                      <OrdenarPorMenu
+                        colunas={colunasDoMenu}
+                        ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                        onOrdenar={(id) => ordenar(id as CampoOrdem)}
+                      />
+                    </div>
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -271,8 +304,8 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                     <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
                       <span className="line-clamp-2 min-w-[140px]" title={condicoes || undefined}>{condicoes || ''}</span>
                     </td>
-                    {podeEditar && (
-                      <td className="px-1 py-2.5 sm:px-2">
+                    <td className={cn('px-1 py-2.5 sm:px-2', !colunaDaPonta && 'sm:hidden')}>
+                      {podeEditar && (
                         <div className="flex justify-end gap-0.5">
                           <Button variant="ghost" size="icon" className="h-8 w-8" title="Editar"
                             aria-label={`Editar ${f.nome}`}
@@ -285,8 +318,8 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
-                      </td>
-                    )}
+                      )}
+                    </td>
                   </tr>
                 );
               })}

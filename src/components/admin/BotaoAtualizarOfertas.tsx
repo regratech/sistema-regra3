@@ -7,7 +7,7 @@
 // quem acabou de criar a oferta no Guru e não quer esperar.
 //
 // Só o GURU é buscado: o Kirvano não tem API de ofertas e a oferta dele entra
-// pelo botão "Adicionar oferta do Kirvano" (link do checkout). Por isso o
+// com a primeira venda (o "Adicionar oferta do Kirvano" saiu em 07/10/2026). Por isso o
 // aviso sempre começa por "Guru:" e o `title` diz isso.
 //
 // Quando a busca do agendador falha (token do Guru vencido, Guru fora do ar),
@@ -95,7 +95,7 @@ export default function BotaoAtualizarOfertas({
     : '';
 
   const ultima = estado?.ultima_em ? quando(estado.ultima_em, "dd/MM 'às' HH:mm") : '';
-  const titulo = 'Busca no Guru as ofertas novas, mesmo as que ainda não venderam. O Kirvano não tem essa busca: adicione a oferta dele pelo link.'
+  const titulo = 'Busca no Guru as ofertas novas, mesmo as que ainda não venderam. O Kirvano não tem essa busca: a oferta dele entra com a primeira venda.'
     + (ultima ? ` Última atualização: ${ultima}.` : '');
 
   return (

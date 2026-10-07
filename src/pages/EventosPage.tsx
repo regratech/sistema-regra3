@@ -28,8 +28,33 @@ import CampoBusca from '@/components/CampoBusca';
 import { Button } from '@/components/ui/button';
 import { combina } from '@/lib/texto';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 const POTENCIAIS = ['Alto', 'Médio', 'Baixo'];
+
+/*
+  A ORDEM DOS CARTÕES (06/10/2026, "eventos.lista"). Pedido do dono: "essas
+  regras devem ter em todos os lugares que têm ações". De partida, a data do
+  evento, como sempre foi. O admin escolhe a ordem de todos; quem escolhe a
+  dele fica com ela até voltar ao padrão.
+
+  As campanhas LIGADAS continuam sempre em cima, antes de qualquer ordem
+  escolhida: o cartão desligado já aparece apagado e é a parte da lista que
+  ninguém está tocando. A ordem escolhida vale dentro de cada um dos dois
+  grupos.
+*/
+type CampoDaLista = 'data' | 'nome' | 'categoria' | 'potencial' | 'andamento';
+const ORDEM_DO_SISTEMA: Ordem<CampoDaLista> = { campo: 'data', asc: true };
+const CAMPOS_DA_LISTA: Array<{ id: CampoDaLista; label: string }> = [
+  { id: 'data', label: 'Data' },
+  { id: 'nome', label: 'Nome' },
+  { id: 'categoria', label: 'Categoria' },
+  { id: 'potencial', label: 'Potencial' },
+  { id: 'andamento', label: 'Andamento' },
+];
+const CAMPOS_VALIDOS = CAMPOS_DA_LISTA.map((c) => c.id);
 
 // As mesmas cores das etiquetas de potencial (.potencial-alto/medio/baixo).
 // Com um potencial marcado, é ela que pinta o ícone do filtro no celular.
@@ -124,7 +149,39 @@ export default function EventosPage() {
     return POTENCIAIS.filter((v) => presentes.has(v)).map((v) => ({ value: v, label: v, color: COR_POTENCIAL[v] }));
   }, [eventos, potenciais]);
 
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoDaLista>(
+    'eventos.lista', ORDEM_DO_SISTEMA, { validas: CAMPOS_VALIDOS },
+  );
+
   const filtered = useMemo(() => {
+    // Cada campo é lido como a tela o mostra: a categoria pelo nome do filtro,
+    // o andamento pela porcentagem. O potencial segue a ordem das opções
+    // (alto, médio, baixo): o primeiro clique traz o que vale mais a pena.
+    // No empate, a data e depois o nome.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const categoria = (e: DbEvent) => (e as any).event_category as string | null | undefined;
+    const valor = (e: DbEvent): string | number | null => {
+      switch (ordem.campo) {
+        case 'data': return e.event_date;
+        case 'nome': return e.name;
+        case 'categoria': {
+          const cat = eventCategories[categoria(e) ?? ''];
+          return cat ? cat.shortLabel || cat.label : null;
+        }
+        case 'potencial': {
+          const i = POTENCIAIS.indexOf(e.sales_potential);
+          return i >= 0 ? i : null;
+        }
+        case 'andamento': {
+          const p = progresso[e.id];
+          return p && p.total > 0 ? p.pct : null;
+        }
+        default: return null;
+      }
+    };
+    const porCampo = compararPor<DbEvent>(valor, ordem.asc);
+    const porData = compararPor<DbEvent>((e) => e.event_date, true);
+    const porNome = compararPor<DbEvent>((e) => e.name, true);
     return eventos
       .filter((e) => {
         // Sem acento dos dois lados: quem digita "pascoa" quer achar "Páscoa".
@@ -141,12 +198,13 @@ export default function EventosPage() {
         return matchSearch && matchPeriodo && matchPotencial && matchCategory && matchMine;
       })
       .sort((a, b) => {
+        // Critério fixo, antes da ordem escolhida: ligadas primeiro.
         const aOn = a.has_actions && !a.hidden;
         const bOn = b.has_actions && !b.hidden;
         if (aOn !== bOn) return aOn ? -1 : 1;
-        return a.event_date.localeCompare(b.event_date);
+        return porCampo(a, b) || porData(a, b) || porNome(a, b);
       });
-  }, [eventos, search, periodo, potenciais, categorias, isMember, soMinhas, myEventIds]);
+  }, [eventos, search, periodo, potenciais, categorias, isMember, soMinhas, myEventIds, ordem, eventCategories, progresso]);
 
   // Liga/desliga a campanha: a tela responde na hora (otimista) e a gravação
   // acontece por trás; se falhar, desfaz e avisa.
@@ -309,6 +367,21 @@ export default function EventosPage() {
           rotuloTodosCurto="Potenciais"
           title="Filtrar por potencial de venda"
         />
+        {/* ORDENAR: os cartões não têm cabeçalho para clicar, então o menu
+            faz o papel dele, no computador e no celular. Ao lado, o voltar,
+            que só aparece para quem tem a ordem própria. `[&>button]`: os
+            dois ganham a altura dos vizinhos (h-10), senão a faixa fica
+            torta; é a mesma medida das Próximas ações. */}
+        <div className="flex shrink-0 items-center gap-0.5">
+          <div className="flex [&>button]:h-10 [&>button]:w-10">
+            <OrdenarPorMenu
+              colunas={CAMPOS_DA_LISTA}
+              ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+              onOrdenar={(c) => ordenar(c as CampoDaLista)}
+            />
+          </div>
+          <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-10 w-10 rounded-lg" />
+        </div>
         {/* Fecha a linha dos botões, encostado na borda direita (`ml-auto`):
             é a ação principal da tela e fica no canto de sempre. No desktop
             ele vive no cabeçalho (useSetHeaderActions), daí o `lg:hidden`. */}

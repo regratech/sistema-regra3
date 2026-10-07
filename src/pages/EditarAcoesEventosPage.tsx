@@ -5,9 +5,30 @@
 // dias p/ entrega e se o usuário pode editar aquele texto. É este pacote que
 // toda operação nova daquele tipo recebe pronto.
 //
-// Texto e prazo valem para operações NOVAS; as já criadas não são tocadas. A
-// TRAVA é a exceção: virar o cadeado alcança também as operações já abertas —
-// trava que não vale para o que já existe não protege o método.
+// O que muda aqui alcança também as operações deste tipo que já existem
+// (desde 06/10/2026, "o evento do buffet segue o modelo do admin"):
+//   a TRAVA: virar o cadeado vale para todas, porque trava que não vale para
+//     o que já existe não protege o método;
+//   a ORDEM: ordenar uma etapa pelo cabeçalho ou mover a etapa pelas setas
+//     desce para as operações deste tipo, menos nas etapas que o buffet
+//     ordenou do jeito dele (o banco decide, em propagar_ordem_tipo_operacao);
+//   o CONTEÚDO: ação nova, texto, prazo, nome da etapa e exclusão descem pelos
+//     gatilhos do banco (20261006220000), sem nada daqui além de gravar o
+//     tipo. Texto e prazo só mudam onde ainda têm o valor antigo do tipo (onde
+//     o buffet mudou, fica o dele); a ação excluída só sai onde está pendente
+//     e o buffet não mexeu no texto, no prazo, na nota nem no responsável. A
+//     operação que já passou e não tem mais nada pendente fica fora do
+//     conteúdo e da ordem (decisão do dono de 07/10/2026,
+//     private.modelo_alvo_vivo, também em propagar_ordem_tipo_operacao); só
+//     a trava continua chegando a ela.
+//
+// A ordem de entrega (desde 06/10/2026): a ação nova entra no lugar dela pelo
+// prazo e o prazo mudado (ao sair do campo) leva a ação ao lugar do prazo,
+// esteja a etapa toda em ordem de entrega ou não (parte 4). Só a seta do
+// cabeçalho em outra coluna deixa a etapa como está. Essa sequência não é
+// propagada às operações: lá quem leva a ação nova e o prazo ao lugar dele é
+// o banco, pelos prazos de cada operação. Ver encaixarAcaoNova e
+// moverPeloPrazo em supabase-store.ts.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,15 +37,25 @@ import { useIsAdmin } from '@/hooks/use-is-admin';
 import {
   getTipos, updateTipo, deleteTipo,
   getTemplates, getTemplateCountsPorTipo, addTemplate, updateTemplate, deleteTemplate,
-  propagarTravaDaOperacao, ehTipoDeDegustacao,
-  renameBloco, deleteBloco, moverBloco, CORES_SUGERIDAS, COR_TIPO_PADRAO,
+  propagarTravaDaOperacao, ehTipoDeDegustacao, salvarOrdemDosTemplates, calcularMoverBloco,
+  renameBloco, deleteBloco, CORES_SUGERIDAS, COR_TIPO_PADRAO,
   type OperacaoTemplate,
 } from '@/lib/operacoes-store';
+import {
+  ACAO_NOVA_DESCARTADA, aplicarOrdem, criarFilaDaOrdem, encaixarAcaoNova, escolheuOutraOrdem, moverPeloPrazo,
+  ordenarAcoesDoModelo, posicaoDaAcaoNova, reordenarNoBloco, type FilaDaOrdem,
+} from '@/lib/supabase-store';
+import { propagarOrdemTipoOperacao } from '@/lib/ordem-propria';
+import { proximaDirecao, type OrdenacaoDoBloco } from '@/lib/acoes-ordem';
+import { invalidarAcoesDeOperacao } from '@/lib/acoes-sync';
+import ThArrastavel, { type ArrastarColuna } from '@/components/ThArrastavel';
 import BarraFixa from '@/components/BarraFixa';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import TipoPicker from '@/components/operacoes/TipoPicker';
 import InfoDica from '@/components/InfoDica';
+import BotaoDuplicarAcao from '@/components/BotaoDuplicarAcao';
+import { podeDuplicar, textoDaCopia } from '@/lib/duplicar-acao';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
 import {
   colunasDaEtapa, colunaDeUmEvento, listarColunas, renomearEtapaNasColunasDoEvento,
@@ -71,6 +102,82 @@ function CampoBusca({ value, onChange, placeholder, className = '' }: {
  */
 const SEM_TEMPLATES: OperacaoTemplate[] = [];
 
+// Os cabeçalhos daqui só ORDENAM as linhas: a ordem das colunas é fixa.
+const SEM_ARRASTAR: ArrastarColuna = {
+  arrastada: null, sobre: null, setArrastada: () => {}, setSobre: () => {}, soltar: () => {}, ativo: false,
+};
+
+// Nas colunas estreitas, no celular, a seta apagada (coluna que não manda na
+// ordem) some: o rótulo já ocupa a coluna e a seta invadia a vizinha. A da
+// coluna ativa continua. O seletor pega a `opacity-40` da seta apagada do
+// ThArrastavel.
+const SETA_SO_ATIVA_NO_CELULAR = 'max-sm:[&_svg.opacity-40]:hidden';
+
+// Um aviso só por rajada de cliques: o mesmo id troca o anterior.
+const AVISO_DA_ORDEM = 'ordem-do-modelo';
+
+/** Os números novos do tipo (só os que mudam) e o mapa completo, para a tela mudar na hora. */
+type CalcDaOrdem = { updates: Array<{ id: string; sort_order: number }>; nova: Map<string, number> } | null;
+
+/**
+ * O que uma gravação de ordem pode levar além dos números (mesma ideia da
+ * tela de pacotes). `depoisDe`: a gravação do prazo que levou a ação de lugar;
+ * se ela falhar, a ordem não grava e a tela volta. `inserir`: a ação nova,
+ * inserida depois de abrir a vaga dela; a ordem das que já existiam não muda
+ * e a propagação da ordem não roda (a ação chega às operações pelo banco).
+ * `semDescer`: a ordem nova veio do prazo; o banco leva o prazo e o lugar
+ * dele só onde o buffet não mexeu, e a sequência do tipo passaria por cima.
+ */
+type ExtraDaOrdem = { depoisDe?: Promise<boolean>; inserir?: () => Promise<OperacaoTemplate>; semDescer?: boolean };
+
+/** Sem mudança de número: só põe a lista na sequência do sort_order. */
+const SEM_MUDANCA: ReadonlyMap<string, number> = new Map();
+
+/**
+ * As confirmações de excluir dizem o que o banco faz nas operações que já
+ * existem (modelo_desligar, 20261006220000): some a cópia pendente em que o
+ * buffet não mexeu no texto, no prazo, na nota nem no responsável; a
+ * iniciada, a concluída e a que ele mexeu nesses quatro campos ficam, sem
+ * ligação. O que ele preencheu numa coluna personalizada não entra na
+ * conferência do banco, por isso a frase lista os quatro. O primeiro
+ * parágrafo é a consequência, o segundo a ressalva (a divisão do
+ * ConfirmDialog).
+ *
+ * A ação sem descrição segue a mesma regra: ela também pode ter descido.
+ * Criar a operação e "Aplicar ações padrão" copiam todas as linhas do tipo, a
+ * vazia inclusive, e o banco liga a cópia pela etapa e pelo texto vazio.
+ */
+function textoExcluirAcao(texto: string): string {
+  const qual = texto.trim() ? `"${texto}"` : 'A ação sem descrição';
+  return `${qual} sai do padrão deste tipo e some das operações deste tipo onde ainda está pendente.\n\n`
+    + 'Onde o buffet já iniciou, concluiu ou mexeu nela (texto, prazo, nota ou responsável), a ação fica e deixa de seguir o tipo.';
+}
+function textoExcluirEtapa(etapa: string): string {
+  return `A etapa "${etapa}" e todas as ações padrão dela saem deste tipo e somem das operações deste tipo onde ainda estão pendentes.\n\n`
+    + 'As que o buffet criou, já iniciou ou concluiu ficam onde estão. Também ficam aquelas em que ele mexeu no texto, '
+    + 'no prazo, na nota ou no responsável.';
+}
+
+/**
+ * O texto apagado não grava. Gravado vazio, o banco levava o vazio às
+ * operações onde ainda estava o texto antigo, e a lixeira da linha vazia
+ * apagava essas cópias depois. Ao sair do campo vazio, volta o último texto
+ * gravado (ver voltarTextoSeVazio). Para tirar a ação, a lixeira, que
+ * pergunta antes.
+ */
+const SEM_DESCRICAO = 'A ação precisa de uma descrição. Para tirar a ação, use a lixeira.';
+
+/**
+ * O alvo de uma confirmação continua valendo enquanto a caixa some: o estado
+ * é limpo quando ela fecha, e o texto calculado do nulo aparecia durante o
+ * fade de saída ('A ação sem descrição...', 'A etapa ""...').
+ */
+function useUltimoAlvo<T>(alvo: T | null): T | null {
+  const [ultimo, setUltimo] = useState<T | null>(alvo);
+  useEffect(() => { if (alvo !== null) setUltimo(alvo); }, [alvo]);
+  return alvo ?? ultimo;
+}
+
 export default function EditarAcoesEventosPage() {
   const { isAdmin, loading } = useIsAdmin();
   const qc = useQueryClient();
@@ -81,6 +188,9 @@ export default function EditarAcoesEventosPage() {
   const [novaEtapaAberta, setNovaEtapaAberta] = useState(false);
   const [excluirEtapa, setExcluirEtapa] = useState<string | null>(null);
   const [excluirTpl, setExcluirTpl] = useState<OperacaoTemplate | null>(null);
+  // O texto das confirmações sai destes, que não se limpam ao fechar (useUltimoAlvo).
+  const etapaNaConfirmacao = useUltimoAlvo(excluirEtapa);
+  const tplNaConfirmacao = useUltimoAlvo(excluirTpl);
   // Colunas personalizadas DESTE tipo de evento (ver o editor de campanhas).
   const [colunaDlg, setColunaDlg] = useState<{ bloco: string | null; coluna: ColunaPersonalizada | null } | null>(null);
   const { data: colunasCatalogo = [] } = useQuery({
@@ -102,10 +212,46 @@ export default function EditarAcoesEventosPage() {
     queryFn: () => getTemplates(tipoAtivo),
   });
 
+  /**
+   * A ordem que a tela já mostra e o banco ainda não confirmou, por tipo.
+   *
+   * O cache do React Query só recebe a ordem nova na releitura do fim da
+   * fila. Sem isto, qualquer cópia do cache para a tela antes disso (trocar de
+   * tipo e voltar, a releitura de uma trava virada no meio da rajada) pintava
+   * a ordem velha, e o clique seguinte calculava os números em cima dela.
+   * `conferirDepoisDe` marca quando a fila terminou (ou falhou): a primeira
+   * leitura do banco feita depois disso já traz a ordem certa e a marca sai.
+   */
+  const ordemNaFila = useRef<Record<string, { ordem: Map<string, number>; conferirDepoisDe?: number }>>({});
+
   // Cópia local para a edição na linha responder na hora.
   const [templates, setTemplates] = useState<OperacaoTemplate[]>([]);
-  useEffect(() => { setTemplates(templatesServidor); }, [templatesServidor]);
+  useEffect(() => {
+    const naFila = ordemNaFila.current[tipoAtivo];
+    const lidoEm = qc.getQueryState(['operacao-templates', tipoAtivo])?.dataUpdatedAt ?? 0;
+    if (naFila?.conferirDepoisDe !== undefined && lidoEm >= naFila.conferirDepoisDe) {
+      delete ordemNaFila.current[tipoAtivo];
+      setTemplates(templatesServidor);
+      return;
+    }
+    setTemplates(naFila ? aplicarOrdem(templatesServidor, naFila.ordem) : templatesServidor);
+  }, [templatesServidor, tipoAtivo, qc]);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // A gravação de cada campo ("id:campo"): a que espera a folga e a última
+  // que saiu. Sair do campo de prazo grava na hora e espera o resultado: a
+  // ação só muda de lugar pelo prazo que o banco aceitou (ver levarPeloPrazo).
+  const aGravar = useRef<Record<string, () => Promise<boolean>>>({});
+  const gravando = useRef<Record<string, Promise<boolean>>>({});
+  // O último texto que o banco aceitou em cada linha nesta tela: é o que volta
+  // quando o admin apaga o texto e sai do campo (voltarTextoSeVazio).
+  const textoGravado = useRef<Record<string, string>>({});
+  // O prazo de cada linha quando o campo ganhou o foco. Enquanto se digita a
+  // lista já tem o número novo; a etapa "de antes da mudança" é com este.
+  const prazoAoEntrar = useRef<Record<string, number | null>>({});
+  // O tipo que a tela mostra agora: a ação nova de um tipo não entra na lista
+  // de outro, se o admin trocou de tipo enquanto ela gravava.
+  const tipoNaTela = useRef('');
+  tipoNaTela.current = tipoAtivo;
 
   const q = normalizar(busca.trim());
   const visiveis = useMemo(
@@ -142,20 +288,64 @@ export default function EditarAcoesEventosPage() {
     }
   };
 
-  /** Edita a linha na tela e grava com folga (texto e número). */
+  /**
+   * Edita a linha na tela e grava com folga (texto e número). O banco leva o
+   * valor novo às operações deste tipo onde o campo ainda tem o valor antigo,
+   * e a linha sem texto que ganha um entra nelas como ação nova.
+   *
+   * Texto apagado não grava (ver SEM_DESCRICAO): a gravação que esperava a
+   * folga sai da fila, e ao sair do campo volta o último texto gravado.
+   */
   const mudar = (t: OperacaoTemplate, campo: 'what_to_do' | 'days_to_delivery', valor: string | number | null) => {
     setTemplates((prev) => prev.map((x) => (x.id === t.id ? { ...x, [campo]: valor } as OperacaoTemplate : x)));
     const chave = `${t.id}:${campo}`;
     if (timers.current[chave]) clearTimeout(timers.current[chave]);
-    timers.current[chave] = setTimeout(async () => {
-      try {
-        await updateTemplate(t.id, { [campo]: valor } as Partial<OperacaoTemplate>);
-        qc.invalidateQueries({ queryKey: ['operacao-tpl-counts'] });
-      } catch (e) {
-        toast.error((e as Error).message || 'Erro ao salvar');
-        recarregar();
-      }
-    }, 600);
+    if (campo === 'what_to_do' && !String(valor ?? '').trim()) {
+      delete aGravar.current[chave];
+      return;
+    }
+    aGravar.current[chave] = () => {
+      delete aGravar.current[chave];
+      const vez = (async () => {
+        try {
+          await updateTemplate(t.id, { [campo]: valor } as Partial<OperacaoTemplate>);
+          if (campo === 'what_to_do') textoGravado.current[t.id] = String(valor);
+          qc.invalidateQueries({ queryKey: ['operacao-tpl-counts'] });
+          invalidarAcoesDeOperacao(qc);
+          return true;
+        } catch (e) {
+          toast.error((e as Error).message || 'Erro ao salvar');
+          recarregar();
+          return false;
+        }
+      })();
+      gravando.current[chave] = vez;
+      return vez;
+    };
+    timers.current[chave] = setTimeout(() => { void aGravar.current[chave]?.(); }, 600);
+  };
+
+  /**
+   * Saiu do campo de texto vazio: volta o último texto que o banco aceitou
+   * (o desta sessão, ou o que veio do banco). Espera a gravação que já saiu,
+   * para voltar o texto dela e não um anterior. A linha nova, que nunca teve
+   * texto, fica vazia: não há o que voltar.
+   */
+  const voltarTextoSeVazio = async (t: OperacaoTemplate) => {
+    if (t.what_to_do.trim()) return;
+    await gravando.current[`${t.id}:what_to_do`];
+    const volta = textoGravado.current[t.id] ?? templatesServidor.find((x) => x.id === t.id)?.what_to_do ?? '';
+    if (!volta.trim()) return;
+    setTemplates((prev) => prev.map((x) => (x.id === t.id && !x.what_to_do.trim() ? { ...x, what_to_do: volta } : x)));
+    toast.error(SEM_DESCRICAO);
+  };
+
+  /** Grava já o que esperava a folga. Devolve se o campo ficou gravado. */
+  const gravarJa = (id: string, campo: 'what_to_do' | 'days_to_delivery'): Promise<boolean> => {
+    const chave = `${id}:${campo}`;
+    clearTimeout(timers.current[chave]);
+    const esperando = aGravar.current[chave];
+    return esperando ? esperando() : gravando.current[chave] ?? Promise.resolve(true);
   };
 
   /**
@@ -194,14 +384,78 @@ export default function EditarAcoesEventosPage() {
   // checklist — é ação que o método considera obrigatória.
   const alternarOcultavel = (t: OperacaoTemplate, valor: boolean) => alternarTrava(t, { hideable: valor });
 
-  const adicionarAcao = async (bloco: string) => {
-    const doBloco = templates.filter((x) => x.bloco === bloco);
-    const maxOrder = Math.max(0, ...templates.map((x) => x.sort_order));
-    const dias = doBloco.length ? doBloco[doBloco.length - 1].days_to_delivery : null;
-    await rodar(async () => {
-      await addTemplate({ tipo_key: tipoAtivo, bloco, what_to_do: '', days_to_delivery: dias, sort_order: maxOrder + 1 });
-      recarregar();
-    });
+  /**
+   * A linha nova nasce vazia, com o prazo da última da etapa, e entra no lugar
+   * dela pelo prazo (na prática, o fim da etapa: o prazo é o da última, e a
+   * vaga pelo prazo vem depois dela, esteja a etapa em ordem de entrega ou
+   * não). Quem a leva ao lugar certo é o prazo que o admin digita
+   * depois (levarPeloPrazo). Antes ela recebia o maior número do tipo mais um:
+   * ficava no fim da etapa com um número depois das outras etapas, e a
+   * operação criada do tipo copia o número como está. Agora a vaga é aberta
+   * dentro da etapa (encaixarAcaoNova), pela fila da ordem, sem a propagação
+   * da ordem. Etapa nova vai para o fim do tipo. A linha vazia não desce: ela
+   * chega às operações que já existem quando ganhar texto (ver `mudar`).
+   *
+   * `origem`: o "Duplicar" da linha (ver src/lib/duplicar-acao.ts). A cópia
+   * passa pela mesma vaga e pela mesma fila, só que logo abaixo da original
+   * (seja qual for a seta do cabeçalho) e com o prazo, o cadeado e o texto
+   * dela, com "(cópia)". Devolve se gravou.
+   */
+  const adicionarAcao = async (bloco: string, origem?: OperacaoTemplate): Promise<boolean> => {
+    const tipo = tipoAtivo;
+    const doBloco = [...templates].sort((a, b) => a.sort_order - b.sort_order).filter((x) => x.bloco === bloco);
+    const daOrigem = origem ? doBloco.findIndex((x) => x.id === origem.id) : -1;
+    // A original saiu da lista (excluída enquanto o clique esperava): não há abaixo de quem pôr a cópia.
+    if (origem && daOrigem < 0) return false;
+    const dias = origem
+      ? origem.days_to_delivery
+      : doBloco.length ? doBloco[doBloco.length - 1].days_to_delivery : null;
+    const vaga = encaixarAcaoNova(templates, (x) => x.bloco, bloco, origem
+      ? daOrigem + 1
+      : posicaoDaAcaoNova(doBloco.map((x) => x.days_to_delivery), dias, escolheuOutraOrdem(ordemDoBloco[chaveDaSeta(bloco)])));
+    // Os textos da etapa inteira, e não só os que a busca deixa à mostra: a
+    // cópia não pode repetir o texto de uma linha escondida pela busca.
+    const conteudo = origem
+      ? {
+        what_to_do: textoDaCopia(origem.what_to_do, doBloco.map((x) => x.what_to_do)),
+        editable: origem.editable,
+        hideable: origem.hideable,
+      }
+      : { what_to_do: '' };
+    return gravarOrdem(
+      vaga.updates.length ? { updates: vaga.updates, nova: vaga.nova } : null,
+      origem ? 'Erro ao duplicar a ação' : 'Erro ao adicionar a ação',
+      undefined,
+      { inserir: () => addTemplate({ tipo_key: tipo, bloco, ...conteudo, days_to_delivery: dias, sort_order: vaga.sort_order }) },
+    );
+  };
+
+  // As linhas que estão sendo duplicadas: o botão delas fica desligado até a
+  // cópia gravar. A ref barra o segundo clique na hora, antes de a tela
+  // redesenhar; sem isso, duas cópias saíam com o mesmo "(cópia)".
+  const duplicandoAgora = useRef(new Set<string>());
+  const [duplicando, setDuplicando] = useState<ReadonlySet<string>>(() => new Set());
+  const marcarDuplicando = (id: string, sim: boolean) => {
+    if (sim) duplicandoAgora.current.add(id); else duplicandoAgora.current.delete(id);
+    setDuplicando(new Set(duplicandoAgora.current));
+  };
+
+  /**
+   * "Duplicar" da linha. A cópia já nasce com texto, então o banco a leva às
+   * operações deste tipo que já existem logo ao gravar, como a linha nova
+   * quando ganha texto (ver `mudar`): as ações das operações ficam velhas.
+   */
+  const duplicarAcao = async (t: OperacaoTemplate) => {
+    if (!podeDuplicar(t.what_to_do) || duplicandoAgora.current.has(t.id)) return;
+    marcarDuplicando(t.id, true);
+    try {
+      if (await adicionarAcao(t.bloco, t)) {
+        invalidarAcoesDeOperacao(qc);
+        toast.success('Ação duplicada. Chega também às operações deste tipo que já existem.');
+      }
+    } finally {
+      marcarDuplicando(t.id, false);
+    }
   };
 
   const criarEtapa = async (nome: string) => {
@@ -212,8 +466,184 @@ export default function EditarAcoesEventosPage() {
     await adicionarAcao(nome);
   };
 
-  const mover = (bloco: string, dir: -1 | 1) =>
-    rodar(async () => { await moverBloco(templates, bloco, dir, 'operacao_templates'); recarregar(); });
+  // ── Ordem do pacote do tipo ──
+  // A fila grava um clique por vez, na ordem dos cliques, e leva a ordem às
+  // operações uma vez só, no fim da rajada (ver criarFilaDaOrdem).
+  const [enfileirarOrdem] = useState<FilaDaOrdem>(() => criarFilaDaOrdem());
+
+  // A leitura do banco feita depois de agora traz a ordem certa: a ordem
+  // guardada em `ordemNaFila` pode sair quando ela chegar. Com `daVez`, só se
+  // a guardada ainda é a daquele clique: um clique mais novo, ainda na fila,
+  // não pode perder a dele para a releitura do anterior.
+  const conferirOrdem = (tipo: string, daVez?: (typeof ordemNaFila.current)[string]) => {
+    const naFila = ordemNaFila.current[tipo];
+    if (naFila && (daVez === undefined || naFila === daVez)) naFila.conferirDepoisDe = Date.now();
+  };
+
+  const levarOrdemDoTipo = (tipo: string, daVez?: (typeof ordemNaFila.current)[string]) => async () => {
+    // A tela já mostra a ordem nova; a releitura confere com o banco uma vez,
+    // no fim, para não desfazer na tela um clique que ainda está na fila.
+    if (daVez) conferirOrdem(tipo, daVez);
+    qc.invalidateQueries({ queryKey: ['operacao-templates', tipo] });
+    try {
+      const n = await propagarOrdemTipoOperacao(tipo);
+      invalidarAcoesDeOperacao(qc);
+      toast.success(
+        n > 0
+          ? `Ordem salva e aplicada em ${n} ${n === 1 ? 'operação' : 'operações'}.`
+          : 'Ordem salva. Nenhuma operação existente segue este tipo.',
+        { id: AVISO_DA_ORDEM },
+      );
+    } catch (e) {
+      toast.error(
+        `A ordem foi salva no modelo, mas não chegou às operações que já existem. ${(e as Error)?.message ?? ''}`.trim(),
+        { id: AVISO_DA_ORDEM },
+      );
+    }
+  };
+
+  /**
+   * Mostra a ordem nova na hora e põe a gravação na fila. `calc` nulo: nada a
+   * gravar, só propagar.
+   *
+   * Se a gravação falhar, a fila chama o desfazer: a tela volta à ordem de
+   * antes do clique (só a ordem; texto que ainda espera a folga de `mudar`
+   * fica) e `voltarSeta` devolve a seta. A releitura sozinha não bastava: o
+   * banco devolve o mesmo que o cache já tinha, o React Query mantém a mesma
+   * lista, e a cópia local seguia mostrando a ordem que não entrou.
+   *
+   * Devolve se gravou (ver ExtraDaOrdem).
+   */
+  const gravarOrdem = (
+    calc: CalcDaOrdem,
+    erro: string,
+    voltarSeta?: () => void,
+    extra: ExtraDaOrdem = {},
+  ): Promise<boolean> => new Promise((terminou) => {
+    const tipo = tipoAtivo;
+    const antes = new Map(templates.map((x) => [x.id, x.sort_order]));
+    if (calc) {
+      void qc.cancelQueries({ queryKey: ['operacao-templates', tipo] });
+      ordemNaFila.current[tipo] = { ordem: new Map(calc.nova) };
+      setTemplates((prev) => aplicarOrdem(prev, calc.nova));
+    }
+    const daVez = ordemNaFila.current[tipo];
+    const descer = !extra.inserir && !extra.semDescer;
+    // Se chegou a vez desta gravação. A que a fila descarta (outra do mesmo
+    // tipo falhou antes) só passa pelo desfazer.
+    let rodou = false;
+    void enfileirarOrdem(async () => {
+      rodou = true;
+      // O aviso do prazo que não gravou é de quem gravava o prazo.
+      if (extra.depoisDe && !(await extra.depoisDe)) return false;
+      try {
+        if (calc) await salvarOrdemDosTemplates(calc.updates);
+        if (extra.inserir) {
+          const nova = await extra.inserir();
+          // A linha nova aparece já no lugar dela.
+          if (tipoNaTela.current === tipo) {
+            setTemplates((prev) => aplicarOrdem([...prev.filter((x) => x.id !== nova.id), nova], SEM_MUDANCA));
+          }
+        }
+        if (!descer) {
+          // Sem propagação nesta gravação, quem libera a ordem guardada para a
+          // releitura (que também atualiza a contagem do tipo) é daqui.
+          if (calc) conferirOrdem(tipo, daVez);
+          qc.invalidateQueries({ queryKey: ['operacao-templates', tipo] });
+          qc.invalidateQueries({ queryKey: ['operacao-tpl-counts'] });
+        }
+        terminou(true);
+        return true;
+      } catch (e) {
+        // A releitura confere com o banco: com várias linhas, parte da
+        // gravação pode ter entrado.
+        qc.invalidateQueries({ queryKey: ['operacao-templates', tipo] });
+        toast.error((e as Error).message || erro);
+        return false;
+      }
+    }, `tipo|${tipo}`, descer ? levarOrdemDoTipo(tipo, daVez) : null, () => {
+      if (calc) {
+        ordemNaFila.current[tipo] = { ordem: antes };
+        conferirOrdem(tipo);
+        // Se o admin já está em outro tipo, a lista local é a dele: a ordem
+        // guardada acima volta quando ele voltar a este tipo.
+        setTemplates((prev) => (prev.some((x) => x.tipo_key !== tipo) ? prev : aplicarOrdem(prev, antes)));
+      }
+      voltarSeta?.();
+      // O único aviso era o erro da gravação anterior: a linha nova sumia calada.
+      if (!rodou && extra.inserir) toast.error(ACAO_NOVA_DESCARTADA);
+      terminou(false);
+    });
+  });
+
+  /**
+   * Saiu do campo de prazo (nunca enquanto digita): a ação vai para o lugar do
+   * prazo novo no tipo, contado sobre a etapa com o prazo de quando o campo
+   * ganhou o foco, esteja ela toda em ordem de entrega ou não. Fica onde está
+   * quando já cabe ali ou quando a seta do cabeçalho está em outra coluna
+   * (moverPeloPrazo). A ordem só grava depois do prazo, e não grava se ele
+   * não entrar.
+   *
+   * A sequência do tipo não é propagada às operações abertas: quem leva o
+   * prazo novo é o banco, só onde o buffet não mexeu no prazo, e lá a ação vai
+   * ao lugar do prazo pelos prazos da própria operação.
+   */
+  const levarPeloPrazo = (id: string) => {
+    if (!(id in prazoAoEntrar.current)) return;
+    const prazoAntes = prazoAoEntrar.current[id];
+    delete prazoAoEntrar.current[id];
+    const gravouPrazo = gravarJa(id, 'days_to_delivery');
+    const linha = templates.find((x) => x.id === id);
+    if (!linha || linha.days_to_delivery === prazoAntes) return;
+    const doBloco = [...templates].sort((a, b) => a.sort_order - b.sort_order)
+      .filter((x) => x.bloco === linha.bloco)
+      .map((x) => (x.id === id ? { ...x, days_to_delivery: prazoAntes } : x));
+    const ids = moverPeloPrazo(doBloco, id, linha.days_to_delivery, escolheuOutraOrdem(ordemDoBloco[chaveDaSeta(linha.bloco)]));
+    if (!ids) return;
+    void gravarOrdem(
+      reordenarNoBloco(templates, (x) => x.bloco, linha.bloco, ids),
+      'Erro ao levar a ação ao lugar do prazo',
+      undefined,
+      { depoisDe: gravouPrazo, semDescer: true },
+    );
+  };
+
+  const mover = (bloco: string, dir: -1 | 1) => {
+    const calc = calcularMoverBloco(templates, bloco, dir);
+    if (!calc) return;
+    gravarOrdem(calc, 'Erro ao mover a etapa');
+  };
+
+  // A seta de cada bloco: a última coluna clicada nele. A chave leva o tipo
+  // para a seta não passar de um tipo para outro com o mesmo nome de etapa.
+  const [ordemDoBloco, setOrdemDoBloco] = useState<Record<string, OrdenacaoDoBloco>>({});
+  const chaveDaSeta = (bloco: string) => `${tipoAtivo}|${bloco}`;
+  const seta = (bloco: string, colunaId: string) => {
+    const o = ordemDoBloco[chaveDaSeta(bloco)];
+    return o?.colunaId === colunaId ? o.direcao : null;
+  };
+
+  /**
+   * Clique no cabeçalho: ordena o bloco INTEIRO por esta coluna (não só o que
+   * a busca deixou à mostra) e grava como a ordem do tipo. É uma foto: a ordem
+   * não se refaz sozinha quando um prazo muda depois.
+   */
+  const ordenarBloco = (bloco: string, colunaId: string) => {
+    const chave = chaveDaSeta(bloco);
+    const setaAntes = ordemDoBloco[chave];
+    const direcao = proximaDirecao(setaAntes ?? null, colunaId);
+    setOrdemDoBloco((m) => ({ ...m, [chave]: { colunaId, direcao } }));
+    // Gravação recusada: a seta volta a ser a de antes, senão o próximo clique
+    // nesta coluna sairia na direção contrária à que o admin queria.
+    const voltarSeta = () => setOrdemDoBloco((m) => {
+      const n = { ...m };
+      if (setaAntes) n[chave] = setaAntes; else delete n[chave];
+      return n;
+    });
+    const doBloco = [...templates].sort((a, b) => a.sort_order - b.sort_order).filter((t) => t.bloco === bloco);
+    const ids = ordenarAcoesDoModelo(doBloco, colunaId, direcao).map((t) => t.id);
+    gravarOrdem(reordenarNoBloco(templates, (t) => t.bloco, bloco, ids), 'Erro ao ordenar a etapa', voltarSeta);
+  };
 
   if (loading) {
     return (
@@ -250,7 +680,32 @@ export default function EditarAcoesEventosPage() {
             <InfoDica rotulo="Sobre este pacote de ações">
               <p>Este pacote é montado automaticamente quando alguém cria uma operação deste tipo.</p>
               <p className="mt-2">
-                Mudanças no pacote valem para as <strong>próximas</strong> operações criadas. Operações existentes não são alteradas.
+                Ao sair do campo de prazo, a ação vai para o lugar pelo prazo (o que vence antes no topo), inclusive a
+                ação nova, que nasce no fim da etapa. Vale mesmo numa etapa arrumada de outro jeito. Só a etapa com a
+                seta do cabeçalho em outra coluna, ou na entrega ao contrário, fica como está. A seta vale até recarregar
+                a página ou sair desta tela.
+              </p>
+              <p className="mt-2">O que muda aqui chega também às operações deste tipo que já existem:</p>
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                <li>
+                  a ação nova entra em cada operação no lugar do prazo dela, assim que ganha texto (no fim da etapa que
+                  o buffet ordenou por outra coluna);
+                </li>
+                <li>texto, prazo e nome da etapa mudam onde o buffet não mexeu. Onde ele mudou, fica o dele;</li>
+                <li>
+                  a ação excluída some onde ainda está pendente e o buffet não mexeu no texto, no prazo, na nota nem no
+                  responsável. Nas outras ela fica;
+                </li>
+                <li>
+                  a ordem das etapas é sempre a do tipo. A ordem que você dá às ações de uma etapa desce também, menos
+                  onde o buffet ordenou a etapa do jeito dele. A ação nova e o prazo mudado vão para o lugar do prazo
+                  mesmo ali, menos onde ele ordenou por outra coluna;
+                </li>
+                <li>as travas de editar e ocultar valem para todas.</li>
+              </ul>
+              <p className="mt-2">
+                A operação que já passou e não tem mais nada pendente não recebe ação nova nem mudança de texto, prazo,
+                etapa ou ordem.
               </p>
             </InfoDica>
           </div>
@@ -373,6 +828,8 @@ export default function EditarAcoesEventosPage() {
                     const novo = e.target.value.trim();
                     if (novo && novo !== bloco) rodar(async () => {
                       await renameBloco(tipoAtivo, bloco, novo);
+                      // O banco renomeia a etapa nas operações onde ela ainda tem o nome antigo.
+                      invalidarAcoesDeOperacao(qc);
                       // As colunas deste tipo marcadas no bloco passam a valer no nome novo.
                       await renomearEtapaNasColunasDoEvento({ tipoKey: tipoAtivo }, bloco, novo);
                       qc.invalidateQueries({ queryKey: ['acao-colunas'] });
@@ -443,14 +900,33 @@ export default function EditarAcoesEventosPage() {
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                   <thead>
+                    {/* Cada cabeçalho ordena ESTE bloco e grava como a ordem do
+                        tipo, que desce para as operações que já existem. A seta
+                        é a do último clique neste bloco. */}
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
+                      <ThArrastavel id="what_to_do" arrastar={SEM_ARRASTAR} className="px-2 py-2 font-semibold sm:px-4"
+                        onOrdenar={() => ordenarBloco(bloco, 'what_to_do')} ordenacao={seta(bloco, 'what_to_do')}>
+                        O que fazer
+                      </ThArrastavel>
+                      <ThArrastavel id="dias" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBloco(bloco, 'dias')} ordenacao={seta(bloco, 'dias')}>
+                        <span title="Quantos dias antes do evento esta ação deve estar pronta. Ordenar pela entrega põe primeiro o que vence antes.">Entrega</span>
+                      </ThArrastavel>
                       {/* Duas permissões do usuário sobre a ação do método:
                           mexer no texto e tirar do checklist. */}
-                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Editar</th>
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]">Ocultar</th>
-                      <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4" />
+                      <ThArrastavel id="editable" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBloco(bloco, 'editable')} ordenacao={seta(bloco, 'editable')}>
+                        Editar
+                      </ThArrastavel>
+                      <ThArrastavel id="hideable" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-24 sm:px-4 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBloco(bloco, 'hideable')} ordenacao={seta(bloco, 'hideable')}>
+                        Ocultar
+                      </ThArrastavel>
+                      {/* Duplicar e excluir: dois ícones lado a lado. */}
+                      <th className="w-16 px-0 py-2 text-right sm:w-24 sm:px-4" />
                     </tr>
                   </thead>
                   <tbody>
@@ -460,6 +936,7 @@ export default function EditarAcoesEventosPage() {
                           <input
                             value={t.what_to_do} maxLength={200}
                             onChange={(e) => mudar(t, 'what_to_do', e.target.value)}
+                            onBlur={() => { void voltarTextoSeVazio(t); }}
                             placeholder="Insira a ação padrão…"
                             className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground placeholder:text-muted-foreground/40 transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none"
                           />
@@ -467,7 +944,9 @@ export default function EditarAcoesEventosPage() {
                         <td className="px-1 py-1 text-center sm:px-4 sm:py-1.5">
                           <input
                             type="number" min={0} value={t.days_to_delivery ?? ''}
+                            onFocus={() => { prazoAoEntrar.current[t.id] = t.days_to_delivery; }}
                             onChange={(e) => mudar(t, 'days_to_delivery', e.target.value === '' ? null : Number(e.target.value))}
+                            onBlur={() => levarPeloPrazo(t.id)}
                             className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm"
                           />
                         </td>
@@ -493,10 +972,16 @@ export default function EditarAcoesEventosPage() {
                           </label>
                         </td>
                         <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
-                          <button onClick={() => setExcluirTpl(t)} title="Excluir ação padrão"
-                            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          <div className="flex items-center justify-end">
+                            {/* A linha sem texto não tem o que duplicar (ver duplicar-acao.ts). */}
+                            {podeDuplicar(t.what_to_do) && (
+                              <BotaoDuplicarAcao onClick={() => { void duplicarAcao(t); }} disabled={duplicando.has(t.id)} />
+                            )}
+                            <button onClick={() => setExcluirTpl(t)} title="Excluir ação padrão"
+                              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -533,16 +1018,28 @@ export default function EditarAcoesEventosPage() {
       <ConfirmDialog
         open={!!excluirEtapa} onOpenChange={(o) => { if (!o) setExcluirEtapa(null); }}
         title="Excluir etapa"
-        description={`A etapa "${excluirEtapa ?? ''}" e todas as ações padrão dela saem deste tipo.`}
+        description={textoExcluirEtapa(etapaNaConfirmacao ?? '')}
         confirmLabel="Excluir"
-        onConfirm={() => rodar(async () => { await deleteBloco(tipoAtivo, excluirEtapa!); setExcluirEtapa(null); recarregar(); }, 'Etapa excluída')}
+        destrutiva
+        onConfirm={() => rodar(async () => {
+          await deleteBloco(tipoAtivo, excluirEtapa!);
+          setExcluirEtapa(null);
+          recarregar();
+          invalidarAcoesDeOperacao(qc);
+        }, 'Etapa excluída')}
       />
       <ConfirmDialog
         open={!!excluirTpl} onOpenChange={(o) => { if (!o) setExcluirTpl(null); }}
         title="Excluir ação padrão"
-        description={`"${excluirTpl?.what_to_do || 'Ação sem descrição'}" sai do padrão deste tipo.`}
+        description={textoExcluirAcao(tplNaConfirmacao?.what_to_do ?? '')}
         confirmLabel="Excluir"
-        onConfirm={() => rodar(async () => { await deleteTemplate(excluirTpl!.id); setExcluirTpl(null); recarregar(); })}
+        destrutiva
+        onConfirm={() => rodar(async () => {
+          await deleteTemplate(excluirTpl!.id);
+          setExcluirTpl(null);
+          recarregar();
+          invalidarAcoesDeOperacao(qc);
+        })}
       />
     </div>
   );

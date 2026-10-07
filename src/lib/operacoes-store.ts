@@ -14,9 +14,11 @@
 // campanha. Essa é a próxima duplicação a resolver.
 import { format, parseISO, subDays } from 'date-fns';
 import { cal, db, supabase } from '@/integrations/supabase/client';
-import type { CamposExtras, ContextoDoEvento } from './colunas-store';
+import { colunasDaEtapa, listarColunas, type CamposExtras, type ContextoDoEvento } from './colunas-store';
 import { horaFalada, partesDeBrasilia, type Compromisso, type Degustacao } from './agenda';
 import { listarClientesDaDegustacao } from './crm-store';
+import { PASSO_DA_ORDEM, escolheuOutraColuna, posicaoPelaEntrega } from './acoes-ordem';
+import { listarBlocosComOrdemPropria } from './ordem-propria';
 
 export type StatusAcao = 'Pendente' | 'Iniciado' | 'Concluído';
 
@@ -704,11 +706,46 @@ export async function getTemplateCountsPorTipo(): Promise<Record<string, number>
   return mapa;
 }
 
+/**
+ * Devolve a linha gravada: a tela põe a ação nova na lista com o id de
+ * verdade, já no lugar dela, sem esperar a releitura.
+ */
 export async function addTemplate(
   tpl: Omit<OperacaoTemplate, 'id' | 'editable' | 'hideable'> & { editable?: boolean; hideable?: boolean },
-): Promise<void> {
-  const { error } = await t('operacao_templates').insert({ editable: true, hideable: true, ...tpl });
+): Promise<OperacaoTemplate> {
+  const { data, error } = await t('operacao_templates').insert({ editable: true, hideable: true, ...tpl }).select().single();
   if (error) throw error;
+  return data as OperacaoTemplate;
+}
+
+/**
+ * A conta de mover uma etapa (bloco) uma casa para cima ou para baixo: os
+ * blocos trocam de lugar e tudo é renumerado 1, 2, 3, com a ordem interna de
+ * cada bloco mantida. Devolve só as linhas que mudam (e o mapa completo, para
+ * a tela mudar antes da gravação), ou null quando o movimento não existe.
+ */
+export function calcularMoverBloco(
+  itens: ReadonlyArray<{ id: string; bloco: string; sort_order: number }>,
+  bloco: string,
+  direcao: -1 | 1,
+): { updates: Array<{ id: string; sort_order: number }>; nova: Map<string, number> } | null {
+  const ordenados = [...itens].sort((a, b) => a.sort_order - b.sort_order);
+  const nomes: string[] = [];
+  ordenados.forEach((x) => { if (!nomes.includes(x.bloco)) nomes.push(x.bloco); });
+  const i = nomes.indexOf(bloco);
+  const j = i + direcao;
+  if (i < 0 || j < 0 || j >= nomes.length) return null;
+  [nomes[i], nomes[j]] = [nomes[j], nomes[i]];
+
+  let n = 1;
+  const nova = new Map<string, number>();
+  for (const nome of nomes) {
+    for (const x of ordenados) if (x.bloco === nome) nova.set(x.id, n++);
+  }
+  const updates = ordenados
+    .filter((x) => nova.get(x.id) !== x.sort_order)
+    .map((x) => ({ id: x.id, sort_order: nova.get(x.id)! }));
+  return updates.length ? { updates, nova } : null;
 }
 
 /** Reordena as etapas (blocos) trocando as faixas de sort_order das ações. */
@@ -718,25 +755,25 @@ export async function moverBloco(
   direcao: -1 | 1,
   tabela: 'operacao_templates' | 'operacao_acoes',
 ): Promise<void> {
-  const ordenados = [...itens].sort((a, b) => a.sort_order - b.sort_order);
-  const nomes: string[] = [];
-  ordenados.forEach((x) => { if (!nomes.includes(x.bloco)) nomes.push(x.bloco); });
-  const i = nomes.indexOf(bloco);
-  const j = i + direcao;
-  if (i < 0 || j < 0 || j >= nomes.length) return;
-  [nomes[i], nomes[j]] = [nomes[j], nomes[i]];
-
-  // Renumera tudo na nova ordem dos blocos, mantendo a ordem interna de cada um.
-  let n = 1;
-  const novos: Array<{ id: string; sort_order: number }> = [];
-  for (const nome of nomes) {
-    for (const x of ordenados) if (x.bloco === nome) novos.push({ id: x.id, sort_order: n++ });
-  }
-  const mudou = novos.filter((x) => itens.find((o) => o.id === x.id)?.sort_order !== x.sort_order);
-  for (const u of mudou) {
+  const calc = calcularMoverBloco(itens, bloco, direcao);
+  if (!calc) return;
+  for (const u of calc.updates) {
     const { error } = await t(tabela).update({ sort_order: u.sort_order }).eq('id', u.id);
     if (error) throw error;
   }
+}
+
+/**
+ * Grava a ordem nova das ações padrão de um tipo: só as linhas que mudam
+ * (a conta é `reordenarNoBloco`, do supabase-store, a mesma das outras duas
+ * telas de modelo). Quem leva a ordem para as operações que já existem é
+ * `propagarOrdemTipoOperacao`, chamada pela tela depois disto.
+ */
+export async function salvarOrdemDosTemplates(updates: Array<{ id: string; sort_order: number }>): Promise<void> {
+  const resultados = await Promise.all(updates.map((u) =>
+    t('operacao_templates').update({ sort_order: u.sort_order }).eq('id', u.id)));
+  const falhou = resultados.find((r: { error: unknown }) => r.error);
+  if (falhou?.error) throw falhou.error;
 }
 
 export async function updateTemplate(id: string, patch: Partial<OperacaoTemplate>): Promise<void> {
@@ -783,10 +820,164 @@ export async function deleteBloco(tipoKey: string, bloco: string): Promise<void>
 
 // ── Instanciação: operação nova recebe o pacote do tipo ───────────────────
 
+/** O que `encaixarPadraoNaOperacao` decide: o número de cada ação nova e as que já existiam e mudam de número. */
+export interface EncaixeDoPadrao<N> {
+  /** As ações novas, na ordem em que vieram, cada uma com o número dela. */
+  novas: Array<{ item: N; sort_order: number }>;
+  /** As que já existiam e andam para abrir vaga, de baixo para cima (a ordem de gravar). */
+  renumerar: Array<{ id: string; sort_order: number }>;
+}
+
+/**
+ * Onde cada ação que falta entra na operação ("Aplicar ações padrão").
+ *
+ * Antes todas recebiam números depois do último da operação: a de uma etapa
+ * que já existia caía no fim dela (a de 30 dias depois da de 20 na etapa
+ * Comercial), com um número depois de todas as outras etapas. Agora (parte 4,
+ * 06/10/2026) cada uma entra na etapa DELA no lugar do prazo
+ * (posicaoPelaEntrega), como a ação nova da tela. A exceção é a de sempre: etapa com a ordem escolhida por outra coluna
+ * (`outraOrdem`, a marca do cabeçalho, ver escolheuOutraColuna) recebe a nova
+ * no fim dela. Etapa que a operação ainda não tem vai para o fim da operação,
+ * com as ações na ordem do modelo.
+ *
+ * A operação não tem número de etapa: a etapa fica onde está a menor
+ * `sort_order` dela. Por isso os números de uma etapa só SOBEM, e a primeira
+ * vaga continua com o menor número que a etapa já tinha: nenhuma etapa sai do
+ * lugar. Com buraco entre as vizinhas a nova cabe no meio dele e nada mais
+ * muda; sem buraco, cada ação de baixo fica com o maior entre "um a mais que a
+ * anterior" e o número dela (andam o mínimo). No fim da etapa a nova fica um
+ * passo depois da última. Número repetido na etapa se desfaz na ordem em que
+ * estava.
+ *
+ * `atuais` é a operação inteira (ocultas inclusive: elas também têm lugar);
+ * `novas`, as ações que faltam, na ordem do modelo.
+ */
+export function encaixarPadraoNaOperacao<N extends { bloco: string; days_to_delivery: number | null }>(
+  atuais: ReadonlyArray<{
+    id: string; bloco: string; sort_order: number; days_to_delivery: number | null; created_at?: string | null;
+  }>,
+  novas: readonly N[],
+  outraOrdem: (bloco: string) => boolean = () => false,
+): EncaixeDoPadrao<N> {
+  type Atual = (typeof atuais)[number];
+  type Vaga = { atual: Atual } | { nova: N };
+  // A ordem da tela: número, depois criação, depois id (o desempate do banco).
+  const ordenadas = [...atuais].sort((a, b) => {
+    if (a.sort_order !== b.sort_order) return a.sort_order - b.sort_order;
+    const ca = a.created_at ?? '';
+    const cb = b.created_at ?? '';
+    if (ca !== cb) return ca < cb ? -1 : 1;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+  const etapas = new Map<string, Vaga[]>();
+  ordenadas.forEach((a) => (etapas.get(a.bloco) ?? etapas.set(a.bloco, []).get(a.bloco)!).push({ atual: a }));
+  const existiam = new Set(etapas.keys());
+  const etapasNovas: string[] = [];
+  const prazo = (v: Vaga) => ('atual' in v ? v.atual.days_to_delivery : v.nova.days_to_delivery);
+
+  for (const n of novas) {
+    let etapa = etapas.get(n.bloco);
+    if (!etapa) {
+      etapa = [];
+      etapas.set(n.bloco, etapa);
+      etapasNovas.push(n.bloco);
+    }
+    // Etapa nova: a ordem do modelo, como na operação que nasce do tipo.
+    const noFim = !existiam.has(n.bloco) || outraOrdem(n.bloco);
+    etapa.splice(noFim ? etapa.length : posicaoPelaEntrega(etapa.map(prazo), n.days_to_delivery), 0, { nova: n });
+  }
+
+  const numeroDa = new Map<N, number>();
+  const renumerar: Array<{ id: string; sort_order: number }> = [];
+  let maior = ordenadas.length ? ordenadas[ordenadas.length - 1].sort_order : 0;
+  for (const [bloco, etapa] of etapas) {
+    if (!existiam.has(bloco) || !etapa.some((v) => 'nova' in v)) continue;
+    const menor = Math.min(...etapa.flatMap((v) => ('atual' in v ? [v.atual.sort_order] : [])));
+    let anterior: number | null = null;
+    const mudam: Array<{ id: string; sort_order: number }> = [];
+    etapa.forEach((v, i) => {
+      const minima: number = anterior === null ? menor : anterior + 1;
+      let numero: number;
+      if ('atual' in v) {
+        numero = Math.max(minima, v.atual.sort_order);
+        if (numero !== v.atual.sort_order) mudam.push({ id: v.atual.id, sort_order: numero });
+      } else {
+        // O número atual da próxima que já existia: o teto do buraco.
+        const seguinte = etapa.slice(i + 1).find((x): x is { atual: Atual } => 'atual' in x)?.atual.sort_order;
+        if (anterior === null || seguinte === undefined) {
+          // No topo fica com o menor número da etapa (a de baixo anda); no fim,
+          // um passo depois da última, deixando buraco para a próxima.
+          numero = anterior === null ? menor : anterior + PASSO_DA_ORDEM;
+        } else {
+          numero = seguinte - anterior >= 2 ? Math.floor((anterior + seguinte) / 2) : minima;
+        }
+        numeroDa.set(v.nova, numero);
+      }
+      anterior = numero;
+      maior = Math.max(maior, numero);
+    });
+    renumerar.push(...mudam.reverse());
+  }
+  // Etapa que a operação não tinha: depois de tudo, inclusive do que andou.
+  for (const bloco of etapasNovas) {
+    for (const v of etapas.get(bloco)!) {
+      if (!('nova' in v)) continue;
+      maior += PASSO_DA_ORDEM;
+      numeroDa.set(v.nova, maior);
+    }
+  }
+  return { novas: novas.map((item) => ({ item, sort_order: numeroDa.get(item)! })), renumerar };
+}
+
+/**
+ * A etapa da operação tem a ordem escolhida por outra coluna? Lê as marcas
+ * (calendario.ordem_propria) e traduz o id da coluna gravada na chave dela
+ * ('data', 'dias'...).
+ *
+ * A coluna da marca só conta se a tela da operação a mostra NAQUELA etapa:
+ * ativa, do escopo da operação, do tipo (ou do pacote do tipo) e marcada na
+ * etapa. É a mesma conta de `ordenacaoDaEtapa` na tela (colunasDaEtapa com o
+ * contexto do tipo). Antes valia qualquer coluna do catálogo, inativas
+ * inclusive: a etapa ordenada por uma coluna que o admin depois desativou (ou
+ * tirou da etapa) aparecia sem seta e recebia a ação nova da tela pelo prazo,
+ * mas a do botão "Aplicar ações padrão" ia para o fim.
+ */
+async function etapasComOutraOrdem(op: Pick<Operacao, 'id' | 'tipo_key'>): Promise<(bloco: string) => boolean> {
+  const marcas = await listarBlocosComOrdemPropria({ operacaoId: op.id });
+  if (![...marcas.values()].some((m) => m.coluna)) return () => false;
+  const [colunas, tipos] = await Promise.all([listarColunas(), getTipos(false)]);
+  const contexto = contextoDasColunasDaOperacao(op.tipo_key, tipos.find((x) => x.key === op.tipo_key) ?? null);
+  return (bloco) => {
+    const m = marcas.get(bloco);
+    if (!m?.coluna) return false;
+    const c = colunasDaEtapa(colunas, 'operacao', bloco, contexto).find((x) => x.id === m.coluna);
+    return !!c && escolheuOutraColuna({ coluna: c.id, chave: c.chave, direcao: m.direcao });
+  };
+}
+
+/** O aviso de quando a vaga das ações padrão esbarra numa ação que a pessoa não pode mudar. */
+export const SEM_PERMISSAO_PARA_ABRIR_A_VAGA =
+  'Sem permissão para mudar a ordem das ações desta operação: as ações padrão não foram aplicadas.';
+
 /**
  * Aplica o pacote do tipo ATUAL na operação, pulando o que já existe (mesmo
  * bloco + mesmo texto). Usado quando o tipo é trocado depois de criada: nada
- * do checklist em andamento é apagado, só entra o que falta.
+ * do checklist em andamento é apagado, só entra o que falta, cada ação na
+ * etapa dela pelo prazo (ver encaixarPadraoNaOperacao).
+ *
+ * Abrir a vaga regrava o número de ações que já existiam, uma por vez e de
+ * baixo para cima: se a gravação cair no meio, a operação continua na ordem
+ * de antes, só com buraco. A ação nova entra depois. Nada disso marca a etapa
+ * como ordenada pelo buffet: entrar pelo prazo é a regra, não uma escolha.
+ *
+ * Cair no meio inclui a linha que a pessoa não pode mudar. O membro editor só
+ * tem o UPDATE das ações em que é o responsável, e o RLS não devolve erro nas
+ * outras: o update passa e muda zero linhas. Seguindo em frente, a de baixo
+ * subia e a de cima não (B 2→3 com C parada em 3), a etapa ficava com número
+ * repetido e o insert falhava do mesmo jeito (o editor não tem INSERT). Por
+ * isso cada update pede a linha de volta e a primeira que não mudou para
+ * tudo: como os números só sobem, de baixo para cima, a etapa fica na ordem
+ * de antes.
  */
 export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
   const op = await getOperacao(operacaoId);
@@ -795,8 +986,17 @@ export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
   const jaTem = new Set(atuais.map((a) => `${a.bloco}||${a.what_to_do}`));
   const novas = pack.filter((p) => !jaTem.has(`${p.bloco}||${p.what_to_do}`));
   if (novas.length === 0) return 0;
-  const base = Math.max(0, ...atuais.map((a) => a.sort_order));
-  const linhas = novas.map((p, i) => ({
+  const encaixe = encaixarPadraoNaOperacao(
+    atuais as Array<OperacaoAcao & { created_at?: string | null }>,
+    novas,
+    await etapasComOutraOrdem(op),
+  );
+  for (const u of encaixe.renumerar) {
+    const { data, error } = await t('operacao_acoes').update({ sort_order: u.sort_order }).eq('id', u.id).select('id');
+    if (error) throw error;
+    if (!data?.length) throw new Error(SEM_PERMISSAO_PARA_ABRIR_A_VAGA);
+  }
+  const linhas = encaixe.novas.map(({ item: p, sort_order }) => ({
     operacao_id: op.id,
     user_id: op.user_id,
     bloco: p.bloco,
@@ -807,7 +1007,7 @@ export async function aplicarPadraoDoTipo(operacaoId: string): Promise<number> {
     editable: p.editable,
     hideable: p.hideable,
     hidden: false,
-    sort_order: base + (i + 1) * 10,
+    sort_order,
     is_user_created: false,
   }));
   const { error } = await t('operacao_acoes').insert(linhas);

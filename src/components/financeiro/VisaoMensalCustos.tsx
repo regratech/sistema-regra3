@@ -14,11 +14,33 @@ import { cn } from '@/lib/utils';
 import { combinaAlgum } from '@/lib/texto';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 import InfoDica from '@/components/InfoDica';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarColuna from '@/components/financeiro/OrdenarColuna';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import {
   brl, ehParcelado, mesAberto, mesDe, parcelaNoMes, pendenciasDoMes, posicaoNoCiclo, rotuloMes,
   valorDoMes,
   type CustoFixo, type Lancamentos,
 } from '@/lib/financeiro';
+
+/*
+  A ORDEM DOS MESES (06/10/2026, "fin.custos-mensal"). De partida, do mais novo
+  para o mais velho, como sempre foi; ordenar pelo total responde de outro
+  jeito a mesma pergunta da tela ("em que mês o caixa aperta?"). Só a exibição
+  muda: a variação continua comparando cada mês com o anterior no calendário.
+*/
+type ColunaDosMeses = 'mes' | 'recorrente' | 'parcelado' | 'total' | 'variacao';
+const ORDEM_DOS_MESES: Ordem<ColunaDosMeses> = { campo: 'mes', asc: false };
+/** As colunas do cabeçalho, também no menu "Ordenar" do celular (lá o cabeçalho some). */
+const COLUNAS_DOS_MESES: Array<{ id: ColunaDosMeses; label: string }> = [
+  { id: 'mes', label: 'Mês' },
+  { id: 'recorrente', label: 'Recorrente' },
+  { id: 'parcelado', label: 'Parcelas' },
+  { id: 'total', label: 'Total do mês' },
+  { id: 'variacao', label: 'vs. anterior' },
+];
+const CAMPOS_DOS_MESES = COLUNAS_DOS_MESES.map((c) => c.id);
 
 interface MesDaLinha {
   mes: string;
@@ -58,6 +80,9 @@ export default function VisaoMensalCustos({
     trocar de mês — a pergunta é daquele mês, não do usuário.
   */
   const [busca, setBusca] = useState('');
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<ColunaDosMeses>(
+    'fin.custos-mensal', ORDEM_DOS_MESES, { validas: CAMPOS_DOS_MESES },
+  );
 
   const linhas = useMemo<MesDaLinha[]>(() => {
     let anterior: number | null = null;
@@ -120,6 +145,31 @@ export default function VisaoMensalCustos({
     Sem memo: um mês fica aberto de cada vez, e a conta é uma varredura de
     trinta contas.
   */
+  /*
+    A ORDEM DA EXIBIÇÃO, por cima do cálculo.
+
+    O cálculo vai do passado para o futuro: é assim que cada linha sabe quanto
+    foi o mês ANTERIOR a ela, que é de onde sai a coluna de variação. Ordenar
+    só reordena as linhas já calculadas; inverter a conta faria a variação
+    comparar com o mês seguinte e trocar o sinal de todas.
+  */
+  /*
+    Cada coluna ordena pelo que ela MOSTRA: a célula de parcelas sem parcela e
+    a variação zerada (inclusive a do mês sem com quem comparar) aparecem em
+    branco, então contam como vazias e vão para o fim nas duas direções. Como
+    zero, a variação em branco ficava no meio, entre as quedas e as altas.
+  */
+  const linhasEmOrdem = useMemo(() => {
+    const valor: Record<ColunaDosMeses, (l: MesDaLinha) => string | number | null> = {
+      mes: (l) => l.mes,
+      recorrente: (l) => l.recorrente,
+      parcelado: (l) => (l.parcelado > 0 ? l.parcelado : null),
+      total: (l) => l.total,
+      variacao: (l) => (l.variacao === 0 ? null : l.variacao),
+    };
+    return [...linhas].sort(compararPor(valor[ordem.campo], ordem.asc));
+  }, [linhas, ordem]);
+
   const itensDoMes = (m: string) => custos
     .map((c) => ({ custo: c, valor: valorDoMes(c, m, lanc), ciclo: posicaoNoCiclo(c, m) }))
     .filter((i) => i.valor > 0);
@@ -136,28 +186,45 @@ export default function VisaoMensalCustos({
         {/* `pr-11`: a faixa onde mora o lápis de cada linha. Ela existe no
             cabeçalho também, senão as colunas do cabeçalho e as das linhas
             terminariam em pontos diferentes. */}
-        <header className="hidden border-b border-border bg-muted md:grid md:grid-cols-[minmax(0,1fr)_124px_124px_136px_116px] md:items-stretch md:gap-0 md:pr-11">
-          <span className="px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Mês</span>
-          <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Recorrente
+        {/* Cada rótulo ordena as linhas por aquela coluna. O "Voltar à ordem
+            padrão" mora na célula do mês, que é a única com folga: as outras
+            têm a largura contada para o número.
+            No CELULAR só a célula do mês fica, com o menu "Ordenar" no lugar
+            dos rótulos que somem: a ordem guardada vale lá também, e sem o
+            menu e o voltar não haveria como trocá-la nem desfazê-la. */}
+        <header className="flex border-b border-border bg-muted md:grid md:grid-cols-[minmax(0,1fr)_124px_124px_136px_116px] md:items-stretch md:gap-0 md:pr-11">
+          <span className="flex min-w-0 flex-1 items-center gap-1 px-3 py-1.5 sm:px-4">
+            <OrdenarColuna campo="mes" ordem={ordem} onOrdenar={ordenar}>Mês</OrdenarColuna>
+            {/* `-my-1.5`: o ícone é maior que a faixa e, sem isso, a engordava. */}
+            <span className="-my-1.5 ml-auto shrink-0 md:hidden">
+              <OrdenarPorMenu
+                colunas={COLUNAS_DOS_MESES}
+                ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                onOrdenar={(c) => ordenar(c as ColunaDosMeses)}
+              />
+            </span>
+            <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-6 w-6 md:ml-auto" />
+          </span>
+          <span className="hidden items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 md:flex">
+            <OrdenarColuna campo="recorrente" ordem={ordem} onOrdenar={ordenar}>Recorrente</OrdenarColuna>
             <InfoDica rotulo="Sobre: recorrente">
               O que sai todo mês, com as contas de outras frequências já convertidas
               (um IPTU anual de R$ 1.200 entra como R$ 100). Esta parte não muda de
               mês para mês. Por isso ela aparece somada, sem detalhe.
             </InfoDica>
           </span>
-          <span className="flex items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Parcelas
+          <span className="hidden items-center justify-center gap-1 whitespace-nowrap border-l border-border px-2 py-2 md:flex">
+            <OrdenarColuna campo="parcelado" ordem={ordem} onOrdenar={ordenar}>Parcelas</OrdenarColuna>
             <InfoDica rotulo="Sobre: parcelas">
               As parcelas que vencem exatamente neste mês. É esta coluna que faz o
               total subir e descer. Ela zera quando o parcelamento acaba.
             </InfoDica>
           </span>
-          <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            Total do mês
+          <span className="hidden whitespace-nowrap border-l border-border px-3 py-2 text-center md:block">
+            <OrdenarColuna campo="total" ordem={ordem} onOrdenar={ordenar}>Total do mês</OrdenarColuna>
           </span>
-          <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-            vs. anterior
+          <span className="hidden whitespace-nowrap border-l border-border px-3 py-2 text-center md:block">
+            <OrdenarColuna campo="variacao" ordem={ordem} onOrdenar={ordenar}>vs. anterior</OrdenarColuna>
           </span>
         </header>
 
@@ -166,14 +233,10 @@ export default function VisaoMensalCustos({
             iguais para coisas diferentes. */}
         <div className="divide-y divide-border/60 [&>*:nth-child(even)]:bg-muted/35">
           {/*
-            DO MAIS NOVO PARA O MAIS VELHO, como o seletor de mês da folha.
-
-            O cálculo continua indo do passado para o futuro: é assim que cada
-            linha sabe quanto foi o mês ANTERIOR a ela, que é de onde sai a
-            coluna de variação. Só a exibição inverte — inverter a conta faria
-            a variação comparar com o mês seguinte e trocar o sinal de todas.
+            De partida, DO MAIS NOVO PARA O MAIS VELHO, como o seletor de mês
+            da folha; o cabeçalho troca a ordem (ver `linhasEmOrdem`).
           */}
-          {[...linhas].reverse().map((l) => {
+          {linhasEmOrdem.map((l) => {
             const eHoje = l.mes === mesAtual;
             const passado = l.mes < mesAtual;
             const expandido = aberto === l.mes;

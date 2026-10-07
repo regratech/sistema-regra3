@@ -1,8 +1,10 @@
 // Cabeçalho de coluna que o ADMIN usa para mandar na tabela de ações.
 //
 // Duas coisas no mesmo lugar, como numa planilha:
-//   ARRASTAR muda a ordem das COLUNAS (vale para todos os buffets);
-//   CLICAR ordena as LINHAS por esta coluna (quando quem usa passa `onOrdenar`).
+//   ARRASTAR muda a ordem das COLUNAS (vale para todos os buffets; só com
+//     `arrastar.ativo`, que é do admin);
+//   CLICAR ordena as LINHAS por esta coluna (quando quem usa passa `onOrdenar`,
+//     com ou sem o arrastar ligado).
 //
 // Mesma mecânica dos blocos de etapa: arrasta e solta, a coluna alvo acende e
 // a origem esmaece. A ordem vale para todos os buffets — por isso só admin.
@@ -10,7 +12,7 @@
 // Nativas e personalizadas usam este mesmo cabeçalho: para quem arrasta, não
 // há diferença entre mover "Status" e mover "Aprovação da arte".
 import { useRef, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, GripVertical, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface ArrastarColuna {
@@ -26,7 +28,7 @@ export interface ArrastarColuna {
 }
 
 export default function ThArrastavel({
-  id, arrastar, className, children, onOrdenar, ordenacao = null,
+  id, arrastar, className, children, onOrdenar, ordenacao = null, onExcluir,
 }: {
   id: string;
   arrastar: ArrastarColuna;
@@ -36,13 +38,70 @@ export default function ThArrastavel({
   onOrdenar?: () => void;
   /** Esta coluna está mandando na ordem agora? Em que sentido? */
   ordenacao?: 'asc' | 'desc' | null;
+  /**
+   * Lixeira da coluna (só o admin, só nas colunas criadas por ele). Quem usa
+   * confirma antes de apagar: aqui é só o botão.
+   */
+  onExcluir?: () => void;
 }) {
   const { arrastada, sobre, setArrastada, setSobre, soltar, ativo } = arrastar;
   // Soltar o arrasto em cima da própria coluna dispara um clique em alguns
   // navegadores. Sem esta marca, reordenar colunas reordenava as linhas junto.
   const arrastou = useRef(false);
 
-  if (!ativo) return <th className={className}>{children}</th>;
+  // Aparece ao passar o mouse na coluna (ou ao chegar nela pelo teclado), para
+  // não encher o cabeçalho de lixeiras. O clique não ordena nem arrasta.
+  const lixeira = onExcluir && (
+    <button
+      type="button"
+      draggable={false}
+      onDragStart={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); onExcluir(); }}
+      onKeyDown={(e) => e.stopPropagation()}
+      title="Excluir esta coluna"
+      aria-label="Excluir esta coluna"
+      className="ml-0.5 shrink-0 rounded p-0.5 text-destructive/60 opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus:opacity-100 focus:outline-none group-hover:opacity-100"
+    >
+      <Trash2 className="h-3 w-3" />
+    </button>
+  );
+
+  // Ordenar e arrastar são coisas separadas desde 06/10/2026: o buffet ordena
+  // as linhas da etapa dele pelo cabeçalho, mas a ordem das COLUNAS continua
+  // do admin. Sem `ativo`, o cabeçalho só não é arrastável.
+  if (!ativo) {
+    if (!onOrdenar) {
+      return (
+        <th className={cn('group', className)}>
+          <span className="inline-flex items-center gap-1">{children}{lixeira}</span>
+        </th>
+      );
+    }
+    const SetaDaOrdem = ordenacao === 'asc' ? ArrowUp : ordenacao === 'desc' ? ArrowDown : ArrowUpDown;
+    return (
+      <th
+        onClick={onOrdenar}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOrdenar(); }
+        }}
+        tabIndex={0}
+        aria-sort={ordenacao === 'asc' ? 'ascending' : ordenacao === 'desc' ? 'descending' : 'none'}
+        title="Clique para ordenar as linhas por esta coluna"
+        className={cn(
+          'group cursor-pointer select-none transition-colors hover:text-foreground',
+          ordenacao && 'text-foreground',
+          className,
+        )}
+      >
+        <span className="inline-flex items-center gap-1">
+          {children}
+          <SetaDaOrdem className={cn('h-3 w-3 shrink-0', ordenacao ? 'text-primary' : 'opacity-40')} />
+          {lixeira}
+        </span>
+      </th>
+    );
+  }
 
   return (
     <th
@@ -73,6 +132,7 @@ export default function ThArrastavel({
         {children}
         {ordenacao === 'asc' && <ArrowUp className="h-3 w-3 shrink-0 text-primary" />}
         {ordenacao === 'desc' && <ArrowDown className="h-3 w-3 shrink-0 text-primary" />}
+        {lixeira}
       </span>
     </th>
   );

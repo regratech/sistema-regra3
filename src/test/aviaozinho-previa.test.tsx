@@ -180,7 +180,7 @@ describe('confirmação do aviãozinho: o que trava o envio', { timeout: 20_000 
     expect(await screen.findByText(
       'As compras desta pessoa já venceram ou tiveram o acesso revogado, então ela entraria sem ver nada.',
     )).toBeInTheDocument();
-    expect(screen.getByText('O vencimento de cada oferta se define em Grupos de acesso, Ofertas.')).toBeInTheDocument();
+    expect(screen.getByText('A validade de cada oferta se define em Grupos de acesso, Ofertas.')).toBeInTheDocument();
     expect(screen.queryByText(MENSAGEM_DO_MOTIVO.sem_grupo)).not.toBeInTheDocument();
     expect(screen.getByText('Prazo de acesso vencido: A Escalada.')).toBeInTheDocument();
   });

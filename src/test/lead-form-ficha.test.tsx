@@ -22,13 +22,18 @@ vi.mock('sonner', () => ({ toast }));
 // O cliente do banco não entra no teste: o diálogo é testado pelas chamadas do
 // store (trocadas abaixo), e o cliente de verdade tenta falar com a rede já no
 // import. É o mesmo cliente de mentira dos outros testes de tela.
-const cadeia = (): unknown => new Proxy(() => {}, {
-  get: (_alvo, prop) => (prop === 'then'
-    ? (ok: (v: unknown) => void) => ok({ data: null, error: null })
-    : cadeia),
-  apply: () => cadeia(),
+// vi.hoisted: a equipe do evento ordena pelo banco (useOrdemTabela), e isso
+// traz o cliente já no import, antes de qualquer const deste arquivo existir.
+const { clienteFalso } = vi.hoisted(() => {
+  const cadeia = (): unknown => new Proxy(() => {}, {
+    get: (_alvo, prop) => (prop === 'then'
+      ? (ok: (v: unknown) => void) => ok({ data: null, error: null })
+      : cadeia),
+    apply: () => cadeia(),
+  });
+  const clienteFalso = { from: () => cadeia(), rpc: () => cadeia(), schema: (): unknown => clienteFalso, auth: { getUser: async () => ({ data: { user: null } }) } };
+  return { clienteFalso };
 });
-const clienteFalso = { from: () => cadeia(), rpc: () => cadeia(), schema: () => clienteFalso, auth: { getUser: async () => ({ data: { user: null } }) } };
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: clienteFalso, cal: () => clienteFalso, db: () => clienteFalso,
   urlDaTelaDeSenha: () => '',

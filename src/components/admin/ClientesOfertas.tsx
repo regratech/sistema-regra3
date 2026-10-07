@@ -27,7 +27,10 @@ import CampoBusca from '@/components/CampoBusca';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import BotaoBuscarVendas from '@/components/admin/BotaoBuscarVendas';
+import type { Ordem } from '@/components/ThOrd';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+import { lerOrdensDaTabela } from '@/lib/ordem-tabelas';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
 } from '@/components/ui/dropdown-menu';
@@ -45,6 +48,22 @@ import {
 } from '@/lib/guru-admin';
 
 const POR_PAGINA = 50;
+
+/*
+  A ORDEM DA LISTA fica guardada (06/10/2026, "admin.clientes-plataformas") e
+  continua sendo feita no banco: daqui só sai qual coluna e qual direção. De
+  partida, a compra mais nova primeiro, como sempre foi.
+
+  Como em toda tabela do sistema, outra coluna começa crescente e o segundo
+  clique inverte (antes cada coluna começava na direção "dela", as datas da
+  mais nova para a mais velha). Tela só do admin: o clique grava o padrão e
+  não existe "a minha" para apagar, por isso não há o "Voltar à ordem padrão".
+*/
+const TABELA_DA_ORDEM = 'admin.clientes-plataformas';
+const ORDEM_DOS_CLIENTES: Ordem<OrdemClienteOferta> = { campo: 'compra', asc: false };
+/** As colunas com cabeçalho que ordena. "conta" é filtro, não ordem. */
+const COLUNAS_QUE_ORDENAM: OrdemClienteOferta[] = ['compra', 'inscricao', 'nome', 'produto', 'oferta', 'email'];
+
 // Liberado pelo dono em 17/09/2026 ("tirar todas as travas"): o aviãozinho manda
 // de verdade para o comprador, e no convite a conta é criada. Com false ele
 // ainda abre a confirmação, porque a prévia é só leitura, e o botão de enviar
@@ -119,7 +138,7 @@ function complementoDoMotivo(motivo: MotivoDoAviaozinho, previa: PreviaDeAcesso)
       // vezes a mesma coisa. Fica só o complemento da frase de vencido ou
       // revogado, que não diz onde se resolve.
       return soVencidasOuRevogadas(previa)
-        ? 'O vencimento de cada oferta se define em Grupos de acesso, Ofertas.'
+        ? 'A validade de cada oferta se define em Grupos de acesso, Ofertas.'
         : null;
     default:
       return null;
@@ -273,8 +292,8 @@ function PreviaDoEnvio({
             Grupos de acesso que a pessoa vai ter
             <InfoDica compacto rotulo="Como os grupos são calculados">
               Saem das compras pagas desta pessoa, pela mesma regra da liberação automática:
-              a oferta comprada precisa ter grupo definido em Grupos de acesso, Ofertas e o
-              vencimento dela não pode ter passado. Compra reembolsada, cancelada ou
+              a oferta comprada precisa ter grupo definido em Grupos de acesso, Ofertas e a
+              compra precisa estar dentro da validade da oferta, contada do dia da compra. Compra reembolsada, cancelada ou
               contestada não conta. Acesso revogado não volta pelo envio.
             </InfoDica>
           </p>
@@ -578,8 +597,26 @@ export default function ClientesOfertas() {
   // banco, então o contador e as páginas acompanham.
   const [periodo, setPeriodo] = useState<Periodo>(PERIODO_VAZIO);
   const [pagina, setPagina] = useState(0);
-  const [campo, setCampo] = useState<OrdemClienteOferta>('compra');
-  const [asc, setAsc] = useState<boolean | undefined>(undefined);
+  const { ordem, ordenar: ordenarTabela } = useOrdemTabela<OrdemClienteOferta>(
+    TABELA_DA_ORDEM, ORDEM_DOS_CLIENTES, { validas: COLUNAS_QUE_ORDENAM },
+  );
+  const { campo, asc } = ordem;
+  /*
+    A lista espera a ordem guardada chegar.
+
+    A ordem é feita no banco: pedida antes, a lista vinha na ordem do sistema
+    e logo depois era pedida de novo na guardada, uma consulta pesada repetida
+    e a tela trocando de ordem sozinha na frente do admin. Esta é a MESMA
+    consulta do useOrdemTabela (mesma chave): o React Query junta as duas e
+    não sai pedido a mais. Na falha, a lista não espera a nova tentativa: vai
+    na ordem que houver.
+  */
+  const { isFetched: ordemLida, failureCount: falhasDaOrdem } = useQuery({
+    queryKey: ['ordem-tabela', TABELA_DA_ORDEM],
+    queryFn: () => lerOrdensDaTabela(TABELA_DA_ORDEM),
+    staleTime: 5 * 60_000,
+  });
+  const ordemPronta = ordemLida || falhasDaOrdem > 0;
   /**
    * Quem está para receber e-mail, esperando confirmação.
    *
@@ -708,11 +745,15 @@ export default function ClientesOfertas() {
   const envioBloqueado = !endereco.ok || !!previa.data?.bloqueado
     || motivosQueTravam('automatico', previa.data?.motivos_bloqueio ?? []).length > 0;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading: buscando } = useQuery({
     queryKey: ['guru-clientes-ofertas', filtro, campo, asc, pagina],
     queryFn: () => listarClientesOfertas(filtro, pagina, campo, asc),
     placeholderData: keepPreviousData,
+    enabled: ordemPronta,
   });
+  // Esperando a ordem também é "carregando": desligada, a consulta não conta
+  // como carregando, e a tela diria "Nenhuma compra aprovada ainda".
+  const isLoading = buscando || !ordemPronta;
 
   const linhas = data?.linhas ?? [];
   const total = data?.total ?? 0;
@@ -723,9 +764,10 @@ export default function ClientesOfertas() {
   const falhou = !isLoading && !data;
   const ultima = Math.max(0, Math.ceil(total / POR_PAGINA) - 1);
 
+  // Ordem nova volta à primeira página: a página 7 de outra ordem não é
+  // continuação de nada.
   const ordenar = (novo: OrdemClienteOferta) => {
-    if (novo === campo) setAsc((a) => !a);
-    else { setCampo(novo); setAsc(undefined); }
+    ordenarTabela(novo);
     setPagina(0);
   };
 

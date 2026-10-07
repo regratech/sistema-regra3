@@ -7,12 +7,18 @@
 //
 // O ACESSO VEM SÓ DA OFERTA (decisão do dono de 16/09/2026, quando a aba
 // Plataformas saiu do sistema): libera o grupo definido na oferta em
-// Configurações, Grupos de acesso, Ofertas, até o vencimento dela (fim do dia em
-// Brasília; sem vencimento, sem prazo). Ligar ou não o produto deixou de
+// Configurações, Grupos de acesso, Ofertas. Ligar ou não o produto deixou de
 // importar, e o que o produto guarda (grupo, prazo em dias, "exige oferta") não
 // é mais lido: nenhuma tela edita esses campos. "Se acabou o prazo, já era":
-// oferta vencida não libera. A regra é a mesma das funções do banco
+// compra fora do prazo não libera. A regra é a mesma das funções do banco
 // (`guru_acessos_por_compras`, `guru_sincronizar_grupos`).
+//
+// O PRAZO É A VALIDADE DA OFERTA EM DIAS, CONTADA DA COMPRA (pedido do dono de
+// 06/10/2026, migração 20261006230000): o dia da compra é o primeiro e o acesso
+// vale até o fim do último dia em Brasília. Oferta de 30 dias comprada em 01/10
+// vale até 30/10; comprada em 02/10, até 31/10. Sem dias, sem prazo. A data
+// fixa da oferta (`data_vencimento`) saiu da regra. A conta é `fimDaCompra`,
+// a mesma de `calendario.guru_fim_da_compra`.
 //
 // ELA NÃO MANDA E-MAIL. Nenhum, em nenhuma situação. O convite de boas-vindas é
 // ENFILEIRADO em `guru_envio_email` com `enviado_em` nulo, e quem dispara é
@@ -55,8 +61,8 @@
 //    dois sentidos. Ver docs/GURU.md, decisão 3.
 //
 // 2. NA DÚVIDA, NÃO LIBERA. Status desconhecido, oferta sem grupo, venda sem
-//    oferta ou sem produto, oferta vencida, identidade ambígua: tudo isso vira
-//    pendência para um humano decidir, nunca acesso.
+//    oferta ou sem produto, compra fora da validade da oferta, identidade
+//    ambígua: tudo isso vira pendência para um humano decidir, nunca acesso.
 //    Liberar por omissão é acesso de graça; ignorar por omissão é cliente
 //    pagante sem acesso, em silêncio. Revisão é o único default seguro.
 //
@@ -568,9 +574,9 @@ async function completarProdutos(admin: SupabaseClient, itens: ProdutoDoEvento[]
  * obrigatória por causa das chaves estrangeiras: `guru_ofertas.produto_id` e
  * `guru_direitos.produto_id` apontam para `guru_produtos`, e sem ela o direito
  * não grava. A linha da oferta é a que aparece em Configurações, Grupos de
- * acesso, Ofertas, onde o admin define o grupo e o vencimento; o upsert não
- * mexe nesses dois campos. Produto nunca é apagado daqui: o CASCADE levaria
- * junto o grupo e o vencimento das ofertas dele.
+ * acesso, Ofertas, onde o admin define o grupo e a validade; o upsert não
+ * mexe nesses campos. Produto nunca é apagado daqui: o CASCADE levaria
+ * junto o grupo e a validade das ofertas dele.
  *
  * Item sem produto não grava nada (a oferta sozinha quebraria a chave
  * estrangeira) e vira pendência logo adiante. Nome vazio não entra no upsert:
@@ -590,48 +596,101 @@ async function garantirProduto(admin: SupabaseClient, p: ProdutoDoEvento) {
 }
 
 /**
- * O instante em que vence a oferta com vencimento no dia `dia` (aaaa-mm-dd): o
- * fim do dia em Brasília, a mesma conta de `calendario.guru_fim_do_vencimento`
- * e de `fimDoDiaEmSP` no front.
+ * O instante em que termina o dia `dia` (aaaa-mm-dd) em Brasília: 23:59:59.999
+ * de -03:00, a mesma conta de `calendario.guru_fim_do_vencimento` e de
+ * `fimDoDiaEmSP` no front.
  */
-function fimDoVencimento(dia: string): string {
+function fimDoDia(dia: string): string {
   return `${dia}T23:59:59.999-03:00`;
 }
+
+/** Três horas: Brasília é UTC-3 o ano inteiro (sem horário de verão desde 2019). */
+const TRES_HORAS_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Até quando vale a compra feita em `compraEm` de uma oferta com validade de
+ * `dias` dias (pedido do dono de 06/10/2026). O dia da compra, em Brasília, é
+ * o primeiro dia; o acesso vale até o fim do último:
+ *   fim = fim do dia de (dia da compra em Brasília + dias - 1).
+ * 30 dias comprados em 01/10, a qualquer hora (23:50 inclusive), valem até
+ * 30/10 23:59:59.999; comprados em 02/10, até 31/10. 1 dia vale só no dia da
+ * compra. A compra de 30/10 às 23:30 de Brasília, que em UTC já é 31/10, conta
+ * como 30/10.
+ *
+ * Sem dias (nulo), sem prazo: devolve null. É a mesma conta de
+ * `calendario.guru_fim_da_compra` (migração 20261006230000), com o mesmo fuso
+ * fixo de -03:00, e o resultado sai no mesmo formato de `fimDoDia`. Dias abaixo
+ * de 1 (a regra da coluna não deixa gravar) contam como 1, como no banco.
+ *
+ * "Na dúvida, não libera": data da compra ilegível ou dias que não são número
+ * viram erro permanente, nunca acesso sem prazo.
+ */
+function fimDaCompra(compraEm: string, dias: number | null | undefined): string | null {
+  if (dias == null) return null;
+  const n = Math.trunc(Number(dias));
+  if (!Number.isFinite(n)) throw permanente(`validade da oferta ilegível: ${String(dias)}`);
+  const t = new Date(compraEm).getTime();
+  if (Number.isNaN(t)) throw permanente(`data da compra ilegível: ${String(compraEm)}`);
+  // O dia de Brasília da compra: a hora de lá lida como se fosse UTC.
+  const diaDaCompra = new Date(t - TRES_HORAS_MS);
+  const ultimo = new Date(Date.UTC(
+    diaDaCompra.getUTCFullYear(), diaDaCompra.getUTCMonth(), diaDaCompra.getUTCDate() + Math.max(1, n) - 1,
+  ));
+  return fimDoDia(ultimo.toISOString().slice(0, 10));
+}
+
+/**
+ * A data da compra, a mesma que `registrarNaBase` grava e que o banco lê
+ * (`coalesce(confirmada_em, criada_em, importado_em)` da venda): a confirmação
+ * do pagamento, senão o pedido, senão a criação; sem nenhuma delas, agora (o
+ * `importado_em` da venda é gravado nesta mesma passada).
+ */
+function dataDaCompra(bruto: Record<string, unknown>, agora: Date): string {
+  const datas = obj(bruto.dates);
+  return quando(datas.confirmed_at) ?? quando(datas.ordered_at) ?? quando(datas.created_at)
+    ?? agora.toISOString();
+}
+
+/** A validade da oferta como o banco devolve: inteiro ou nulo. */
+const diasDaOferta = (v: unknown): number | null => (v == null || v === "" ? null : Number(v));
 
 /**
  * O grupo e o prazo que valem para um item do pedido: os DA OFERTA, e só eles.
  *
  * Decisão do dono de 16/09/2026: "o sistema não deve depender de ligar ou não o
- * produto". Libera quando a oferta comprada tem grupo; o fim é o VENCIMENTO da
- * oferta (migração 20260915210000), igual para todo mundo que comprou, e sem
- * vencimento o acesso não vence. Até aqui o produto era a rede (grupo e dias do
- * produto, dias da oferta, "ligado", "exige oferta mapeada"). Saiu tudo: nenhuma
- * tela edita mais esses campos, e um grupo esquecido no produto voltaria a
- * liberar em silêncio (o "(Rastreamento) Global" aponta para "Todos"). Venda
+ * produto". Libera quando a oferta comprada tem grupo. Até aqui o produto era a
+ * rede (grupo e dias do produto, "ligado", "exige oferta mapeada"). Saiu tudo:
+ * nenhuma tela edita mais esses campos, e um grupo esquecido no produto voltaria
+ * a liberar em silêncio (o "(Rastreamento) Global" aponta para "Todos"). Venda
  * sem oferta não tem onde definir grupo, então não libera.
  *
- * Oferta já vencida não fica pronta ("se acabou o prazo, já era"): sem isto a
- * conta era criada e o convite ia para a fila de alguém que nasceria sem acesso
- * nenhum. O catálogo de produtos nem é consultado: o nome que vai no texto da
- * pendência é o da venda (o mesmo que `garantirProduto` acabou de gravar) e, na
- * falta dele, o da oferta.
+ * O fim é a VALIDADE da oferta em dias contada da data DESTA compra (pedido do
+ * dono de 06/10/2026): cada comprador tem o seu. Sem dias, sem prazo.
+ *
+ * Compra já fora do prazo não fica pronta ("se acabou o prazo, já era"): sem
+ * isto a conta era criada e o convite ia para a fila de alguém que nasceria sem
+ * acesso nenhum. Vale também para a venda que ficou parada (sem grupo, por
+ * exemplo) e só é decidida depois do prazo dela: a regra conta da compra, não
+ * de quando a venda é liberada. O catálogo de produtos nem é consultado: o nome
+ * que vai no texto da pendência é o da venda (o mesmo que `garantirProduto`
+ * acabou de gravar) e, na falta dele, o da oferta.
  */
-async function resolverAcesso(admin: SupabaseClient, p: ProdutoDoEvento, agora: Date) {
+async function resolverAcesso(admin: SupabaseClient, p: ProdutoDoEvento, agora: Date, compraEm: string) {
   const { data: of } = p.ofertaId
     ? await admin.schema(CAL).from("guru_ofertas")
-        .select("group_id, data_vencimento, nome").eq("oferta_id", p.ofertaId).maybeSingle()
+        .select("group_id, duracao_dias, nome").eq("oferta_id", p.ofertaId).maybeSingle()
     : { data: null };
 
   const groupId = (of?.group_id as string | null | undefined) ?? null;
-  const vencimento = (of?.data_vencimento as string | null | undefined) ?? null;
-  const fim = vencimento ? fimDoVencimento(vencimento) : null;
+  const dias = diasDaOferta(of?.duracao_dias);
+  const fim = fimDaCompra(compraEm, dias);
   // Na mesma ordem de `guru_acessos_por_compras`: sem grupo vem ANTES de
   // vencido. Oferta sem grupo não libera com prazo nenhum, e a pendência que
-  // manda mudar o vencimento dela deixaria o admin mudar a data e ganhar outra
+  // manda aumentar a validade dela deixaria o admin mudar os dias e ganhar outra
   // pendência em seguida, a de definir o grupo.
   const vencida = !!groupId && !!fim && new Date(fim).getTime() <= agora.getTime();
   return {
-    groupId, fim, vencimento, vencida,
+    groupId, fim, dias, vencida,
     pronto: !!groupId && !vencida,
     nome: texto(p.nome) ?? texto(of?.nome) ?? "",
     semOferta: !p.ofertaId,
@@ -639,29 +698,33 @@ async function resolverAcesso(admin: SupabaseClient, p: ProdutoDoEvento, agora: 
 }
 
 /**
- * Se alguma destas ofertas libera agora: tem grupo e não venceu, a mesma conta
- * de `resolverAcesso`.
+ * Se alguma destas ofertas libera agora a compra feita em `compraEm`: tem grupo
+ * e a compra está dentro da validade, a mesma conta de `resolverAcesso`.
  *
  * É a segunda leitura da corrida com a tela de Ofertas (ver "A corrida" em
  * `processarEvento`). Erro de leitura é transitório: sem a resposta, a venda
  * iria para revisão com uma pendência que talvez já não valha. Dali ela só
  * sairia na próxima mudança de alguma oferta.
  */
-async function algumaOfertaLiberaAgora(admin: SupabaseClient, ofertaIds: string[], agora: Date): Promise<boolean> {
+async function algumaOfertaLiberaAgora(
+  admin: SupabaseClient, ofertaIds: string[], agora: Date, compraEm: string,
+): Promise<boolean> {
   const { data, error } = await admin.schema(CAL).from("guru_ofertas")
-    .select("oferta_id, group_id, data_vencimento").in("oferta_id", ofertaIds);
+    .select("oferta_id, group_id, duracao_dias").in("oferta_id", ofertaIds);
   if (error) throw transitorio(`falha ao reler as ofertas: ${error.message}`);
-  return ((data ?? []) as Array<{ group_id: string | null; data_vencimento: string | null }>).some((o) =>
-    !!o.group_id
-    && (!o.data_vencimento || new Date(fimDoVencimento(o.data_vencimento)).getTime() > agora.getTime()));
+  return ((data ?? []) as Array<{ group_id: string | null; duracao_dias: unknown }>).some((o) => {
+    if (!o.group_id) return false;
+    const fim = fimDaCompra(compraEm, diasDaOferta(o.duracao_dias));
+    return !fim || new Date(fim).getTime() > agora.getTime();
+  });
 }
 
 // ── Pendências e conferências (funções puras, testadas em src/test/guru.test.ts) ──
 //
 // Desde 16/09/2026 (decisão do dono) a aba Plataformas não existe, e com ela
 // saíram os botões de liberar e de reprocessar. O lugar que resolve é
-// Configurações, Grupos de acesso, Ofertas: definir o grupo ou mudar o
-// vencimento ali devolve a venda para a fila (`guru_reenfileirar_por_oferta`,
+// Configurações, Grupos de acesso, Ofertas: definir o grupo ou mudar a
+// validade ali devolve a venda para a fila (`guru_reenfileirar_por_oferta`,
 // migração 20260916120000, que pega o evento em revisão ou concluído com
 // pendência aberta destes dois tipos), e o próximo processamento libera. O
 // aviãozinho não entra nos textos: o envio está travado na tela, e ele não
@@ -676,12 +739,17 @@ interface Bloqueado {
   motivo: "sem_grupo" | "sem_oferta" | "sem_produto";
 }
 
-interface Vencida { nome: string; vencimento: string; ofertaId: string | null }
+/**
+ * Um item do pedido comprado fora da validade da oferta. `fim` é o que
+ * `fimDaCompra` devolveu (o fim do último dia, em Brasília) e `dias` a
+ * validade da oferta.
+ */
+interface Vencida { nome: string; fim: string; dias: number; ofertaId: string | null }
 
 const VOLTA_PARA_A_FILA = "em Configurações, Grupos de acesso, Ofertas: a venda volta para a fila sozinha.";
 
-/** aaaa-mm-dd para dd/mm/aaaa. */
-const dataBr = (iso: string) => iso.split("-").reverse().join("/");
+/** aaaa-mm-dd (ou o começo de um instante ISO) para dd/mm/aaaa. */
+const dataBr = (iso: string) => iso.slice(0, 10).split("-").reverse().join("/");
 
 /**
  * O resumo da pendência `produto_nao_mapeado`. O tipo ficou com o nome antigo
@@ -718,20 +786,26 @@ function resumoDosBloqueados(bloqueados: Bloqueado[], liberou: boolean): string 
 }
 
 /**
- * O resumo da pendência `oferta_vencida`. Pendência própria, e não "sem grupo":
- * a oferta tem grupo, e quem resolve é mudar o vencimento (ou devolver o
- * dinheiro). "Se ainda deve" porque vencer é, na maioria das vezes, o combinado.
+ * O resumo da pendência `oferta_vencida`. O tipo ficou com o nome antigo
+ * (`guru_reenfileirar_por_oferta` filtra por ele); desde 06/10/2026 quer dizer
+ * "compra feita há mais tempo do que a validade da oferta". Pendência própria, e
+ * não "sem grupo": a oferta tem grupo, e quem resolve é aumentar a validade (ou
+ * devolver o dinheiro). "Se ainda deve" porque acabar o prazo é, na maioria das
+ * vezes, o combinado.
  */
 function resumoDasVencidas(vencidas: Vencida[], liberou: boolean): string {
   const varias = vencidas.length > 1;
-  const lista = vencidas.map((v) => `${v.nome}, vencida em ${dataBr(v.vencimento)}`).join("; ");
+  const lista = vencidas
+    .map((v) => `${v.nome}, validade de ${v.dias} ${v.dias === 1 ? "dia" : "dias"}, acabou em ${dataBr(v.fim)}`)
+    .join("; ");
   const meio = liberou
-    ? `O resto do pedido foi liberado, ${varias ? "as ofertas vencidas" : "a oferta vencida"} não.`
+    ? `O resto do pedido foi liberado, ${varias ? "estes itens" : "este item"} não.`
     : "Nenhuma conta foi criada.";
   const saida = varias
-    ? "Se elas ainda devem liberar acesso, mude o vencimento das ofertas"
-    : "Se ela ainda deve liberar acesso, mude o vencimento da oferta";
-  return `Venda ${liberou ? "com" : "de"} oferta vencida (${lista}). ${meio} ${saida} ${VOLTA_PARA_A_FILA}`;
+    ? "Se as compras ainda devem liberar acesso, aumente a validade das ofertas"
+    : "Se a compra ainda deve liberar acesso, aumente a validade da oferta";
+  const quem = liberou ? (varias ? "Venda com itens" : "Venda com item") : "Venda";
+  return `${quem} fora da validade ${varias ? "das ofertas" : "da oferta"} (${lista}). ${meio} ${saida} ${VOLTA_PARA_A_FILA}`;
 }
 
 /**
@@ -1103,9 +1177,13 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   for (const p of produtos) await garantirProduto(admin, p);
 
   const agora = new Date();
+  // A data da compra, uma só para o pedido inteiro (o order bump foi comprado
+  // junto). É dela que se conta a validade de cada oferta, e é ela que vai no
+  // `inicio` do direito.
+  const compraEm = dataDaCompra(bruto, agora);
   let liberar: Array<{ produtoId: string; ofertaId: string | null; fim: string | null }> = [];
-  // "Bloqueado" é o item sem grupo, sem oferta ou sem produto. O vencido tem
-  // lista própria, porque a saída é outra (mudar o vencimento).
+  // "Bloqueado" é o item sem grupo, sem oferta ou sem produto. O que passou da
+  // validade tem lista própria, porque a saída é outra (aumentar a validade).
   let bloqueados: Bloqueado[] = [];
   let vencidas: Vencida[] = [];
   const decidir = async () => {
@@ -1113,12 +1191,12 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
     bloqueados = [];
     vencidas = [];
     for (const p of produtos) {
-      const r = await resolverAcesso(admin, p, agora);
+      const r = await resolverAcesso(admin, p, agora, compraEm);
       const nome = r.nome || p.produtoId || p.ofertaId || "";
       if (r.pronto && r.groupId && p.produtoId) {
         liberar.push({ produtoId: p.produtoId, ofertaId: p.ofertaId, fim: r.fim });
-      } else if (r.vencida && r.vencimento) {
-        vencidas.push({ nome, vencimento: r.vencimento, ofertaId: p.ofertaId });
+      } else if (r.vencida && r.fim && r.dias != null) {
+        vencidas.push({ nome, fim: r.fim, dias: r.dias, ofertaId: p.ofertaId });
       } else {
         bloqueados.push({
           nome, produtoId: p.produtoId, ofertaId: p.ofertaId,
@@ -1130,14 +1208,15 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   await decidir();
 
   // A corrida com a tela de Ofertas. `guru_reenfileirar_por_oferta` pula o
-  // evento em "processando": se o admin der grupo à oferta (ou mudar o
-  // vencimento) depois da leitura acima e antes de este evento terminar, a venda
+  // evento em "processando": se o admin der grupo à oferta (ou mudar a
+  // validade) depois da leitura acima e antes de este evento terminar, a venda
   // gravaria revisão com a pendência de uma oferta que já libera. A tela, ao
   // chamar o processador, não acharia nada na fila. A venda só sairia dali na
   // próxima mudança de alguma oferta. Por isso, antes de gravar revisão por
-  // oferta sem grupo ou vencida, essas ofertas são relidas e, se alguma agora
-  // libera, a decisão é refeita nesta mesma passada (uma vez só). Sobra a
-  // janela de milissegundos entre a releitura e a gravação da situação.
+  // oferta sem grupo ou compra fora da validade, essas ofertas são relidas e,
+  // se alguma agora libera, a decisão é refeita nesta mesma passada (uma vez
+  // só). Sobra a janela de milissegundos entre a releitura e a gravação da
+  // situação.
   let redecidiu = false;
   const redecidirSeMudou = async (): Promise<boolean> => {
     if (redecidiu) return false;
@@ -1145,7 +1224,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
       ...bloqueados.filter((b) => b.motivo === "sem_grupo").map((b) => b.ofertaId),
       ...vencidas.map((v) => v.ofertaId),
     ].filter((id): id is string => !!id))];
-    if (!ids.length || !(await algumaOfertaLiberaAgora(admin, ids, agora))) return false;
+    if (!ids.length || !(await algumaOfertaLiberaAgora(admin, ids, agora, compraEm))) return false;
     redecidiu = true;
     await decidir();
     return true;
@@ -1168,8 +1247,12 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
 
     const liberou = liberar.length > 0;
     if (vencidas.length) {
-      await abrirPendencia(admin, ev.id, "oferta_vencida", resumoDasVencidas(vencidas, liberou),
-        { ofertas: vencidas.map((v) => v.ofertaId), vencimentos: vencidas.map((v) => v.vencimento), email });
+      // `vencimentos` é o último dia de acesso (aaaa-mm-dd) de cada item, a
+      // chave de antes; `dias` e `compra_em` explicam de onde ele saiu.
+      await abrirPendencia(admin, ev.id, "oferta_vencida", resumoDasVencidas(vencidas, liberou), {
+        ofertas: vencidas.map((v) => v.ofertaId), vencimentos: vencidas.map((v) => v.fim.slice(0, 10)),
+        dias: vencidas.map((v) => v.dias), compra_em: compraEm, email,
+      });
     }
     if (bloqueados.length || !produtos.length) {
       await abrirPendencia(admin, ev.id, "produto_nao_mapeado", resumoDosBloqueados(bloqueados, liberou),
@@ -1206,10 +1289,12 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
   }
 
   // Os direitos. Um por (usuário, produto, transação). O fim já veio pronto de
-  // `resolverAcesso`: o vencimento da oferta, ou nulo (sem prazo) quando ela
-  // não tem. Os dias contados de agora saíram em 16/09/2026. Fica numa função
-  // porque a decisão refeita pela corrida (logo abaixo) grava de novo: o que já
-  // estava liberado é regravado igual.
+  // `resolverAcesso`: a validade da oferta contada da compra, ou nulo (sem
+  // prazo) quando ela não tem dias. O `inicio` é a data da compra (até
+  // 06/10/2026 era a hora desta passada): é dela que `guru_recalcular_oferta`
+  // conta quando a venda não está na base. Fica numa função porque a decisão
+  // refeita pela corrida (logo abaixo) grava de novo: o que já estava liberado
+  // é regravado igual.
   const gravarDireitos = async () => {
     for (const { produtoId, ofertaId, fim } of liberar) {
       const { error } = await admin.schema(CAL).from("guru_direitos").upsert({
@@ -1221,7 +1306,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
         // filtrando por esse valor.
         origem: ehKirvano ? "kirvano" : "guru",
         origem_id: objetoId, status: "ativo", origem_status: status,
-        inicio: agora.toISOString(), fim,
+        inicio: compraEm, fim,
         verificado_em: origem === "api" ? agora.toISOString() : null,
         atualizado_em: agora.toISOString(),
       }, { onConflict: "user_id,produto_id,origem_id" });
@@ -1279,7 +1364,7 @@ async function processarEvento(admin: SupabaseClient, ev: Evento, cfg: Config): 
 
   await admin.schema(CAL).from("guru_eventos").update({ user_id: userId }).eq("id", ev.id);
   // Com item de fora o evento fica em revisão, e não concluído: ainda falta
-  // decidir esse item. Quando a oferta ganha grupo ou vencimento novo, a venda
+  // decidir esse item. Quando a oferta ganha grupo ou validade nova, a venda
   // volta para a fila e a próxima passada libera o que faltava (o que já foi
   // liberado é regravado igual, sem novo aviso de e-mail).
   return vencidas.length || bloqueados.length ? "revisao" : "concluido";

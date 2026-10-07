@@ -3,7 +3,7 @@
 // convidado, e o cadastro rápido de um colaborador.
 import { useState } from 'react';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { PessoaEquipe } from '@/lib/crm';
 
@@ -25,6 +25,28 @@ vi.mock('@/hooks/use-crm', () => ({
 vi.mock('@/contexts/CrmEscopoContext', () => ({ useEscopo: () => ({ empresaAlvo: 'emp-1' }) }));
 vi.mock('@/lib/crm-store', () => ({ salvarPessoaEquipe: loja.salvarPessoaEquipe }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+// A ordem da lista mora no banco (calendario.ordem_tabelas). Aqui o banco é
+// esta lista: o RLS devolveria só a linha de quem está logado e a do admin.
+const banco = vi.hoisted(() => ({
+  ordens: [] as Array<{ tabela: string; user_id: string | null; coluna: string; asc: boolean }>,
+  rpc: vi.fn(async (_nome: string, _args: Record<string, unknown>) => ({ data: null, error: null })),
+}));
+vi.mock('@/integrations/supabase/client', () => {
+  const cliente = {
+    from: () => ({
+      select: () => ({
+        eq: async (_coluna: string, tabela: string) => ({
+          data: banco.ordens.filter((o) => o.tabela === tabela), error: null,
+        }),
+      }),
+    }),
+    rpc: (nome: string, args: Record<string, unknown>) => banco.rpc(nome, args),
+  };
+  return { supabase: cliente, cal: () => cliente, db: () => cliente };
+});
+const papel = vi.hoisted(() => ({ admin: false }));
+vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: papel.admin, loading: false }) }));
 
 const { default: EquipeDoNegocio } = await import('@/components/crm/EquipeDoNegocio');
 
@@ -61,6 +83,8 @@ const moeda = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', curr
 
 beforeEach(() => {
   vi.clearAllMocks();
+  banco.ordens = [];
+  papel.admin = false;
   dados.noDia = [];
   dados.equipe = [
     pessoa('p1', 'Wesley', 'Amorim', ['Garçom'], 200),
@@ -214,6 +238,118 @@ describe('EquipeDoNegocio: quem já está em outro evento no mesmo dia', () => {
     abrir({ inicial: [{ pessoaId: 'p1', dias: 1, diaria: null }] });
     expect(screen.queryByText(/Também em:/)).not.toBeInTheDocument();
     expect(screen.queryByText(/em outro evento no dia/)).not.toBeInTheDocument();
+  });
+});
+
+describe('EquipeDoNegocio: a ordem da lista (pedido do dono, 06/10/2026)', () => {
+  const TRES: Item[] = [
+    { pessoaId: 'p1', dias: 1, diaria: null }, // Wesley, 200
+    { pessoaId: 'p3', dias: 2, diaria: null }, // Cleber, sem diária
+    { pessoaId: 'p2', dias: 1, diaria: null }, // Tatiane, 300
+  ];
+  /** Os sobrenomes na ordem em que as linhas aparecem. */
+  const ordemNaTela = () => screen.getAllByRole('listitem')
+    .map((li) => (li.textContent ?? '').match(/Amorim|Nogueira|Rezende/)?.[0]);
+  const cabecalho = (nome: string) => screen.getByRole('button', { name: nome });
+  const salvou = () => banco.rpc.mock.calls.filter(([nome]) => nome === 'salvar_ordem_tabela').map(([, args]) => args);
+
+  it('sem ninguém ter escolhido, fica na ordem em que cada um entrou', async () => {
+    abrir({ inicial: TRES });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Amorim', 'Nogueira', 'Rezende']));
+    expect(screen.queryAllByRole('button', { name: 'Voltar à ordem padrão' })).toHaveLength(0);
+  });
+
+  it('o cabeçalho ordena e grava a escolha de quem clicou, sem mexer na equipe gravada', async () => {
+    const aoMudar = vi.fn();
+    abrir({ inicial: TRES, aoMudar });
+    fireEvent.click(cabecalho('Diária'));
+    // Sem diária vai para o fim nos dois sentidos.
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']));
+    fireEvent.click(cabecalho('Diária'));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Rezende', 'Amorim', 'Nogueira']));
+    await waitFor(() => expect(salvou()).toHaveLength(2));
+    expect(salvou()[1]).toEqual({ _tabela: 'crm.equipe-do-negocio', _coluna: 'diaria', _asc: false, _padrao: false });
+    // A ordem é da tela: a lista do negócio continua como entrou.
+    expect(aoMudar).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Voltar à ordem padrão' }).length).toBeGreaterThan(0));
+  });
+
+  it('mexer na diária não faz a linha fugir do cursor; ao sair da lista, a ordem segue o valor novo', async () => {
+    abrir({ inicial: TRES });
+    fireEvent.click(cabecalho('Diária'));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']));
+    // Wesley passa a valer mais que a Tatiane: a lista fica parada enquanto se digita.
+    const doWesley = screen.getByLabelText('Diária de Wesley Amorim');
+    fireEvent.change(doWesley, { target: { value: '50000' } });
+    expect(screen.getByText(`Diária do cadastro: ${moeda(200)}`)).toBeInTheDocument();
+    expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']);
+    // Ir para outro campo da lista também não reordena: a linha em que a
+    // pessoa acabou de clicar fica onde está.
+    const daTatiane = screen.getByLabelText('Diária de Tatiane Rezende');
+    fireEvent.focusOut(doWesley, { relatedTarget: daTatiane });
+    expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']);
+    // O foco saiu da lista: Tatiane (300) antes de Wesley (500), Cleber sem diária no fim.
+    fireEvent.focusOut(daTatiane, { relatedTarget: null });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Rezende', 'Amorim', 'Nogueira']));
+    // A seta continua dizendo a verdade: é a diária crescente.
+    expect(cabecalho('Diária')).toHaveAttribute('title', 'Ordenar: maior diária primeiro');
+  });
+
+  it('com a lista pelos dias, o + não tira a linha do lugar; ao sair, ela vai para onde o número manda', async () => {
+    abrir({ inicial: TRES });
+    fireEvent.click(cabecalho('Dias'));
+    // Wesley 1, Tatiane 1 (empate: quem entrou antes), Cleber 2.
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']));
+    const mais = screen.getByRole('button', { name: 'Um dia a mais para Wesley Amorim' });
+    fireEvent.click(mais);
+    fireEvent.click(mais);
+    expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']);
+    // O clique dá foco ao botão (o Safari não daria): é a saída dele que reordena.
+    expect(mais).toHaveFocus();
+    fireEvent.focusOut(mais, { relatedTarget: null });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Rezende', 'Nogueira', 'Amorim']));
+  });
+
+  it('vale o padrão do admin para quem não escolheu; a escolha do usuário vence, e o voltar apaga a dele', async () => {
+    banco.ordens = [{ tabela: 'crm.equipe-do-negocio', user_id: null, coluna: 'subtotal', asc: false }];
+    abrir({ inicial: TRES });
+    // Subtotal: Cleber 2 dias sem diária (vazio, no fim), Tatiane 300, Wesley 200.
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Rezende', 'Amorim', 'Nogueira']));
+    expect(screen.queryAllByRole('button', { name: 'Voltar à ordem padrão' })).toHaveLength(0);
+
+    cleanup();
+    banco.ordens.push({ tabela: 'crm.equipe-do-negocio', user_id: 'eu', coluna: 'pessoa', asc: true });
+    abrir({ inicial: TRES });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Nogueira', 'Rezende', 'Amorim']));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Voltar à ordem padrão' })[0]);
+    expect(banco.rpc).toHaveBeenCalledWith('limpar_ordem_tabela', { _tabela: 'crm.equipe-do-negocio' });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Rezende', 'Amorim', 'Nogueira']));
+  });
+
+  it('o admin clicando grava o padrão de todos e não ganha o "Voltar à ordem padrão"', async () => {
+    papel.admin = true;
+    abrir({ inicial: TRES });
+    fireEvent.click(cabecalho('Pessoa'));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Nogueira', 'Rezende', 'Amorim']));
+    await waitFor(() => expect(salvou()).toEqual([
+      { _tabela: 'crm.equipe-do-negocio', _coluna: 'pessoa', _asc: true, _padrao: true },
+    ]));
+    expect(screen.queryAllByRole('button', { name: 'Voltar à ordem padrão' })).toHaveLength(0);
+  });
+
+  it('quem só lê também ordena (a ordem é da tela de cada um)', async () => {
+    abrir({ inicial: TRES, somenteLeitura: true });
+    fireEvent.click(cabecalho('Dias'));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Amorim', 'Rezende', 'Nogueira']));
+  });
+
+  it('no celular o "Ordenar" oferece as mesmas colunas', async () => {
+    abrir({ inicial: TRES });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Ordenar' }), { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Pessoa', 'Dias', 'Diária', 'Subtotal']);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Pessoa' }));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Nogueira', 'Rezende', 'Amorim']));
   });
 });
 

@@ -201,14 +201,15 @@ select ultima_em, ultima_completa, ultima_origem, ultimo_resumo,
 -- As contagens para relatar ao dono antes de ligar o agendador (passo 4b):
 -- quantas linhas cada fonte tem, quantas têm venda, quantas aparecem na aba
 -- sem venda (a mesma regra do catálogo, que pede login de admin e por isso não
--- roda aqui direto) e quantas delas ganham o selo Nova.
+-- roda aqui direto; desde 06/10/2026 a oferta fica por grupo ou validade em
+-- dias, migração 20261006230000) e quantas delas ganham o selo Nova.
 select o.fonte,
        count(*) as linhas,
        count(*) filter (where o.ativa) as ativas,
        count(*) filter (where c.oferta_id is not null) as com_venda,
        count(*) filter (where c.oferta_id is null
                           and (o.group_id is not null
-                               or o.data_vencimento is not null
+                               or o.duracao_dias is not null
                                or (o.ativa and (o.fonte <> 'api'
                                    or calendario.guru_oferta_recente(o.criada_na_plataforma, o.alterada_na_plataforma)))))
          as aparecem_sem_venda,
@@ -222,7 +223,7 @@ select o.fonte,
          as com_selo_nova,
        count(*) filter (where c.oferta_id is null and o.fonte = 'api' and o.ativa
                           and not calendario.guru_oferta_recente(o.criada_na_plataforma, o.alterada_na_plataforma)
-                          and o.group_id is null and o.data_vencimento is null)
+                          and o.group_id is null and o.duracao_dias is null)
          as escondidas_por_idade
   from calendario.guru_ofertas o
   left join calendario.guru_ofertas_com_venda() c on c.oferta_id = o.oferta_id

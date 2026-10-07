@@ -6,7 +6,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Selecao, Texto, Vazio } from '@/components/crm/Campos';
 import ClienteForm from '@/components/crm/ClienteForm';
-import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { cn } from '@/lib/utils';
 import ImportarDialog from '@/components/crm/ImportarDialog';
 import ExcluirClienteDialog from '@/components/crm/ExcluirClienteDialog';
 import { invalidarCliente } from '@/lib/cadastro-sync';
@@ -23,11 +25,28 @@ import {
 } from '@/lib/crm';
 import CampoBusca from '@/components/CampoBusca';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 const normalizar = (s: string) =>
   s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
 
 type CampoOrdem = 'buffet' | 'nome' | 'contato' | 'status' | 'origem' | 'criado_em';
+
+// A ordem mora no banco (crm.clientes): a do usuário, senão a que o admin
+// escolheu para todos, senão esta, que era a da tela antes.
+const ORDEM_DO_SISTEMA: Ordem<CampoOrdem> = { campo: 'nome', asc: true };
+const COLUNAS: readonly CampoOrdem[] = ['buffet', 'nome', 'contato', 'status', 'origem', 'criado_em'];
+// Quem não vê a coluna "Buffet" não pode ficar preso à ordem do admin por ela.
+const COLUNAS_SEM_BUFFET = COLUNAS.filter((c) => c !== 'buffet');
+/** O "Ordenar" do celular oferece as mesmas colunas do cabeçalho. */
+const COLUNAS_DO_MENU: { id: CampoOrdem; label: string }[] = [
+  { id: 'buffet', label: 'Buffet' },
+  { id: 'nome', label: 'Cliente' },
+  { id: 'contato', label: 'Contato' },
+  { id: 'status', label: 'Status' },
+  { id: 'origem', label: 'Origem' },
+  { id: 'criado_em', label: 'Cadastro' },
+];
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
 const DICAS: Record<CampoOrdem, [string, string]> = {
@@ -55,8 +74,8 @@ export default function ClientesPage() {
   const { data: clientes, isLoading } = useClientes();
   const [busca, setBusca] = useEstadoPersistente('crm.clientes.busca', '');
   const [status, setStatus] = useEstadoPersistente('crm.clientes.status', '');
-  const [ordem, setOrdem] = useEstadoPersistente<Ordem<CampoOrdem>>(
-    'crm.clientes.ordem', { campo: 'nome', asc: true },
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoOrdem>(
+    'crm.clientes', ORDEM_DO_SISTEMA, { validas: mostrarBuffet ? COLUNAS : COLUNAS_SEM_BUFFET },
   );
   const [importar, setImportar] = useState(false);
   const [form, setForm] = useState<{ aberto: boolean; cliente: Cliente | null }>({
@@ -87,7 +106,7 @@ export default function ClientesPage() {
       criado_em: (c) => c.criado_em,
     };
     return [...filtrados].sort(compararPor(valor[ordem.campo], ordem.asc));
-  }, [clientes, busca, status, ordem, nomeDoBuffet]);
+  }, [clientes, busca, status, ordem.campo, ordem.asc, nomeDoBuffet]);
 
   // O que a importação compara, com o nome de quem já tem cada chave: a
   // conferência diz "WhatsApp já está no cadastro de Aline".
@@ -163,11 +182,13 @@ export default function ClientesPage() {
     [busca, status, statusDisponiveis, podeCriar]
   );
 
-  const ordProps = {
-    ordem,
-    dicas: DICAS,
-    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
-  };
+  const ordProps = { ordem, dicas: DICAS, onOrdenar: ordenar };
+  // O "Voltar à ordem padrão" mora na ponta direita do cabeçalho. No
+  // computador, quem não exclui só tem essa coluna enquanto houver o que
+  // voltar. No celular ela sempre existe: ali ficam só Cliente e Contato, e o
+  // "Ordenar" da ponta é o jeito de ver e escolher a ordem por outra coluna.
+  const colunaDaPonta = podeExcluir || personalizada;
+  const colunasDoMenu = mostrarBuffet ? COLUNAS_DO_MENU : COLUNAS_DO_MENU.filter((c) => c.id !== 'buffet');
 
   return (
     <div className="space-y-4">
@@ -207,7 +228,19 @@ export default function ClientesPage() {
                 <ThOrd campo="status"    label="Status"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="origem"    label="Origem"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="criado_em" label="Cadastro" cls="hidden sm:table-cell" {...ordProps} />
-                {podeExcluir && <th className="px-1 py-2.5 sm:px-2"><span className="sr-only">Ações</span></th>}
+                <th className={cn('px-1 py-2.5 sm:px-2', !colunaDaPonta && 'sm:hidden')}>
+                  <div className="flex items-center justify-end gap-0.5">
+                    <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1.5" />
+                    <div className="-my-1.5 sm:hidden">
+                      <OrdenarPorMenu
+                        colunas={colunasDoMenu}
+                        ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                        onOrdenar={(id) => ordenar(id as CampoOrdem)}
+                      />
+                    </div>
+                  </div>
+                  {podeExcluir && <span className="sr-only">Ações</span>}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -266,8 +299,8 @@ export default function ClientesPage() {
                       {labelDe(ORIGENS, c.origem) || ''}
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">{formatData(c.criado_em)}</td>
-                    {podeExcluir && (
-                      <td className="px-1 py-2.5 sm:px-2">
+                    <td className={cn('px-1 py-2.5 sm:px-2', !colunaDaPonta && 'sm:hidden')}>
+                      {podeExcluir && (
                         <div className="flex justify-end">
                           <Button variant="ghost" size="icon" className="h-8 w-8" title="Excluir"
                             aria-label={`Excluir ${c.nome}`}
@@ -275,8 +308,8 @@ export default function ClientesPage() {
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
-                      </td>
-                    )}
+                      )}
+                    </td>
                   </tr>
                 );
               })}

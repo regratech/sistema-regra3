@@ -90,7 +90,7 @@ export default function GruposDoUsuarioDialog({
       // senão o selo "Compra" some sem explicação.
       toast.success(dia ? `Vale até ${format(parseISO(dia), 'dd/MM/yyyy')}` : 'Passou a não expirar', {
         description: v.origem === 'guru'
-          ? 'O prazo passou a ser manual e não segue mais o vencimento da oferta. Só compras feitas depois desta mudança podem ampliá-lo.'
+          ? 'O prazo passou a ser manual e não segue mais a validade da oferta. Só compras feitas depois desta mudança podem ampliá-lo.'
           : undefined,
       });
     } catch (e) {

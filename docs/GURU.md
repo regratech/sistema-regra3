@@ -35,6 +35,32 @@ que aquele produto libera — sem ninguém da Regra 3 tocar em nada.
 > sozinha para a fila quando a oferta ganha grupo ou muda de vencimento (ver
 > [A venda parada volta para a fila](#a-venda-parada-volta-para-a-fila-16092026)).
 
+> **Atualização de 06/10/2026: a validade da oferta é em dias, contada da compra.**
+> Pedido do dono: "se a oferta X tem validade de 30 dias, e um usuário compra em
+> um dia 1/10 ele terá acesso até dia 30/10, enquanto quem comprou no dia 2/10
+> terá acesso até dia 31/10". A oferta tem **validade em dias**
+> (`guru_ofertas.duracao_dias`, de 1 a 36500; vazia = sem prazo) e cada compra
+> tem o seu fim: o dia da compra em Brasília é o primeiro dia e o acesso vale até
+> o fim do último (23:59:59.999 de -03:00). A data da compra é
+> `coalesce(confirmada_em, criada_em, importado_em)` da venda. A **data fixa**
+> (`data_vencimento`) saiu da regra e da tela; as 2 ofertas que tinham data
+> ficaram sem prazo até o dono digitar os dias. Os dias do produto continuam
+> fora. A conta mora numa função só no banco (`guru_fim_da_compra`) e na mesma
+> conta do `guru-processador` (`fimDaCompra`). Mudar os dias recalcula o fim
+> de quem já comprou, cada um pela sua compra. Várias compras da mesma pessoa:
+> o grupo vale até o fim mais distante (como já era). Migração
+> `20261006230000_ofertas_validade_em_dias.sql`. Onde este documento fala em
+> vencimento da oferta, vale esta atualização.
+>
+> A prévia da tela de Ofertas (`guru_oferta_salvar` com `p_simular`) passou a
+> comparar o **vínculo de hoje** (`user_access_groups`) com o que a
+> sincronização vai deixar: junta os direitos de todas as ofertas da conta com o
+> mesmo grupo, não mexe em linha manual nem em membro de equipe. A conta que
+> está sem o grupo apesar da compra (vínculo tirado à mão) entra em
+> `contas_voltam_sem_vinculo` e a tela pede confirmação antes de devolver. O
+> vermelho de "prazo acabado" conta só quem esta mudança corta
+> (`compradores_prazo_acabado` menos `compradores_prazo_acabado_antes`).
+
 ## Como está montado
 
 ```
@@ -201,11 +227,12 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
 > compra passou a encurtar e a ficar gravado vencido; o manual só é ampliado por
 > compra feita depois da última mudança dele.
 
-2. **Data fim por vínculo, e quem manda é a OFERTA.** Desde 16/09/2026 é só o
-   vencimento da oferta (`guru_ofertas.data_vencimento`); os dias da oferta e do
-   produto (`duracao_dias`) não contam mais. Sem vencimento não há prazo. Venda
-   sem oferta não libera, porque não tem onde ter grupo. Assim ofertas com prazos
-   diferentes convivem no mesmo produto, cada uma com a sua data.
+2. **Data fim por vínculo, e quem manda é a OFERTA.** Desde 06/10/2026 é a
+   validade da oferta em dias (`guru_ofertas.duracao_dias`), contada da compra
+   de cada pessoa; a data fixa (`data_vencimento`) e os dias do produto não
+   contam. Sem dias não há prazo. Venda sem oferta não libera, porque não tem
+   onde ter grupo. Assim ofertas com prazos diferentes convivem no mesmo
+   produto, cada uma com a sua validade.
    ⚠ Confirmar num POST real se `product.offer.id` vem sempre preenchido — a doc
    do Guru mostra o campo no exemplo e **não** na tabela de campos.
 
@@ -213,8 +240,8 @@ coisa, e ela é melhor: **produto = grupo de acesso, e os grupos SOMAM**.
    **nunca** nos diz a duração do acesso: ele manda status de venda, não
    configuração de produto (não existe evento de catálogo). A duração é dado
    NOSSO, digitado na tela. Ao salvar a oferta, o sistema recalcula a data fim
-   de todos os vínculos dela, na hora e sem cron: desde 16/09/2026 a data fim é o
-   vencimento novo da oferta. **Trava obrigatória:** a tela mostra o efeito antes de salvar ("37
+   de todos os vínculos dela, na hora e sem cron: desde 06/10/2026 a data fim de
+   cada compra é a validade nova contada da data dessa compra. **Trava obrigatória:** a tela mostra o efeito antes de salvar ("37
    clientes: 31 ganham 180 dias, 6 perdem 90 — e 2 perdem o acesso hoje"),
    porque digitar 1 no lugar de 12 corta a base no mesmo segundo.
 
@@ -778,7 +805,7 @@ O que continua valendo:
 | Cliente já existe | **Migração**: não convida de novo, grava direito e recalcula | sim |
 | Segunda compra / order bump | Acrescenta direito; grupo = maior prioridade entre os ativos | sim |
 | Oferta sem grupo (antes, "produto não mapeado") | Bloqueia e abre pendência; quando a oferta ganha grupo, a venda volta para a fila | grupo escolhido pelo admin em Configurações, Grupos de acesso, Ofertas; depois é automático |
-| Oferta vencida | Não cria conta nem dá acesso (pendência `oferta_vencida`); quem já tinha perde no fim do dia do vencimento | sim |
+| Compra fora da validade da oferta | Não cria conta nem dá acesso (pendência `oferta_vencida`); quem já tinha perde no fim do último dia da validade, contada da compra dele | sim |
 | Reembolso | Revoga aquele direito e recalcula; sem nenhum, vai para "Nenhum". **A conta nunca é apagada** | sim |
 | Reembolso apenas solicitado | **Não revoga** — marca "em risco" e audita todo dia | revisão humana |
 | Chargeback | Revoga na hora; recompra do mesmo documento não provisiona sozinha | revisão na recompra |
@@ -790,7 +817,7 @@ O que continua valendo:
 | Compra feita com outro e-mail | Ação "trocar o e-mail de acesso desta compra" — invalida o convite anterior e reemite | revisão humana |
 | Status irrelevantes (abandono, recusa) | Grava e ignora — **respondendo 200** | sim |
 | Guru desativou nosso webhook | Alerta imediato, por canal independente da VPS | sim |
-| Admin trocou o grupo ou o vencimento de uma oferta | Recalcula os direitos dela e ressincroniza as contas; a prévia pede confirmação quando alguém perde ou encurta o acesso; se a oferta ficou com grupo e sem vencimento passado, a venda parada dela volta para a fila | confirmação do admin |
+| Admin trocou o grupo ou a validade de uma oferta | Recalcula os direitos dela (cada um pela sua compra) e ressincroniza as contas; a prévia pede confirmação quando alguém perde ou encurta o acesso; se a oferta ficou com grupo, a venda parada dela volta para a fila e o processador decide venda a venda | confirmação do admin |
 
 ## Segredos
 
@@ -920,7 +947,7 @@ aparece ali e a prévia do aviãozinho diz o motivo.
 |---|---|
 | Não aparece nada | O webhook não chegou. Conferir na aba de atividades do Guru (ou em Ver logs, no Kirvano) se o POST saiu e com qual resposta |
 | A oferta está sem grupo | Configurações, Grupos de acesso, Ofertas: escolher o grupo. A venda parada volta sozinha para a fila e a própria tela chama o processador, que cria a conta. Se a tela avisar que não foi possível processar agora, a venda anda na próxima venda ou com o processador chamado à mão |
-| A oferta venceu | É a regra: acabou o prazo, acabou o acesso. Para dar mais tempo, mudar o vencimento da oferta (vale para todos que compraram; a venda parada volta para a fila) ou dar acesso manual à pessoa |
+| A validade acabou | É a regra: acabou o prazo, acabou o acesso. Para dar mais tempo, aumentar a validade da oferta (vale para todos que compraram, cada um contado da sua compra; a venda parada volta para a fila) ou dar acesso manual à pessoa |
 | Evento parado, com erro ou com pendência de identidade | Não há mais tela para isso: ver `guru_eventos` e `guru_pendencias` no banco. O de oferta sem grupo ou vencida volta sozinho quando a oferta muda |
 | Tudo certo, mas o cliente não achou o e-mail | Reenviar pelo aviãozinho em Configurações, Clientes. Se o endereço devolveu, a prévia do aviãozinho mostra o endereço bloqueado |
 

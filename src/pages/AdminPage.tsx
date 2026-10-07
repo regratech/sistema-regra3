@@ -36,10 +36,35 @@ import {
 } from '@/lib/permissoes';
 import { toast } from 'sonner';
 import { Search, ChevronRight, Users, Pencil, Mail, UserPlus, X } from 'lucide-react';
-import Selecao from '@/components/Selecao';
 import CampoBusca from '@/components/CampoBusca';
+import ThOrd, { compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
-type SortKey = 'recent' | 'name' | 'members';
+/**
+ * As colunas que ordenam a lista de usuários (06/10/2026: o cabeçalho ordena,
+ * no lugar do antigo "Ordenar:"). A ordem de sempre continua a de partida: os
+ * mais recentes primeiro.
+ *
+ * Tela só do admin: o clique dele grava o PADRÃO da tabela e não existe "a
+ * minha" para apagar, por isso aqui não há o "Voltar à ordem padrão".
+ */
+type ColunaUsuarios = 'nome' | 'email' | 'acesso' | 'membros' | 'criado';
+const COLUNAS_USUARIOS: Array<{ id: ColunaUsuarios; label: string }> = [
+  { id: 'nome', label: 'Usuário' },
+  { id: 'email', label: 'E-mail' },
+  { id: 'acesso', label: 'Grupo de acesso' },
+  { id: 'membros', label: 'Membros' },
+  { id: 'criado', label: 'Criado em' },
+];
+const ORDEM_USUARIOS: Ordem<ColunaUsuarios> = { campo: 'criado', asc: false };
+const DICAS_USUARIOS: Record<ColunaUsuarios, [string, string]> = {
+  nome: ['A → Z', 'Z → A'],
+  email: ['A → Z', 'Z → A'],
+  acesso: ['A → Z', 'Z → A'],
+  membros: ['Menos membros primeiro', 'Mais membros primeiro'],
+  criado: ['Mais antigo primeiro', 'Mais recente primeiro'],
+};
 
 /**
  * As telas de Configurações, na mesma ordem do menu lateral. A aba "guru"
@@ -83,7 +108,9 @@ export default function AdminPage() {
   const { isAdmin, loading } = useIsAdmin();
   const qc = useQueryClient();
   const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<SortKey>('recent');
+  const { ordem, ordenar } = useOrdemTabela<ColunaUsuarios>(
+    'admin.usuarios', ORDEM_USUARIOS, { validas: COLUNAS_USUARIOS.map((c) => c.id) },
+  );
   const colunas = useColunasDaLista();
   const [open, setOpen] = useState<Set<string>>(new Set());
 
@@ -270,14 +297,26 @@ export default function AdminPage() {
   }, [q, owners, membersByOwner]);
 
   const visible = useMemo(() => {
-    const list = owners.filter((o) => matchOwner(o.user_id));
-    return [...list].sort((a, b) => {
-      if (sort === 'name') return (a.name ?? '').localeCompare(b.name ?? '');
-      if (sort === 'members') return (membersByOwner[b.user_id]?.length ?? 0) - (membersByOwner[a.user_id]?.length ?? 0);
-      return (b.created_at ?? '').localeCompare(a.created_at ?? '');
-    });
+    // O grupo de acesso ordena pelo nome dos grupos que valem hoje. Quem não
+    // enxerga nada (a linha "Sem acesso") fica sem valor e vai para o fim nas
+    // duas direções, como todo vazio do compararPor.
+    const rotuloDoAcesso = (id: string): string | null => {
+      const meus = vinculos[id] ?? [];
+      if (unirFuncionalidades(meus, grupos).size === 0) return null;
+      return meus.filter(vinculoVigente)
+        .map((v) => grupos.find((g) => g.id === v.group_id)?.name ?? '')
+        .filter(Boolean).join(', ') || null;
+    };
+    const valor: Record<ColunaUsuarios, (o: OwnerProfile) => string | number | null> = {
+      nome: (o) => o.name,
+      email: (o) => o.email,
+      acesso: (o) => rotuloDoAcesso(o.user_id),
+      membros: (o) => membersByOwner[o.user_id]?.length ?? 0,
+      criado: (o) => o.created_at,
+    };
+    return owners.filter((o) => matchOwner(o.user_id)).sort(compararPor(valor[ordem.campo], ordem.asc));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owners, membersByOwner, q, sort]);
+  }, [owners, membersByOwner, q, ordem, vinculos, grupos]);
 
   if (loading) {
     return (
@@ -294,6 +333,7 @@ export default function AdminPage() {
     if (n.has(id)) n.delete(id); else n.add(id);
     return n;
   });
+  const ordProps = { ordem, dicas: DICAS_USUARIOS, onOrdenar: ordenar };
   const fmt = (iso?: string) => { try { return iso ? format(parseISO(iso), 'dd/MM/yyyy') : ''; } catch { return ''; } };
   const label = (name: string | null, email: string | null) => name || email || 'Sem nome';
 
@@ -311,25 +351,28 @@ export default function AdminPage() {
             viraria uma tira vazia com borda. */}
         {aba === 'usuarios' && (
           <div className="sticky top-14 z-20 -mx-4 border-b border-border bg-background/95 px-4 pt-3 backdrop-blur md:-mx-8 md:px-8 md:pt-5">
-            <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+            {/* Uma linha só, também no celular: sem o seletor "Ordenar:", o
+                que sobra ao lado da busca são dois ícones, e uma segunda linha
+                só para eles comeria altura antes da lista. */}
+            <div className="mb-3 flex items-center gap-2">
               <CampoBusca
                 value={search}
                 onChange={setSearch}
                 placeholder="Buscar por nome ou e-mail…"
-                className="flex-1"
+                className="min-w-0 flex-1"
               />
-              <div className="flex items-center gap-2">
-                <span className="hidden shrink-0 text-sm text-muted-foreground sm:inline">Ordenar:</span>
-                <Selecao
-                  value={sort}
-                  onChange={(v) => setSort(v as SortKey)}
-                  className="min-w-0 flex-1 text-sm font-medium sm:w-[190px] sm:flex-none"
-                  options={[
-                    { value: 'recent', label: 'Mais recentes' },
-                    { value: 'name', label: 'Nome (A a Z)' },
-                    { value: 'members', label: 'Mais membros' },
-                  ]}
-                />
+              <div className="flex shrink-0 items-center gap-2">
+                {/* Quem ordena é o cabeçalho da tabela. Abaixo do `lg` parte
+                    das colunas some (no celular sobra só o nome), e este menu
+                    faz o papel do cabeçalho que não está à vista, com as
+                    mesmas colunas e a mesma ordem gravada. */}
+                <span className="lg:hidden">
+                  <OrdenarPorMenu
+                    colunas={COLUNAS_USUARIOS}
+                    ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                    onOrdenar={(c) => ordenar(c as ColunaUsuarios)}
+                  />
+                </span>
                 <Button onClick={abrirNovo} title="Novo usuário" className="shrink-0">
                   <UserPlus className="h-4 w-4" />
                   <span className="hidden sm:inline">Novo</span>
@@ -366,11 +409,11 @@ export default function AdminPage() {
                       embaixo do nome e as colunas de apoio saem: o essencial é
                       quem é e o que enxerga. */}
                   <th className="w-7 px-1 py-2.5 sm:w-8 sm:px-4"></th>
-                  <th className="px-2 py-2.5">Usuário</th>
-                  <th className="hidden px-4 py-2.5 lg:table-cell">E-mail</th>
-                  <th className="hidden px-4 py-2.5 sm:table-cell">Grupo de acesso</th>
-                  <th className="hidden px-4 py-2.5 text-center sm:table-cell">Membros</th>
-                  <th className="hidden whitespace-nowrap px-4 py-2.5 lg:table-cell">Criado em</th>
+                  <ThOrd campo="nome" label="Usuário" cls="px-2" {...ordProps} />
+                  <ThOrd campo="email" label="E-mail" cls="hidden lg:table-cell" {...ordProps} />
+                  <ThOrd campo="acesso" label="Grupo de acesso" cls="hidden sm:table-cell" {...ordProps} />
+                  <ThOrd campo="membros" label="Membros" cls="hidden text-center sm:table-cell" {...ordProps} />
+                  <ThOrd campo="criado" label="Criado em" cls="hidden whitespace-nowrap lg:table-cell" {...ordProps} />
                   <th className="w-[72px] px-1 py-2.5 text-right sm:w-auto sm:px-4">Ações</th>
                 </tr>
               </thead>

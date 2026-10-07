@@ -13,7 +13,9 @@ import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { Vazio } from '@/components/crm/Campos';
 import EquipeForm from '@/components/crm/EquipeForm';
-import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { cn } from '@/lib/utils';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import { useEquipe } from '@/hooks/use-crm';
 import { useEscopo } from '@/contexts/CrmEscopoContext';
@@ -23,8 +25,24 @@ import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { filtrarEquipe, formatBRL, linkWhatsapp, mascaraTelefone, nomeInteiro, type PessoaEquipe } from '@/lib/crm';
 import CampoBusca from '@/components/CampoBusca';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 type CampoOrdem = 'buffet' | 'nome' | 'funcoes' | 'contato' | 'diaria';
+
+// A ordem mora no banco (crm.equipe): a do usuário, senão a que o admin
+// escolheu para todos, senão esta, que era a da tela antes.
+const ORDEM_DO_SISTEMA: Ordem<CampoOrdem> = { campo: 'nome', asc: true };
+const COLUNAS: readonly CampoOrdem[] = ['buffet', 'nome', 'funcoes', 'contato', 'diaria'];
+// Quem não vê a coluna "Buffet" não pode ficar preso à ordem do admin por ela.
+const COLUNAS_SEM_BUFFET = COLUNAS.filter((c) => c !== 'buffet');
+/** O "Ordenar" do celular oferece as mesmas colunas do cabeçalho. */
+const COLUNAS_DO_MENU: { id: CampoOrdem; label: string }[] = [
+  { id: 'buffet', label: 'Buffet' },
+  { id: 'nome', label: 'Nome' },
+  { id: 'funcoes', label: 'O que faz' },
+  { id: 'contato', label: 'Contato' },
+  { id: 'diaria', label: 'Diária' },
+];
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
 const DICAS: Record<CampoOrdem, [string, string]> = {
@@ -50,8 +68,8 @@ export default function EquipePage() {
   const [funcoes, setFuncoes] = useEstadoPersistente<string[]>('crm.equipe.funcoes', []);
   // Abre mostrando TODOS, ativos e inativos: decisão do dono em 23/09/2026.
   const [situacao, setSituacao] = useEstadoPersistente<string[]>('crm.equipe.situacao', []);
-  const [ordem, setOrdem] = useEstadoPersistente<Ordem<CampoOrdem>>(
-    'crm.equipe.ordem', { campo: 'nome', asc: true },
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoOrdem>(
+    'crm.equipe', ORDEM_DO_SISTEMA, { validas: mostrarBuffet ? COLUNAS : COLUNAS_SEM_BUFFET },
   );
   const [form, setForm] = useState<{ aberto: boolean; item: PessoaEquipe | null }>({
     aberto: false, item: null,
@@ -70,7 +88,7 @@ export default function EquipePage() {
       diaria:  (p) => p.diaria,
     };
     return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
-  }, [todos, busca, funcoes, situacao, ordem, nomeDoBuffet]);
+  }, [todos, busca, funcoes, situacao, ordem.campo, ordem.asc, nomeDoBuffet]);
 
   // O filtro oferece só as funções que EXISTEM nesta lista: o catálogo inteiro
   // num filtro só daria opções que não encontram ninguém.
@@ -142,11 +160,13 @@ export default function EquipePage() {
     ) : null,
   }, [busca, funcoes, situacao, opcoesFuncao, podeCriar]);
 
-  const ordProps = {
-    ordem,
-    dicas: DICAS,
-    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
-  };
+  const ordProps = { ordem, dicas: DICAS, onOrdenar: ordenar };
+  // O "Voltar à ordem padrão" mora na ponta direita do cabeçalho. No
+  // computador, quem não edita só tem essa coluna enquanto houver o que
+  // voltar. No celular ela sempre existe: ali ficam só Nome e Contato, e o
+  // "Ordenar" da ponta é o jeito de ver e escolher a ordem por outra coluna.
+  const colunaDaPonta = podeEditar || personalizada;
+  const colunasDoMenu = mostrarBuffet ? COLUNAS_DO_MENU : COLUNAS_DO_MENU.filter((c) => c.id !== 'buffet');
 
   return (
     <div className="space-y-4">
@@ -180,7 +200,18 @@ export default function EquipePage() {
                 <ThOrd campo="funcoes" label="O que faz" cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="contato" label="Contato" {...ordProps} />
                 <ThOrd campo="diaria"  label="Diária" cls="hidden sm:table-cell" {...ordProps} />
-                {podeEditar && <th className="px-4 py-2.5" />}
+                <th className={cn('px-1 py-2.5 sm:px-4', !colunaDaPonta && 'sm:hidden')}>
+                  <div className="flex items-center justify-end gap-0.5">
+                    <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1.5" />
+                    <div className="-my-1.5 sm:hidden">
+                      <OrdenarPorMenu
+                        colunas={colunasDoMenu}
+                        ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                        onOrdenar={(id) => ordenar(id as CampoOrdem)}
+                      />
+                    </div>
+                  </div>
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -233,8 +264,8 @@ export default function EquipePage() {
                     <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
                       {p.diaria != null ? formatBRL(p.diaria) : ''}
                     </td>
-                    {podeEditar && (
-                      <td className="px-1 py-2.5 sm:px-4">
+                    <td className={cn('px-1 py-2.5 sm:px-4', !colunaDaPonta && 'sm:hidden')}>
+                      {podeEditar && (
                         <div className="flex justify-end gap-0.5 sm:gap-1">
                           <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
                             title="Editar" onClick={() => setForm({ aberto: true, item: p })}>
@@ -245,8 +276,8 @@ export default function EquipePage() {
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>
                         </div>
-                      </td>
-                    )}
+                      )}
+                    </td>
                   </tr>
                 );
               })}

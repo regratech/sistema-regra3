@@ -146,6 +146,25 @@ export async function excluirColuna(id: string): Promise<void> {
 }
 
 /**
+ * O texto da confirmação de excluir: diz de ONDE a coluna some, pelo dono
+ * dela. Excluir a coluna de um pacote mexe em todo evento que usa o pacote, e
+ * quem clica no cabeçalho de um evento precisa saber disso antes.
+ */
+export function oQueSomeAoExcluir(c: Pick<ColunaPersonalizada,
+  'label' | 'evento_id' | 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'pacote_subcategoria'>): string {
+  const onde = c.evento_id
+    ? 'some da tabela deste evento, só neste buffet'
+    : c.suggested_event_id
+      ? 'some deste evento no calendário de todos os buffets'
+      : c.pacote_categoria
+        ? `some de todos os eventos e operações do pacote ${c.pacote_categoria} / ${c.pacote_subcategoria}`
+        : c.operacao_tipo_key
+          ? 'some de todas as operações deste tipo'
+          : 'some das tabelas de todos os buffets';
+  return `"${c.label}" ${onde}. Os valores já preenchidos deixam de aparecer. Para esconder sem perder nada, desative em vez de excluir.`;
+}
+
+/**
  * Grava a ordem das colunas — é ela que decide a sequência na tabela de ações.
  *
  * Mesma mecânica da ordem dos blocos de etapa: a lista chega já reordenada e
@@ -211,6 +230,51 @@ export const colunaDeUmEvento = (
   c: Pick<ColunaPersonalizada, 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'evento_id'>,
 ) => !!c.suggested_event_id || !!c.operacao_tipo_key || !!c.pacote_categoria || !!c.evento_id;
 
+// ── De quem é a coluna (a lista da janela "Colunas personalizadas") ────────
+
+export type DonoDaColuna = 'todas' | 'pacote' | 'sugestao' | 'operacao' | 'buffet';
+
+/** O grupo da coluna na lista: quem é o dono e qual é (a chave junta as do mesmo dono). */
+export interface GrupoDaColuna {
+  dono: DonoDaColuna;
+  /** Igual para as colunas do mesmo pacote, evento ou tipo. */
+  chave: string;
+  /** O id ou a chave do dono, para achar o nome dele. */
+  ref: string | null;
+}
+
+/**
+ * Antes a lista era uma fila só, com "Só num pacote" nas colunas de pacote: as
+ * da degustação individual e as da coletiva ficavam lado a lado, com o mesmo
+ * nome, e não dava para saber qual era de qual (pedido do dono, 06/10/2026).
+ */
+export function grupoDaColuna(c: Pick<ColunaPersonalizada,
+  'sistema' | 'evento_id' | 'suggested_event_id' | 'operacao_tipo_key' | 'pacote_categoria' | 'pacote_subcategoria'>): GrupoDaColuna {
+  if (c.sistema) return { dono: 'todas', chave: 'todas', ref: null };
+  if (c.evento_id) return { dono: 'buffet', chave: `buffet|${c.evento_id}`, ref: c.evento_id };
+  if (c.suggested_event_id) return { dono: 'sugestao', chave: `sugestao|${c.suggested_event_id}`, ref: c.suggested_event_id };
+  if (c.pacote_categoria) {
+    return { dono: 'pacote', chave: `pacote|${c.pacote_categoria}|${c.pacote_subcategoria ?? ''}`, ref: null };
+  }
+  if (c.operacao_tipo_key) return { dono: 'operacao', chave: `operacao|${c.operacao_tipo_key}`, ref: c.operacao_tipo_key };
+  return { dono: 'todas', chave: 'todas', ref: null };
+}
+
+/** A ordem dos grupos na lista: o que vale para todos primeiro, o mais estreito por último. */
+export const ORDEM_DOS_DONOS: DonoDaColuna[] = ['todas', 'pacote', 'sugestao', 'operacao', 'buffet'];
+
+/** Nome dos eventos de um buffet (as colunas "só para este buffet"), para o título do grupo. */
+export async function nomesDosEventos(ids: readonly string[]): Promise<Record<string, { nome: string; data: string | null }>> {
+  if (ids.length === 0) return {};
+  const { data, error } = await cal().from('events').select('id, name, event_date').in('id', [...ids]);
+  if (error) throw error;
+  const mapa: Record<string, { nome: string; data: string | null }> = {};
+  for (const e of (data ?? []) as Array<{ id: string; name: string; event_date: string | null }>) {
+    mapa[e.id] = { nome: e.name, data: e.event_date };
+  }
+  return mapa;
+}
+
 /**
  * As colunas da tabela de uma etapa, JÁ NA ORDEM — nativas e personalizadas
  * misturadas, porque a ordem é do catálogo inteiro.
@@ -231,19 +295,34 @@ export function colunasDaEtapa(
   const alvo = normalizar(etapa);
   return colunas.filter((c) => {
     if (!c.active) return false;
-    if (c.sistema) return true;
-    if (c.escopo !== 'ambos' && c.escopo !== escopo) return false;
-    // Sem o contexto do evento a coluna de um evento só não aparece: é melhor
-    // faltar numa tela esquecida do que aparecer na campanha errada.
-    if (c.suggested_event_id && c.suggested_event_id !== (contexto.sugestaoId ?? null)) return false;
-    if (c.operacao_tipo_key && c.operacao_tipo_key !== (contexto.tipoKey ?? null)) return false;
-    if (c.pacote_categoria && (c.pacote_categoria !== (contexto.categoria ?? null)
-      || c.pacote_subcategoria !== (contexto.subcategoria ?? null))) return false;
-    // Coluna de um buffet: só na tabela daquele evento dele, e de mais nenhum.
-    if (c.evento_id && c.evento_id !== (contexto.eventoId ?? null)) return false;
-    if (c.todas_etapas) return true;
+    if (!colunaValeNoEvento(c, escopo, contexto)) return false;
+    if (c.sistema || c.todas_etapas) return true;
     return c.etapas.some((e) => normalizar(e) === alvo);
   });
+}
+
+/**
+ * A coluna pode aparecer nas tabelas DESTE evento (ou operação)? Sem olhar a
+ * etapa nem se está ligada: é a pergunta da janela "Colunas" aberta dentro de
+ * um evento, que mostrava o catálogo inteiro (as colunas das degustações num
+ * evento de datas comemorativas, caso de 06/10/2026).
+ */
+export function colunaValeNoEvento(
+  c: ColunaPersonalizada,
+  escopo: 'campanha' | 'operacao',
+  contexto: ContextoDoEvento = {},
+): boolean {
+  if (c.sistema) return true;
+  if (c.escopo !== 'ambos' && c.escopo !== escopo) return false;
+  // Sem o contexto do evento a coluna de um evento só não aparece: é melhor
+  // faltar numa tela esquecida do que aparecer na campanha errada.
+  if (c.suggested_event_id && c.suggested_event_id !== (contexto.sugestaoId ?? null)) return false;
+  if (c.operacao_tipo_key && c.operacao_tipo_key !== (contexto.tipoKey ?? null)) return false;
+  if (c.pacote_categoria && (c.pacote_categoria !== (contexto.categoria ?? null)
+    || c.pacote_subcategoria !== (contexto.subcategoria ?? null))) return false;
+  // Coluna de um buffet: só na tabela daquele evento dele, e de mais nenhum.
+  if (c.evento_id && c.evento_id !== (contexto.eventoId ?? null)) return false;
+  return true;
 }
 
 /** As colunas criadas dentro de um evento (ativas ou não), para gerenciá-las ali. */

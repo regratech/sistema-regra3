@@ -11,12 +11,24 @@
 // A diária do evento nasce com a do cadastro e pode ser trocada. Igual à do
 // cadastro ela é guardada como nula ("a do cadastro"): assim um reajuste feito
 // depois no cadastro continua valendo para o evento.
+//
+// A lista se ordena pelo cabeçalho (pedido do dono, 06/10/2026). É só a ordem
+// da tela: a equipe gravada no negócio continua na ordem em que entrou. A
+// escolha mora no banco (crm.equipe-do-negocio, useOrdemTabela): a do usuário,
+// senão a do admin, senão a de quem entrou primeiro. A ordem acompanha os dias
+// e as diárias, mas só quando o foco sai da lista: no meio da edição a linha
+// não foge do cursor.
 import { useId, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Check, ChevronDown, Minus, Plus, UserPlus, Users, X } from 'lucide-react';
+import {
+  AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, ChevronDown, Minus, Plus, UserPlus, Users, X,
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList,
@@ -48,6 +60,55 @@ const centavos = (v: number) => Math.round(v * 100);
 
 /** Nome, dias, diária, subtotal e o botão de tirar: a mesma grade no topo e em cada linha. */
 const COLUNAS = 'sm:grid sm:grid-cols-[minmax(0,1fr)_6.5rem_7.5rem_6.5rem_1.75rem] sm:items-center sm:gap-3';
+
+type CampoDaEquipe = 'entrada' | 'pessoa' | 'dias' | 'diaria' | 'subtotal';
+type ColunaDaEquipe = Exclude<CampoDaEquipe, 'entrada'>;
+
+/**
+ * A ordem de antes: a de quem entrou primeiro. Ela não tem coluna; volta pelo
+ * "Voltar à ordem padrão" (ou fica, para quem nunca clicou num cabeçalho).
+ */
+const ORDEM_DO_SISTEMA: Ordem<CampoDaEquipe> = { campo: 'entrada', asc: true };
+const CAMPOS_DA_EQUIPE: readonly CampoDaEquipe[] = ['entrada', 'pessoa', 'dias', 'diaria', 'subtotal'];
+
+/** As colunas do cabeçalho; o menu do celular oferece as mesmas. */
+const COLUNAS_DA_EQUIPE: { id: ColunaDaEquipe; label: string }[] = [
+  { id: 'pessoa', label: 'Pessoa' },
+  { id: 'dias', label: 'Dias' },
+  { id: 'diaria', label: 'Diária' },
+  { id: 'subtotal', label: 'Subtotal' },
+];
+
+// O que o PRÓXIMO clique faz, para o título da coluna.
+const DICAS_DA_EQUIPE: Record<ColunaDaEquipe, [string, string]> = {
+  pessoa: ['A → Z', 'Z → A'],
+  dias: ['menos dias primeiro', 'mais dias primeiro'],
+  diaria: ['menor diária primeiro', 'maior diária primeiro'],
+  subtotal: ['menor subtotal primeiro', 'maior subtotal primeiro'],
+};
+
+type LinhaDaConta = { item: PessoaNoEvento; pessoa: PessoaEquipe | undefined; diaria: number | null; subtotal: number };
+
+/**
+ * Os ids da equipe na ordem escolhida. Sem diária, a diária e o subtotal
+ * ficam vazios e vão para o fim nos dois sentidos (compararPor); no empate,
+ * quem entrou antes.
+ */
+function idsNaOrdem(linhas: LinhaDaConta[], ordem: Ordem<CampoDaEquipe>): string[] {
+  const ids = linhas.map((l) => l.item.pessoaId);
+  if (ordem.campo === 'entrada') return ordem.asc ? ids : ids.reverse();
+  const valor: Record<ColunaDaEquipe, (l: LinhaDaConta) => string | number | null> = {
+    pessoa: (l) => (l.pessoa ? nomeInteiro(l.pessoa) : null),
+    dias: (l) => l.item.dias,
+    diaria: (l) => l.diaria,
+    subtotal: (l) => (l.diaria == null ? null : l.subtotal),
+  };
+  const comparar = compararPor(valor[ordem.campo], ordem.asc);
+  return linhas
+    .map((l, i) => ({ l, i }))
+    .sort((a, b) => comparar(a.l, b.l) || a.i - b.i)
+    .map(({ l }) => l.item.pessoaId);
+}
 
 const textoConvidados = (n: number) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? 'convidado' : 'convidados'}`;
@@ -108,11 +169,39 @@ export default function EquipeDoNegocio({
   // Mesma busca da aba Equipe: nome, e-mail, função ou dígitos do telefone.
   const visiveis = useMemo(() => filtrarEquipe(ativas, { busca }), [ativas, busca]);
 
-  const linhas = valor.map((item) => {
+  const linhas: LinhaDaConta[] = valor.map((item) => {
     const pessoa = doBuffet.get(item.pessoaId);
     const diaria = diariaQueVale(item, pessoa);
     return { item, pessoa, diaria, subtotal: diaria == null ? 0 : diaria * item.dias };
   });
+
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoDaEquipe>(
+    'crm.equipe-do-negocio', ORDEM_DO_SISTEMA, { validas: CAMPOS_DA_EQUIPE },
+  );
+  // A ordem é viva, mas não no meio da edição: com a lista pela diária, a
+  // linha fugiria do cursor enquanto se digita (foi a reclamação do dono nas
+  // ações, em 15/09/2026). Por isso a ordem é uma foto guardada em estado, que
+  // se refaz quando muda a escolha, entra ou sai alguém, o cadastro do buffet
+  // chega do banco ou o foco SAI da lista (`rodada`, no onBlur da <ul>).
+  // Enquanto o foco anda de um campo para outro dentro da lista, ela fica
+  // parada: reordenar ali tiraria do lugar a linha em que a pessoa acabou de
+  // clicar.
+  const quem = valor.map((v) => v.pessoaId).join('|');
+  const [rodada, setRodada] = useState(0);
+  const chaveDaFoto = `${ordem.campo}|${ordem.asc}|${quem}|${rodada}`;
+  const [foto, setFoto] = useState(() => ({ chave: chaveDaFoto, buffet: doBuffet, ids: idsNaOrdem(linhas, ordem) }));
+  let idsDaFoto = foto.ids;
+  if (foto.chave !== chaveDaFoto || foto.buffet !== doBuffet) {
+    // Ajuste de estado durante a renderização, no padrão do React para
+    // "estado que depende de props": a tela já sai com a ordem nova.
+    idsDaFoto = idsNaOrdem(linhas, ordem);
+    setFoto({ chave: chaveDaFoto, buffet: doBuffet, ids: idsDaFoto });
+  }
+  const posicao = new Map(idsDaFoto.map((id, i) => [id, i]));
+  const linhasNaOrdem = [...linhas].sort(
+    (a, b) => (posicao.get(a.item.pessoaId) ?? 0) - (posicao.get(b.item.pessoaId) ?? 0),
+  );
+  const ordenacao = ordem.campo === 'entrada' ? null : { colunaId: ordem.campo, direcao: ordem.asc ? 'asc' as const : 'desc' as const };
   const total = totalDaEscala(valor, (id) => doBuffet.get(id));
   const semDiaria = linhas.filter((l) => l.diaria == null).length;
   const emOutroEvento = valor.filter((v) => outrosEventos.has(v.pessoaId)).length;
@@ -270,18 +359,43 @@ export default function EquipeDoNegocio({
 
       {linhas.length > 0 && (
         <div className="overflow-hidden rounded-lg border border-border">
+          {/* O cabeçalho ordena a lista. Na ponta, onde as linhas têm o "x",
+              fica o "Voltar à ordem padrão". */}
           <div
-            aria-hidden
             className={cn('hidden border-b border-border bg-muted/40 px-3 py-1.5 text-[11.5px] font-medium text-muted-foreground', COLUNAS)}
           >
-            <span>Pessoa</span>
-            <span>Dias</span>
-            <span>Diária</span>
-            <span className="text-right">Subtotal</span>
-            <span />
+            {COLUNAS_DA_EQUIPE.map((c) => (
+              <BotaoDaColuna
+                key={c.id}
+                campo={c.id}
+                label={c.label}
+                ordem={ordem}
+                onOrdenar={ordenar}
+                className={c.id === 'subtotal' ? 'justify-self-end' : undefined}
+              />
+            ))}
+            <span className="flex justify-end">
+              <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1 h-6 w-6" />
+            </span>
           </div>
-          <ul className="divide-y divide-border/70">
-          {linhas.map(({ item, pessoa, diaria, subtotal }) => (
+          {/* Celular: as linhas não têm cabeçalho; o "Ordenar" faz o papel dele. */}
+          <div className="flex items-center justify-end gap-0.5 border-b border-border bg-muted/40 px-1.5 py-0.5 sm:hidden">
+            <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-8 w-8" />
+            <OrdenarPorMenu
+              colunas={COLUNAS_DA_EQUIPE}
+              ordenacao={ordenacao}
+              onOrdenar={(id) => ordenar(id as ColunaDaEquipe)}
+            />
+          </div>
+          <ul
+            className="divide-y divide-border/70"
+            // O foco saiu da lista (para fora da tela, o cabeçalho ou outro
+            // campo do negócio): a ordem volta a seguir os dias e as diárias.
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setRodada((r) => r + 1);
+            }}
+          >
+          {linhasNaOrdem.map(({ item, pessoa, diaria, subtotal }) => (
             <LinhaDaEquipe
               key={item.pessoaId}
               item={item}
@@ -305,6 +419,39 @@ export default function EquipeDoNegocio({
         <EquipeForm aberto={!!editando} pessoa={editando} onFechar={() => setEditando(null)} />
       )}
     </div>
+  );
+}
+
+/**
+ * Uma coluna do cabeçalho que ordena a lista, no mesmo desenho do ThOrd (seta
+ * da direção na ativa, seta dupla apagada nas outras). Não é o ThOrd porque
+ * ele desenha um <th>, e aqui a lista é a grade das linhas.
+ */
+function BotaoDaColuna({
+  campo, label, ordem, onOrdenar, className,
+}: {
+  campo: ColunaDaEquipe;
+  label: string;
+  ordem: Ordem<CampoDaEquipe>;
+  onOrdenar: (campo: ColunaDaEquipe) => void;
+  className?: string;
+}) {
+  const ativo = ordem.campo === campo;
+  const Icon = !ativo ? ArrowUpDown : ordem.asc ? ArrowUp : ArrowDown;
+  return (
+    <button
+      type="button"
+      onClick={() => onOrdenar(campo)}
+      title={`Ordenar: ${DICAS_DA_EQUIPE[campo][ativo && ordem.asc ? 1 : 0]}`}
+      className={cn(
+        'inline-flex items-center gap-1 justify-self-start whitespace-nowrap transition-colors hover:text-foreground',
+        ativo && 'text-foreground',
+        className,
+      )}
+    >
+      {label}
+      <Icon className={cn('h-3 w-3 shrink-0', ativo ? 'text-primary' : 'opacity-40')} />
+    </button>
   );
 }
 
@@ -462,6 +609,13 @@ function CampoDias({
     onChange(dias);
   };
 
+  // O Safari não dá foco ao botão no clique. Sem foco não haveria a saída da
+  // lista que reordena a equipe, e a ordem ficaria parada depois do + e do −.
+  const clicar = (e: React.MouseEvent<HTMLButtonElement>, dias: number) => {
+    e.currentTarget.focus();
+    onChange(limitarDias(dias));
+  };
+
   return (
     <div className="flex items-center gap-0.5">
       <button
@@ -469,7 +623,7 @@ function CampoDias({
         className={botao}
         aria-label={`Um dia a menos para ${nome}`}
         disabled={valor <= DIAS_MIN}
-        onClick={() => onChange(limitarDias(valor - 1))}
+        onClick={(e) => clicar(e, valor - 1)}
       >
         <Minus className="h-3.5 w-3.5" />
       </button>
@@ -488,7 +642,7 @@ function CampoDias({
         className={botao}
         aria-label={`Um dia a mais para ${nome}`}
         disabled={valor >= DIAS_MAX}
-        onClick={() => onChange(limitarDias(valor + 1))}
+        onClick={(e) => clicar(e, valor + 1)}
       >
         <Plus className="h-3.5 w-3.5" />
       </button>

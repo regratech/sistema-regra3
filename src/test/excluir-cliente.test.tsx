@@ -25,13 +25,18 @@ const toast = vi.hoisted(() => ({
 }));
 vi.mock('sonner', () => ({ toast }));
 
-const cadeia = (): unknown => new Proxy(() => {}, {
-  get: (_alvo, prop) => (prop === 'then'
-    ? (ok: (v: unknown) => void) => ok({ data: null, error: null })
-    : cadeia),
-  apply: () => cadeia(),
+// vi.hoisted: a lista ordena pelo banco (useOrdemTabela), e isso traz o cliente
+// já no import da tela, antes de qualquer const deste arquivo existir.
+const { clienteFalso } = vi.hoisted(() => {
+  const cadeia = (): unknown => new Proxy(() => {}, {
+    get: (_alvo, prop) => (prop === 'then'
+      ? (ok: (v: unknown) => void) => ok({ data: null, error: null })
+      : cadeia),
+    apply: () => cadeia(),
+  });
+  const clienteFalso = { from: () => cadeia(), rpc: () => cadeia(), schema: (): unknown => clienteFalso, auth: { getUser: async () => ({ data: { user: null } }) } };
+  return { clienteFalso };
 });
-const clienteFalso = { from: () => cadeia(), rpc: () => cadeia(), schema: () => clienteFalso, auth: { getUser: async () => ({ data: { user: null } }) } };
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: clienteFalso, cal: () => clienteFalso, db: () => clienteFalso,
   urlDaTelaDeSenha: () => '',

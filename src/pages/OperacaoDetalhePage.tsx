@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useLocation, Navigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { format, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, parseISO } from 'date-fns';
 import { toast } from 'sonner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -35,15 +35,28 @@ import {
   campoDaExecucao,
 } from '@/lib/acoes-trava';
 import { useOrdemColunas } from '@/hooks/use-ordem-colunas';
+import {
+  ordenarPorColuna, proximaDirecao, escolheuOutraColuna, posicaoPelaEntrega, PASSO_DA_ORDEM,
+  type OrdenacaoDoBloco,
+} from '@/lib/acoes-ordem';
+import {
+  listarBlocosComOrdemPropria, ordenarBlocoOperacao, voltarOrdemPadraoOperacao,
+  type MarcaDeOrdemPropria,
+} from '@/lib/ordem-propria';
 import CampoExtra from '@/components/CampoExtra';
+import BotaoDuplicarAcao from '@/components/BotaoDuplicarAcao';
+import { podeDuplicar, textoDaCopia } from '@/lib/duplicar-acao';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
 import ThArrastavel from '@/components/ThArrastavel';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 import BarraFixa from '@/components/BarraFixa';
 import OperacaoFormDialog from '@/components/operacoes/OperacaoFormDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import ExcluirColunaDialog from '@/components/ExcluirColunaDialog';
 import InputDialog from '@/components/InputDialog';
-import InfoDica from '@/components/InfoDica';
+import InfoDica, { TituloComDica } from '@/components/InfoDica';
+import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog';
 import FinanceiroDaOperacao from '@/components/financeiro/FinanceiroDaOperacao';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -51,7 +64,7 @@ import { Switch } from '@/components/ui/switch';
 import Selecao from '@/components/Selecao';
 import {
   ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock, Eye, EyeOff,
-  Columns3, CalendarClock, CalendarDays,
+  Columns3, CalendarClock, CalendarDays, RotateCcw,
 } from 'lucide-react';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -95,6 +108,185 @@ const rowClass = (status: string, atrasada: boolean) => classeDaLinha(status, at
 
 /** Fora do componente para ter identidade estável entre renders. */
 const SEM_ACOES: OperacaoAcao[] = [];
+const SEM_MARCAS = new Map<string, MarcaDeOrdemPropria>();
+
+/**
+ * A etapa na sequência nova, do mesmo jeito que o banco grava
+ * (`ordenar_bloco_operacao`): ela reaproveita os PRÓPRIOS números, em ordem
+ * crescente. É isso que a mantém no lugar, porque a posição da etapa na
+ * operação mora no `sort_order` das ações dela. Número repetido não daria
+ * ordem nenhuma; aí ela é numerada de um em um a partir do menor, como lá.
+ *
+ * As ações que não vieram em `ids` vão para o fim, na ordem em que estavam.
+ * Cada vaga da etapa na lista recebe a próxima da sequência nova, e as outras
+ * etapas não se mexem: a tela fica igual ao que o banco vai devolver.
+ */
+function reordenarEtapa(lista: OperacaoAcao[], bloco: string, ids: readonly string[]): OperacaoAcao[] {
+  const daEtapa = lista.filter((a) => a.bloco === bloco);
+  if (!daEtapa.length) return lista;
+  const pedida = new Map(ids.map((idDaAcao, i) => [idDaAcao, i]));
+  const posicao = (a: OperacaoAcao) => pedida.get(a.id) ?? Number.POSITIVE_INFINITY;
+  const nova = daEtapa
+    .map((a, vaga) => ({ a, vaga }))
+    .sort((x, y) => (posicao(x.a) - posicao(y.a)) || x.vaga - y.vaga)
+    .map((x) => x.a);
+  const numeros = daEtapa.map((a) => a.sort_order).sort((x, y) => x - y);
+  const repetido = new Set(numeros).size !== numeros.length;
+  const numerada = nova.map((a, i) => ({ ...a, sort_order: repetido ? numeros[0] + i : numeros[i] }));
+  let i = 0;
+  return lista.map((a) => (a.bloco === bloco ? numerada[i++] : a));
+}
+
+/** Tira a etapa do mapa de ordenações locais (a seta some junto). */
+const semEtapa = (o: Record<string, OrdenacaoDoBloco>, bloco: string) => {
+  const resto = { ...o };
+  delete resto[bloco];
+  return resto;
+};
+
+/**
+ * O prazo da ação em dias antes do evento, que é o que decide a ordem de
+ * entrega. Sem `days_to_delivery`, sai da data de entrega: a ação criada
+ * "Sem prazo" e depois com a data posta na coluna Entrega só tem a data (o
+ * campo grava só ela). Contar só os dias a deixava sem prazo, e a ação nova
+ * passava por cima dela fora da ordem de entrega. Sem nenhum dos dois, a ação
+ * não tem prazo e fica no fim.
+ *
+ * É a mesma conta da tela do evento (prazoEmDias em EventoDetalhePage.tsx) e
+ * da `propagate_new_action` no banco (`coalesce(days_to_delivery, event_date
+ * - delivery_date)`): as três têm que concordar sobre onde fica uma ação.
+ */
+function prazoEmDias(
+  a: Pick<OperacaoAcao, 'days_to_delivery' | 'delivery_date'>,
+  dataDoEvento: string | null | undefined,
+): number | null {
+  if (typeof a.days_to_delivery === 'number') return a.days_to_delivery;
+  if (!a.delivery_date || !dataDoEvento) return null;
+  const dias = differenceInCalendarDays(parseISO(dataDoEvento), parseISO(a.delivery_date));
+  // Data que não se lê não vira prazo (nem "NaN" no campo da ação nova).
+  return Number.isFinite(dias) ? dias : null;
+}
+
+/** Onde a ação nova entra: o número dela e as ações que andam para abrir a vaga. */
+export interface LugarDaAcaoNova {
+  /** O `sort_order` da ação nova. */
+  numero: number;
+  /**
+   * As ações da etapa que mudam de número, já na ordem de gravar: de trás para
+   * frente, e cada uma só SOBE (nunca desce para baixo de uma que ainda espera
+   * a vez). Se a gravação cair no meio, nenhuma fica com o número de outra e a
+   * etapa segue na mesma ordem.
+   */
+  renumerar: Array<{ id: string; sort_order: number }>;
+}
+
+/**
+ * O lugar da ação nova numa etapa da operação.
+ *
+ * A regra é a do calendário (acoes-ordem.ts): a nova entra SEMPRE no lugar do
+ * prazo dela, o que vence antes em cima (posicaoPelaEntrega). Vale também na
+ * etapa que não está toda em ordem de entrega: a etapa Comercial do dono com
+ * 45, 45, 50, 20 recebe a de 30 depois da de 50, e não no fim. Até a parte 3
+ * a etapa fora de ordem mandava a nova para o fim, e era isso que o dono via
+ * acontecer ("por padrão deixa sempre na ordem do mais recente para o mais
+ * distante", 06/10/2026).
+ *
+ * A exceção é uma só, `outraColuna`: a etapa foi ordenada de propósito pelo
+ * cabeçalho de outra coluna, ou pela entrega ao contrário (quem decide é a
+ * tela, com escolheuOutraColuna). Aí a nova vai para o fim, para não desfazer
+ * a ordem que a seta ainda mostra.
+ *
+ * A etapa aqui não tem número próprio (`category_order`): o lugar dela na
+ * operação é o MENOR `sort_order` das ações dela. Por isso a nova ganha um
+ * número entre as vizinhas, sem sair do intervalo da etapa:
+ *   - no fim, o maior número da etapa mais um passo, como sempre foi;
+ *   - em etapa nova (vazia), o maior número da OPERAÇÃO mais um passo. Antes
+ *     era 10 fixo, e as operações que vêm do modelo são numeradas 1, 2, 3...:
+ *     a etapa nova aparecia no meio do checklist, não no fim;
+ *   - entre duas ações, o número do meio, quando há buraco;
+ *   - sem buraco, ou no topo (abaixo do menor número a etapa poderia passar
+ *     à frente de outra), a etapa é renumerada com os próprios números e mais
+ *     um no fim, como `ordenar_bloco_operacao` faz. Gravação direta e sem marca:
+ *     entrar pelo prazo é seguir a regra, não escolher outra ordem.
+ *
+ * O prazo `dias` é o que a pessoa digitou antes de criar (ver
+ * PrazoDaNovaAcao). Herdar o da última ação, como era, punha a nova sempre no
+ * fim: numa etapa em ordem de entrega a última é a que vence depois.
+ *
+ * O prazo das que já estão na etapa é o de prazoEmDias: os dias, ou a data de
+ * entrega contada a partir de `dataDoEvento` quando só há a data. Sem a data
+ * do evento, só os dias contam.
+ *
+ * Numa etapa fora de ordem os números continuam crescendo na ordem da tela
+ * (a lista vem do banco por `sort_order`), então a conta da vaga é a mesma:
+ * as de cima da vaga ficam, as de baixo andam uma casa, e nenhuma troca de
+ * lugar com outra.
+ *
+ * `podeRenumerar`: abrir a vaga regrava ações de outras pessoas, e isso é de
+ * quem ordena a etapa (dono, admin da equipe, admin do Regra 3). Hoje ninguém
+ * mais chega aqui: o editor nem cria ação (em `operacao_acoes` ele só tem o
+ * UPDATE das ações em que é o responsável, nenhum INSERT) e a tela não cria
+ * nada enquanto o vínculo carrega. Fica para o dia em que o editor puder
+ * criar: sem poder mexer nas dos outros, a nova dele iria para o fim.
+ *
+ * `posicaoPedida`: a vaga já vem escolhida (0 = topo da etapa). É a do
+ * "Duplicar", logo abaixo da original: aí nem o prazo nem a seta do cabeçalho
+ * decidem, e o resto da conta (o buraco, a renumeração) é o mesmo.
+ */
+// eslint-disable-next-line react-refresh/only-export-components -- função pura, com teste próprio
+export function lugarDaAcaoNova(
+  acoes: readonly OperacaoAcao[],
+  bloco: string,
+  dias: number | null,
+  podeRenumerar: boolean,
+  outraColuna: boolean,
+  dataDoEvento: string | null = null,
+  posicaoPedida?: number,
+): LugarDaAcaoNova {
+  const daEtapa = acoes.filter((a) => a.bloco === bloco);
+  if (!daEtapa.length) {
+    return { numero: Math.max(0, ...acoes.map((a) => a.sort_order)) + PASSO_DA_ORDEM, renumerar: [] };
+  }
+  const numeros = daEtapa.map((a) => a.sort_order);
+  const noFim: LugarDaAcaoNova = { numero: Math.max(...numeros) + PASSO_DA_ORDEM, renumerar: [] };
+  if (posicaoPedida === undefined && outraColuna) return noFim;
+  const posicao = posicaoPedida !== undefined
+    ? Math.max(0, Math.min(Math.trunc(posicaoPedida), daEtapa.length))
+    : posicaoPelaEntrega(daEtapa.map((a) => prazoEmDias(a, dataDoEvento)), dias);
+  if (posicao >= daEtapa.length) return noFim;
+  if (posicao > 0) {
+    const antes = daEtapa[posicao - 1].sort_order;
+    const depois = daEtapa[posicao].sort_order;
+    if (depois - antes >= 2) return { numero: Math.floor((antes + depois) / 2), renumerar: [] };
+  }
+  if (!podeRenumerar) return noFim;
+
+  // A lista vem do banco por `sort_order` (empate pela criação), então os
+  // números da etapa já estão em ordem crescente. Sem repetido, a etapa
+  // reaproveita os próprios números e ganha mais um no fim: da vaga para
+  // baixo, cada ação pega o número da seguinte.
+  const ordenados = [...numeros].sort((x, y) => x - y);
+  const repetido = new Set(ordenados).size !== ordenados.length;
+  const sequencia = [...daEtapa.slice(0, posicao), null, ...daEtapa.slice(posicao)];
+  // Com número repetido não há números distintos para reaproveitar: cada vaga
+  // é o maior entre "um a mais que a anterior" e o número atual da ação. Numerar
+  // de um em um a partir do menor, como era, mandava ação para BAIXO: em 5, 5,
+  // 50, 51, 100 a de 100 ia para 10 e passava à frente das de 50 e 51, que
+  // ainda esperavam a vez. Se a gravação caísse ali, a etapa saía da ordem.
+  const vagas: number[] = [];
+  if (repetido) {
+    sequencia.forEach((a, i) => {
+      const minima = i === 0 ? ordenados[0] : vagas[i - 1] + 1;
+      vagas.push(a ? Math.max(minima, a.sort_order) : minima);
+    });
+  } else {
+    vagas.push(...ordenados, noFim.numero);
+  }
+  const renumerar = sequencia
+    .flatMap((a, i) => (a && a.sort_order !== vagas[i] ? [{ id: a.id, sort_order: vagas[i] }] : []))
+    .reverse();
+  return { numero: vagas[posicao], renumerar };
+}
 
 export default function OperacaoDetalhePage() {
   const { id } = useParams<{ id: string }>();
@@ -128,7 +320,14 @@ export default function OperacaoDetalhePage() {
   const donoId = ownerId ?? user?.id ?? '';
 
   const { isAdmin } = useIsAdmin();
+  const [colunaAExcluir, setColunaAExcluir] = useState<ColunaPersonalizada | null>(null);
   const podeEditarTudo = !isMember || membership.isTeamAdmin;
+  // Ordenar as linhas de uma etapa (cabeçalho e "Ordenar" do celular): o dono
+  // do buffet, o admin da equipe e o admin do Regra 3, a mesma conta que o
+  // banco faz em `ordenar_bloco_operacao`. Membro leitura e editor só olham.
+  // Enquanto o vínculo carrega, ninguém ordena: senão o membro leitura via o
+  // cabeçalho clicável por um instante e o clique voltava com erro do banco.
+  const podeOrdenar = !membership.loading && (isAdmin || !isMember || membership.isTeamAdmin);
   // Editor mexe só nas ações em que é o responsável (o RLS garante; a UI espelha).
   // Compara VÍNCULO, não nome: com string, dois homônimos na equipe dariam
   // acesso um ao trabalho do outro, e renomear um membro tirava o acesso dele.
@@ -164,6 +363,15 @@ export default function OperacaoDetalhePage() {
     queryKey: ['operacao-acoes', id], enabled: !!id, queryFn: () => getAcoesDaOperacao(id!),
   });
   const { data: tipos = [] } = useQuery({ queryKey: ['operacao-tipos'], queryFn: () => getTipos(false) });
+
+  // As etapas que o buffet ordenou do jeito dele (calendario.ordem_propria).
+  // Elas não recebem mais a ordem do modelo do admin e ganham o botão de
+  // voltar. No banco sem a migração a lista vem vazia e a tela segue como era.
+  const chaveDasMarcas = ['ordem-propria', 'operacao', id];
+  const { data: marcas = SEM_MARCAS, isPending: marcasCarregando } = useQuery({
+    queryKey: chaveDasMarcas, enabled: !!id,
+    queryFn: () => listarBlocosComOrdemPropria({ operacaoId: id! }),
+  });
 
   // Operação de DEGUSTAÇÃO: nasce da agenda comercial, sem cliente, valor nem
   // negócio. Dia, hora, vagas e clientes são da degustação (public.crm_degustacao)
@@ -212,14 +420,24 @@ export default function OperacaoDetalhePage() {
   const [editarOperacao, setEditarOperacao] = useState(false);
   const [aplicando, setAplicando] = useState(false);
   const [novoBlocoAberto, setNovoBlocoAberto] = useState(false);
+  /** A etapa que vai receber a ação nova enquanto o prazo dela é perguntado. */
+  const [novaAcaoNoBloco, setNovaAcaoNoBloco] = useState<string | null>(null);
   // Colunas personalizadas (definidas pelo admin, por etapa).
   const [colunasAbertas, setColunasAbertas] = useState(false);
-  const { data: colunasCustom = [] } = useQuery({
+  const { data: colunasCustom = [], isPending: colunasCarregando } = useQuery({
     queryKey: ['acao-colunas'], staleTime: 5 * 60_000, queryFn: () => listarColunas(),
   });
+  // A marca das etapas e as colunas decidem a exceção da ação nova (ver
+  // etapaComOutraOrdem). Enquanto não chegam, a etapa ordenada pelo
+  // cabeçalho de outra coluna pareceria sem ordem e a nova entraria pelo
+  // prazo: o "Adicionar ação" espera. Erro na leitura não prende o botão
+  // (a nova segue a regra do prazo).
+  const ordemCarregando = marcasCarregando || colunasCarregando;
   // A ordem das colunas vale para todos os buffets: só admin arrasta.
   const arrastarColuna = useOrdemColunas(colunasCustom, isAdmin);
   const [renomearBloco, setRenomearBloco] = useState<string | null>(null);
+  /** Qual coluna o clique pôs no comando de cada etapa (só para a seta). */
+  const [ordenacoes, setOrdenacoes] = useState<Record<string, OrdenacaoDoBloco>>({});
   const [excluirAcao, setExcluirAcao] = useState<OperacaoAcao | null>(null);
   const [excluirBloco, setExcluirBloco] = useState<string | null>(null);
 
@@ -228,8 +446,9 @@ export default function OperacaoDetalhePage() {
 
   // Recarrega ESTE checklist (com busca de verdade) e marca as telas irmãs.
   const recarregar = () => {
-    qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
+    const releitura = qc.invalidateQueries({ queryKey: ['operacao-acoes', id] });
     invalidarAcoesDeOperacao(qc);
+    return releitura;
   };
 
   const blocos = useMemo(() => {
@@ -308,30 +527,106 @@ export default function OperacaoDetalhePage() {
     mudar(a, campo, valor);
   };
 
-  const adicionarAcao = async (bloco: string) => {
-    if (!operacao) return;
+  /**
+   * O prazo que o campo da ação nova sugere: o da última ação da etapa. Com a
+   * mesma conta do lugar (prazoEmDias): a última que só tem a data sugere os
+   * dias dessa data, e não o campo vazio.
+   */
+  const prazoDaUltima = (bloco: string) => {
+    const doBloco = acoes.filter((x) => x.bloco === bloco);
+    return doBloco.length ? prazoEmDias(doBloco[doBloco.length - 1], operacao?.event_date) : null;
+  };
+
+  /**
+   * Cria a ação no lugar que o prazo dá (ver lugarDaAcaoNova), a não ser que a
+   * etapa esteja ordenada por outra coluna (etapaComOutraOrdem): aí no fim. O
+   * prazo chega de PrazoDaNovaAcao, perguntado antes: é ele que acha a vaga.
+   * Mudar o prazo depois, na linha, não tira a ação do lugar (a linha que foge
+   * enquanto se digita é o caso de 15/09/2026).
+   *
+   * `origem`: o "Duplicar" da linha (ver src/lib/duplicar-acao.ts). A cópia
+   * abre a vaga do mesmo jeito, só que logo abaixo da original, e leva o
+   * conteúdo dela (texto com "(cópia)", prazo e data, responsável, nota e
+   * colunas personalizadas). O andamento não vai: nasce Pendente e visível. É
+   * do buffet (is_user_created), então nasce editável e ocultável e o banco
+   * não a liga ao modelo. Devolve se gravou.
+   */
+  const adicionarAcao = async (bloco: string, dias: number | null, origem?: OperacaoAcao): Promise<boolean> => {
+    // Enquanto o vínculo carrega, o membro parece o dono (isMember falso): a
+    // conta da vaga sairia com a permissão errada e o clique voltaria com erro.
+    if (!operacao || membership.loading) return false;
+    // A etapa inteira, ocultas inclusive: é a lista da tabela e a da vaga.
+    const daEtapa = acoes.filter((x) => x.bloco === bloco);
+    const daOrigem = origem ? daEtapa.findIndex((x) => x.id === origem.id) : -1;
+    // A original saiu da lista (excluída ou relida sem ela): não há abaixo de quem pôr a cópia.
+    if (origem && daOrigem < 0) return false;
+    const lugar = lugarDaAcaoNova(
+      acoes, bloco, dias, podeOrdenar, etapaComOutraOrdem(bloco), operacao.event_date,
+      origem ? daOrigem + 1 : undefined,
+    );
+    const conteudo = origem
+      ? {
+        what_to_do: textoDaCopia(origem.what_to_do, daEtapa.map((x) => x.what_to_do)),
+        // A data da original como ela está (pode ter sido posta à mão na
+        // coluna Entrega); sem ela, a dos dias.
+        delivery_date: origem.delivery_date ?? (dias !== null ? dataDaAcao(operacao.event_date, dias) : null),
+        responsavel_usuario_id: origem.responsavel_usuario_id,
+        notes: origem.notes ?? '',
+        campos_extras: { ...(origem.campos_extras ?? {}) },
+        editable: true,
+        hideable: true,
+        hidden: false,
+      }
+      : {
+        what_to_do: '',
+        delivery_date: dias !== null ? dataDaAcao(operacao.event_date, dias) : null,
+        responsavel_usuario_id: null,
+        notes: '',
+      };
     try {
-      const doBloco = acoes.filter((x) => x.bloco === bloco);
-      const maxOrder = Math.max(0, ...doBloco.map((x) => x.sort_order));
-      // Herda o prazo da última ação do bloco: quase sempre é o que se quer,
-      // e o campo continua editável na linha.
-      const dias = doBloco.length ? doBloco[doBloco.length - 1].days_to_delivery : null;
+      // Abre a vaga antes de criar a ação, uma gravação por vez e de trás para
+      // frente: se cair no meio, a etapa continua na mesma ordem.
+      for (const r of lugar.renumerar) await updateAcao(r.id, { sort_order: r.sort_order });
       await addAcao({
         operacao_id: operacao.id,
         user_id: operacao.user_id,
         bloco,
-        what_to_do: '',
         days_to_delivery: dias,
-        delivery_date: dias !== null ? dataDaAcao(operacao.event_date, dias) : null,
         status: 'Pendente',
-        responsavel_usuario_id: null,
-        notes: '',
-        sort_order: maxOrder + 10,
+        sort_order: lugar.numero,
         is_user_created: true,
+        ...conteudo,
       });
-      recarregar();
+      const releitura = recarregar();
+      // A cópia espera a lista nova: a próxima cópia tira dela o texto e a vaga.
+      if (origem) await releitura;
+      return true;
     } catch (e) {
-      toast.error((e as Error).message || 'Erro ao adicionar');
+      toast.error((e as Error).message || (origem ? 'Erro ao duplicar' : 'Erro ao adicionar'));
+      // Parte da vaga pode ter sido gravada: a tela relê o que ficou.
+      if (lugar.renumerar.length) recarregar();
+      return false;
+    }
+  };
+
+  // Uma cópia por vez na tela inteira, como no evento (ver EventoDetalhePage):
+  // o texto e a vaga saem da lista de agora, e duas cópias ao mesmo tempo
+  // leriam a mesma lista e sairiam com o mesmo "(cópia)" no mesmo número. O
+  // botão fica desligado até a cópia gravar e a lista ser relida; a ref barra
+  // o segundo clique na hora, antes de a tela redesenhar.
+  const duplicandoAgora = useRef(false);
+  const [duplicando, setDuplicando] = useState(false);
+
+  /** "Duplicar" da linha: a cópia entra logo abaixo da original, com o prazo dela. */
+  const duplicarAcao = async (a: OperacaoAcao) => {
+    if (!podeDuplicar(a.what_to_do) || duplicandoAgora.current) return;
+    duplicandoAgora.current = true;
+    setDuplicando(true);
+    try {
+      if (await adicionarAcao(a.bloco, a.days_to_delivery, a)) toast.success('Ação duplicada.');
+    } finally {
+      duplicandoAgora.current = false;
+      setDuplicando(false);
     }
   };
 
@@ -346,6 +641,10 @@ export default function OperacaoDetalhePage() {
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao aplicar o padrão');
+      // A vaga das ações padrão é aberta antes da criação, uma linha por vez:
+      // se parou no meio, parte da etapa já mudou de número. A ordem é a mesma,
+      // mas a próxima ação nova faria a conta com os números velhos.
+      recarregar();
     } finally {
       setAplicando(false);
     }
@@ -405,7 +704,8 @@ export default function OperacaoDetalhePage() {
       toast.error('Já existe um bloco com esse nome');
       return;
     }
-    await adicionarAcao(nome);
+    // Etapa nova não tem vizinhas: vai para o fim da operação, sem prazo.
+    await adicionarAcao(nome, null);
   };
 
   const aplicarRenomearBloco = async (novo: string) => {
@@ -418,6 +718,132 @@ export default function OperacaoDetalhePage() {
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao renomear');
+    }
+  };
+
+  // ── ORDEM das ações dentro de uma etapa ──────────────────────────────────
+  //
+  // O clique no cabeçalho é uma FOTO gravada, não uma ordem viva: arruma a
+  // etapa por aquela coluna uma vez e grava a sequência. Ordem viva faria a
+  // linha pular de lugar enquanto a pessoa digita a data (o caso de
+  // 15/09/2026 no calendário). Vale para a etapa inteira, ações do método
+  // inclusive, e o banco marca a etapa: ela deixa de receber a ordem do modelo
+  // do admin até alguém clicar em "Voltar à ordem do admin".
+
+  /**
+   * Qual coluna está mandando na etapa. A marca do banco vem primeiro, porque
+   * é ela que sobrevive ao F5; sem coluna na marca, vale o último clique.
+   *
+   * `colunas` são as que a etapa mostra agora. Uma coluna que saiu da etapa
+   * (o admin desativou, excluiu ou mudou as etapas dela) não manda mais: sem
+   * isso o "Ordenar" do celular ficava aceso sem nenhuma coluna marcada. A
+   * etapa continua com ordem própria e o botão de voltar segue lá; só a seta
+   * cai para o último clique.
+   */
+  const ordenacaoDaEtapa = (bloco: string, colunas: readonly { id: string }[]): OrdenacaoDoBloco | null => {
+    const existe = (colunaId: string) => colunas.some((c) => c.id === colunaId);
+    const marca = marcas.get(bloco);
+    if (marca?.coluna && existe(marca.coluna)) return { colunaId: marca.coluna, direcao: marca.direcao ?? 'asc' };
+    const local = ordenacoes[bloco];
+    return local && existe(local.colunaId) ? local : null;
+  };
+
+  /**
+   * A etapa está ordenada de propósito por OUTRA coluna? É a única exceção à
+   * ação nova pelo prazo (lugarDaAcaoNova): aí ela vai para o fim.
+   *
+   * Conta a coluna que a seta mostra (ordenacaoDaEtapa: a marca do banco,
+   * senão o último clique), traduzida na chave. O que a marca guarda é o id
+   * ('sys-dias', 'sys-data'), e é a chave ('dias', 'data') que diz que a
+   * coluna é a da entrega: pelo id, "Dias" crescente contaria como outra
+   * coluna. Crescente na entrega é a própria regra do prazo e não é exceção;
+   * decrescente, outra coluna e coluna personalizada são (escolheuOutraColuna).
+   * Marca sem coluna e marca de uma coluna que saiu da etapa não contam, a
+   * mesma conta de "Aplicar ações padrão" (etapasComOutraOrdem em
+   * operacoes-store.ts). `colunasDoBloco` mora mais abaixo, com as outras
+   * peças que dependem da operação carregada.
+   */
+  const etapaComOutraOrdem = (bloco: string): boolean => {
+    const colunas = colunasDoBloco(bloco);
+    const atual = ordenacaoDaEtapa(bloco, colunas);
+    const coluna = atual ? colunas.find((c) => c.id === atual.colunaId) : undefined;
+    if (!atual || !coluna) return false;
+    return escolheuOutraColuna({ colunaId: coluna.id, chave: coluna.chave, direcao: atual.direcao });
+  };
+
+  /** A seta de um cabeçalho: só na coluna que está mandando na etapa. */
+  const setaDaColuna = (bloco: string, colunaId: string, colunas: readonly { id: string }[]) => {
+    const atual = ordenacaoDaEtapa(bloco, colunas);
+    return atual?.colunaId === colunaId ? atual.direcao : null;
+  };
+
+  /** Clique no cabeçalho (ou no "Ordenar" do celular): arruma a etapa por esta coluna e GRAVA. */
+  const ordenarEtapaPor = async (
+    bloco: string, coluna: ColunaPersonalizada, colunas: readonly { id: string }[],
+  ) => {
+    if (!id || !podeOrdenar) return;
+    const daEtapa = acoes.filter((a) => a.bloco === bloco);
+    if (!daEtapa.length) return;
+    const direcao = proximaDirecao(ordenacaoDaEtapa(bloco, colunas), coluna.id);
+    // Todas as ações da etapa, ocultas inclusive: aqui elas ficam na mesma
+    // tabela, e a ordem gravada é a que a tela mostra.
+    const ids = ordenarPorColuna(daEtapa, coluna, direcao).map((a) => a.id);
+
+    // Otimista: a linha e a seta mudam na hora, e a marca também (é ela que
+    // faz o botão de voltar aparecer). Se o banco recusar, tudo volta ao que
+    // era: por isso a marca de antes fica guardada.
+    const marcasAntes = qc.getQueryData<Map<string, MarcaDeOrdemPropria>>(chaveDasMarcas);
+    setOrdenacoes((o) => ({ ...o, [bloco]: { colunaId: coluna.id, direcao } }));
+    setAcoes((prev) => reordenarEtapa(prev, bloco, ids));
+    qc.setQueryData<Map<string, MarcaDeOrdemPropria>>(chaveDasMarcas, (antigas) =>
+      new Map(antigas ?? []).set(bloco, { coluna: coluna.id, direcao }));
+
+    try {
+      await ordenarBlocoOperacao(id, bloco, ids, coluna.id, direcao);
+      // Mesmo motivo do `mudar`: sem o cache, sair e voltar dentro do minuto
+      // mostraria a ordem de antes até a consulta refazer.
+      qc.setQueryData<OperacaoAcao[]>(['operacao-acoes', id], (antigas) =>
+        antigas && reordenarEtapa(antigas, bloco, ids));
+      invalidarAcoesDeOperacao(qc);
+    } catch (e) {
+      toast.error((e as Error).message || 'Não foi possível salvar a ordem das ações.');
+      setOrdenacoes((o) => semEtapa(o, bloco));
+      // A marca otimista também volta, aqui e não só na releitura do
+      // `finally`: no celular sem sinal a releitura cai junto com a gravação,
+      // o React Query guarda o último dado (a marca falsa) e a seta e o botão
+      // de voltar ficavam numa etapa que o banco nunca marcou.
+      qc.setQueryData<Map<string, MarcaDeOrdemPropria>>(chaveDasMarcas, new Map(marcasAntes ?? []));
+      // Desfaz pelo cache, que não foi tocado. Só reler não bastaria: o banco
+      // devolve a mesma lista do cache, o React Query mantém a mesma
+      // referência e o efeito que copia o servidor para a tela nem roda.
+      setAcoes(qc.getQueryData<OperacaoAcao[]>(['operacao-acoes', id]) ?? acoesServidor);
+      recarregar();
+    } finally {
+      qc.invalidateQueries({ queryKey: chaveDasMarcas });
+    }
+  };
+
+  /**
+   * "Voltar à ordem do admin": o banco tira a marca e reaplica a ordem do
+   * modelo do tipo. A conta é da operação inteira (a posição da etapa mora no
+   * `sort_order`), por isso a lista é relida do banco em vez de remontada aqui.
+   */
+  const voltarOrdemDoAdmin = async (bloco: string) => {
+    if (!id || !podeOrdenar) return;
+    setOrdenacoes((o) => semEtapa(o, bloco));
+    try {
+      await voltarOrdemPadraoOperacao(id, bloco);
+      qc.setQueryData<Map<string, MarcaDeOrdemPropria>>(chaveDasMarcas, (antigas) => {
+        const novas = new Map(antigas ?? []);
+        novas.delete(bloco);
+        return novas;
+      });
+      toast.success('A etapa voltou para a ordem do admin.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Não foi possível voltar à ordem do admin.');
+    } finally {
+      qc.invalidateQueries({ queryKey: chaveDasMarcas });
+      recarregar();
     }
   };
 
@@ -612,6 +1038,15 @@ export default function OperacaoDetalhePage() {
           />
         </PopoverContent>
       </Popover>
+      {/* Duplicar é criar uma ação na etapa: aparece para quem vê o "Adicionar
+          ação", menos na linha sem texto (não tem o que duplicar). */}
+      {podeAdicionar && podeDuplicar(a.what_to_do) && (
+        <BotaoDuplicarAcao
+          pequeno
+          onClick={() => { void duplicarAcao(a); }}
+          disabled={membership.loading || duplicando}
+        />
+      )}
       {podeExcluir(a) && (
         <button
           onClick={() => setExcluirAcao(a)}
@@ -626,6 +1061,7 @@ export default function OperacaoDetalhePage() {
 
   const cabecalhoDoBloco = (bloco: string, lista: OperacaoAcao[]) => {
     const padrao = blocoEhPadrao(bloco);
+    const colunas = colunasDoBloco(bloco);
     // "Tudo oculto" conta só o que PODE ser ocultado — senão o botão promete um
     // estado que a trava não deixa alcançar e fica alternando sem efeito.
     const ocultaveis = lista.filter((a) => podeOcultar(a));
@@ -642,38 +1078,78 @@ export default function OperacaoDetalhePage() {
           )}
           {todoOculto && <span className="shrink-0 text-[11px] font-medium">(oculto)</span>}
         </h3>
-        {podeAdicionar && (
+        {(podeAdicionar || podeOrdenar) && (
           <div className="flex shrink-0 items-center gap-2">
-            {/* Acrescentar ação vale para qualquer bloco, inclusive os do método. */}
-            <button
-              onClick={() => adicionarAcao(bloco)}
-              className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80"
-            >
-              <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
-            </button>
-            {podeEditarTudo && (
+            {/* Etapa com ordem própria: o buffet ordenou e ela não segue mais
+                o modelo do admin. O botão desfaz isso. */}
+            {podeOrdenar && marcas.has(bloco) && (
+              <span className="inline-flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => voltarOrdemDoAdmin(bloco)}
+                  title="Voltar à ordem do admin"
+                  aria-label="Voltar à ordem do admin"
+                  className="p-1 text-muted-foreground/60 transition-colors hover:text-primary"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </button>
+                <InfoDica compacto rotulo="Sobre a ordem desta etapa">
+                  Esta etapa está na ordem que vocês escolheram e não recebe mais a ordem que o admin monta no
+                  modelo. Voltar à ordem do admin desfaz a escolha só nesta etapa.
+                </InfoDica>
+              </span>
+            )}
+            {/* Celular: os cartões não têm cabeçalho, então a ordem por coluna
+                mora neste botão, com as mesmas colunas da tabela. */}
+            {podeOrdenar && (
+              <span className="md:hidden">
+                <OrdenarPorMenu
+                  colunas={colunas.map((c) => ({ id: c.id, label: c.label }))}
+                  ordenacao={ordenacaoDaEtapa(bloco, colunas)}
+                  onOrdenar={(colunaId) => {
+                    const coluna = colunas.find((c) => c.id === colunaId);
+                    if (coluna) ordenarEtapaPor(bloco, coluna, colunas);
+                  }}
+                />
+              </span>
+            )}
+            {podeAdicionar && (
               <>
-                {ocultaveis.length > 0 && (
-                  <button
-                    onClick={() => alternarBloco(bloco, !todoOculto)}
-                    title={todoOculto ? 'Mostrar o bloco' : 'Ocultar o bloco inteiro'}
-                    className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
-                  >
-                    {todoOculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                  </button>
-                )}
-                {/* Renomear e excluir só valem para bloco criado pelo buffet:
-                    o do método se esconde, não se apaga. */}
-                {!padrao && (
+                {/* Acrescentar ação vale para qualquer bloco, inclusive os do método. */}
+                {/* Pergunta o prazo antes de criar: é dele que sai o lugar da
+                    ação nova na etapa. */}
+                <button
+                  onClick={() => setNovaAcaoNoBloco(bloco)}
+                  disabled={membership.loading || ordemCarregando}
+                  className="inline-flex items-center gap-1 rounded p-1 sm:p-0 text-xs font-semibold text-primary transition-colors hover:text-primary/80 disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4 sm:h-3.5 sm:w-3.5" /><span className="sr-only sm:not-sr-only">Adicionar ação</span>
+                </button>
+                {podeEditarTudo && (
                   <>
-                    <button onClick={() => setRenomearBloco(bloco)} title="Renomear bloco"
-                      className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
-                      <Pencil className="h-3.5 w-3.5" />
-                    </button>
-                    <button onClick={() => setExcluirBloco(bloco)} title="Excluir bloco"
-                      className="p-1 text-destructive/60 transition-colors hover:text-destructive">
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {ocultaveis.length > 0 && (
+                      <button
+                        onClick={() => alternarBloco(bloco, !todoOculto)}
+                        title={todoOculto ? 'Mostrar o bloco' : 'Ocultar o bloco inteiro'}
+                        className="p-1 text-muted-foreground/60 transition-colors hover:text-foreground"
+                      >
+                        {todoOculto ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
+                    {/* Renomear e excluir só valem para bloco criado pelo buffet:
+                        o do método se esconde, não se apaga. */}
+                    {!padrao && (
+                      <>
+                        <button onClick={() => setRenomearBloco(bloco)} title="Renomear bloco"
+                          className="p-1 text-muted-foreground/60 transition-colors hover:text-primary">
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button onClick={() => setExcluirBloco(bloco)} title="Excluir bloco"
+                          className="p-1 text-destructive/60 transition-colors hover:text-destructive">
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    )}
                   </>
                 )}
               </>
@@ -788,8 +1264,12 @@ export default function OperacaoDetalhePage() {
                 checklist delas é o pacote do Calendário, copiado pelo banco
                 quando a operação nasce, com Função e Quando. Ler o pacote daqui
                 repetiria essa cópia na tela, e não há o que repor: o buffet
-                não apaga ação do pacote, só esconde. */}
-            {!ehDegustacao && (
+                não apaga ação do pacote, só esconde.
+                Só para quem ordena a etapa (podeOrdenar): cada ação padrão
+                entra na etapa dela pelo prazo, e abrir a vaga muda o número
+                de ações de outras pessoas. O editor não tem esse UPDATE nem o
+                INSERT: clicava e recebia o aviso de sem permissão. */}
+            {!ehDegustacao && podeOrdenar && (
               <Button variant="outline" onClick={aplicarPadrao} disabled={aplicando} title="Aplicar ações padrão">
                 <Layers className="h-4 w-4" />
                 <span className="hidden sm:inline">{aplicando ? 'Aplicando…' : 'Aplicar ações padrão'}</span>
@@ -801,7 +1281,7 @@ export default function OperacaoDetalhePage() {
                 <span className="hidden sm:inline">Colunas</span>
               </Button>
             )}
-            <Button onClick={() => setNovoBlocoAberto(true)} title="Novo bloco">
+            <Button onClick={() => setNovoBlocoAberto(true)} disabled={membership.loading} title="Novo bloco">
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Novo</span>
             </Button>
@@ -826,12 +1306,16 @@ export default function OperacaoDetalhePage() {
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                      {colunasDoBloco(bloco).map((c) => (
+                      {colunasDoBloco(bloco).map((c, _i, colunas) => (
                         <ThArrastavel
                           key={c.id}
                           id={c.id}
                           arrastar={arrastarColuna}
+                          onOrdenar={podeOrdenar ? () => ordenarEtapaPor(bloco, c, colunas) : undefined}
+                          ordenacao={setaDaColuna(bloco, c.id, colunas)}
                           className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center' : 'text-left'} ${larguraDaColuna(c)}`}
+                          // Lixeira: só o admin, só nas colunas que ele criou.
+                          onExcluir={isAdmin && !c.sistema ? () => setColunaAExcluir(c) : undefined}
                         >
                           {c.label}
                         </ThArrastavel>
@@ -897,6 +1381,9 @@ export default function OperacaoDetalhePage() {
         aberto={colunasAbertas}
         onFechar={() => setColunasAbertas(false)}
         escopoPadrao="operacao"
+        // Só as colunas que valem nesta operação, pelo mesmo critério das
+        // tabelas (contextoDasColunas): não as dos outros tipos e pacotes.
+        noEvento={{ escopo: 'operacao', nome: operacao.name, contexto: contextoDasColunas }}
       />
 
       {!ehDegustacao && (
@@ -907,6 +1394,12 @@ export default function OperacaoDetalhePage() {
         />
       )}
 
+      <PrazoDaNovaAcao
+        bloco={novaAcaoNoBloco}
+        prazoSugerido={novaAcaoNoBloco === null ? null : prazoDaUltima(novaAcaoNoBloco)}
+        onFechar={() => setNovaAcaoNoBloco(null)}
+        onAdicionar={adicionarAcao}
+      />
       <InputDialog
         open={novoBlocoAberto}
         onOpenChange={setNovoBlocoAberto}
@@ -922,6 +1415,7 @@ export default function OperacaoDetalhePage() {
         onConfirm={aplicarRenomearBloco}
       />
 
+      <ExcluirColunaDialog coluna={colunaAExcluir} onFechar={() => setColunaAExcluir(null)} />
       <ConfirmDialog
         open={!!excluirAcao}
         onOpenChange={(o) => { if (!o) setExcluirAcao(null); }}
@@ -939,6 +1433,92 @@ export default function OperacaoDetalhePage() {
         onConfirm={confirmarExcluirBloco}
       />
     </div>
+  );
+}
+
+/**
+ * O prazo da ação nova, perguntado ANTES de criar.
+ *
+ * É do prazo que sai o lugar da ação na etapa (lugarDaAcaoNova), e nesta
+ * tela mudar o prazo depois não move a linha. Criar primeiro e acertar o
+ * prazo na linha, como era, punha a nova sempre no fim (ela herdava o prazo
+ * da última, que é a que vence depois): o buffet trocava o prazo, nada se
+ * movia e a etapa saía da ordem de entrega.
+ *
+ * O campo vem com o prazo da última ação da etapa e pode ficar vazio: sem
+ * prazo, a ação vai para o fim. A etapa que não está toda em ordem de entrega
+ * recebe a nova pelo prazo do mesmo jeito. A única exceção é a etapa ordenada
+ * de propósito (no cabeçalho ou no "Ordenar" do celular) por outra coluna ou
+ * pela entrega ao contrário: aí a nova vai para o fim. Nesta tela não há
+ * arrastar nem diálogo de ordem, então essa é a única forma de escolher uma
+ * ordem.
+ */
+function PrazoDaNovaAcao({
+  bloco, prazoSugerido, onFechar, onAdicionar,
+}: {
+  /** A etapa que recebe a ação. Nula = diálogo fechado. */
+  bloco: string | null;
+  prazoSugerido: number | null;
+  onFechar: () => void;
+  onAdicionar: (bloco: string, dias: number | null) => Promise<unknown>;
+}) {
+  const [dias, setDias] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  const aberto = bloco !== null;
+
+  useEffect(() => {
+    if (!aberto) return;
+    setDias(prazoSugerido === null ? '' : String(prazoSugerido));
+    setSalvando(false);
+    // Só na abertura: enquanto está aberto, quem manda no campo é quem digita.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, bloco]);
+
+  const adicionar = async () => {
+    if (bloco === null || salvando) return;
+    const n = dias.trim() === '' ? null : parseInt(dias, 10);
+    setSalvando(true);
+    try {
+      // Quem cria já avisa o erro (toast) e relê a lista: aqui só se fecha.
+      await onAdicionar(bloco, n !== null && Number.isFinite(n) ? n : null);
+      onFechar();
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => { if (!o) onFechar(); }}>
+      <DialogContent className="glass-strong sm:max-w-sm">
+        <DialogHeader>
+          <TituloComDica
+            dica={`A ação entra na etapa “${bloco ?? ''}” no lugar do prazo (o que vence antes fica em cima), mesmo que a etapa não esteja toda em ordem de entrega. Ela vai para o fim se o campo ficar vazio ou se a etapa foi ordenada (no cabeçalho da tabela ou no botão Ordenar) por outra coluna ou pela entrega ao contrário. Número negativo é depois do evento. Depois de criada, mudar o prazo ou a data na linha não a tira do lugar.`}
+          >
+            Nova ação
+          </TituloComDica>
+        </DialogHeader>
+        <label className="flex flex-col gap-1">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Dias antes do evento
+          </span>
+          <input
+            autoFocus
+            type="number"
+            value={dias}
+            onChange={(e) => setDias(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') adicionar(); }}
+            placeholder="Sem prazo"
+            className="glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+          />
+        </label>
+        <DialogFooter className="flex-row gap-2 sm:justify-end">
+          <Button variant="outline" className="flex-1 sm:flex-none" onClick={onFechar}>Cancelar</Button>
+          <Button className="flex-1 sm:flex-none" disabled={salvando} onClick={adicionar}>
+            {salvando ? 'Adicionando…' : 'Adicionar'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

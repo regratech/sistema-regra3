@@ -12,25 +12,36 @@ import {
 import { classeDaLinha, acaoAtrasada } from '@/lib/acoes-prazo';
 import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
 import { marcarDigitacao } from '@/lib/acoes-ao-vivo';
-import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, deleteBlocoDoEvento, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, propagateOrdemDosBlocos, propagateOrdemDasAcoes, getMyMembers, getResponsibleWorkload, salvarOrdemDosBlocos, salvarOrdemDasAcoes, DbEvent, DbAction } from '@/lib/supabase-store';
+import { getEvento, updateEvento, getAcoesByEvento, updateAcao, saveAcao, deleteAcao, deleteAcoesByCategory, deleteBlocoDoEvento, propagateSuggestion, propagateCategory, propagateEventName, propagateNewAction, propagateDeleteActionCategory, propagateSalesPotential, propagateHasActions, propagateEventDate, propagateActionUpdate, propagateOrdemDosBlocos, getMyMembers, getResponsibleWorkload, salvarOrdemDasAcoes, salvarOrdemDosBlocos, DbEvent, DbAction } from '@/lib/supabase-store';
 import {
-  moverItem, numerarOrdem, ordenarPorColuna, podeArrastarAcao, proximaDirecao,
-  proximaOrdemDeBloco, proximaOrdemNoBloco,
+  escolheuOutraColuna, moverItem, numerarOrdem, ordenarPorColuna, podeArrastarAcao, posicaoPelaEntrega,
+  proximaDirecao, proximaOrdemDeBloco, proximaOrdemNoBloco, sequenciaDoBloco,
   type AcaoOrdenavel, type OrdenacaoDoBloco,
 } from '@/lib/acoes-ordem';
+import {
+  FALTA_ATUALIZAR_O_BANCO, listarBlocosComOrdemPropria, ordenarBlocoEvento, voltarOrdemPadraoEvento,
+  type MarcaDeOrdemPropria,
+} from '@/lib/ordem-propria';
+import { useMembership } from '@/hooks/use-membership';
 import { CATEGORIES_WITH_ADD_BUTTON, DEFAULT_PROGRAMACOES, getCategoryColor, getCategoryLabel } from '@/lib/types';
 import { useEventCategories } from '@/hooks/use-event-categories';
-import { ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical, Columns3, ListOrdered } from 'lucide-react';
+import { ArrowLeft, ToggleRight, EyeOff, Plus, Trash2, StickyNote, Lock, GripVertical, Columns3, ListOrdered, RotateCcw } from 'lucide-react';
 import { colunasDaEtapa, listarColunas, type CamposExtras, type ColunaPersonalizada } from '@/lib/colunas-store';
 import { useOrdemColunas } from '@/hooks/use-ordem-colunas';
 import CampoExtra from '@/components/CampoExtra';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
 import OrdenarDialog, { type ItemOrdenavel } from '@/components/OrdenarDialog';
 import NovaAcaoDialog, { type NovaAcao } from '@/components/NovaAcaoDialog';
+import BotaoDuplicarAcao from '@/components/BotaoDuplicarAcao';
+import { podeDuplicar, textoDaCopia } from '@/lib/duplicar-acao';
 import ThArrastavel from '@/components/ThArrastavel';
+import ThOrd, { alternarOrdem, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import InfoDica from '@/components/InfoDica';
 import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import ExcluirColunaDialog from '@/components/ExcluirColunaDialog';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import { toast } from 'sonner';
 import { useIsAdmin } from '@/hooks/use-is-admin';
@@ -38,6 +49,213 @@ import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAuth } from '@/contexts/AuthContext';
 import Selecao from '@/components/Selecao';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
+
+/** Evento sem etapa marcada (e o banco de antes da migração). Fora do componente: um Map novo por render refaria tudo. */
+const SEM_MARCAS: ReadonlyMap<string, MarcaDeOrdemPropria> = new Map();
+
+/** Tabela das ocultas ainda sem coluna escolhida: nenhuma seta acesa. */
+const OCULTAS_SEM_ORDEM: Ordem<string> = { campo: '', asc: true };
+
+/** O erro da ordenação em frase de tela. O banco sem a migração tem frase própria, que diz o que fazer. */
+const erroDaOrdem = (e: unknown, padrao: string) =>
+  e instanceof Error && e.message === FALTA_ATUALIZAR_O_BANCO ? FALTA_ATUALIZAR_O_BANCO : padrao;
+
+/** O mesmo registro sem a entrada do bloco. */
+function semOBloco<T>(registro: Record<string, T>, bloco: string): Record<string, T> {
+  if (!(bloco in registro)) return registro;
+  const resto = { ...registro };
+  delete resto[bloco];
+  return resto;
+}
+
+// ── A ação nova e a ordem de entrega ──────────────────────────────────────
+
+/** O lugar da ação nova na sequência da etapa, enquanto ela ainda não tem id. */
+const LUGAR_DA_NOVA = 'lugar-da-nova';
+
+/**
+ * Prazo da ação em dias antes do evento, que é o que decide a ordem de
+ * entrega. Sem `days_to_delivery`, sai da data de entrega (a mesma conta da
+ * tabela); sem nenhum dos dois, a ação não tem prazo e fica no fim.
+ */
+function prazoEmDias(
+  a: { days_to_delivery?: number | null; delivery_date?: string | null },
+  dataDoEvento: string | null | undefined,
+): number | null {
+  if (typeof a.days_to_delivery === 'number') return a.days_to_delivery;
+  if (a.delivery_date && dataDoEvento) {
+    return differenceInCalendarDays(parseISO(dataDoEvento), parseISO(a.delivery_date));
+  }
+  return null;
+}
+
+/** Um número livre entre `piso` e `teto` (os dois de fora), o mais perto do meio. */
+function numeroEntre(piso: number, teto: number, usados: ReadonlySet<number>): number | null {
+  const cabe = (n: number) => n > piso && n < teto && !usados.has(n);
+  const meio = Math.floor((piso + teto) / 2);
+  for (let d = 0; meio - d > piso || meio + d < teto; d++) {
+    if (cabe(meio - d)) return meio - d;
+    if (cabe(meio + d)) return meio + d;
+  }
+  return null;
+}
+
+interface EncaixeDaNova {
+  /**
+   * O `sort_order` com que a ação nova é gravada. Null quando a vizinha de
+   * cima não tem número: sem número a nova fica depois de todas (é a mais
+   * recente no desempate por `created_at`), que é o fim de verdade da etapa.
+   */
+  sortOrder: number | null;
+  /**
+   * Só quando a nova não cabe com um número só dela: a etapa inteira na ordem
+   * final, com LUGAR_DA_NOVA onde ela entra. A nova é gravada antes, com
+   * `sortOrder`, e a etapa é renumerada logo depois, já com o id dela.
+   */
+  sequencia: string[] | null;
+}
+
+/**
+ * A etapa inteira na vaga de hoje: as visíveis na ordem da tela, as ocultas na
+ * vaga delas. Entrar pelo prazo não é ordenar a etapa, então ninguém sai do
+ * lugar. Mandar as ocultas para o fim (como a RPC de ordenar faz) tiraria a
+ * oculta da vaga dela sem motivo, e no dia em que o buffet voltasse a mostrá-la
+ * ela apareceria no fim, com a etapa fora da ordem de entrega.
+ *
+ * As visíveis entram nas vagas das visíveis na ordem da tela, e não na do
+ * desempate da vaga: duas com o mesmo número e o mesmo `created_at` (ações
+ * copiadas do modelo na mesma gravação) não trocam de lugar na renumeração.
+ */
+function etapaNaVaga(doBloco: readonly AcaoOrdenavel[], visiveis: readonly AcaoOrdenavel[]): string[] {
+  const noBloco = new Set(doBloco.map((a) => a.id));
+  const daTela = visiveis.map((a) => a.id).filter((id) => noBloco.has(id));
+  const naTela = new Set(daTela);
+  let proxima = 0;
+  return sequenciaDoBloco(doBloco, []).map((id) => (naTela.has(id) ? daTela[proxima++] : id));
+}
+
+/**
+ * Onde a ação NOVA entra na etapa, e com que número.
+ *
+ * O caso (06/10/2026): o dono criou uma ação de 20 dias numa etapa de 45 e 50
+ * dias, ela foi para o fim, e ele perguntou "por que ainda não arrumou". Depois
+ * pediu "por padrão deixa sempre na ordem do mais recente para o mais distante
+ * as ações, mesmo quando ele cria um ou quando um adm cria". A regra: a nova
+ * entra no lugar do prazo dela SEMPRE (ver posicaoPelaEntrega), entre as ações
+ * VISÍVEIS na ordem da tela, mesmo numa etapa que não está toda em ordem de
+ * entrega (45, 45, 50, 20 recebe a de 30 logo depois da de 50). As ocultas não
+ * entram na conta: saíram da fila de trabalho e ninguém as vê.
+ *
+ * A única exceção é `paraOFim`: a etapa tem uma ordem escolhida de propósito
+ * por OUTRA coluna (ver escolheuOutraColuna e quem chama). Aí a escolha fica e
+ * a nova vai para o fim, de onde se arrasta para o lugar. Arrastar e o
+ * diálogo não são exceção: não dizem por qual coluna, e a nova entra pelo prazo.
+ *
+ * O número cabe no buraco entre as vizinhas (a etapa é numerada de 10 em 10),
+ * sem repetir o de nenhuma ação da etapa, ocultas inclusive. Sem buraco, a
+ * etapa inteira é renumerada na vaga de hoje (ver etapaNaVaga), com a nova no
+ * lugar dela.
+ *
+ * Vizinha de cima sem número (dado antigo: sem número a ação fica depois de
+ * qualquer número): a nova também nasce sem número, e não com o "fim" de
+ * `proximaOrdemNoBloco`. Numa etapa sem número nenhum esse fim é 10, que sobe
+ * a nova para o TOPO, acima de todas; sem número ela fica depois de todas. Se
+ * o lugar dela é o fim, isso basta; senão a etapa é renumerada, e se a
+ * renumeração falhar ela fica no fim, não no topo.
+ *
+ * `abaixoDe` é a cópia do "Duplicar": ela não procura o lugar do prazo, entra
+ * logo abaixo da original. As vizinhas aí são as da etapa inteira na vaga de
+ * hoje (ver etapaNaVaga), ocultas inclusive: a de baixo é a que vem logo
+ * depois da original, e a cópia não cai depois de uma oculta que esteja entre
+ * a original e a próxima visível. Da original oculta, a cópia (que nasce
+ * visível) aparece no lugar em que a original estaria. O número e a
+ * renumeração seguem as mesmas regras de cima.
+ */
+function encaixeDaNova(
+  doBloco: readonly AcaoOrdenavel[],
+  visiveis: readonly AcaoOrdenavel[],
+  dias: ReadonlyArray<number | null>,
+  prazoNovo: number | null,
+  paraOFim: boolean,
+  abaixoDe?: string,
+): EncaixeDaNova {
+  const naVaga = abaixoDe ? etapaNaVaga(doBloco, visiveis) : [];
+  const daOriginal = abaixoDe ? naVaga.indexOf(abaixoDe) : -1;
+  const porId = new Map(doBloco.map((a) => [a.id, a]));
+  const fila = daOriginal >= 0 ? naVaga.map((x) => porId.get(x)!) : visiveis;
+  const indice = daOriginal >= 0
+    ? daOriginal + 1
+    : paraOFim ? visiveis.length : posicaoPelaEntrega(dias, prazoNovo);
+  const numeroDe = (a: AcaoOrdenavel | undefined) => (typeof a?.sort_order === 'number' ? a.sort_order : null);
+  const antes = indice > 0 ? fila[indice - 1] : undefined;
+  const depois = fila[indice];
+  const piso = antes ? numeroDe(antes) : 0;
+
+  /** A etapa na vaga de hoje com LUGAR_DA_NOVA logo antes da vizinha de baixo (ou logo depois da de cima). */
+  const sequenciaComANova = () => {
+    const sequencia = etapaNaVaga(doBloco, visiveis);
+    const onde = depois
+      ? sequencia.indexOf(depois.id)
+      : antes ? sequencia.indexOf(antes.id) + 1 : 0;
+    sequencia.splice(onde, 0, LUGAR_DA_NOVA);
+    return sequencia;
+  };
+
+  if (piso === null) {
+    // Sem número a nova já é a última da etapa: no fim não há o que renumerar.
+    return { sortOrder: null, sequencia: depois ? sequenciaComANova() : null };
+  }
+  const fim = proximaOrdemNoBloco(doBloco);
+  const teto = numeroDe(depois);
+  // Ninguém com número embaixo: o fim da etapa já é o lugar (fica depois de
+  // todo número e antes de quem não tem).
+  if (teto === null) return { sortOrder: fim, sequencia: null };
+  const usados = new Set(doBloco.map(numeroDe).filter((n): n is number => n !== null));
+  const numero = numeroEntre(piso, teto, usados);
+  if (numero !== null) return { sortOrder: numero, sequencia: null };
+  return { sortOrder: fim, sequencia: sequenciaComANova() };
+}
+
+/**
+ * As etapas do evento numeradas 1, 2, 3 na ordem em que a tela as mostra.
+ *
+ * Serve ao evento antigo, com etapa sem `category_order`. Ali a posição da
+ * etapa sem número não está gravada em lugar nenhum: a consulta a põe no fim e
+ * desempata pela ação de menor `sort_order` do evento inteiro, então a ação
+ * nova que entra no topo da etapa pelo prazo (sort_order 5) levava a etapa
+ * junto para o topo. Numerar o que a tela já mostra tira a posição das etapas
+ * do desempate, de uma vez para esse evento.
+ *
+ * `alvo` (a etapa que recebe a ação nova) que ainda não está na tela entra no
+ * fim dela. As etapas só de ações ocultas não aparecem na tabela: vão depois
+ * de todas, na ordem gravada (sem número no fim, empate pela consulta), para
+ * nenhum número se repetir.
+ */
+function etapasNaOrdemDaTela(
+  naTela: readonly string[],
+  todas: ReadonlyArray<{ category_key: string; category_order?: number | null }>,
+  alvo: string,
+): Array<{ category_key: string; ordem: number }> {
+  const sequencia = [...naTela];
+  if (!sequencia.includes(alvo)) sequencia.push(alvo);
+  const primeiraVez = new Map<string, number>();
+  const menor = new Map<string, number>();
+  todas.forEach((a, i) => {
+    if (!primeiraVez.has(a.category_key)) primeiraVez.set(a.category_key, i);
+    const n = typeof a.category_order === 'number' ? a.category_order : Number.POSITIVE_INFINITY;
+    menor.set(a.category_key, Math.min(menor.get(a.category_key) ?? Number.POSITIVE_INFINITY, n));
+  });
+  const naSequencia = new Set(sequencia);
+  const fora = [...primeiraVez.keys()]
+    .filter((k) => !naSequencia.has(k))
+    .sort((x, y) => {
+      const mx = menor.get(x)!;
+      const my = menor.get(y)!;
+      if (mx !== my) return mx < my ? -1 : 1;
+      return primeiraVez.get(x)! - primeiraVez.get(y)!;
+    });
+  return [...sequencia, ...fora].map((category_key, i) => ({ category_key, ordem: i + 1 }));
+}
 
 export default function EventoDetalhePage() {
   const { id } = useParams<{ id: string }>();
@@ -54,6 +272,10 @@ export default function EventoDetalhePage() {
   const [suggestionLocal, setSuggestionLocal] = useState('');
   const suggestionTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { isAdmin } = useIsAdmin();
+  const [colunaAExcluir, setColunaAExcluir] = useState<ColunaPersonalizada | null>(null);
+  // Membro de equipe: só o admin da equipe ordena (como o dono). Leitura e
+  // editor não, e o banco nem deixaria gravar.
+  const membro = useMembership();
 
   /**
    * PUBLICAR ≠ SER ADMIN.
@@ -132,8 +354,18 @@ export default function EventoDetalhePage() {
    * vez — dá o lugar de pegar e devolve o campo a quem digita.
    */
   const [agarrado, setAgarrado] = useState<string | null>(null);
-  /** Qual coluna manda na ordem de cada bloco (só para desenhar a setinha). */
+  /**
+   * Qual coluna manda na ordem de cada bloco (só para desenhar a setinha).
+   *
+   * É a memória DESTA tela. A que sobrevive ao F5 é a marca da etapa (logo
+   * abaixo), e ela tem a palavra quando existe. O admin no calendário dele não
+   * marca nada (está publicando), então para ele a seta vive só aqui.
+   */
   const [ordenacoes, setOrdenacoes] = useState<Record<string, OrdenacaoDoBloco>>({});
+  /** Coluna escolhida na tabela de cada bloco de ocultas. Só ordem de tela, nada se grava. */
+  const [ordemOcultas, setOrdemOcultas] = useState<Record<string, Ordem<string>>>({});
+  /** Bloco cujo "Voltar à ordem do admin" está em andamento (contra o clique duplo). */
+  const [voltandoEm, setVoltandoEm] = useState<string | null>(null);
   /** Bloco cujo diálogo de "qual ação fica onde" está aberto. */
   const [ordenarAcoesDe, setOrdenarAcoesDe] = useState<string | null>(null);
   const [ordenarBlocosAberto, setOrdenarBlocosAberto] = useState(false);
@@ -148,7 +380,17 @@ export default function EventoDetalhePage() {
     queryKey: ['evento', id],
     enabled: !!id,
     queryFn: async () => {
+      const buscandoDeNovo = queryClient.getQueryData(['evento', id]) !== undefined;
       const [ev, ac] = await Promise.all([getEvento(id!), getAcoesByEvento(id!)]);
+      // Buscou de novo? Relê as marcas também. Quando outra pessoa ordena (ou
+      // volta) uma etapa deste evento, o ouvinte do tempo real
+      // (use-acoes-ao-vivo) manda o evento buscar de novo, mas não conhece a
+      // consulta das marcas: a seta e o botão de voltar ficariam velhos até
+      // reabrir a tela. É aqui, na busca, e não num efeito sobre o dado,
+      // porque gravar um campo também muda o dado (no cache, sem buscar), e
+      // reler as marcas a cada campo gravado seria ida ao banco à toa. A
+      // primeira carga fica de fora: as marcas já são buscadas junto com ela.
+      if (buscandoDeNovo) recarregarMarcas();
       return { evento: ev, acoes: ac };
     },
   });
@@ -157,6 +399,32 @@ export default function EventoDetalhePage() {
   const recarregar = () => {
     invalidarAcoesDeCampanha(queryClient);
     return queryClient.invalidateQueries({ queryKey: ['evento', id] });
+  };
+
+  /**
+   * As etapas deste evento que têm ORDEM PRÓPRIA (calendario.ordem_propria).
+   *
+   * Etapa marcada é a que alguém ordenou no calendário deste buffet: ela não
+   * recebe mais a ordem que o admin publica, até alguém clicar em "Voltar à
+   * ordem do admin". A marca também guarda a última coluna do cabeçalho, e é
+   * dela que vem a seta depois de um F5. No banco sem a migração a lista vem
+   * vazia e a tela funciona como antes.
+   */
+  const chaveDasMarcas = ['ordem-propria', 'evento', id];
+  const { data: marcas = SEM_MARCAS } = useQuery({
+    queryKey: chaveDasMarcas,
+    enabled: !!id,
+    queryFn: () => listarBlocosComOrdemPropria({ eventId: id! }),
+  });
+  const recarregarMarcas = () => queryClient.invalidateQueries({ queryKey: chaveDasMarcas });
+  /** A marca na tela antes da resposta do banco (null tira). */
+  const anotarMarca = (bloco: string, marca: MarcaDeOrdemPropria | null) => {
+    queryClient.setQueryData<ReadonlyMap<string, MarcaDeOrdemPropria>>(chaveDasMarcas, (antigo) => {
+      const novo = new Map(antigo ?? SEM_MARCAS);
+      if (marca) novo.set(bloco, marca);
+      else novo.delete(bloco);
+      return novo;
+    });
   };
 
   // Membros da equipe do dono → opções do dropdown de responsável.
@@ -446,16 +714,73 @@ export default function EventoDetalhePage() {
   /**
    * Cria a ação com o que veio do popup — completa, nunca em branco.
    *
-   * Nasce no FIM do bloco. Antes ela nascia com prazo fixo de 30 dias e, como
-   * quem ordenava era o prazo, caía num lugar arbitrário do meio do checklist
-   * (depois das de 40 dias, antes das de 20). Agora entra no fim, que é onde
-   * quem acabou de criar espera encontrá-la, e de lá se arrasta para o lugar.
+   * Onde ela nasce (ver encaixeDaNova): no lugar do prazo, que é o que o dono
+   * pediu desde o começo, em qualquer etapa. Só a etapa ordenada pelo
+   * cabeçalho de OUTRA coluna (ver ordenadaPorOutraColuna) recebe a nova no
+   * fim, de onde se arrasta para o lugar. (Antes de 06/10/2026 era sempre o
+   * fim, e a etapa em ordem de entrega saía dela a cada ação nova.)
+   *
+   * Entrar pelo prazo NÃO é personalizar a etapa: quando falta buraco, a
+   * renumeração vai por update direto de `sort_order`, e não pela RPC de
+   * ordenar, que marcaria a etapa como ordem própria do buffet (ela deixaria de
+   * receber a ordem do admin por causa de uma ação nova). Pelo mesmo motivo a
+   * marca de quem já tinha fica como está.
+   *
+   * A nova é gravada antes da renumeração: a renumeração precisa do id dela.
+   * Gravar antes também deixa de fora quem não pode criar ação (membro de
+   * leitura ou editor): o banco recusa a ação e nada é renumerado. Se a
+   * renumeração falhar, a nova fica com o número com que nasceu (o maior da
+   * etapa, ou nenhum, que é o fim de verdade) e o aviso diz só que ela não
+   * entrou pelo prazo: são updates em paralelo, e uma falha no meio deixa parte
+   * da etapa renumerada, então a tela não promete lugar nenhum.
+   *
+   * A ETAPA não sai do lugar. A nova leva o número que a etapa já tem, mesmo
+   * quando ele é nulo (é o que a `propagate_new_action` da 20261006210000 faz
+   * no banco): o "max + 1" de antes, numa etapa sem número, a subia para o
+   * topo (1 num evento todo sem número) ou para a frente das outras sem
+   * número. Etapa que ainda não existe vai para o fim: max + 1, ou sem número
+   * quando alguma etapa do evento não tem (o sem número é o fim). E, no evento
+   * com etapa sem número, as etapas são numeradas na ordem da tela logo depois
+   * de gravar a nova (ver etapasNaOrdemDaTela): sem isso a posição delas fica
+   * no desempate da consulta, e a nova de sort_order 5 levaria a etapa junto
+   * para o topo. É update direto de `category_order`, sem propagar e sem
+   * marca: a ordem das etapas não muda, só passa a estar gravada. Vem depois
+   * de gravar a nova pelo mesmo motivo da renumeração: só quem pode criar ação
+   * (o dono, o admin da equipe, o admin) pode mexer em todas as linhas do
+   * evento; o editor só altera as dele e numeraria a etapa pela metade. Se
+   * falhar, a nova fica com o número da etapa (nulo) e o aviso diz isso.
+   *
+   * No calendário do admin a ação desce para os outros buffets pela
+   * `propagate_new_action`. Com a migration 20261006210000 ela entra pelo
+   * prazo na etapa de cada um, com a mesma exceção da marca de outra coluna;
+   * antes dela, vai para o fim.
+   *
+   * `copiaDe` é o "Duplicar" (ver handleDuplicar): a cópia passa por este
+   * mesmo caminho, só que na vaga logo abaixo da original, e leva o que o
+   * popup não tem (a nota) e o que faz dela uma ação do buffet.
    */
-  const handleAddAcao = async (categoryKey: string, dados: NovaAcao) => {
+  const handleAddAcao = async (categoryKey: string, dados: NovaAcao, copiaDe?: DbAction) => {
     if (!evento || !user) return;
+    const ordenaveis = acoes as unknown as AcaoOrdenavel[];
     const doBloco = acoes.filter((a) => a.category_key === categoryKey);
     const posicaoDoBloco = doBloco.length ? ordemDoBloco(doBloco) : Number.POSITIVE_INFINITY;
-    await saveAcao({
+    // Evento antigo: alguma etapa (visível ou não) ainda sem número.
+    const faltaNumero = ordenaveis.some((a) => typeof a.category_order !== 'number');
+    const categoryOrder = doBloco.length
+      ? (Number.isFinite(posicaoDoBloco) ? posicaoDoBloco : null)
+      : faltaNumero ? null : proximaOrdemDeBloco(ordenaveis);
+    // A ordem que a tela mostra, só as visíveis: é nela que a nova procura o
+    // lugar do prazo.
+    const visiveis = (grouped[categoryKey] ?? []) as unknown as AcaoOrdenavel[];
+    const encaixe = encaixeDaNova(
+      doBloco as unknown as AcaoOrdenavel[],
+      visiveis,
+      visiveis.map((a) => prazoEmDias(a, evento.event_date)),
+      prazoEmDias(dados, evento.event_date),
+      ordenadaPorOutraColuna(categoryKey),
+      copiaDe?.id,
+    );
+    const nova = await saveAcao({
       event_id: evento.id,
       // Ação pertence ao DONO do evento (admin/membro adicionando em evento
       // de outro usuário não pode "roubar" a ação para o próprio calendário).
@@ -468,18 +793,101 @@ export default function EventoDetalhePage() {
       responsible: dados.responsible,
       campos_extras: dados.campos_extras,
       is_user_created: true,
-      // Bloco que ainda não existe entra no fim da tela, não no topo.
-      category_order: Number.isFinite(posicaoDoBloco)
-        ? posicaoDoBloco
-        : proximaOrdemDeBloco(acoes as unknown as AcaoOrdenavel[]),
-      sort_order: proximaOrdemNoBloco(doBloco as unknown as AcaoOrdenavel[]),
+      // O número da etapa, nulo inclusive; etapa nova no fim (ver acima).
+      category_order: categoryOrder,
+      sort_order: encaixe.sortOrder,
+      // A cópia é do buffet: visível, editável e excluível por ele, mesmo que
+      // a original seja do método ou esteja oculta. `modelo_id` não vai: com
+      // `is_user_created` o gatilho do banco a deixa sem modelo.
+      ...(copiaDe ? { notes: copiaDe.notes ?? '', hidden: false, editable: true, hideable: true } : {}),
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any);
+    let etapasSemPosicao = false;
+    if (faltaNumero) {
+      const comANova: Array<{ category_key: string; category_order?: number | null }> = [
+        ...acoes.map((a, i) => ({ category_key: a.category_key, category_order: ordenaveis[i].category_order })),
+        { category_key: categoryKey, category_order: categoryOrder },
+      ];
+      // Só a etapa em que alguma linha (a nova inclusive) muda de número vai ao banco.
+      const mudam = etapasNaOrdemDaTela(Object.keys(grouped), comANova, categoryKey)
+        .filter((o) => comANova.some((a) => a.category_key === o.category_key && a.category_order !== o.ordem));
+      try {
+        await salvarOrdemDosBlocos(evento.id, mudam);
+      } catch {
+        etapasSemPosicao = true;
+      }
+    }
+    let naoEncaixou = false;
+    if (encaixe.sequencia && nova?.id) {
+      const ids = encaixe.sequencia.map((x) => (x === LUGAR_DA_NOVA ? nova.id : x));
+      const atual = new Map<string, number | null | undefined>(
+        (doBloco as unknown as AcaoOrdenavel[]).map((a) => [a.id, a.sort_order]),
+      );
+      atual.set(nova.id, encaixe.sortOrder);
+      // Só quem muda de número vai ao banco.
+      const mudam = numerarOrdem(ids).filter((o) => atual.get(o.id) !== o.ordem);
+      try {
+        await salvarOrdemDasAcoes(mudam);
+      } catch {
+        naoEncaixou = true;
+      }
+    }
     if (publicando) {
       await propagateNewAction(evento.name, evento.event_date, categoryKey, dados.what_to_do, dados.days_to_delivery ?? 0);
     }
-    recarregar();
-    toast.success('Ação adicionada');
+    const recarga = recarregar();
+    // A cópia espera a lista nova: a próxima cópia tira dela o texto e a vaga.
+    if (copiaDe) await recarga;
+    const feito = copiaDe ? 'Ação duplicada' : 'Ação adicionada';
+    if (etapasSemPosicao) toast.error(`${feito}, mas não deu para gravar a posição das etapas.`);
+    if (naoEncaixou) {
+      toast.error(copiaDe
+        ? 'Ação duplicada, mas não deu para encaixá-la logo abaixo da original.'
+        : 'Ação adicionada, mas não deu para encaixá-la pelo prazo.');
+    }
+    if (!etapasSemPosicao && !naoEncaixou) toast.success(copiaDe ? 'Ação duplicada.' : 'Ação adicionada');
+  };
+
+  /** A ação sendo duplicada agora (o botão dela fica desligado enquanto grava). */
+  const [duplicando, setDuplicando] = useState<string | null>(null);
+  /** A trava do clique duplo: o estado só muda no próximo render, a ref muda na hora. */
+  const duplicandoAgora = useRef(false);
+
+  /**
+   * "Duplicar ação" (pedido do dono de 07/10/2026). A cópia entra pelo mesmo
+   * caminho da ação nova (handleAddAcao), logo abaixo da original, com o texto
+   * "(cópia)" que a etapa ainda não tem (ver src/lib/duplicar-acao.ts). Leva o
+   * prazo, o responsável, a nota e as colunas personalizadas; o andamento
+   * fica: nasce Pendente.
+   *
+   * Uma cópia por vez na tela inteira, e não só por linha: o texto e a vaga
+   * saem da lista de agora, e duas cópias ao mesmo tempo leriam a mesma lista.
+   */
+  const handleDuplicar = async (original: DbAction) => {
+    if (!evento || !podeCriarAcao || duplicandoAgora.current || !podeDuplicar(original.what_to_do)) return;
+    duplicandoAgora.current = true;
+    setDuplicando(original.id);
+    // Todas as da etapa, ocultas inclusive: o texto da cópia não pode repetir nenhum.
+    const textosDaEtapa = acoes
+      .filter((a) => a.category_key === original.category_key)
+      .map((a) => a.what_to_do ?? '');
+    const extras = (original as unknown as { campos_extras?: CamposExtras }).campos_extras ?? {};
+    try {
+      await handleAddAcao(original.category_key, {
+        what_to_do: textoDaCopia(original.what_to_do, textosDaEtapa),
+        days_to_delivery: original.days_to_delivery,
+        delivery_date: original.delivery_date,
+        status: 'Pendente',
+        responsible: original.responsible ?? '',
+        campos_extras: { ...extras },
+      }, original);
+    } catch {
+      // A cópia não tem popup para ficar aberto: sem o aviso, a falha passaria calada.
+      toast.error('Não foi possível duplicar a ação (sem permissão ou sem conexão).');
+    } finally {
+      duplicandoAgora.current = false;
+      setDuplicando(null);
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -573,14 +981,82 @@ export default function EventoDetalhePage() {
   // Duas ordens, dois donos:
   //   BLOCO  — só o administrador. A sequência das etapas é o método, e método
   //            igual para todos os buffets só existe se um decidir por todos.
-  //   AÇÃO   — o administrador em qualquer uma; o buffet, só nas que ele mesmo
-  //            criou (que ele pode encaixar entre as do método à vontade).
+  //   AÇÃO   — quem pode ordenar o calendário (dono, admin da equipe, admin).
+  //            O CABEÇALHO arruma a etapa inteira por uma coluna, ações do
+  //            método inclusive (pedido do dono em 06/10/2026). O ARRASTAR e o
+  //            DIÁLOGO continuam como eram: o admin move qualquer uma, o buffet
+  //            só as que criou (e as encaixa entre as do método à vontade).
   //
-  // Nos dois casos a tela reordena na hora (otimista), a gravação vai por trás
-  // e, quando é o admin, a decisão desce para o mesmo evento de todo mundo. Se
-  // falhar, recarrega do banco para não deixar a ordem mentindo.
+  // As três portas da ação gravam pela mesma RPC (ordenar_bloco_evento), e é
+  // o banco que decide o resto: no calendário de um buffet a etapa ganha a
+  // marca de ordem própria e para de seguir o admin; no calendário do admin
+  // nada é marcado e a ordem desce para os buffets que não ordenaram aquela
+  // etapa. A tela reordena na hora (otimista); se falhar, recarrega do banco
+  // para não deixar a ordem mentindo.
 
   const podeOrdenarBlocos = isAdmin && !congelado;
+
+  /**
+   * Pode ordenar as ações deste calendário?
+   *
+   * Mesma conta do banco (`private.ordem_pode_ordenar`): o dono, o membro
+   * admin da equipe e o admin do Regra 3. Membro de leitura ou editor fica sem
+   * clique no cabeçalho, sem alça e sem diálogo, porque o banco recusaria a
+   * gravação. Enquanto o vínculo de membro carrega, ninguém ordena: um membro
+   * de leitura veria por um instante controles que não valem para ele.
+   */
+  const podeOrdenar = !congelado && !membro.loading
+    && (isAdmin || !membro.isMember || membro.isTeamAdmin);
+
+  /**
+   * Pode criar ação neste evento? A conta das policies de `calendario.actions`:
+   * o dono, o membro admin da equipe e o admin (a mesma gente que ordena). O
+   * editor só altera e a leitura só lê, então o "Duplicar" nem aparece para
+   * eles; campanha inativa também não. Enquanto o vínculo de membro carrega,
+   * ninguém duplica.
+   */
+  const podeCriarAcao = !congelado && !membro.loading
+    && (isAdmin || !membro.isMember || membro.isTeamAdmin);
+
+  /** A coluna que manda na ordem do bloco: a da marca (sobrevive ao F5) ou a desta tela. */
+  const ordenacaoDoBloco = (bloco: string): OrdenacaoDoBloco | null => {
+    const marca = marcas.get(bloco);
+    if (marca?.coluna && marca.direcao) return { colunaId: marca.coluna, direcao: marca.direcao };
+    return ordenacoes[bloco] ?? null;
+  };
+
+  /**
+   * A etapa está ordenada de propósito por OUTRA coluna? É a única exceção à
+   * ação nova pelo prazo (ver encaixeDaNova): aí ela vai para o fim.
+   *
+   * A pergunta é feita à mesma seta que o cabeçalho desenha (ordenacaoDoBloco):
+   * a da marca gravada, que sobrevive ao F5, ou a desta tela. A marca guarda o
+   * id da coluna, e quem diz se ela é a de entrega é a chave, por isso a coluna
+   * é procurada no catálogo inteiro, e não só entre as da etapa. A conta é a
+   * mesma da `propagate_new_action` (20261006210000), para a ação que o buffet
+   * cria e a que o admin publica entrarem no mesmo lugar: a coluna que não
+   * está mais no catálogo (excluída ou desligada) não tem chave e conta pelo
+   * id, que não é 'data' nem 'dias', então é outra coluna; a que existe mas
+   * foi tirada da etapa conta pela chave dela. Coluna personalizada (sem
+   * chave) é sempre outra coluna. As nativas (Entrega e Dias) não se desligam
+   * nem se excluem, então estão sempre no catálogo. Antes de o catálogo
+   * carregar não há como errar: sem a coluna "O que fazer" o popup não deixa
+   * adicionar.
+   *
+   * O admin no calendário dele não grava marca (está publicando): a seta dele
+   * vive só nesta tela e, depois de recarregar a página, a etapa volta a
+   * receber a nova pelo prazo.
+   */
+  const ordenadaPorOutraColuna = (bloco: string): boolean => {
+    const ordenacao = ordenacaoDoBloco(bloco);
+    if (!ordenacao) return false;
+    const coluna = colunasCustom.find((c) => c.id === ordenacao.colunaId);
+    return escolheuOutraColuna({
+      colunaId: ordenacao.colunaId,
+      chave: coluna ? coluna.chave : undefined,
+      direcao: ordenacao.direcao,
+    });
+  };
 
   /**
    * Leva a nova ordem para o CACHE da tela, não só para o estado local.
@@ -673,38 +1149,97 @@ export default function EventoDetalhePage() {
       blocoArrastado === prog ? 'opacity-50' : '',
     ].join(' ');
 
-  /** Esta ação pode ser levantada por quem está olhando? */
-  const podeMover = (a: DbAction) => !congelado && podeArrastarAcao(a, isAdmin);
+  /** Esta ação pode ser levantada (alça e diálogo) por quem está olhando? */
+  const podeMover = (a: DbAction) => podeOrdenar && podeArrastarAcao(a, isAdmin);
 
   /**
    * Grava a nova ordem das ações de UM bloco.
    *
-   * É o caminho único das três portas — arrastar a linha, o diálogo do ícone e
-   * o clique no cabeçalho —, para as três não discordarem sobre o que fica
-   * gravado nem sobre o que desce para os outros buffets.
+   * É o caminho único das três portas (arrastar a linha, o diálogo do ícone e
+   * o clique no cabeçalho), para as três não discordarem sobre o que fica
+   * gravado. `porColuna` só vem do cabeçalho: é o que a marca guarda para
+   * redesenhar a seta.
+   *
+   * Quem decide se a etapa ganha a marca ou se a ordem desce para os outros
+   * buffets é o banco. A tela só antecipa o que ele vai fazer: fora do
+   * calendário do admin a marca aparece na hora (com o botão de voltar); no
+   * calendário do admin não aparece nada, porque ali ordenar é publicar.
+   *
+   * A seta também é daqui: o cabeçalho acende a da coluna, e arrastar ou
+   * mover no diálogo a apaga (acesa, ela mentiria sobre a ordem da tabela).
+   * Assim, se o banco recusar, é um lugar só que desfaz tudo.
    */
-  const aplicarOrdemDasAcoes = async (bloco: string, idsNaOrdem: string[]) => {
-    if (!evento) return;
-    const ordens = numerarOrdem(idsNaOrdem);
+  const aplicarOrdemDasAcoes = async (
+    bloco: string,
+    idsNaOrdem: string[],
+    porColuna: OrdenacaoDoBloco | null = null,
+  ) => {
+    if (!evento || !podeOrdenar) return;
+    // A etapa inteira, ocultas no fim: é o que o banco grava (ver sequenciaDoBloco).
+    const doBloco = acoes.filter((a) => a.category_key === bloco) as unknown as AcaoOrdenavel[];
+    const ordens = numerarOrdem(sequenciaDoBloco(doBloco, idsNaOrdem));
     const mapa = new Map(ordens.map((o) => [o.id, o.ordem]));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const aplicar = (a: DbAction) => (mapa.has(a.id) ? ({ ...a, sort_order: mapa.get(a.id) } as any) : a);
+    // Como estava antes, para desfazer se o banco recusar (ver o catch).
+    const ordemAntes = new Map(doBloco.map((a) => [a.id, a.sort_order]));
+    const setaAntes = ordenacoes[bloco];
+    const marcaAntes = marcas.get(bloco) ?? null;
+
     setAcoes((prev) => prev.map(aplicar));
+    setOrdenacoes((o) => (porColuna ? { ...o, [bloco]: porColuna } : semOBloco(o, bloco)));
+    if (!publicando) {
+      anotarMarca(bloco, {
+        coluna: porColuna?.colunaId ?? null,
+        direcao: porColuna?.direcao ?? null,
+      });
+    }
 
     try {
-      await salvarOrdemDasAcoes(ordens);
+      await ordenarBlocoEvento(evento.id, bloco, idsNaOrdem, porColuna?.colunaId ?? null, porColuna?.direcao ?? null);
       atualizarCache(aplicar);
-      if (publicando) {
-        // Casa por TEXTO no outro calendário (a ação não tem id compartilhado),
-        // como já faz `propagateActionUpdate`. Ação sem texto não teria como ser
-        // encontrada do outro lado; fica de fora.
-        const porId = new Map(acoes.map((a) => [a.id, a]));
-        const textos = idsNaOrdem.map((i) => porId.get(i)?.what_to_do ?? '').filter(Boolean);
-        await propagateOrdemDasAcoes(evento.name, evento.event_date, bloco, textos);
-      }
       invalidarAcoesDeCampanha(queryClient);
-    } catch {
-      toast.error('Não foi possível salvar a ordem das ações.');
+      if (!publicando) recarregarMarcas();
+    } catch (e) {
+      toast.error(erroDaOrdem(e, 'Não foi possível salvar a ordem das ações.'));
+      // Desfaz aqui, sem esperar a recarga. A ordem otimista foi só para o
+      // estado local (o cache só muda no sucesso), então a nova busca traz do
+      // banco o mesmo que o cache já tinha, o React Query devolve o mesmo
+      // objeto e a sincronização com o estado local nem roda: a tela ficaria
+      // com a ordem que o banco recusou. Só a posição volta, porque trocar a
+      // lista inteira pela do cache jogaria fora o que está sendo digitado.
+      setAcoes((prev) => prev.map((a) => (
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ordemAntes.has(a.id) ? ({ ...a, sort_order: ordemAntes.get(a.id) } as any) : a
+      )));
+      setOrdenacoes((o) => (setaAntes ? { ...o, [bloco]: setaAntes } : semOBloco(o, bloco)));
+      if (!publicando) anotarMarca(bloco, marcaAntes);
+      // As marcas são relidas junto com a busca do evento (ver o queryFn dele).
+      recarregar();
+    }
+  };
+
+  /**
+   * "Voltar à ordem do admin" numa etapa marcada.
+   *
+   * O banco apaga a marca e encaixa a etapa de novo na ordem do modelo (o
+   * evento do admin, a campanha sugerida ou o pacote). As ações que o buffet
+   * criou ficam na vaga em que estão. A ordem nova vem do banco, por isso
+   * recarrega em vez de calcular aqui.
+   */
+  const voltarOrdemDoAdmin = async (bloco: string) => {
+    if (!evento || !podeOrdenar || voltandoEm) return;
+    setVoltandoEm(bloco);
+    try {
+      await voltarOrdemPadraoEvento(evento.id, bloco);
+      anotarMarca(bloco, null);
+      setOrdenacoes((o) => semOBloco(o, bloco));
+      toast.success('A etapa voltou à ordem do admin');
+    } catch (e) {
+      toast.error(erroDaOrdem(e, 'Não foi possível voltar à ordem do admin.'));
+    } finally {
+      setVoltandoEm(null);
+      // As marcas são relidas junto com a busca do evento (ver o queryFn dele).
       recarregar();
     }
   };
@@ -714,7 +1249,7 @@ export default function EventoDetalhePage() {
     setAcaoArrastada(null);
     setAcaoSobre(null);
     setAgarrado(null);
-    if (!origemId || origemId === destino.id || congelado) return;
+    if (!origemId || origemId === destino.id || !podeOrdenar) return;
 
     // Só dentro do MESMO bloco: mudar de bloco é outra decisão (a etapa da
     // ação), e ela tem o seu próprio caminho.
@@ -733,7 +1268,7 @@ export default function EventoDetalhePage() {
    * é ultrapassado.
    */
   const propsDaAcao = (acao: DbAction) => {
-    if (congelado) return {};
+    if (!podeOrdenar) return {};
     return {
       draggable: podeMover(acao) && agarrado === `acao:${acao.id}`,
       onDragStart: (e: React.DragEvent) => { e.stopPropagation(); setAcaoArrastada(acao.id); },
@@ -765,16 +1300,50 @@ export default function EventoDetalhePage() {
   /**
    * Clique no cabeçalho: arruma o bloco por aquela coluna — e GRAVA.
    *
-   * Gravar, e não só mostrar: a ordem é decisão do administrador e tem de
-   * chegar ao buffet. Uma ordenação que só vivesse na tela de quem clicou
-   * voltaria ao normal no F5 e não valeria para mais ninguém.
+   * Gravar, e não só mostrar: é uma FOTO da ordem, não uma ordem viva. No caso
+   * de 15/09/2026 a linha pulava enquanto se digitava a data; com a foto, a
+   * linha fica onde a ordenação a pôs até alguém ordenar de novo. No
+   * calendário do admin a foto desce para os buffets; no de um buffet ela vale
+   * só ali e marca a etapa.
+   *
+   * A etapa INTEIRA entra na conta, ações do método inclusive: quem pede "por
+   * data" quer todas por data, não só as que criou.
    */
   const ordenarBlocoPor = async (bloco: string, coluna: ColunaPersonalizada) => {
-    if (!isAdmin || congelado) return;
-    const direcao = proximaDirecao(ordenacoes[bloco] ?? null, coluna.id);
-    setOrdenacoes((o) => ({ ...o, [bloco]: { colunaId: coluna.id, direcao } }));
+    if (!podeOrdenar) return;
+    const nova: OrdenacaoDoBloco = {
+      colunaId: coluna.id,
+      direcao: proximaDirecao(ordenacaoDoBloco(bloco), coluna.id),
+    };
     const linhas = (grouped[bloco] ?? []) as unknown as AcaoOrdenavel[];
-    await aplicarOrdemDasAcoes(bloco, ordenarPorColuna(linhas, coluna, direcao).map((a) => a.id));
+    await aplicarOrdemDasAcoes(
+      bloco,
+      ordenarPorColuna(linhas, coluna, nova.direcao).map((a) => a.id),
+      nova,
+    );
+  };
+
+  /** O "Ordenar" do celular escolhe a coluna pelo id; o resto é o mesmo clique do cabeçalho. */
+  const ordenarBlocoPeloId = (bloco: string, colunaId: string) => {
+    const coluna = colunasDoBloco(bloco).find((c) => c.id === colunaId);
+    if (coluna) ordenarBlocoPor(bloco, coluna);
+  };
+
+  /**
+   * Ocultas: ordem só de TELA, por bloco. Elas saíram da fila de trabalho, a
+   * posição delas não decide nada, então nada se grava e nenhuma etapa é
+   * marcada por isso.
+   */
+  const ordenarOcultas = (bloco: string, campo: string) =>
+    setOrdemOcultas((o) => ({ ...o, [bloco]: alternarOrdem(o[bloco] ?? OCULTAS_SEM_ORDEM, campo) }));
+
+  const linhasOcultas = (bloco: string, rows: DbAction[]): DbAction[] => {
+    const ordem = ordemOcultas[bloco];
+    const coluna = ordem ? colunasDoBloco(bloco).find((c) => c.id === ordem.campo) : undefined;
+    if (!ordem || !coluna) return rows;
+    return ordenarPorColuna(
+      rows as unknown as AcaoOrdenavel[], coluna, ordem.asc ? 'asc' : 'desc',
+    ) as unknown as DbAction[];
   };
 
   const atrasada = (a: DbAction) => acaoAtrasada(a.status, a.delivery_date, today);
@@ -931,6 +1500,14 @@ export default function EventoDetalhePage() {
     }
   };
 
+  // Ao lado da lixeira, na tabela e no cartão do celular. Linha sem texto não
+  // tem o que duplicar. Fica desligado em todas enquanto uma cópia grava (ver
+  // handleDuplicar).
+  const botaoDuplicar = (acao: DbAction) =>
+    podeCriarAcao && podeDuplicar(acao.what_to_do) ? (
+      <BotaoDuplicarAcao pequeno disabled={duplicando !== null} onClick={() => handleDuplicar(acao)} />
+    ) : null;
+
   const renderActionRow = (acao: DbAction, isHidden: boolean) => (
     <tr
       key={acao.id}
@@ -991,6 +1568,7 @@ export default function EventoDetalhePage() {
               />
             </PopoverContent>
           </Popover>
+          {botaoDuplicar(acao)}
           {podeExcluirAcao(acao, isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
@@ -1047,6 +1625,7 @@ export default function EventoDetalhePage() {
               />
             </PopoverContent>
           </Popover>
+          {botaoDuplicar(acao)}
           {podeExcluirAcao(acao, isAdmin) && !congelado && (
             <button
               onClick={() => setDeleteTarget(acao.id)}
@@ -1114,13 +1693,42 @@ export default function EventoDetalhePage() {
     </h3>
   );
 
-  const controlesDoBloco = (prog: string, rows: DbAction[]) => (
+  const controlesDoBloco = (prog: string, rows: DbAction[], celular = false) => (
     <div className="flex items-center gap-2">
+      {/* Etapa com ordem própria neste calendário: ela não acompanha mais a
+          ordem do admin, e é daqui que se volta a ela. Só para quem pode
+          ordenar (o banco recusaria os outros). */}
+      {podeOrdenar && marcas.has(prog) && (
+        <span className="inline-flex items-center gap-0.5">
+          <button
+            type="button"
+            onClick={() => voltarOrdemDoAdmin(prog)}
+            disabled={voltandoEm === prog}
+            title="Voltar à ordem do admin"
+            aria-label="Voltar à ordem do admin"
+            className="p-1 text-muted-foreground/70 transition-colors hover:text-foreground disabled:opacity-40"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+          </button>
+          <InfoDica compacto rotulo="Sobre a ordem desta etapa">
+            Esta etapa foi ordenada neste calendário e não acompanha mais a ordem do admin.
+          </InfoDica>
+        </span>
+      )}
+      {/* No celular não há cabeçalho para clicar: o "Ordenar" faz o papel dele,
+          com as mesmas colunas e a mesma gravação. */}
+      {celular && podeOrdenar && rows.length > 1 && (
+        <OrdenarPorMenu
+          colunas={colunasDoBloco(prog).map((c) => ({ id: c.id, label: c.label }))}
+          ordenacao={ordenacaoDoBloco(prog)}
+          onOrdenar={(colunaId) => ordenarBlocoPeloId(prog, colunaId)}
+        />
+      )}
       {/* Ordenar pelo ícone é a porta que funciona no celular (arrastar não
           existe no toque) e para quem prefere escolher a posição a mirar. Só
           aparece se houver o que mover: no checklist do buffet sem ação
           própria, é tudo do método. */}
-      {!congelado && rows.length > 1 && rows.some(podeMover) && (
+      {rows.length > 1 && rows.some(podeMover) && (
         <button
           onClick={() => setOrdenarAcoesDe(prog)}
           title="Ordenar as ações deste bloco"
@@ -1458,10 +2066,13 @@ export default function EventoDetalhePage() {
                           arrastar={arrastarColuna}
                           // Clicar no cabeçalho arruma ESTE bloco por esta
                           // coluna — cada bloco tem o seu critério, e o do
-                          // vizinho não muda junto.
-                          onOrdenar={isAdmin && !congelado ? () => ordenarBlocoPor(prog, c) : undefined}
-                          ordenacao={ordenacoes[prog]?.colunaId === c.id ? ordenacoes[prog].direcao : null}
+                          // vizinho não muda junto. Arrastar a coluna continua
+                          // só do admin (`arrastarColuna.ativo`).
+                          onOrdenar={podeOrdenar ? () => ordenarBlocoPor(prog, c) : undefined}
+                          ordenacao={ordenacaoDoBloco(prog)?.colunaId === c.id ? ordenacaoDoBloco(prog)!.direcao : null}
                           className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
+                          // Lixeira: só o admin, só nas colunas que ele criou.
+                          onExcluir={isAdmin && !c.sistema ? () => setColunaAExcluir(c) : undefined}
                         >
                           {c.label}
                         </ThArrastavel>
@@ -1487,7 +2098,7 @@ export default function EventoDetalhePage() {
               >
                 <div className="bg-muted/50 px-4 py-3 border-b border-border flex items-center justify-between">
                   {tituloDoBloco(prog)}
-                  {controlesDoBloco(prog, rows)}
+                  {controlesDoBloco(prog, rows, true)}
                 </div>
                 <div className="divide-y divide-border/50">
                   {rows.map((acao) => renderMobileAction(acao, false))}
@@ -1520,20 +2131,23 @@ export default function EventoDetalhePage() {
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                          {/* Ocultas: cabeçalho só informativo, sem arrastar. */}
+                          {/* Ocultas: o cabeçalho ordena só a TELA (para achar
+                              uma ação), sem arrastar e sem gravar. */}
                           {colunasDoBloco(prog).map((c) => (
-                            <th
+                            <ThOrd
                               key={c.id}
-                              className={`px-4 py-2.5 ${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
-                            >
-                              {c.label}
-                            </th>
+                              campo={c.id}
+                              label={c.label}
+                              ordem={ordemOcultas[prog] ?? OCULTAS_SEM_ORDEM}
+                              onOrdenar={(campo) => ordenarOcultas(prog, campo)}
+                              cls={`${c.chave === 'dias' ? 'text-center w-28' : 'text-left'} ${larguraDaColuna(c)}`}
+                            />
                           ))}
                           <th className="px-4 py-2.5 w-24">Visível</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map((acao) => renderActionRow(acao, true))}
+                        {linhasOcultas(prog, rows).map((acao) => renderActionRow(acao, true))}
                       </tbody>
                     </table>
                   </div>
@@ -1544,11 +2158,20 @@ export default function EventoDetalhePage() {
               <div className="md:hidden space-y-4">
                 {Object.entries(hiddenGrouped).map(([prog, rows]) => (
                   <div key={prog} className="glass rounded-2xl overflow-hidden opacity-60 hover:opacity-100 transition-opacity">
-                    <div className="bg-muted/50 px-4 py-3 border-b border-border">
+                    {/* No celular não há cabeçalho: o mesmo "Ordenar" das
+                        ativas, que aqui também só ordena a tela. */}
+                    <div className="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2 border-b border-border">
                       <h3 className="font-bold text-foreground text-sm">{prog}</h3>
+                      <OrdenarPorMenu
+                        colunas={colunasDoBloco(prog).map((c) => ({ id: c.id, label: c.label }))}
+                        ordenacao={ordemOcultas[prog]?.campo
+                          ? { colunaId: ordemOcultas[prog].campo, direcao: ordemOcultas[prog].asc ? 'asc' : 'desc' }
+                          : null}
+                        onOrdenar={(campo) => ordenarOcultas(prog, campo)}
+                      />
                     </div>
                     <div className="divide-y divide-border/50">
-                      {rows.map((acao) => renderMobileAction(acao, true))}
+                      {linhasOcultas(prog, rows).map((acao) => renderMobileAction(acao, true))}
                     </div>
                   </div>
                 ))}
@@ -1562,6 +2185,18 @@ export default function EventoDetalhePage() {
         aberto={colunasAbertas}
         onFechar={() => setColunasAbertas(false)}
         escopoPadrao="campanha"
+        // Só as colunas que valem neste evento, pelo mesmo critério das tabelas
+        // (colunasDoBloco): não as dos outros pacotes e eventos.
+        noEvento={{
+          escopo: 'campanha',
+          nome: evento.name,
+          contexto: {
+            sugestaoId: evento.suggested_event_id ?? null,
+            categoria: evento.event_category ?? null,
+            subcategoria: evento.event_subcategory ?? null,
+            eventoId: evento.id,
+          },
+        }}
       />
 
       {/* Segundo diálogo, em "modo evento": a coluna nasce presa a ESTE evento
@@ -1584,7 +2219,11 @@ export default function EventoDetalhePage() {
         aberto={ordenarBlocosAberto}
         onFechar={() => setOrdenarBlocosAberto(false)}
         titulo="Ordem dos blocos"
-        dica="Decide em que posição cada etapa aparece no evento. A ordem vale para o mesmo evento no calendário de todos os buffets."
+        // Mesmo cuidado da dica das ações: quem publica é o calendário do
+        // admin, não o papel de admin (atendendo um buffet, vale só para ele).
+        dica={publicando
+          ? 'Decide em que posição cada etapa aparece no evento. A ordem vale para o mesmo evento no calendário de todos os buffets.'
+          : 'Decide em que posição cada etapa aparece no evento. Vale só para este buffet.'}
         itens={Object.entries(grouped).map(([prog, rows]) => ({
           id: prog,
           rotulo: prog,
@@ -1597,9 +2236,14 @@ export default function EventoDetalhePage() {
         aberto={!!ordenarAcoesDe}
         onFechar={() => setOrdenarAcoesDe(null)}
         titulo={`Ordem das ações · ${ordenarAcoesDe ?? ''}`}
-        dica={isAdmin
-          ? 'Decide em que posição cada ação aparece neste bloco. A ordem vale para o mesmo evento no calendário de todos os buffets.'
-          : 'Você reposiciona as ações que criou — inclusive entre as ações do método, que ficam travadas aqui.'}
+        // `publicando`, e não `isAdmin`: o admin atendendo um buffet ordena só
+        // aquele calendário (e marca a etapa). Dizer a ele que a ordem desce
+        // para todos era prometer o que o banco não faz.
+        dica={publicando
+          ? 'Decide em que posição cada ação aparece neste bloco. A ordem desce para o mesmo evento no calendário dos buffets que não ordenaram esta etapa.'
+          : isAdmin
+            ? 'Decide em que posição cada ação aparece neste bloco. Vale só para este buffet e a etapa deixa de acompanhar a ordem do admin.'
+            : 'Você reposiciona as ações que criou, inclusive entre as ações do método, que ficam travadas aqui. Ao salvar, a etapa deixa de acompanhar a ordem do admin.'}
         itens={(ordenarAcoesDe ? grouped[ordenarAcoesDe] ?? [] : []).map((a) => ({
           id: a.id,
           rotulo: a.what_to_do,
@@ -1607,7 +2251,9 @@ export default function EventoDetalhePage() {
             ? `Entrega ${format(parseISO(a.delivery_date), 'dd/MM/yyyy')}`
             : 'Sem data de entrega',
           fixo: !podeMover(a),
-          motivoFixo: 'Ação do método: só o administrador reposiciona',
+          // Uma a uma ela não se move aqui; ordenar a etapa por uma coluna
+          // (cabeçalho ou "Ordenar" no celular) leva ela junto.
+          motivoFixo: 'Ação do método: para mudar a posição dela, ordene a etapa por uma coluna',
         }))}
         onSalvar={(ids) => aplicarOrdemDasAcoes(ordenarAcoesDe!, ids)}
       />
@@ -1624,6 +2270,8 @@ export default function EventoDetalhePage() {
           onAdicionar={(dados) => handleAddAcao(novaAcaoEm, dados)}
         />
       )}
+
+      <ExcluirColunaDialog coluna={colunaAExcluir} onFechar={() => setColunaAExcluir(null)} />
 
       <ConfirmDialog
         open={!!deleteTarget}

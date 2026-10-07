@@ -33,6 +33,8 @@ import FiltroDropdown, { type OpcaoFiltro } from '@/components/FiltroDropdown';
 import FiltroPeriodo, { type Periodo } from '@/components/FiltroPeriodo';
 import CampoBusca from '@/components/CampoBusca';
 import InfoDica from '@/components/InfoDica';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import CompromissoForm from '@/components/crm/CompromissoForm';
 import BaixaRapida from '@/components/crm/BaixaRapida';
@@ -48,6 +50,7 @@ import {
 import { useEscopo } from '@/contexts/CrmEscopoContext';
 import { useSetCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import { mudarStatusCompromisso, salvarCompromisso } from '@/lib/crm-store';
 import {
   MEIOS_COMPROMISSO, STATUS_COMPROMISSO, TIPOS_COMPROMISSO,
@@ -1296,6 +1299,38 @@ function VisaoPedidos({
 
 // ── Lista ─────────────────────────────────────────────────────────────────
 
+type CampoDaLista = 'buffet' | 'quando' | 'tipo' | 'comQuem' | 'negocio' | 'responsavel' | 'status';
+
+// A ordem da Lista mora no banco (crm.agenda-lista): a do usuário, senão a que
+// o admin escolheu para todos, senão esta, a de antes (o banco já manda os
+// compromissos pela hora).
+const ORDEM_DA_LISTA: Ordem<CampoDaLista> = { campo: 'quando', asc: true };
+
+/** As colunas da Lista, na ordem da tabela; o menu do celular oferece as mesmas. */
+const COLUNAS_DA_LISTA: { id: CampoDaLista; label: string }[] = [
+  { id: 'buffet', label: 'Buffet' },
+  { id: 'quando', label: 'Quando' },
+  { id: 'tipo', label: 'Tipo' },
+  { id: 'comQuem', label: 'Com quem' },
+  { id: 'negocio', label: 'Negócio' },
+  { id: 'responsavel', label: 'Responsável' },
+  { id: 'status', label: 'Status' },
+];
+const CAMPOS_DA_LISTA = COLUNAS_DA_LISTA.map((c) => c.id);
+// Quem não vê a coluna "Buffet" não pode ficar preso à ordem do admin por ela.
+const CAMPOS_SEM_BUFFET = CAMPOS_DA_LISTA.filter((c) => c !== 'buffet');
+
+// O que o PRÓXIMO clique faz, para o título da coluna.
+const DICAS_DA_LISTA: Record<CampoDaLista, [string, string]> = {
+  buffet: ['A → Z', 'Z → A'],
+  quando: ['mais cedo primeiro', 'mais tarde primeiro'],
+  tipo: ['A → Z', 'Z → A'],
+  comQuem: ['A → Z', 'Z → A'],
+  negocio: ['A → Z', 'Z → A'],
+  responsavel: ['A → Z', 'Z → A'],
+  status: ['do solicitado ao cancelado', 'do cancelado ao solicitado'],
+};
+
 function VisaoLista({
   periodo, status, tipos, meios, busca, filtro, eu, semLogin, hoje, nomeDoUsuario, buffet, onAbrir,
 }: {
@@ -1332,8 +1367,12 @@ function VisaoLista({
   ])), [degustacoes]);
   const textoDoTipo = (c: Compromisso) => (ehDaColetiva(c) ? tipoDaColetiva.get(c.degustacao_id as string) : undefined);
 
-  const lista = useMemo(
-    () => (data ?? []).filter((c) =>
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoDaLista>(
+    'crm.agenda-lista', ORDEM_DA_LISTA, { validas: buffet ? CAMPOS_DA_LISTA : CAMPOS_SEM_BUFFET },
+  );
+
+  const lista = useMemo(() => {
+    const filtrados = (data ?? []).filter((c) =>
       passaNoFiltro(c, filtro, eu, semLogin)
       && (!status.length || status.includes(c.status))
       && (!tipos.length || tipos.includes(c.tipo))
@@ -1341,9 +1380,25 @@ function VisaoLista({
       && combinaAlgum(
         [comQuem(c), c.lead?.titulo, c.motivo, c.local, nomeDoUsuario(c.responsavel_usuario_id), nomeDoTipo(c)],
         busca,
-      )),
-    [data, filtro, eu, semLogin, status, tipos, meios, busca, nomeDoUsuario],
-  );
+      ));
+
+    // Vazio vai para o fim nos dois sentidos (compararPor): por isso "Sem
+    // cliente", "Sem negócio" e "Sem responsável" entram aqui como nulo, e não
+    // pelo texto que a tela mostra. O status segue o ciclo do compromisso.
+    const valor: Record<CampoDaLista, (c: Compromisso) => string | number | null> = {
+      buffet: (c) => buffet?.(c.empresa_id) || null,
+      quando: (c) => Date.parse(c.inicio),
+      tipo: (c) => (ehDaColetiva(c) ? tipoDaColetiva.get(c.degustacao_id as string) : undefined) ?? (nomeDoTipo(c) || null),
+      comQuem: (c) => comQuem(c) || c.motivo || null,
+      negocio: (c) => c.lead?.titulo || null,
+      responsavel: (c) => nomeDoUsuario(c.responsavel_usuario_id) || null,
+      status: (c) => STATUS_COMPROMISSO.findIndex((s) => s.value === c.status),
+    };
+    // Empate (mesmo tipo, mesmo responsável...): pela hora, que é a pergunta da agenda.
+    const principal = compararPor(valor[ordem.campo], ordem.asc);
+    const pelaHora = compararPor<Compromisso>((c) => Date.parse(c.inicio), true);
+    return filtrados.sort((a, b) => principal(a, b) || pelaHora(a, b));
+  }, [data, filtro, eu, semLogin, status, tipos, meios, busca, nomeDoUsuario, buffet, ordem.campo, ordem.asc, tipoDaColetiva]);
 
   if (error) return <Erro mensagem={(error as Error).message} />;
   if (isLoading && !data) return <Carregando />;
@@ -1360,6 +1415,9 @@ function VisaoLista({
     );
   }
 
+  const ordProps = { ordem, dicas: DICAS_DA_LISTA, onOrdenar: ordenar };
+  const colunas = buffet ? COLUNAS_DA_LISTA : COLUNAS_DA_LISTA.filter((c) => c.id !== 'buffet');
+
   return (
     <>
       {/* Computador: tabela, numa faixa que rola por conta própria se faltar largura. */}
@@ -1367,13 +1425,15 @@ function VisaoLista({
         <table className="w-full min-w-[760px] text-[13.5px]">
           <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              {buffet && <th className="px-4 py-2.5 font-medium">Buffet</th>}
-              <th className="px-4 py-2.5 font-medium">Quando</th>
-              <th className="px-4 py-2.5 font-medium">Tipo</th>
-              <th className="px-4 py-2.5 font-medium">Com quem</th>
-              <th className="px-4 py-2.5 font-medium">Negócio</th>
-              <th className="px-4 py-2.5 font-medium">Responsável</th>
-              <th className="px-4 py-2.5 font-medium">Status</th>
+              {colunas.map((c) => <ThOrd key={c.id} campo={c.id} label={c.label} {...ordProps} />)}
+              {/* O "Voltar à ordem padrão" ganha uma coluna só enquanto houver o que voltar. */}
+              {personalizada && (
+                <th className="w-10 px-1 py-2.5">
+                  <div className="flex justify-end">
+                    <BotaoOrdemPadrao visivel onClick={voltarAoPadrao} className="-my-1.5" />
+                  </div>
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -1409,10 +1469,22 @@ function VisaoLista({
                   {soParticipa(c, eu) && <SeloParticipante className="ml-1.5" />}
                 </td>
                 <td className="px-4 py-2.5"><SeloStatus s={c.status} /></td>
+                {personalizada && <td aria-hidden />}
               </tr>
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Celular: os cartões não têm cabeçalho para clicar; o "Ordenar" faz
+          o papel dele, com as mesmas colunas e a mesma ordem guardada. */}
+      <div className="-mb-1 flex items-center justify-end gap-0.5 md:hidden">
+        <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-8 w-8" />
+        <OrdenarPorMenu
+          colunas={colunas}
+          ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+          onOrdenar={(id) => ordenar(id as CampoDaLista)}
+        />
       </div>
 
       {/* Celular: cartões, um alvo de toque inteiro por compromisso. */}

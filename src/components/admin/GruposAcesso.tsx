@@ -16,12 +16,42 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
 import UsuariosDoGrupoDialog from '@/components/admin/UsuariosDoGrupoDialog';
 import InfoDica from '@/components/InfoDica';
+import ThOrd, { compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import { ShieldCheck, Plus, Pencil, Trash2, Users, Lock, ChevronRight } from 'lucide-react';
+
+/*
+  A ORDEM DA TABELA fica guardada (06/10/2026, "admin.grupos"). De partida, a
+  ordem de cadastro (sort_order), que é a que a tela sempre teve: os grupos
+  fixos e depois os criados, um atrás do outro.
+
+  A ordem de cadastro não tem coluna, então ela mora no menu "Ordenar" junto
+  das outras: sem ele, o primeiro clique num cabeçalho a fazia sumir de vez.
+  Tela só do admin: o clique grava o padrão e não existe "a minha" para
+  apagar, por isso não há o "Voltar à ordem padrão".
+*/
+type ColunaGrupos = 'ordem' | 'nome' | 'funcionalidades' | 'usuarios';
+const ORDEM_DOS_GRUPOS: Ordem<ColunaGrupos> = { campo: 'ordem', asc: true };
+const COLUNAS_DOS_GRUPOS: Array<{ id: ColunaGrupos; label: string }> = [
+  { id: 'nome', label: 'Grupo' },
+  { id: 'funcionalidades', label: 'Funcionalidades' },
+  { id: 'usuarios', label: 'Usuários' },
+  { id: 'ordem', label: 'Ordem de cadastro' },
+];
+const DICAS_DOS_GRUPOS: Partial<Record<ColunaGrupos, [string, string]>> = {
+  nome: ['A → Z', 'Z → A'],
+  funcionalidades: ['Menos funcionalidades primeiro', 'Mais funcionalidades primeiro'],
+  usuarios: ['Menos usuários primeiro', 'Mais usuários primeiro'],
+};
 
 export default function GruposAcesso() {
   const qc = useQueryClient();
   const { data: grupos = [], isLoading } = useQuery({ queryKey: ['access-groups'], queryFn: listarGrupos });
   const { data: vinculos = {} } = useQuery({ queryKey: ['user-access-groups'], queryFn: getVinculosDosUsuarios });
+  const { ordem, ordenar } = useOrdemTabela<ColunaGrupos>(
+    'admin.grupos', ORDEM_DOS_GRUPOS, { validas: COLUNAS_DOS_GRUPOS.map((c) => c.id) },
+  );
 
   const [dialogAberto, setDialogAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<GrupoAcesso | null>(null);
@@ -69,6 +99,19 @@ export default function GruposAcesso() {
     });
     return mapa;
   }, [vinculos]);
+
+  // Viva: ligar uma chave ou ganhar um usuário reordena na hora quem está
+  // ordenado por essas colunas.
+  const gruposEmOrdem = useMemo(() => {
+    const valor: Record<ColunaGrupos, (g: GrupoAcesso) => string | number> = {
+      ordem: (g) => g.sort_order,
+      nome: (g) => g.name,
+      funcionalidades: (g) => FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key)).length,
+      usuarios: (g) => usoPorGrupo[g.id] ?? 0,
+    };
+    return [...grupos].sort(compararPor(valor[ordem.campo], ordem.asc));
+  }, [grupos, usoPorGrupo, ordem]);
+  const ordProps = { ordem, dicas: DICAS_DOS_GRUPOS, onOrdenar: ordenar };
 
   const abrirNovo = () => { setEmEdicao(null); setDialogAberto(true); };
   const abrirEdicao = (g: GrupoAcesso) => { setEmEdicao(g); setDialogAberto(true); };
@@ -127,14 +170,25 @@ export default function GruposAcesso() {
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border bg-muted/50 text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <th className="px-4 py-2.5">Grupo</th>
-              <th className="hidden px-4 py-2.5 sm:table-cell">Funcionalidades</th>
-              <th className="hidden whitespace-nowrap px-4 py-2.5 text-center md:table-cell">Usuários</th>
-              <th className="px-4 py-2.5 text-right">Ações</th>
+              <ThOrd campo="nome" label="Grupo" {...ordProps} />
+              <ThOrd campo="funcionalidades" label="Funcionalidades" cls="hidden sm:table-cell" {...ordProps} />
+              <ThOrd campo="usuarios" label="Usuários" cls="hidden whitespace-nowrap text-center md:table-cell" {...ordProps} />
+              <th className="px-4 py-2.5 text-right">
+                {/* `-my-1.5`: o ícone do menu é maior que o rótulo e, sem
+                    isso, engordava a linha do cabeçalho inteira. */}
+                <span className="-my-1.5 inline-flex items-center justify-end gap-0.5">
+                  <OrdenarPorMenu
+                    colunas={COLUNAS_DOS_GRUPOS}
+                    ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                    onOrdenar={(c) => ordenar(c as ColunaGrupos)}
+                  />
+                  Ações
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {grupos.map((g) => {
+            {gruposEmOrdem.map((g) => {
               const liberadas = FUNCIONALIDADES_VISIVEIS.filter((f) => g.features.includes(f.key));
               const estaAberto = aberto === g.id;
               return (

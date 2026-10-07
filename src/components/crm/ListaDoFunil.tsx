@@ -6,9 +6,14 @@
 // por vez (etapasVizinhas): o menu só oferece a etapa seguinte, a anterior e o
 // Perdido. A troca passa pelas mesmas conferências do arrasto (ficha de "Novo
 // lead", visita marcada, motivo da perda): quem decide é o `onMudarEtapa`.
-import { useMemo, useState } from 'react';
+//
+// A ordem escolhida mora no banco (crm.funil-lista, useOrdemTabela): a do
+// usuário, senão a que o admin escolheu para todos, senão a do funil.
+import { useMemo } from 'react';
 import { CalendarClock, ChevronDown, Clock } from 'lucide-react';
-import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -19,13 +24,25 @@ import { cn } from '@/lib/utils';
 
 type Campo = 'negocio' | 'etapa' | 'data' | 'valor' | 'agenda';
 
+/** A ordem de antes: a do funil, do começo para o fim. */
+const ORDEM_DO_SISTEMA: Ordem<Campo> = { campo: 'etapa', asc: true };
+const COLUNAS: readonly Campo[] = ['negocio', 'etapa', 'data', 'valor', 'agenda'];
+/** O "Ordenar" do celular oferece as mesmas colunas do cabeçalho. */
+const COLUNAS_DO_MENU: { id: Campo; label: string }[] = [
+  { id: 'negocio', label: 'Negócio' },
+  { id: 'etapa', label: 'Etapa' },
+  { id: 'data', label: 'Evento' },
+  { id: 'valor', label: 'Valor' },
+  { id: 'agenda', label: 'Agenda' },
+];
+
 // O que o PRÓXIMO clique faz, para o título da coluna.
 const DICAS: Record<Campo, [string, string]> = {
   negocio: ['A → Z', 'Z → A'],
-  etapa: ['Do início do funil para o fim', 'Do fim do funil para o início'],
-  data: ['Evento mais próximo primeiro', 'Evento mais distante primeiro'],
-  valor: ['Menor valor primeiro', 'Maior valor primeiro'],
-  agenda: ['Próximo compromisso mais cedo primeiro', 'Mais tarde primeiro'],
+  etapa: ['do início do funil para o fim', 'do fim do funil para o início'],
+  data: ['evento mais próximo primeiro', 'evento mais distante primeiro'],
+  valor: ['menor valor primeiro', 'maior valor primeiro'],
+  agenda: ['próximo compromisso mais cedo primeiro', 'mais tarde primeiro'],
 };
 
 const ORDEM_DA_ETAPA = new Map(ETAPAS_FUNIL.map((e, i) => [e.value, i]));
@@ -54,7 +71,9 @@ export default function ListaDoFunil({
   onAbrir: (lead: Lead) => void;
   onMudarEtapa: (lead: Lead, etapa: EtapaFunil) => void;
 }) {
-  const [ordem, setOrdem] = useState<Ordem<Campo>>({ campo: 'etapa', asc: true });
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<Campo>(
+    'crm.funil-lista', ORDEM_DO_SISTEMA, { validas: COLUNAS },
+  );
 
   const linhas = useMemo(() => {
     const valor: Record<Campo, (l: Lead) => string | number | null> = {
@@ -68,13 +87,9 @@ export default function ListaDoFunil({
     const porData = compararPor<Lead>((l) => l.data_desejada ?? null, true);
     const principal = compararPor(valor[ordem.campo], ordem.asc);
     return [...leads].sort((a, b) => principal(a, b) || porData(a, b));
-  }, [leads, proximos, ordem]);
+  }, [leads, proximos, ordem.campo, ordem.asc]);
 
-  const ordProps = {
-    ordem,
-    dicas: DICAS,
-    onOrdenar: (campo: Campo) => setOrdem((o) => alternarOrdem(o, campo)),
-  };
+  const ordProps = { ordem, dicas: DICAS, onOrdenar: ordenar };
 
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-background">
@@ -86,6 +101,24 @@ export default function ListaDoFunil({
             <ThOrd campo="data" label="Evento" cls="!px-3 !py-2 hidden w-[128px] md:table-cell" {...ordProps} />
             <ThOrd campo="valor" label="Valor" cls="!px-3 !py-2 hidden w-[128px] text-right md:table-cell" {...ordProps} />
             <ThOrd campo="agenda" label="Agenda" cls="!px-3 !py-2 hidden w-[250px] xl:table-cell" {...ordProps} />
+            {/* A coluna da ponta. Na tela larga ela só existe enquanto houver
+                o "Voltar à ordem padrão". Enquanto falta coluna na tela (no
+                celular só o negócio; até o `xl`, sem a agenda), ela traz
+                também o "Ordenar": sem ele não daria para ver nem escolher a
+                ordem por uma coluna escondida (a do admin pode ser a etapa ou
+                a agenda). */}
+            <th className={cn('px-1 py-2', personalizada ? 'w-[4.5rem] xl:w-10' : 'w-10 xl:hidden')}>
+              <div className="flex items-center justify-end gap-0.5">
+                <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1.5" />
+                <div className="-my-1.5 xl:hidden">
+                  <OrdenarPorMenu
+                    colunas={COLUNAS_DO_MENU}
+                    ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                    onOrdenar={(id) => ordenar(id as Campo)}
+                  />
+                </div>
+              </div>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -98,6 +131,7 @@ export default function ListaDoFunil({
               diasAlerta={diasAlerta}
               podeEditar={podeEditar}
               voltaDaPerda={voltas?.get(l.id)}
+              colunaDaPonta={personalizada}
               onAbrir={() => onAbrir(l)}
               onMudarEtapa={(e) => onMudarEtapa(l, e)}
             />
@@ -109,7 +143,7 @@ export default function ListaDoFunil({
 }
 
 function LinhaDoNegocio({
-  lead, proximo, buffet, diasAlerta, podeEditar, voltaDaPerda, onAbrir, onMudarEtapa,
+  lead, proximo, buffet, diasAlerta, podeEditar, voltaDaPerda, colunaDaPonta = false, onAbrir, onMudarEtapa,
 }: {
   lead: Lead;
   proximo: ProximoDaLista | null | undefined;
@@ -117,6 +151,11 @@ function LinhaDoNegocio({
   diasAlerta: number;
   podeEditar: boolean;
   voltaDaPerda?: EtapaFunil;
+  /**
+   * A célula vazia embaixo da coluna da ponta. Abaixo do `xl` ela sempre
+   * existe (o "Ordenar" mora ali); acima, só com o "Voltar à ordem padrão".
+   */
+  colunaDaPonta?: boolean;
   onAbrir: () => void;
   onMudarEtapa: (etapa: EtapaFunil) => void;
 }) {
@@ -169,6 +208,7 @@ function LinhaDoNegocio({
         {lead.valor_estimado != null ? formatBRL(lead.valor_estimado) : ''}
       </td>
       <td className="hidden px-3 py-2 text-[12.5px] xl:table-cell">{agenda}</td>
+      <td aria-hidden className={colunaDaPonta ? undefined : 'xl:hidden'} />
     </tr>
   );
 }

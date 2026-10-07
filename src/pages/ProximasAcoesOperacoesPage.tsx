@@ -4,6 +4,16 @@
 // e calendário), mesmos filtros (período, responsável, busca, "minhas ações"
 // para membro) e as mesmas preferências lembradas entre sessões. O que muda é a
 // origem: aqui as ações pertencem a operações, e a cor vem do TIPO do evento.
+//
+// A ORDEM DA FILA (pedido do dono, 06/10/2026: "essas regras devem ter em
+// todos os lugares que têm ações, em operações também"). Os cartões não têm
+// cabeçalho para clicar, então o "Ordenar" mora na barra, junto dos botões de
+// visão, e vale para a lista e para o quadro: dentro de cada seção ou coluna
+// de status, manda a ordem escolhida. O calendário não muda (lá a ordem é o
+// dia). A escolha mora no banco (acoes.proximas-operacoes, useOrdemTabela):
+// o admin do Regra 3 grava o padrão de todos; os demais gravam a própria, que
+// ganha o "Voltar à ordem padrão". Sem escolha de ninguém, a de sempre: a
+// entrega mais antiga primeiro.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -37,9 +47,31 @@ import { combinaAlgum } from '@/lib/texto';
 import { useArrastarToque } from '@/hooks/use-arrastar-toque';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 type ViewMode = 'kanban' | 'list' | 'calendar';
 const KANBAN_COLS = COLUNAS_DO_QUADRO;
+
+// Pelo que a fila se ordena: o que o cartão mostra. Mesmos nomes e mesma
+// sequência do menu da tela gêmea (Ações de vendas > Próximas ações), com
+// "Operação" no lugar de "Evento" e o tipo logo depois, que o cartão daqui
+// mostra em selo. Quem usa as duas telas acha cada opção no mesmo lugar.
+// O status fica de fora porque as duas visões já agrupam por ele (seção da
+// lista, coluna do quadro): ordenar por status não mudaria nada na tela.
+type CampoDaFila = 'entrega' | 'acao' | 'operacao' | 'tipo' | 'etapa' | 'responsavel';
+const CAMPOS_DA_FILA: Array<{ id: CampoDaFila; label: string }> = [
+  { id: 'entrega', label: 'Data de entrega' },
+  { id: 'acao', label: 'Ação' },
+  { id: 'operacao', label: 'Operação' },
+  { id: 'tipo', label: 'Tipo' },
+  { id: 'etapa', label: 'Etapa' },
+  { id: 'responsavel', label: 'Responsável' },
+];
+const CAMPOS_VALIDOS = CAMPOS_DA_FILA.map((c) => c.id);
+// A ordem de antes disto, que vale enquanto ninguém escolheu outra.
+const ORDEM_DO_SISTEMA: Ordem<CampoDaFila> = { campo: 'entrega', asc: true };
 
 export default function ProximasAcoesOperacoesPage() {
   // Preferências lembradas entre sessões, em chaves próprias — a visão daqui
@@ -85,6 +117,11 @@ export default function ProximasAcoesOperacoesPage() {
   // Filtro por EVENTO (a operação). Lista vazia = todos. Guarda o id e não o
   // nome: dois casamentos "Silva" em datas diferentes são eventos diferentes.
   const [operacoesFiltro, setOperacoesFiltro] = useEstadoPersistente<string[]>('acoesOps.operacoes', []);
+  // A ordem da fila, guardada no banco: a minha, senão a do admin, senão a de
+  // sempre. Chave própria: a de Ações de vendas é outra tela, outra escolha.
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoDaFila>(
+    'acoes.proximas-operacoes', ORDEM_DO_SISTEMA, { validas: CAMPOS_VALIDOS },
+  );
 
   const { isAdmin } = useIsAdmin();
   const { isMember, isEditor, isTeamAdmin, name: myName } = useMembership();
@@ -254,6 +291,39 @@ export default function ProximasAcoesOperacoesPage() {
       .sort((x, y) => x.label.localeCompare(y.label, 'pt-BR'));
   }, [acoes, opPorId, operacoesFiltro]);
 
+  const comparar = useMemo(() => {
+    // A ORDEM ESCOLHIDA (ver o topo do arquivo). É viva: a lista se reordena
+    // quando os dados mudam. Vazio vai para o fim nas duas direções (regra do
+    // compararPor). Empate: a entrega mais antiga primeiro, que é a pergunta
+    // da fila ("o que vence antes?").
+    //
+    // Na coluna Operação o nome não basta: dois "Casamento Silva" em datas
+    // diferentes empatam, e o desempate pela entrega misturava as ações dos
+    // dois (o cartão só mostra o nome, então não havia como separar). Quem
+    // ordena por operação quer cada uma inteira, em bloco. Por isso, antes da
+    // entrega, desempata pela própria operação: a de data mais cedo primeiro,
+    // sem data no fim, e o id quando até a data coincide.
+    const valor: Record<CampoDaFila, (a: OperacaoAcao) => string | null> = {
+      operacao: (a) => opPorId[a.operacao_id]?.name || null,
+      tipo: (a) => rotuloDoTipo(opPorId[a.operacao_id]?.tipo_key) || null,
+      acao: (a) => a.what_to_do || null,
+      etapa: (a) => a.bloco || null,
+      entrega: (a) => a.delivery_date ?? null,
+      responsavel: (a) => a.responsible || null,
+    };
+    const principal = compararPor(valor[ordem.campo], ordem.asc);
+    const porOperacao: (a: OperacaoAcao, b: OperacaoAcao) => number = ordem.campo === 'operacao'
+      ? compararPor<OperacaoAcao>((a) => {
+          const o = opPorId[a.operacao_id];
+          return o ? `${o.event_date || '9999-12-31'}|${o.id}` : null;
+        }, true)
+      : () => 0;
+    const porEntrega = compararPor<OperacaoAcao>((a) => a.delivery_date ?? null, true);
+    return (a: OperacaoAcao, b: OperacaoAcao) => principal(a, b) || porOperacao(a, b) || porEntrega(a, b);
+    // `tipos` entra pelo rótulo do tipo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opPorId, tipos, ordem.campo, ordem.asc]);
+
   const relevantAcoes = useMemo(() => {
     const q = search.trim().toLowerCase();
     return acoes.filter((a) => {
@@ -268,9 +338,11 @@ export default function ProximasAcoesOperacoesPage() {
       // próximas ações do calendário.
       const atrasadoAberto = a.delivery_date! < todayStr && a.status !== 'Concluído';
       return dentro || (mostrarAtrasadas && atrasadoAberto);
-    }).sort((a, b) => (a.delivery_date ?? '').localeCompare(b.delivery_date ?? ''));
+    }).sort(comparar);
+    // O cargo faltava aqui e a fila só obedecia ao filtro de cargo quando
+    // outro filtro mudava.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, periodo, todayStr, opPorId, search, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, mostrarAtrasadas, operacoesFiltro]);
+  }, [acoes, periodo, todayStr, opPorId, search, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, mostrarAtrasadas, operacoesFiltro, cargoFiltro, cargoPorUsuario, comparar]);
 
   /** Quantas atrasadas em aberto o período está escondendo agora. */
   const atrasadasFora = useMemo(() => {
@@ -282,12 +354,14 @@ export default function ProximasAcoesOperacoesPage() {
       return a.delivery_date! < todayStr && a.status !== 'Concluído';
     }).length;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [acoes, periodo, todayStr, mostrarAtrasadas, opPorId, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, operacoesFiltro]);
+  }, [acoes, periodo, todayStr, mostrarAtrasadas, opPorId, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, operacoesFiltro, cargoFiltro, cargoPorUsuario]);
 
   // Calendário: só os filtros de escopo (o mês inteiro, sem período nem busca).
-  const calendarAcoes = useMemo(() => acoes.filter(noEscopo),
+  // A grade reparte por dia e por situação com sort estável, então a ordem
+  // escolhida vale dentro de cada situação do dia.
+  const calendarAcoes = useMemo(() => acoes.filter(noEscopo).sort(comparar),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [acoes, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, opPorId]);
+    [acoes, isMember, soMinhas, meuUsuario, responsavelFilter, tipoFiltro, opPorId, operacoesFiltro, cargoFiltro, cargoPorUsuario, comparar]);
 
   // A grade do calendário é a mesma das campanhas: traduz operação → evento.
   const paraCalendario = (lista: OperacaoAcao[]) =>
@@ -636,6 +710,24 @@ export default function ProximasAcoesOperacoesPage() {
               />
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
+              {/* ORDENAR, antes dos botões de visão: serve às três visões, no
+                  computador e no celular (os cartões não têm cabeçalho). No
+                  calendário vale dentro de cada situação do dia. O wrapper só
+                  iguala o botão à altura dos vizinhos (h-10). A barra é a
+                  mesma da tela gêmea (Ações de vendas > Próximas ações). */}
+                <>
+                  <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-10 w-10 rounded-lg" />
+                  <div className="flex [&>button]:h-10 [&>button]:w-10">
+                    <OrdenarPorMenu
+                      colunas={CAMPOS_DA_FILA}
+                      ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                      onOrdenar={(id) => ordenar(id as CampoDaFila)}
+                    />
+                  </div>
+                  {/* O traço separa "ordem" de "visão"; no celular a linha é
+                      curta e a busca precisa do espaço. */}
+                  <span aria-hidden className="mx-0.5 hidden h-6 w-px shrink-0 bg-border sm:block" />
+                </>
               {viewBtn('kanban', LayoutGrid, 'Kanban')}
               {viewBtn('list', List, 'Lista')}
               {viewBtn('calendar', CalendarDays, 'Calendário')}

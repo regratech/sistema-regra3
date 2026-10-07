@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
-import ThOrd, { alternarOrdem, compararPor, type Ordem } from '@/components/ThOrd';
+import ThOrd, { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getMyMembers, addMember, deleteMember, deleteMemberWithLogin,
@@ -36,6 +38,27 @@ const DICAS: Record<CampoOrdem, [string, string]> = {
   created_at: ['Mais antigo primeiro', 'Mais recente primeiro'],
 };
 
+/*
+  A ordem da tabela fica guardada (06/10/2026, "equipe.membros"): o admin
+  escolhe a de todas as equipes, e o dono que clica fica com a dele até
+  voltar à padrão. De partida, os mais recentes primeiro, como sempre foi.
+
+  "Data de cadastro" não tem coluna própria: ela entra só no menu "Ordenar".
+  Sem ele, a ordem de partida sumia de vez no primeiro clique do admin, que
+  não tem "voltar" (o padrão é dele). O menu também dá ao celular as colunas
+  que não cabem lá.
+*/
+const ORDEM_DA_EQUIPE: Ordem<CampoOrdem> = { campo: 'created_at', asc: false };
+const COLUNAS_DA_EQUIPE: Array<{ id: CampoOrdem; label: string }> = [
+  { id: 'name', label: 'Nome' },
+  { id: 'email', label: 'E-mail' },
+  { id: 'cargo', label: 'Cargo' },
+  { id: 'papel', label: 'Papel' },
+  { id: 'acesso', label: 'Acesso' },
+  { id: 'created_at', label: 'Data de cadastro' },
+];
+const CAMPOS_DA_EQUIPE = COLUNAS_DA_EQUIPE.map((c) => c.id);
+
 // PERMISSÃO (o que a pessoa pode mexer aqui dentro) em ordem de poder
 // crescente, para a coluna ordenar por hierarquia e não pelo alfabeto. Nada a
 // ver com o CARGO, que é o que ela faz no buffet (ver CargosDialog).
@@ -68,7 +91,9 @@ export default function TeamManager({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [saving, setSaving] = useState(false);
-  const [ordem, setOrdem] = useState<Ordem<CampoOrdem>>({ campo: 'created_at', asc: false });
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoOrdem>(
+    'equipe.membros', ORDEM_DA_EQUIPE, { validas: CAMPOS_DA_EQUIPE },
+  );
   const [deleteTarget, setDeleteTarget] = useState<DbMember | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<DbMember | null>(null);
 
@@ -145,11 +170,7 @@ export default function TeamManager({
     </span>
   );
 
-  const ordProps = {
-    ordem,
-    dicas: DICAS,
-    onOrdenar: (campo: CampoOrdem) => setOrdem((o) => alternarOrdem(o, campo)),
-  };
+  const ordProps = { ordem, dicas: DICAS, onOrdenar: ordenar };
 
   // Toda gravação da equipe (salvar, renomear, remover, dar e tirar acesso,
   // cargo e papel) avisa TODAS as telas que mostram a pessoa e não só esta
@@ -401,7 +422,19 @@ export default function TeamManager({
               <ThOrd campo="cargo" label="Cargo" cls="!px-3 !py-2 hidden lg:table-cell" {...ordProps} />
               <ThOrd campo="papel" label="Papel" cls="!px-3 !py-2 hidden sm:table-cell" {...ordProps} />
               <ThOrd campo="acesso" label="Acesso" cls="!px-3 !py-2 hidden sm:table-cell" {...ordProps} />
-              <th className="px-3 py-2 text-right">Ações</th>
+              <th className="px-3 py-2 text-right">
+                {/* `-my-1.5`: os dois ícones são maiores que o rótulo e, sem
+                    isso, engordavam a linha do cabeçalho inteira. */}
+                <span className="-my-1.5 inline-flex items-center justify-end gap-0.5">
+                  <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} />
+                  <OrdenarPorMenu
+                    colunas={COLUNAS_DA_EQUIPE}
+                    ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                    onOrdenar={(c) => ordenar(c as CampoOrdem)}
+                  />
+                  Ações
+                </span>
+              </th>
             </tr>
           </thead>
           <tbody>

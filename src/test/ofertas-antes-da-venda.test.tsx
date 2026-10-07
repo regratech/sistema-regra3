@@ -1,8 +1,8 @@
 // Ofertas antes da primeira venda: Configurações, Grupos de acesso, Ofertas.
 //
 // Pedido do dono em 05/10/2026: oferta nova do Guru e do Kirvano aparece na
-// lista ANTES da primeira venda, para ele marcar o grupo e o vencimento antes de
-// abrir as vendas. O que este teste guarda, do lado da tela:
+// lista ANTES da primeira venda, para ele marcar o grupo e o prazo antes de
+// abrir as vendas (desde 06/10/2026 o prazo é a validade em dias). O que este teste guarda, do lado da tela:
 //   1. o catálogo novo (vendas e cadastradas sem venda) vira a lista certa e o
 //      catálogo antigo, sem os campos novos, continua funcionando como antes;
 //   2. a oferta sem venda criada há até 30 dias (dia de Brasília) ganha o selo
@@ -10,9 +10,9 @@
 //      vendas" (o bump kirvano:50db6f54 tinha 2 compradores parados);
 //   3. o botão "Atualizar ofertas" chama a guru-ofertas, diz quantas novas e
 //      nunca quebra (função não publicada, rede, Guru recusando);
-//   4. o diálogo do Kirvano lê o link, grava a oferta e os order bumps com os
-//      argumentos exatos da RPC e não grava sem produto;
-//   5. só a oferta do Kirvano adicionada pelo link e sem venda pode sair.
+//   4. só a oferta do Kirvano adicionada pelo link e sem venda pode sair (o
+//      botão de adicionar pelo link saiu a pedido do dono em 07/10/2026; as
+//      que já entraram por ele continuam e podem ser removidas).
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -76,14 +76,14 @@ const VENDIDA = {
   oferta_id: 'a2b2cbfa-d8a0-481e-b122-642a20eb2f10', nome: 'Mesas & Receitas (teste)', produto_id: 'a29ce9f5',
   produto_nome: 'Mesas & Receitas', vendas: '1', ultima_venda: '2026-09-08T17:23:35+00:00', group_id: null,
   vendas_pagas: '1', origem: 'guru', primeira_venda_paga: '2026-09-08T17:26:04+00:00',
-  ultima_venda_paga: '2026-09-08T17:26:04+00:00', data_vencimento: null,
+  ultima_venda_paga: '2026-09-08T17:26:04+00:00', data_vencimento: null, duracao_dias: null,
   fonte: 'venda', sem_vendas: false, ativa: true, criada_na_plataforma: null, adicionada_em: null,
   valor: null, checkout_url: null,
 };
 const NOVA_DO_GURU = {
   oferta_id: '0b1e2c3d-0000-4000-8000-0000000000b1', nome: 'Escola PRO lote 2', produto_id: 'p-escola',
   produto_nome: 'Escola PRO', vendas: '0', ultima_venda: null, group_id: null, vendas_pagas: '0', origem: 'guru',
-  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null,
+  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null, duracao_dias: null,
   fonte: 'api', sem_vendas: true, ativa: true, criada_na_plataforma: '2026-10-04T15:00:00Z',
   adicionada_em: '2026-10-05T12:10:00Z', valor: '99.90', checkout_url: 'https://pay.guru.com/escola-lote-2',
 };
@@ -94,7 +94,7 @@ const BUMP_VENDIDO_COMO_ITEM = {
   oferta_id: 'kirvano:50db6f54-ca34-4e08-a7e3-ec711236620d', nome: null,
   produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409', produto_nome: 'Mesas & Receitas',
   vendas: '0', ultima_venda: null, group_id: null, vendas_pagas: '0', origem: 'kirvano',
-  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null,
+  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null, duracao_dias: '30',
   fonte: 'venda', sem_vendas: false, vendas_como_item: '2', ativa: true, criada_na_plataforma: null,
   adicionada_em: '2026-09-18T12:00:00Z', valor: null, checkout_url: null, alterada_na_plataforma: null,
 };
@@ -102,11 +102,12 @@ const MANUAL_DO_KIRVANO = {
   oferta_id: 'kirvano:8adf42e9-bb2b-48a1-9053-99cb8a3b77eb', nome: null,
   produto_id: 'kirvano:5ddcf525-5533-4d89-8f33-92c410556f20', produto_nome: 'Vendendo encomendas de final do ano',
   vendas: '0', ultima_venda: null, group_id: null, vendas_pagas: '0', origem: 'kirvano',
-  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null,
+  primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: null, duracao_dias: null,
   fonte: 'manual', sem_vendas: true, ativa: true, criada_na_plataforma: null,
   adicionada_em: '2026-10-05T12:00:00Z', valor: 197, checkout_url: 'https://pay.kirvano.com/8adf42e9-bb2b-48a1-9053-99cb8a3b77eb',
 };
-// A linha do catálogo de antes da migração: só as 12 colunas.
+// A linha do catálogo de antes da migração 20261005200000: só as 12 colunas
+// (com a data, que a migração 20261006230000 deixa sempre vazia, e sem os dias).
 const ANTIGA = {
   oferta_id: 'o-escalada', nome: 'A Escalada pré-venda 01', produto_id: 'p-escalada', produto_nome: 'A Escalada',
   vendas: 23, ultima_venda: '2026-09-02T13:00:00+00:00', group_id: null, vendas_pagas: 23, origem: 'guru',
@@ -169,10 +170,11 @@ describe('o catálogo e as contas da oferta sem venda', () => {
   it('banco novo: mapeia sem_vendas, ativa, valor e a venda como item; banco antigo fica como antes', async () => {
     catalogoDoBanco = [NOVA_DO_GURU, BUMP_VENDIDO_COMO_ITEM, ANTIGA];
     const [nova, bump, antiga] = await listarOfertasDoCatalogo();
-    expect(nova).toMatchObject({ sem_vendas: true, ativa: true, valor: 99.9, vendas: 0, vendas_pagas: 0, fonte: 'api' });
-    expect(bump).toMatchObject({ sem_vendas: false, vendas_como_item: 2, vendas: 0 });
-    // Sem os campos novos: não é "sem vendas", está ativa e sem valor.
-    expect(antiga).toMatchObject({ sem_vendas: false, ativa: true, valor: null, vendas_como_item: 0, vendas: 23 });
+    expect(nova).toMatchObject({ sem_vendas: true, ativa: true, valor: 99.9, vendas: 0, vendas_pagas: 0, fonte: 'api', duracao_dias: null });
+    // A validade pode chegar como texto: vira número.
+    expect(bump).toMatchObject({ sem_vendas: false, vendas_como_item: 2, vendas: 0, duracao_dias: 30 });
+    // Sem os campos novos: não é "sem vendas", está ativa, sem valor e sem prazo.
+    expect(antiga).toMatchObject({ sem_vendas: false, ativa: true, valor: null, vendas_como_item: 0, vendas: 23, duracao_dias: null });
     expect(semNenhumaVenda(nova)).toBe(true);
     expect(semNenhumaVenda(bump)).toBe(false);
     expect(semNenhumaVenda(antiga)).toBe(false);
@@ -204,7 +206,7 @@ describe('o catálogo e as contas da oferta sem venda', () => {
     expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2025-01-10T12:00:00Z', alterada_na_plataforma: '2026-09-28T12:00:00Z' }, hoje)).toBe(false);
     expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', alterada_na_plataforma: '2026-10-01T12:00:00Z' }, hoje)).toBe(false);
     expect(ehOfertaNova({ sem_vendas: true, fonte: 'api', criada_na_plataforma: '2026-09-28T12:00:00Z', alterada_na_plataforma: '2026-10-04T12:00:00Z' }, hoje)).toBe(true);
-    // Desativada no Guru (só fica na lista com grupo ou vencimento) não é nova.
+    // Desativada no Guru (só fica na lista com grupo ou validade) não é nova.
     expect(ehOfertaNova({ sem_vendas: true, ativa: false, criada_na_plataforma: '2026-10-04T12:00:00Z' }, hoje)).toBe(false);
   });
 
@@ -444,8 +446,14 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     expect(link).toHaveAttribute('target', '_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
 
-    // As novas no topo (a do Kirvano entrou hoje, a do Guru foi criada ontem);
-    // o bump, que entrou em 18/09, antes da vendida em 08/09.
+    // A lista abre em "Vendidas por último" (07/10/2026): a vendida em cima e
+    // as sem venda depois, pelo nome.
+    expect(nomesNaTela()[0]).toBe('Mesas & Receitas (teste)');
+    // Em "Lançadas por último" as novas vão para o topo (a do Kirvano entrou
+    // hoje, a do Guru foi criada ontem); o bump, que entrou em 18/09, antes da
+    // vendida em 08/09.
+    fireEvent.keyDown(screen.getByTitle('Ordenar pela oferta'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Lançadas por último' }, ESPERA));
     expect(nomesNaTela()).toEqual([
       'Vendendo encomendas de final do ano', 'Escola PRO lote 2', 'Mesas & Receitas', 'Mesas & Receitas (teste)',
     ]);
@@ -461,9 +469,10 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     expect(screen.getByText('Kirvano · vendida como order bump · adicionada em 18/09/26')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remover Mesas & Receitas' })).not.toBeInTheDocument();
 
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTitle('Filtrar pela validade, pelo grupo e pelas vendas'), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vendas' }, ESPERA));
-    await waitFor(() => expect(nomesNaTela()).toEqual(['Vendendo encomendas de final do ano', 'Escola PRO lote 2']), ESPERA);
+    // Na ordem padrão (Vendidas por último) as sem venda vão pelo nome.
+    await waitFor(() => expect(nomesNaTela()).toEqual(['Escola PRO lote 2', 'Vendendo encomendas de final do ano']), ESPERA);
     expect(screen.getByText('2 de 4 ofertas')).toBeInTheDocument();
   });
 
@@ -474,21 +483,29 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     expect(temSelo(screen.getByText('Mesas & Receitas', { selector: 'p[title]' }))).toBe(false);
   });
 
-  it('duas dicas: de onde vêm as ofertas (junto dos botões) e o vencimento (no contador)', async () => {
+  it('sem o botão do Kirvano nem a dica dele; a dica da validade continua no contador', async () => {
     abrir();
-    // A de onde vêm: a busca, o selo e o corte das antigas.
-    fireEvent.click(await screen.findByRole('button', { name: 'Como as ofertas entram na lista' }, ESPERA));
-    const deOnde = await screen.findByText(/o sistema busca as novas a cada 10 minutos e o botão Atualizar ofertas busca na hora/, {}, ESPERA);
-    expect(deOnde).toHaveTextContent(/Oferta sem vendas criada nos últimos 30 dias fica no topo com o selo Nova/);
-    expect(deOnde).toHaveTextContent(/ou criada no Guru há mais de 60 dias, sai da lista/);
-    expect(deOnde).not.toHaveTextContent(/alterada/);
-    // O vencimento não mora mais nela.
-    expect(deOnde).not.toHaveTextContent(/As plataformas não informam o vencimento/);
+    await screen.findByRole('button', { name: 'Atualizar ofertas' }, ESPERA);
+    // Pedido do dono em 07/10/2026: "Adicionar oferta do Kirvano" e o "i" ao
+    // lado dele saíram.
+    expect(screen.queryByRole('button', { name: 'Adicionar oferta do Kirvano' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Como as ofertas entram na lista' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Como funciona o vencimento das ofertas' }));
-    const vencimento = await screen.findByText(/As plataformas não informam o vencimento da oferta/, {}, ESPERA);
-    expect(vencimento).toHaveTextContent(/Na oferta sem vendas vale a data de criação ou da última alteração no Guru \(no Kirvano, a data em que ela foi adicionada\)\./);
-    expect(vencimento).not.toHaveTextContent(/a cada 10 minutos/);
+    // A da validade: contada da compra de cada pessoa, com o exemplo do dono
+    // (06/10/2026), e sem a data igual para todos que valia antes.
+    fireEvent.click(screen.getByRole('button', { name: 'Como funciona a validade das ofertas' }));
+    const validade = await screen.findByText(/As plataformas não informam o prazo da oferta, então ele é definido aqui, em dias\./, {}, ESPERA);
+    expect(validade).toHaveTextContent(/A validade conta a partir da compra de cada pessoa e o dia da compra é o primeiro: com 30 dias, quem comprou em 01\/10 tem acesso até o fim do dia 30\/10 e quem comprou em 02\/10, até o fim do dia 31\/10\./);
+    expect(validade).toHaveTextContent(/Quem comprou mais de uma vez fica com o prazo mais longo\./);
+    expect(validade).toHaveTextContent(/Sem validade, o acesso não vence\./);
+    expect(validade).toHaveTextContent(/tem o prazo recalculado pela data da própria compra/);
+    expect(validade).not.toHaveTextContent(/não importa quando comprou|data escolhida/);
+    // Desde 06/10/2026 só a criação no Guru conta, nunca a alteração.
+    expect(validade).toHaveTextContent(/Na oferta sem vendas vale a data de criação no Guru \(no Kirvano, a data em que ela foi adicionada\)\./);
+    expect(validade).not.toHaveTextContent(/alteração/);
+    expect(validade).not.toHaveTextContent(/a cada 10 minutos/);
+    // Regras de escrita: sem travessão.
+    expect(validade.textContent).not.toMatch(/[—–]/);
   });
 
   it('desativada no Guru com grupo: continua na lista e diz que foi desativada', async () => {
@@ -508,7 +525,7 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     expect(screen.queryByRole('link', { name: /Abrir o checkout/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Remover/ })).not.toBeInTheDocument();
     // O filtro Sem vendas existe e não acha nada.
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByTitle('Filtrar pela validade, pelo grupo e pelas vendas'), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vendas' }, ESPERA));
     expect(await screen.findByText('Nenhuma oferta com esse filtro.', {}, ESPERA)).toBeInTheDocument();
     // Sem a tabela de estado (banco antigo), o aviso de falha não aparece.
@@ -532,7 +549,7 @@ describe('a tabela com as ofertas sem venda', { timeout: 30_000 }, () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Remover Vendendo encomendas de final do ano' })[0]);
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     expect(within(dialogo).getByText('Remover oferta do Kirvano')).toBeInTheDocument();
-    expect(within(dialogo).getByText(/A oferta sai da lista e o grupo e o vencimento escolhidos para ela são apagados/)).toBeInTheDocument();
+    expect(within(dialogo).getByText(/A oferta sai da lista e o grupo e a validade escolhidos para ela são apagados/)).toBeInTheDocument();
     expect(chamadasDe('guru_oferta_kirvano_remover')).toEqual([]);
 
     catalogoDoBanco = [VENDIDA, NOVA_DO_GURU, BUMP_VENDIDO_COMO_ITEM];
@@ -632,7 +649,7 @@ describe('o botão Atualizar ofertas na tela', { timeout: 30_000 }, () => {
       /^A última atualização das ofertas do Guru falhou em 05\/10\/2026 às \d\d:\d\d: O Guru recusou o token da API\. Gere outro token no Guru e troque o segredo GURU_API_TOKEN\.$/,
       {}, ESPERA)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Atualizar ofertas' }).getAttribute('title'))
-      .toMatch(/O Kirvano não tem essa busca: adicione a oferta dele pelo link\. Última atualização: 05\/10 às \d\d:\d\d\.$/);
+      .toMatch(/O Kirvano não tem essa busca: a oferta dele entra com a primeira venda\. Última atualização: 05\/10 às \d\d:\d\d\.$/);
   });
 
   it('a falha é mais velha que a última busca boa: sem triângulo', async () => {
@@ -648,7 +665,7 @@ describe('o botão Atualizar ofertas na tela', { timeout: 30_000 }, () => {
 });
 
 // A lista fica PARADA enquanto se edita (a linha gravada não pula). Mas a
-// oferta que acabou de chegar pelo botão ou pelo link precisa aparecer: o
+// oferta que acabou de chegar pelo botão Atualizar ofertas precisa aparecer: o
 // aviso diz o nome dela (revisão final de 05/10/2026).
 describe('a lista parada solta quando chega oferta nova', { timeout: 30_000 }, () => {
   const PRINCIPAL = {
@@ -670,7 +687,7 @@ describe('a lista parada solta quando chega oferta nova', { timeout: 30_000 }, (
         catalogoDoBanco = catalogoDoBanco.map((o) => (o.oferta_id === a.p_oferta_id ? { ...o, group_id: a.p_group_id } : o));
       }
       return {
-        data: { oferta_id: a.p_oferta_id, muda_grupo: true, muda_vencimento: false, simulado: a.p_simular, resultado: a.p_simular ? null : { direitos_alterados: 0, contas_sincronizadas: 0 } },
+        data: { oferta_id: a.p_oferta_id, muda_grupo: true, muda_validade: false, simulado: a.p_simular, resultado: a.p_simular ? null : { direitos_alterados: 0, contas_sincronizadas: 0 } },
         error: null,
       };
     };
@@ -682,30 +699,6 @@ describe('a lista parada solta quando chega oferta nova', { timeout: 30_000 }, (
     fireEvent.click(await screen.findByRole('option', { name: grupo.name }, ESPERA));
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Grupo salvo: Mesas & Receitas.', expect.anything()), ESPERA);
   };
-
-  it('a oferta do Kirvano adicionada pelo link aparece mesmo com a lista parada', async () => {
-    catalogoDoBanco = [VENDIDA, NOVA_DO_GURU];
-    gravarGrupoPeloBanco();
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = () => {
-      catalogoDoBanco = [...catalogoDoBanco, DO_LINK];
-      return { data: { oferta_id: PRINCIPAL.oferta_id, produto_id: PRINCIPAL.produto_id, nome: '', produto_nome: null, ja_existia: false, tem_vendas: false }, error: null };
-    };
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [] }, error: null });
-    abrir();
-    await darGrupo();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar oferta do Kirvano' }));
-    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    fireEvent.change(within(dialogo).getByLabelText('Link do checkout'), { target: { value: PRINCIPAL.checkout_url } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Ler link' }));
-    await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-
-    await waitFor(() => expect(nomesNaTela()).toContain('Criação e montagem de mesa'), ESPERA);
-    // A nova vai para o topo (entrou hoje) e o contador bate com a lista.
-    expect(nomesNaTela()[0]).toBe('Criação e montagem de mesa');
-    expect(screen.getByText('3 de 3 ofertas')).toBeInTheDocument();
-  });
 
   it('a oferta que a busca no Guru trouxe aparece mesmo com a lista parada', async () => {
     catalogoDoBanco = [VENDIDA, NOVA_DO_GURU];
@@ -723,292 +716,3 @@ describe('a lista parada solta quando chega oferta nova', { timeout: 30_000 }, (
   });
 });
 
-describe('o diálogo Adicionar oferta do Kirvano', { timeout: 30_000 }, () => {
-  const PRINCIPAL = {
-    oferta_uuid: 'd3fd8939-3151-493c-a95b-18031153232a', oferta_id: 'kirvano:d3fd8939-3151-493c-a95b-18031153232a',
-    produto_id: 'kirvano:67611187-0000-4000-8000-000000000001', produto_nome: 'Criação e montagem de mesa',
-    valor: 359, checkout_url: 'https://pay.kirvano.com/d3fd8939-3151-493c-a95b-18031153232a', ja_existe: false, tem_vendas: false,
-  };
-  const BUMP = {
-    oferta_uuid: '50db6f54-ca34-4e08-a7e3-ec711236620d', oferta_id: 'kirvano:50db6f54-ca34-4e08-a7e3-ec711236620d',
-    nome: 'Aproveite e compre junto', produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409',
-    produto_nome: 'Mesas & Receitas', valor: 239, ja_existe: false,
-  };
-  const LINK = 'https://pay.kirvano.com/d3fd8939-3151-493c-a95b-18031153232a';
-
-  const adicionadaPeloBanco = (args: unknown) => {
-    const a = args as { p_oferta: string; p_produto_id: string; p_nome: string | null };
-    return {
-      data: { oferta_id: `kirvano:${a.p_oferta}`, produto_id: a.p_produto_id, nome: a.p_nome ?? '', produto_nome: null, ja_existia: false, tem_vendas: false },
-      error: null,
-    };
-  };
-
-  /** Abre a tela, o diálogo, cola o link e lê. */
-  const lerLink = async (link = LINK) => {
-    abrir();
-    fireEvent.click(await screen.findByRole('button', { name: 'Adicionar oferta do Kirvano' }, ESPERA));
-    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    const campo = within(dialogo).getByLabelText('Link do checkout');
-    expect(campo).toHaveAttribute('placeholder', 'https://pay.kirvano.com/...');
-    expect(within(dialogo).getByRole('button', { name: 'Ler link' })).toBeDisabled();
-    fireEvent.change(campo, { target: { value: link } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Ler link' }));
-    return dialogo;
-  };
-
-  it('link lido com 1 order bump: Adicionar grava a oferta e o bump com os argumentos exatos', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [BUMP] }, error: null });
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = adicionadaPeloBanco;
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA)).toBeInTheDocument();
-    expect(banco.invoke).toHaveBeenCalledWith('guru-ofertas', { body: { modo: 'kirvano_ler', link: LINK } });
-    // O toLocaleString põe espaço não separável depois do "R$": por isso \s.
-    const caixaDoBump = within(dialogo).getByRole('checkbox', { name: /^Mesas & Receitas · R\$\s239,00$/ });
-    expect(caixaDoBump).toBeChecked();
-    const nome = within(dialogo).getByLabelText('Nome da oferta');
-    expect(nome).toHaveAttribute('placeholder', 'Criação e montagem de mesa');
-    expect(nome).toHaveAttribute('maxLength', '200');
-    fireEvent.change(nome, { target: { value: '  Mesa completa   lote 1 ' } });
-    const leituras = leiturasDoCatalogo();
-
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Oferta do Kirvano adicionada com 1 order bump.',
-      { description: 'Mesa completa lote 1' }), ESPERA);
-    expect(chamadasDe('guru_oferta_kirvano_adicionar')).toEqual([
-      {
-        p_oferta: 'd3fd8939-3151-493c-a95b-18031153232a', p_produto_id: 'kirvano:67611187-0000-4000-8000-000000000001',
-        p_produto_nome: 'Criação e montagem de mesa', p_nome: 'Mesa completa lote 1', p_valor: 359,
-      },
-      {
-        p_oferta: '50db6f54-ca34-4e08-a7e3-ec711236620d', p_produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409',
-        p_produto_nome: 'Mesas & Receitas', p_nome: 'Mesas & Receitas (order bump)', p_valor: 239,
-      },
-    ]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
-    await waitFor(() => expect(leiturasDoCatalogo()).toBeGreaterThan(leituras), ESPERA);
-  });
-
-  it('bump desmarcado não vai e bump já na lista vem travado', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [BUMP, { ...BUMP, oferta_uuid: 'b2', oferta_id: 'kirvano:b2', produto_nome: 'Outro', ja_existe: true }] },
-      error: null,
-    });
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = adicionadaPeloBanco;
-    const dialogo = await lerLink();
-    const outro = await within(dialogo).findByRole('checkbox', { name: /^Outro · R\$\s239,00 \(já está na lista\)$/ }, ESPERA);
-    expect(outro).not.toBeChecked();
-    expect(outro).toBeDisabled();
-    fireEvent.click(within(dialogo).getByRole('checkbox', { name: /^Mesas & Receitas · R\$\s239,00$/ }));
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Oferta do Kirvano adicionada.',
-      { description: 'Criação e montagem de mesa' }), ESPERA);
-    expect(chamadasDe('guru_oferta_kirvano_adicionar')).toEqual([expect.objectContaining({ p_oferta: PRINCIPAL.oferta_uuid, p_nome: null })]);
-  });
-
-  it('a oferta já está na lista: não regrava a principal, só o bump', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: true, lida: true, motivo: null, oferta: { ...PRINCIPAL, ja_existe: true, tem_vendas: true }, order_bumps: [BUMP] },
-      error: null,
-    });
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = adicionadaPeloBanco;
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByText('Esta oferta já está na lista.', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).queryByLabelText('Nome da oferta')).not.toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('1 order bump do Kirvano adicionado.',
-      { description: 'Criação e montagem de mesa' }), ESPERA);
-    expect(chamadasDe('guru_oferta_kirvano_adicionar')).toEqual([expect.objectContaining({ p_oferta: BUMP.oferta_uuid })]);
-  });
-
-  it('a oferta já está na lista e não tem bump: nada para gravar', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: true, lida: true, motivo: null, oferta: { ...PRINCIPAL, ja_existe: true }, order_bumps: [] },
-      error: null,
-    });
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByText('Esta oferta já está na lista.', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-  });
-
-  it('leitura da página falhou: escolhe o produto do Kirvano na lista e só então grava', async () => {
-    banco.invoke.mockResolvedValue({
-      data: {
-        ok: true, lida: false, motivo: 'Não foi possível ler a página do Kirvano. Escolha o produto desta oferta.',
-        oferta: { ...PRINCIPAL, produto_id: null, produto_nome: null, valor: null }, order_bumps: [],
-      },
-      error: null,
-    });
-    produtosDoKirvano = {
-      data: [
-        { produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409', nome: 'Mesas & Receitas' },
-        { produto_id: 'kirvano:5ddcf525-5533-4d89-8f33-92c410556f20', nome: 'Vendendo encomendas de final do ano' },
-      ],
-      error: null,
-    };
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = adicionadaPeloBanco;
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByText('Não foi possível ler a página do Kirvano. Escolha o produto desta oferta.', {}, ESPERA))
-      .toHaveClass('text-warning');
-    const seletor = await within(dialogo).findByTitle('O produto do Kirvano desta oferta', {}, ESPERA);
-    expect(seletor).toHaveTextContent('Escolha o produto');
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-    // Só os produtos do Kirvano, por nome.
-    const passos = banco.tabela.mock.calls.find(([nome]) => nome === 'guru_produtos')![1];
-    expect(passos).toEqual(['select(["produto_id, nome"])', 'like(["produto_id","kirvano:%"])', 'order(["nome"])']);
-
-    fireEvent.keyDown(seletor, { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Mesas & Receitas' }, ESPERA));
-    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).not.toBeDisabled(), ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Oferta do Kirvano adicionada.',
-      { description: 'Mesas & Receitas' }), ESPERA);
-    expect(chamadasDe('guru_oferta_kirvano_adicionar')).toEqual([{
-      p_oferta: PRINCIPAL.oferta_uuid, p_produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409',
-      p_produto_nome: null, p_nome: null, p_valor: null,
-    }]);
-  });
-
-  it('leitura falhou e o sistema não conhece produto do Kirvano: não dá para gravar', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: true, lida: false, motivo: null, oferta: { ...PRINCIPAL, produto_id: null, produto_nome: null }, order_bumps: [] },
-      error: null,
-    });
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByText('Nenhum produto do Kirvano no sistema ainda. Tente ler o link de novo mais tarde.', {}, ESPERA))
-      .toBeInTheDocument();
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-  });
-
-  it('o Kirvano não achou a oferta: mostra a frase e não grava nada', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: false, codigo: 'nao_encontrada', erro: 'O Kirvano não encontrou esta oferta. Confira o link do checkout.' },
-      error: null,
-    });
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByRole('alert', {}, ESPERA))
-      .toHaveTextContent('O Kirvano não encontrou esta oferta. Confira o link do checkout.');
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-    expect(chamadasDe('guru_oferta_kirvano_adicionar')).toEqual([]);
-  });
-
-  it('link que não é do Kirvano: a frase da função embaixo do campo', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: false, codigo: 'link_invalido', erro: 'Cole o link do checkout do Kirvano, como https://pay.kirvano.com/...' },
-      error: null,
-    });
-    const dialogo = await lerLink('https://evil.com/d3fd8939-3151-493c-a95b-18031153232a');
-    expect(await within(dialogo).findByRole('alert', {}, ESPERA))
-      .toHaveTextContent('Cole o link do checkout do Kirvano, como https://pay.kirvano.com/...');
-  });
-
-  it('mudar o link depois de ler descarta a leitura', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [] }, error: null });
-    const dialogo = await lerLink();
-    await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    fireEvent.change(within(dialogo).getByLabelText('Link do checkout'), { target: { value: `${LINK}x` } });
-    expect(within(dialogo).queryByText('Criação e montagem de mesa · R$ 359,00')).not.toBeInTheDocument();
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-  });
-
-  it('o banco recusa: avisa a frase, o diálogo continua aberto', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [] }, error: null });
-    // Sem resposta cadastrada, a RPC responde PGRST202 (banco sem a migração).
-    const dialogo = await lerLink();
-    await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
-      'A adição de ofertas do Kirvano ainda não está disponível: falta aplicar no banco a atualização das ofertas.'), ESPERA);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).not.toBeDisabled(), ESPERA);
-  });
-
-  it('a RPC diz que a oferta já estava: aviso azul em vez de "adicionada"', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [] }, error: null });
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = (args) => ({
-      ...adicionadaPeloBanco(args), data: { ...(adicionadaPeloBanco(args).data), ja_existia: true },
-    });
-    const dialogo = await lerLink();
-    await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Esta oferta do Kirvano já estava na lista.'), ESPERA);
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-
-  it('a leitura não está publicada: a frase embaixo do campo', async () => {
-    banco.invoke.mockResolvedValue({ data: null, error: new FunctionsHttpError({ status: 404 }) });
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByRole('alert', {}, ESPERA))
-      .toHaveTextContent('A leitura do link do Kirvano ainda não está publicada.');
-  });
-
-  it('leitura falhou: mostra o código que vai ser gravado; numa oferta que já está na lista, não manda escolher nada', async () => {
-    const falhou = {
-      ok: true, lida: false, motivo: 'Não foi possível ler a página do Kirvano. Escolha o produto desta oferta.',
-      oferta: { ...PRINCIPAL, produto_id: null, produto_nome: null, valor: null }, order_bumps: [],
-    };
-    banco.invoke.mockResolvedValue({ data: falhou, error: null });
-    let dialogo = await lerLink();
-    expect(await within(dialogo).findByText(PRINCIPAL.oferta_id, {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).getByText(/^Código da oferta:/)).toBeInTheDocument();
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Cancelar' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
-
-    banco.invoke.mockResolvedValue({ data: { ...falhou, oferta: { ...falhou.oferta, ja_existe: true } }, error: null });
-    fireEvent.click(screen.getByRole('button', { name: 'Adicionar oferta do Kirvano' }));
-    dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    fireEvent.change(within(dialogo).getByLabelText('Link do checkout'), { target: { value: LINK } });
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Ler link' }));
-    expect(await within(dialogo).findByText('Esta oferta já está na lista.', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).queryByText(/Escolha o produto desta oferta/)).not.toBeInTheDocument();
-    expect(within(dialogo).queryByTitle('O produto do Kirvano desta oferta')).not.toBeInTheDocument();
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-  });
-
-  it('lida mas sem o nome do produto: o dono escolhe o produto (o banco recusaria produto novo sem nome)', async () => {
-    banco.invoke.mockResolvedValue({
-      data: { ok: true, lida: true, motivo: null, oferta: { ...PRINCIPAL, produto_nome: null }, order_bumps: [] },
-      error: null,
-    });
-    produtosDoKirvano = { data: [{ produto_id: 'kirvano:dac882c5-43ed-4bcd-9db3-290c55dee409', nome: 'Mesas & Receitas' }], error: null };
-    const dialogo = await lerLink();
-    expect(await within(dialogo).findByTitle('O produto do Kirvano desta oferta', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).toBeDisabled();
-  });
-
-  it('a principal grava e o bump falha: a nova tentativa manda só o bump, sem dizer que a principal "já estava"', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [BUMP] }, error: null });
-    let falharBump = true;
-    respostasDasRpcs.guru_oferta_kirvano_adicionar = (args) => {
-      const a = args as { p_oferta: string };
-      if (a.p_oferta === BUMP.oferta_uuid && falharBump) {
-        return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } };
-      }
-      return adicionadaPeloBanco(args);
-    };
-    const dialogo = await lerLink();
-    await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Não foi possível adicionar a oferta: canceling statement due to statement timeout.'), ESPERA);
-    // A principal entrou: o diálogo passa a dizer isso e o campo do nome some.
-    expect(await within(dialogo).findByText('Esta oferta já está na lista.', {}, ESPERA)).toBeInTheDocument();
-    expect(within(dialogo).queryByLabelText('Nome da oferta')).not.toBeInTheDocument();
-
-    falharBump = false;
-    await waitFor(() => expect(within(dialogo).getByRole('button', { name: 'Adicionar' })).not.toBeDisabled(), ESPERA);
-    fireEvent.click(within(dialogo).getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('1 order bump do Kirvano adicionado.',
-      { description: 'Criação e montagem de mesa' }), ESPERA);
-    expect(toast.info).not.toHaveBeenCalled();
-    // Principal, bump (falhou) e bump de novo: a principal não foi regravada.
-    expect(chamadasDe('guru_oferta_kirvano_adicionar').map((a) => (a as { p_oferta: string }).p_oferta))
-      .toEqual([PRINCIPAL.oferta_uuid, BUMP.oferta_uuid, BUMP.oferta_uuid]);
-  });
-
-  it('o resultado da leitura é anunciado ao leitor de tela', async () => {
-    banco.invoke.mockResolvedValue({ data: { ok: true, lida: true, motivo: null, oferta: PRINCIPAL, order_bumps: [] }, error: null });
-    const dialogo = await lerLink();
-    const produto = await within(dialogo).findByText('Criação e montagem de mesa · R$ 359,00', {}, ESPERA);
-    expect(produto.closest('[aria-live="polite"]')).not.toBeNull();
-  });
-});

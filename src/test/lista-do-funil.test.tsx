@@ -1,9 +1,44 @@
 // O funil em lista (pedido do dono, 28/09/2026): a tabela ordena pelas
 // colunas, a linha abre o negócio e a etapa troca pela própria linha.
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import ListaDoFunil, { type ProximoDaLista } from '@/components/crm/ListaDoFunil';
+//
+// Desde 06/10/2026 a ordem escolhida mora no banco (crm.funil-lista): a do
+// usuário, senão a do admin para todos, senão a do funil.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Lead } from '@/lib/crm';
+
+// A ordem guardada (calendario.ordem_tabelas): o RLS devolveria só a linha de
+// quem está logado e a do admin.
+const banco = vi.hoisted(() => ({
+  ordens: [] as Array<{ tabela: string; user_id: string | null; coluna: string; asc: boolean }>,
+  rpc: vi.fn(async (_nome: string, _args: Record<string, unknown>) => ({ data: null, error: null })),
+}));
+vi.mock('@/integrations/supabase/client', () => {
+  const cliente = {
+    from: () => ({
+      select: () => ({
+        eq: async (_coluna: string, tabela: string) => ({
+          data: banco.ordens.filter((o) => o.tabela === tabela), error: null,
+        }),
+      }),
+    }),
+    rpc: (nome: string, args: Record<string, unknown>) => banco.rpc(nome, args),
+  };
+  return { supabase: cliente, cal: () => cliente, db: () => cliente };
+});
+const papel = vi.hoisted(() => ({ admin: false }));
+vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: papel.admin, loading: false }) }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+
+const { default: ListaDoFunil } = await import('@/components/crm/ListaDoFunil');
+type ProximoDaLista = import('@/components/crm/ListaDoFunil').ProximoDaLista;
+
+beforeEach(() => {
+  banco.ordens = [];
+  banco.rpc.mockClear();
+  papel.admin = false;
+});
 
 const HOJE = new Date().toISOString();
 const DIAS_ATRAS = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
@@ -32,16 +67,18 @@ function montar(extra: Partial<Parameters<typeof ListaDoFunil>[0]> = {}) {
   const onAbrir = vi.fn();
   const onMudarEtapa = vi.fn();
   render(
-    <ListaDoFunil
-      leads={LEADS}
-      proximos={new Map<string, ProximoDaLista>()}
-      buffetDe={() => null}
-      diasAlerta={7}
-      podeEditar
-      onAbrir={onAbrir}
-      onMudarEtapa={onMudarEtapa}
-      {...extra}
-    />,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <ListaDoFunil
+        leads={LEADS}
+        proximos={new Map<string, ProximoDaLista>()}
+        buffetDe={() => null}
+        diasAlerta={7}
+        podeEditar
+        onAbrir={onAbrir}
+        onMudarEtapa={onMudarEtapa}
+        {...extra}
+      />
+    </QueryClientProvider>,
   );
   return { onAbrir, onMudarEtapa };
 }
@@ -53,20 +90,20 @@ const ordemNaTela = () =>
 const cabecalho = (nome: string) => screen.getByRole('button', { name: new RegExp(`^${nome}`, 'i') });
 
 describe('ListaDoFunil', () => {
-  it('abre na ordem do funil, e na mesma etapa o evento mais próximo vem primeiro', () => {
+  it('abre na ordem do funil, e na mesma etapa o evento mais próximo vem primeiro', async () => {
     montar();
-    expect(ordemNaTela()).toEqual(['Coquetel Clara', 'Festa Bruno', 'Casamento Ana', 'Bodas Dora']);
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Coquetel Clara', 'Festa Bruno', 'Casamento Ana', 'Bodas Dora']));
   });
 
-  it('o cabeçalho ordena pela coluna e o segundo clique inverte', () => {
+  it('o cabeçalho ordena pela coluna e o segundo clique inverte', async () => {
     montar();
     fireEvent.click(cabecalho('Valor'));
     // Sem valor vai para o fim nos dois sentidos.
-    expect(ordemNaTela()).toEqual(['Festa Bruno', 'Casamento Ana', 'Bodas Dora', 'Coquetel Clara']);
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Festa Bruno', 'Casamento Ana', 'Bodas Dora', 'Coquetel Clara']));
     fireEvent.click(cabecalho('Valor'));
-    expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Festa Bruno', 'Coquetel Clara']);
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Festa Bruno', 'Coquetel Clara']));
     fireEvent.click(cabecalho('Negócio'));
-    expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Coquetel Clara', 'Festa Bruno']);
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Coquetel Clara', 'Festa Bruno']));
   });
 
   it('mostra cliente, data, convidados e valor do negócio', () => {
@@ -160,7 +197,7 @@ describe('ListaDoFunil', () => {
     expect(within(linha('Bodas Dora')).queryByText('Nada na agenda')).not.toBeInTheDocument();
   });
 
-  it('ordena pela agenda: o compromisso mais cedo primeiro, sem compromisso no fim', () => {
+  it('ordena pela agenda: o compromisso mais cedo primeiro, sem compromisso no fim', async () => {
     montar({
       proximos: new Map<string, ProximoDaLista>([
         ['a', { texto: 'Ligar', atrasado: false, inicio: '2026-09-29T13:00:00Z' }],
@@ -168,7 +205,7 @@ describe('ListaDoFunil', () => {
       ]),
     });
     fireEvent.click(cabecalho('Agenda'));
-    expect(ordemNaTela().slice(0, 2)).toEqual(['Festa Bruno', 'Casamento Ana']);
+    await waitFor(() => expect(ordemNaTela().slice(0, 2)).toEqual(['Festa Bruno', 'Casamento Ana']));
   });
 
   it('enquanto a agenda carrega, a coluna fica vazia em vez de dizer "Nada na agenda"', () => {
@@ -179,5 +216,74 @@ describe('ListaDoFunil', () => {
   it('com mais de um buffet na tela, cada linha diz de qual buffet é', () => {
     montar({ buffetDe: () => 'Casa de Arte' });
     expect(screen.getAllByText('Casa de Arte')).toHaveLength(LEADS.length);
+  });
+});
+
+describe('ListaDoFunil: a ordem guardada', () => {
+  const salvou = () => banco.rpc.mock.calls.filter(([nome]) => nome === 'salvar_ordem_tabela').map(([, args]) => args);
+  const voltar = () => screen.queryByRole('button', { name: 'Voltar à ordem padrão' });
+
+  it('quem não escolheu vê a ordem que o admin escolheu para todos', async () => {
+    banco.ordens = [{ tabela: 'crm.funil-lista', user_id: null, coluna: 'valor', asc: false }];
+    montar();
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Festa Bruno', 'Coquetel Clara']));
+    expect(voltar()).toBeNull();
+  });
+
+  it('o clique do usuário grava a dele e aparece o "Voltar à ordem padrão"', async () => {
+    banco.ordens = [{ tabela: 'crm.funil-lista', user_id: null, coluna: 'valor', asc: false }];
+    montar();
+    await waitFor(() => expect(ordemNaTela()[0]).toBe('Bodas Dora'));
+    fireEvent.click(cabecalho('Negócio'));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Coquetel Clara', 'Festa Bruno']));
+    await waitFor(() => expect(salvou()).toEqual([
+      { _tabela: 'crm.funil-lista', _coluna: 'negocio', _asc: true, _padrao: false },
+    ]));
+    await waitFor(() => expect(voltar()).toBeInTheDocument());
+  });
+
+  it('a escolha do usuário vence a do admin, e voltar apaga a dele', async () => {
+    banco.ordens = [
+      { tabela: 'crm.funil-lista', user_id: null, coluna: 'valor', asc: false },
+      { tabela: 'crm.funil-lista', user_id: 'eu', coluna: 'data', asc: true },
+    ];
+    montar();
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Coquetel Clara', 'Festa Bruno', 'Bodas Dora', 'Casamento Ana']));
+    fireEvent.click(voltar()!);
+    expect(banco.rpc).toHaveBeenCalledWith('limpar_ordem_tabela', { _tabela: 'crm.funil-lista' });
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Bodas Dora', 'Casamento Ana', 'Festa Bruno', 'Coquetel Clara']));
+    expect(voltar()).toBeNull();
+  });
+
+  it('abaixo do xl o "Ordenar" da ponta oferece todas as colunas e marca a da ordem que vale', async () => {
+    banco.ordens = [{ tabela: 'crm.funil-lista', user_id: null, coluna: 'agenda', asc: true }];
+    montar();
+    // Sem o "voltar", a ponta some na tela larga, onde todas as colunas aparecem.
+    const ponta = () => document.querySelectorAll('thead th')[5];
+    expect(ponta()).toHaveClass('xl:hidden');
+    screen.getAllByRole('row').slice(1).forEach((r) => expect(r.querySelectorAll('td')[5]).toHaveClass('xl:hidden'));
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Ordenar' }), { key: 'Enter' });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Negócio', 'Etapa', 'Evento', 'Valor', 'Agenda']);
+    await waitFor(() => expect(within(menu).getByRole('menuitem', { name: /Agenda/ })).toHaveAttribute('aria-current', 'true'));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Valor' }));
+    await waitFor(() => expect(ordemNaTela()).toEqual(['Festa Bruno', 'Casamento Ana', 'Bodas Dora', 'Coquetel Clara']));
+    await waitFor(() => expect(salvou()).toEqual([
+      { _tabela: 'crm.funil-lista', _coluna: 'valor', _asc: true, _padrao: false },
+    ]));
+    // Com o "voltar", a ponta fica também na tela larga.
+    await waitFor(() => expect(voltar()).toBeInTheDocument());
+    expect(ponta()).not.toHaveClass('xl:hidden');
+  });
+
+  it('o admin clicando grava o padrão de todos', async () => {
+    papel.admin = true;
+    montar();
+    fireEvent.click(cabecalho('Evento'));
+    await waitFor(() => expect(salvou()).toEqual([
+      { _tabela: 'crm.funil-lista', _coluna: 'data', _asc: true, _padrao: true },
+    ]));
+    expect(voltar()).toBeNull();
   });
 });

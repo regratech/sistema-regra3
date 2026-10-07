@@ -329,18 +329,35 @@ describe('guru-processador: acesso só pela oferta', () => {
     return semComentarios(fonte.slice(i, j));
   };
 
-  it('resolverAcesso não lê nada do produto nem prazo em dias', () => {
+  // Pedido do dono de 06/10/2026 (migração 20261006230000): o prazo é a
+  // validade da OFERTA em dias, contada da compra. A data fixa saiu, e os dias
+  // do produto continuam fora (decisão de 16/09/2026).
+  it('resolverAcesso não lê nada do produto e conta a validade da oferta da compra', () => {
     const corpo = corpoDe('resolverAcesso');
     expect(corpo).not.toContain('guru_produtos');
-    expect(corpo).not.toMatch(/\bativo\b|exige_oferta_mapeada|duracao_dias/);
+    expect(corpo).not.toMatch(/\bativo\b|exige_oferta_mapeada/);
+    expect(corpo).not.toContain('data_vencimento');
     expect(corpo).toContain('"guru_ofertas"');
-    expect(corpo).toContain('fimDoVencimento(vencimento)');
-    // Libera só com grupo na oferta, e a vencida não fica pronta.
+    expect(corpo).toContain('.select("group_id, duracao_dias, nome")');
+    expect(corpo).toContain('fimDaCompra(compraEm, dias)');
+    // Libera só com grupo na oferta, e a compra fora do prazo não fica pronta.
     expect(corpo).toMatch(/pronto: !!groupId && !vencida/);
   });
 
-  it('o fim do vencimento é o fim do dia em Brasília', () => {
+  it('a releitura da corrida usa a mesma conta, e a data fixa não é lida em lugar nenhum', () => {
+    const corpo = corpoDe('algumaOfertaLiberaAgora');
+    expect(corpo).toContain('.select("oferta_id, group_id, duracao_dias")');
+    expect(corpo).toContain('fimDaCompra(compraEm, diasDaOferta(o.duracao_dias))');
+    expect(semComentarios(fonte)).not.toContain('data_vencimento');
+    expect(fonte).not.toContain('fimDoVencimento');
+  });
+
+  it('o fim é o fim do dia em Brasília e o direito começa na data da compra', () => {
     expect(fonte).toContain('return `${dia}T23:59:59.999-03:00`;');
+    const corpo = corpoDe('processarEvento');
+    expect(corpo).toContain('const compraEm = dataDaCompra(bruto, agora);');
+    expect(corpo).toContain('inicio: compraEm, fim,');
+    expect(corpo).not.toContain('inicio: agora.toISOString()');
   });
 
   it('as pendências e o modo testar não falam mais de Plataformas, de produto ligado nem do aviãozinho', () => {
@@ -380,6 +397,8 @@ interface Processador {
   resumoDasVencidas: (vencidas: Array<Record<string, unknown>>, liberou: boolean) => string;
   faltouGrupoNaSincronizacao: (retorno: unknown) => string | null;
   eOEstadoGravado: (gravado: unknown, status: string, carimbo: string | null) => boolean;
+  fimDaCompra: (compraEm: string, dias: number | null | undefined) => string | null;
+  dataDaCompra: (bruto: Record<string, unknown>, agora: Date) => string;
 }
 
 type Porta = (req: Request) => Promise<Response>;
@@ -404,7 +423,7 @@ function carregarProcessador(opcoes: { env?: Record<string, string>; cliente?: (
   const semCliente = () => { throw new Error('o teste não cria cliente de verdade'); };
   const fabrica = new Function('Deno', 'createClient', `${js}
 return { processarEvento, ErroDoFluxo, resumoDosBloqueados, resumoDasVencidas,
-         faltouGrupoNaSincronizacao, eOEstadoGravado };`);
+         faltouGrupoNaSincronizacao, eOEstadoGravado, fimDaCompra, dataDaCompra };`);
   const proc = fabrica(deno, opcoes.cliente ?? semCliente) as Processador;
   if (!porta) throw new Error('a função não registrou a porta');
   return { ...proc, porta };
@@ -412,7 +431,7 @@ return { processarEvento, ErroDoFluxo, resumoDosBloqueados, resumoDasVencidas,
 
 interface Chamada { alvo: string; op: string; args: unknown[]; filtros: unknown[][] }
 interface Resposta { data?: unknown; error?: { message: string; code?: string } | null; count?: number | null }
-interface OfertaFalsa { produto_id: string; nome: string; group_id: string | null; data_vencimento: string | null }
+interface OfertaFalsa { produto_id: string; nome: string; group_id: string | null; duracao_dias: number | null }
 interface Cenario {
   ofertas?: Record<string, OfertaFalsa>;
   /** Quem `guru_user_por_email` acha. */
@@ -586,15 +605,18 @@ function bancoFalso(c: Cenario) {
 }
 
 const OFERTAS: Record<string, OfertaFalsa> = {
-  'of-curso': { produto_id: 'p-curso', nome: 'Curso', group_id: 'g-curso', data_vencimento: null },
-  'of-planilha': { produto_id: 'p-planilha', nome: 'Planilha', group_id: null, data_vencimento: null },
-  'of-velha': { produto_id: 'p-velho', nome: 'Turma 2025', group_id: 'g-velho', data_vencimento: '2025-12-31' },
+  'of-curso': { produto_id: 'p-curso', nome: 'Curso', group_id: 'g-curso', duracao_dias: null },
+  'of-planilha': { produto_id: 'p-planilha', nome: 'Planilha', group_id: null, duracao_dias: null },
+  // 30 dias de validade; as vendas dela nos testes são de 10/01/2025 (COMPRA_VELHA).
+  'of-velha': { produto_id: 'p-velho', nome: 'Turma 2025', group_id: 'g-velho', duracao_dias: 30 },
 };
 const CARIMBO = '2026-09-15T16:12:09+00:00';
 const CFG = { processar: true, conferir_na_api: false, modo_seguro: false, contas_por_hora: 50 };
 const CURSO = { internal_id: 'p-curso', name: 'Curso', offer: { id: 'of-curso' } };
 const BUMP_SEM_GRUPO = { internal_id: 'p-planilha', name: 'Planilha', offer: 'of-planilha' };
 const ONDE = 'em Configurações, Grupos de acesso, Ofertas: a venda volta para a fila sozinha.';
+/** Pedido de 10/01/2025, 12:00 de Brasília: com os 30 dias da of-velha, valeu até 08/02/2025. */
+const COMPRA_VELHA = { ordered_at: '2025-01-10T15:00:00Z' };
 
 const evento = (payload: Record<string, unknown>) => ({
   id: 'ev-1', origem: 'guru', webhook_type: 'transaction', status_guru: 'approved',
@@ -922,11 +944,20 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       const r = await processar({
         product: CURSO,
         items: [BUMP_SEM_GRUPO, { internal_id: 'p-velho', name: 'Turma 2025', offer: 'of-velha' }],
+        dates: COMPRA_VELHA,
       });
       expect(r.situacao).toBe('revisao');
       expect(r.pendencias.map((p) => p.tipo)).toEqual(['oferta_vencida', 'produto_nao_mapeado']);
       expect(r.pendencias[0].resumo).toBe(
-        `Venda com oferta vencida (Turma 2025, vencida em 31/12/2025). O resto do pedido foi liberado, a oferta vencida não. Se ela ainda deve liberar acesso, mude o vencimento da oferta ${ONDE}`);
+        `Venda com item fora da validade da oferta (Turma 2025, validade de 30 dias, acabou em 08/02/2025). O resto do pedido foi liberado, este item não. Se a compra ainda deve liberar acesso, aumente a validade da oferta ${ONDE}`);
+      // A chave de antes (o último dia) e de onde ele saiu.
+      expect(r.pendencias[0].sugestao).toMatchObject({
+        ofertas: ['of-velha'], vencimentos: ['2025-02-08'], dias: [30], compra_em: '2025-01-10T15:00:00.000Z',
+      });
+      // O curso (sem dias) foi liberado sem prazo, com o inicio na data da compra.
+      expect(r.direitos).toEqual([expect.objectContaining({
+        produto_id: 'p-curso', fim: null, inicio: '2025-01-10T15:00:00.000Z',
+      })]);
     });
 
     it('item sem oferta no pedido misto tem texto próprio', async () => {
@@ -954,12 +985,15 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       })]);
     });
 
-    it('oferta vencida: o texto manda mudar o vencimento', async () => {
-      const r = await processar({ product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } } });
+    it('compra fora da validade: o texto manda aumentar a validade', async () => {
+      const r = await processar({
+        product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } }, dates: COMPRA_VELHA,
+      });
       expect(r.situacao).toBe('revisao');
+      expect(r.banco.posicao('createUser', 'auth')).toBe(-1);
       expect(r.pendencias).toEqual([expect.objectContaining({
         tipo: 'oferta_vencida',
-        resumo: `Venda de oferta vencida (Turma 2025, vencida em 31/12/2025). Nenhuma conta foi criada. Se ela ainda deve liberar acesso, mude o vencimento da oferta ${ONDE}`,
+        resumo: `Venda fora da validade da oferta (Turma 2025, validade de 30 dias, acabou em 08/02/2025). Nenhuma conta foi criada. Se a compra ainda deve liberar acesso, aumente a validade da oferta ${ONDE}`,
       })]);
     });
 
@@ -1010,11 +1044,15 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       expect(leiturasDe(r, 'of-planilha')).toHaveLength(2);
     });
 
-    it('oferta vencida que ganha vencimento novo libera até ele', async () => {
-      const r = await processar({ product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } } },
-        { mudaDepoisDaLeitura: { 'of-velha': { data_vencimento: '2099-12-31' } } });
+    it('compra fora da validade que ganha validade maior libera até o fim dela, contado da compra', async () => {
+      const r = await processar(
+        { product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } }, dates: COMPRA_VELHA },
+        { mudaDepoisDaLeitura: { 'of-velha': { duracao_dias: 3650 } } });
       expect(r.situacao).toBe('concluido');
-      expect(r.direitos).toEqual([expect.objectContaining({ produto_id: 'p-velho', fim: '2099-12-31T23:59:59.999-03:00' })]);
+      // 10/01/2025 + 3650 - 1 dias = 07/01/2035; o direito começa na compra.
+      expect(r.direitos).toEqual([expect.objectContaining({
+        produto_id: 'p-velho', fim: '2035-01-07T23:59:59.999-03:00', inicio: '2025-01-10T15:00:00.000Z',
+      })]);
       expect(r.pendencias).toEqual([]);
     });
 
@@ -1042,9 +1080,10 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       expect(r.pendencias.map((p) => p.tipo)).toEqual(['produto_nao_mapeado']);
     });
 
-    it('mudança que continua sem liberar (vencimento novo já passado) mantém a revisão', async () => {
-      const r = await processar({ product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } } },
-        { mudaDepoisDaLeitura: { 'of-velha': { data_vencimento: '2026-01-01' } } });
+    it('mudança que continua sem liberar (a validade nova também já acabou) mantém a revisão', async () => {
+      const r = await processar(
+        { product: { internal_id: 'p-velho', name: 'Turma 2025', offer: { id: 'of-velha' } }, dates: COMPRA_VELHA },
+        { mudaDepoisDaLeitura: { 'of-velha': { duracao_dias: 60 } } });
       expect(r.situacao).toBe('revisao');
       expect(leiturasDe(r, 'of-velha')).toHaveLength(1);
       expect(r.pendencias.map((p) => p.tipo)).toEqual(['oferta_vencida']);
@@ -1115,8 +1154,15 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       proc.resumoDosBloqueados([b('A', 'sem_grupo'), b('B', 'sem_grupo')], true),
       proc.resumoDosBloqueados([b('A', 'sem_grupo'), b('B', 'sem_oferta'), b('C', 'sem_produto')], true),
       proc.resumoDosBloqueados([], false),
-      proc.resumoDasVencidas([{ nome: 'A', vencimento: '2026-01-02' }, { nome: 'B', vencimento: '2026-03-04' }], false),
-      proc.resumoDasVencidas([{ nome: 'A', vencimento: '2026-01-02' }], true),
+      proc.resumoDasVencidas([
+        { nome: 'A', fim: '2026-01-02T23:59:59.999-03:00', dias: 1 },
+        { nome: 'B', fim: '2026-03-04T23:59:59.999-03:00', dias: 30 },
+      ], false),
+      proc.resumoDasVencidas([{ nome: 'A', fim: '2026-01-02T23:59:59.999-03:00', dias: 30 }], true),
+      proc.resumoDasVencidas([
+        { nome: 'A', fim: '2026-01-02T23:59:59.999-03:00', dias: 30 },
+        { nome: 'B', fim: '2026-03-04T23:59:59.999-03:00', dias: 30 },
+      ], true),
     ];
 
     it('plural onde há mais de um item', () => {
@@ -1125,7 +1171,11 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
       expect(textos[1]).toContain('O resto do pedido foi liberado, as ofertas sem grupo não.');
       expect(textos[2]).toContain('O resto do pedido foi liberado, estes itens não.');
       expect(textos[4]).toBe(
-        `Venda de oferta vencida (A, vencida em 02/01/2026; B, vencida em 04/03/2026). Nenhuma conta foi criada. Se elas ainda devem liberar acesso, mude o vencimento das ofertas ${ONDE}`);
+        `Venda fora da validade das ofertas (A, validade de 1 dia, acabou em 02/01/2026; B, validade de 30 dias, acabou em 04/03/2026). Nenhuma conta foi criada. Se as compras ainda devem liberar acesso, aumente a validade das ofertas ${ONDE}`);
+      expect(textos[5]).toBe(
+        `Venda com item fora da validade da oferta (A, validade de 30 dias, acabou em 02/01/2026). O resto do pedido foi liberado, este item não. Se a compra ainda deve liberar acesso, aumente a validade da oferta ${ONDE}`);
+      expect(textos[6]).toContain('Venda com itens fora da validade das ofertas (');
+      expect(textos[6]).toContain('O resto do pedido foi liberado, estes itens não.');
     });
 
     it('sem travessão, sem vírgula antes de "e", sem Plataformas e sem aviãozinho', () => {
@@ -1135,6 +1185,142 @@ describe('guru-processador: a venda passo a passo, com banco falso', () => {
         expect(t).not.toMatch(/Plataformas|aviãozinho|Clientes|libere|reprocesse/i);
         expect(t).not.toMatch(/ {2}/);
       }
+    });
+  });
+});
+
+// Pedido do dono de 06/10/2026 (migração 20261006230000): a validade da oferta
+// é em dias, contada da compra de cada pessoa. O dia da compra (em Brasília) é
+// o primeiro; vale até o fim do último. A mesma conta mora no banco
+// (`calendario.guru_fim_da_compra`); os resultados abaixo são os mesmos que a
+// simulação com SELECT deu lá, caso a caso.
+describe('guru-processador: a validade em dias, contada da compra', () => {
+  const proc = carregarProcessador();
+  const FIM = (dia: string) => `${dia}T23:59:59.999-03:00`;
+
+  describe('fimDaCompra', () => {
+    it('30 dias comprados em 01/10 valem até 30/10, a qualquer hora da compra', () => {
+      expect(proc.fimDaCompra('2026-10-01T00:00:00-03:00', 30)).toBe(FIM('2026-10-30'));
+      expect(proc.fimDaCompra('2026-10-01T10:00:00-03:00', 30)).toBe(FIM('2026-10-30'));
+      expect(proc.fimDaCompra('2026-10-01T23:50:00-03:00', 30)).toBe(FIM('2026-10-30'));
+    });
+
+    it('30 dias comprados em 02/10 valem até 31/10', () => {
+      expect(proc.fimDaCompra('2026-10-02T00:05:00-03:00', 30)).toBe(FIM('2026-10-31'));
+      expect(proc.fimDaCompra('2026-10-02T23:59:59-03:00', 30)).toBe(FIM('2026-10-31'));
+    });
+
+    it('1 dia vale só no dia da compra', () => {
+      expect(proc.fimDaCompra('2026-10-30T00:00:00-03:00', 1)).toBe(FIM('2026-10-30'));
+      expect(proc.fimDaCompra('2026-10-30T12:00:00-03:00', 1)).toBe(FIM('2026-10-30'));
+    });
+
+    it('a compra de 30/10 às 23:30 de Brasília (31/10 em UTC) conta como 30/10', () => {
+      expect(proc.fimDaCompra('2026-10-31T02:30:00Z', 1)).toBe(FIM('2026-10-30'));
+      expect(proc.fimDaCompra('2026-10-31T02:30:00.000Z', 30)).toBe(FIM('2026-11-28'));
+      // E 00:30 de Brasília do dia 31 (03:30 UTC) já é dia 31.
+      expect(proc.fimDaCompra('2026-10-31T03:30:00Z', 1)).toBe(FIM('2026-10-31'));
+    });
+
+    it('vira o mês, o ano e passa pelo 29 de fevereiro', () => {
+      expect(proc.fimDaCompra('2027-01-31T12:00:00-03:00', 31)).toBe(FIM('2027-03-02'));
+      expect(proc.fimDaCompra('2026-12-15T10:00:00-03:00', 30)).toBe(FIM('2027-01-13'));
+      expect(proc.fimDaCompra('2028-02-29T09:00:00-03:00', 365)).toBe(FIM('2029-02-27'));
+      expect(proc.fimDaCompra('2026-10-06T12:00:00-03:00', 36500)).toBe(FIM('2126-09-11'));
+    });
+
+    it('sem dias, sem prazo', () => {
+      expect(proc.fimDaCompra('2026-10-01T10:00:00-03:00', null)).toBeNull();
+      expect(proc.fimDaCompra('2026-10-01T10:00:00-03:00', undefined)).toBeNull();
+    });
+
+    it('dias abaixo de 1 contam como 1 (o menor prazo, como no banco), nunca como sem prazo', () => {
+      expect(proc.fimDaCompra('2026-10-01T10:00:00-03:00', 0)).toBe(FIM('2026-10-01'));
+      expect(proc.fimDaCompra('2026-10-01T10:00:00-03:00', -5)).toBe(FIM('2026-10-01'));
+    });
+
+    it('na dúvida, não libera: data ou dias ilegíveis viram erro permanente', () => {
+      for (const [compra, dias] of [['ontem', 30], ['2026-10-01T10:00:00-03:00', Number.NaN]] as const) {
+        let erro: unknown = null;
+        try { proc.fimDaCompra(compra, dias); } catch (e) { erro = e; }
+        expect(erro, `${compra} ${dias}`).toBeInstanceOf(proc.ErroDoFluxo);
+        expect((erro as ErroDoFluxo).tipo).toBe('permanente');
+      }
+    });
+  });
+
+  describe('dataDaCompra', () => {
+    const AGORA = new Date('2026-10-06T15:00:00Z');
+    it('a confirmação do pagamento, senão o pedido, senão a criação, como a venda gravada', () => {
+      expect(proc.dataDaCompra({ dates: {
+        confirmed_at: '2026-10-03T12:00:00Z', ordered_at: '2026-10-01T12:00:00Z', created_at: '2026-09-30T12:00:00Z',
+      } }, AGORA)).toBe('2026-10-03T12:00:00.000Z');
+      expect(proc.dataDaCompra({ dates: { ordered_at: '2026-10-01T12:00:00Z', created_at: '2026-09-30T12:00:00Z' } }, AGORA))
+        .toBe('2026-10-01T12:00:00.000Z');
+      expect(proc.dataDaCompra({ dates: { created_at: '2026-09-30T12:00:00Z' } }, AGORA)).toBe('2026-09-30T12:00:00.000Z');
+    });
+
+    it('aceita o epoch em segundos da API do Guru', () => {
+      expect(proc.dataDaCompra({ dates: { confirmed_at: 1790000000 } }, AGORA)).toBe(new Date(1790000000 * 1000).toISOString());
+    });
+
+    it('sem data nenhuma (ou só lixo), agora', () => {
+      expect(proc.dataDaCompra({}, AGORA)).toBe(AGORA.toISOString());
+      expect(proc.dataDaCompra({ dates: { confirmed_at: 'ontem', updated_at: '2026-10-01T12:00:00Z' } }, AGORA))
+        .toBe(AGORA.toISOString());
+    });
+  });
+
+  describe('a venda de uma oferta de 30 dias, com o relógio parado', () => {
+    const OFERTA_30: Record<string, OfertaFalsa> = {
+      ...OFERTAS,
+      'of-30': { produto_id: 'p-30', nome: 'Curso 30 dias', group_id: 'g-30', duracao_dias: 30 },
+    };
+    const PAYLOAD = {
+      product: { internal_id: 'p-30', name: 'Curso 30 dias', offer: { id: 'of-30' } },
+      // 01/10/2026 às 23:50 de Brasília (02/10 em UTC).
+      dates: { ordered_at: '2026-10-02T02:50:00Z' },
+    };
+    const processar = async (hoje: string) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(hoje));
+      try {
+        const banco = bancoFalso({ ofertas: OFERTA_30 });
+        const situacao = await proc.processarEvento(banco.admin, evento(PAYLOAD), CFG);
+        return {
+          situacao, banco,
+          direitos: banco.gravacoes('upsert', 'guru_direitos'),
+          pendencias: banco.gravacoes('insert', 'guru_pendencias') as Array<{ tipo: string; resumo: string }>,
+        };
+      } finally {
+        vi.useRealTimers();
+      }
+    };
+
+    it('dentro do prazo: libera até 30/10, com o inicio na data da compra', async () => {
+      const r = await processar('2026-10-15T12:00:00-03:00');
+      expect(r.situacao).toBe('concluido');
+      expect(r.direitos).toEqual([expect.objectContaining({
+        produto_id: 'p-30', oferta_id: 'of-30', fim: FIM('2026-10-30'), inicio: '2026-10-02T02:50:00.000Z',
+      })]);
+      expect(r.pendencias).toEqual([]);
+    });
+
+    it('no último dia, às 23:59, ainda libera', async () => {
+      const r = await processar('2026-10-30T23:59:00-03:00');
+      expect(r.situacao).toBe('concluido');
+      expect(r.direitos).toEqual([expect.objectContaining({ fim: FIM('2026-10-30') })]);
+    });
+
+    it('no dia seguinte ao último, não cria conta e abre a pendência da validade', async () => {
+      const r = await processar('2026-10-31T00:00:00-03:00');
+      expect(r.situacao).toBe('revisao');
+      expect(r.direitos).toEqual([]);
+      expect(r.banco.posicao('createUser', 'auth')).toBe(-1);
+      expect(r.pendencias).toEqual([expect.objectContaining({
+        tipo: 'oferta_vencida',
+        resumo: `Venda fora da validade da oferta (Curso 30 dias, validade de 30 dias, acabou em 30/10/2026). Nenhuma conta foi criada. Se a compra ainda deve liberar acesso, aumente a validade da oferta ${ONDE}`,
+      })]);
     });
   });
 });

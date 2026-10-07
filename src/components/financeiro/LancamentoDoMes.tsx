@@ -13,7 +13,7 @@
 // A regra que sustenta a tela inteira: conta na folha SEM valor cai no valor de
 // referência, nunca em zero. Um mês pela metade não pode derrubar o ponto de
 // equilíbrio e fazer o buffet fechar o mês achando que lucrou.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
@@ -41,6 +41,39 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import InputDialog from '@/components/InputDialog';
 import Selecao from '@/components/Selecao';
 import { Button } from '@/components/ui/button';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import OrdenarColuna from '@/components/financeiro/OrdenarColuna';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+
+/*
+  A ORDEM DAS CONTAS dentro de cada categoria (06/10/2026, "fin.folha-do-mes").
+
+  As categorias continuam na ordem do cadastro: quem ordena mexe nas contas
+  DENTRO delas, e as congeladas continuam fechando cada categoria (ordenadas
+  entre si pela mesma coluna). De partida, pelo nome, que é a ordem em que o
+  cadastro sempre chegou.
+*/
+type ColunaDaFolha = 'nome' | 'valor' | 'anterior';
+const ORDEM_DA_FOLHA: Ordem<ColunaDaFolha> = { campo: 'nome', asc: true };
+const COLUNAS_DA_FOLHA: Array<{ id: ColunaDaFolha; label: string }> = [
+  { id: 'nome', label: 'Conta' },
+  { id: 'valor', label: 'Valor atual' },
+  { id: 'anterior', label: 'Mês anterior' },
+];
+const CAMPOS_DA_FOLHA = COLUNAS_DA_FOLHA.map((c) => c.id);
+
+/**
+ * A lista nova na sequência em que ela JÁ estava na tela: quem estava fica onde
+ * estava, e quem chegou entra no fim, na ordem nova. É o que segura a folha
+ * parada enquanto alguém digita (ver `digitando`).
+ */
+function manterSequencia(nova: CustoFixo[], vista: string[] | undefined): CustoFixo[] {
+  if (!vista) return nova;
+  const posicao = new Map(vista.map((id, i) => [id, i]));
+  const fim = vista.length;
+  return [...nova].sort((a, b) => (posicao.get(a.id) ?? fim) - (posicao.get(b.id) ?? fim));
+}
 
 export default function LancamentoDoMes({
   custos, categorias, lanc, mes, onMes, hoje, empresaId, podeEditar,
@@ -98,6 +131,9 @@ export default function LancamentoDoMes({
    */
   const [abertos, setAbertos] = useEstadoPersistente<Record<string, boolean>>(
     'fin.folha.categorias', {},
+  );
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<ColunaDaFolha>(
+    'fin.folha-do-mes', ORDEM_DA_FOLHA, { validas: CAMPOS_DA_FOLHA },
   );
 
   const anterior = mesAnterior(mes);
@@ -293,6 +329,71 @@ export default function LancamentoDoMes({
   const alternarTodas = () =>
     setAbertos(Object.fromEntries(comBloco.map((c) => [c.id, todasRecolhidas])));
   const podeAcrescentar = removidas;
+
+  /*
+    A ORDEM É VIVA, menos enquanto alguém digita.
+
+    Ordenada por "Valor atual", a coluna que manda na ordem é a mesma em que se
+    digita: o valor grava ao sair do campo, e a conta pularia de lugar no meio
+    do Tab para a próxima, levando a pessoa a digitar na linha errada. É a
+    queixa de 15/09/2026 ("linha pulando enquanto digitava"). Com o foco num
+    campo da folha, as contas ficam onde estavam; ao sair da folha, a ordem
+    se refaz.
+  */
+  const [digitando, setDigitando] = useState(false);
+  /** O invólucro das contas: é dentro dele que o foco segura a ordem. */
+  const folhaRef = useRef<HTMLDivElement>(null);
+  /*
+    Parada só enquanto o foco está DE FATO na folha.
+
+    O `digitando` desliga no blur, e a linha que some com o foco dentro (o X
+    "Tirar de outubro" da própria linha) não dispara blur nenhum: a remoção não
+    avisa, e o Firefox segue isso à risca. Sem esta conferência depois de cada
+    pintura, a folha ficava parada até alguém entrar num campo e sair dele de
+    novo. Antes da pintura (layout effect): a ordem velha não chega a piscar.
+    Sem lista de dependências de propósito: a linha some numa pintura em que
+    o `digitando` não mudou, e só desliga uma vez (não entra em laço).
+  */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    if (digitando && !folhaRef.current?.contains(document.activeElement)) setDigitando(false);
+  });
+  /** Um clique para ordenar nunca acontece no meio da digitação. */
+  const ordenarFolha = (campo: ColunaDaFolha) => {
+    setDigitando(false);
+    ordenar(campo);
+  };
+  /** A sequência que a tela mostrou por último, por categoria. */
+  const sequenciaVista = useRef(new Map<string, string[]>());
+  /*
+    Cada coluna ordena pelo número que ela MOSTRA. A conta que varia e ainda
+    não chegou aparece com o campo vazio, então conta como vazia e vai para o
+    fim nas duas direções. "Mês anterior" repete a conta da LinhaDoMes (o mês
+    passado, senão o cadastro); a congelada mostra o valor amortizado.
+  */
+  const comparar = useMemo(() => {
+    const valor: Record<ColunaDaFolha, (c: CustoFixo) => string | number | null> = {
+      nome: (c) => c.nome,
+      valor: (c) => (lancavel(c) && c.varia && linhaDoMes(c.id, mes, lanc)?.valor == null
+        ? null : valorDoMes(c, mes, lanc)),
+      anterior: (c) => {
+        if (!lancavel(c)) return valorDoMes(c, anterior, lanc);
+        const doAnterior = linhaDoMes(c.id, anterior, lanc);
+        return (doAnterior?.incluido ? doAnterior.valor : null) ?? Number(c.valor || 0);
+      },
+    };
+    return compararPor(valor[ordem.campo], ordem.asc);
+  }, [ordem, mes, anterior, lanc]);
+  const editaveisEmOrdem = new Map<string, CustoFixo[]>();
+  comBloco.forEach((cat) => {
+    const nova = [...(porCategoria.get(cat.id) ?? [])].sort(comparar);
+    editaveisEmOrdem.set(cat.id, digitando ? manterSequencia(nova, sequenciaVista.current.get(cat.id)) : nova);
+  });
+  useEffect(() => {
+    sequenciaVista.current = new Map(
+      [...editaveisEmOrdem].map(([cat, lista]) => [cat, lista.map((c) => c.id)]),
+    );
+  });
 
   return (
     <div className="space-y-3">
@@ -561,6 +662,24 @@ export default function LancamentoDoMes({
               )}
 
               {/*
+                ORDENAR, colado na busca e em qualquer largura.
+
+                A coluna CONTA não tem rótulo para clicar (o campo de busca é o
+                rótulo dela), e no celular as outras colunas nem aparecem: o
+                menu faz o papel dos cabeçalhos, com as mesmas três colunas.
+                `-my-1.5`: o ícone é maior que o campo e, sem isso, engordava
+                a faixa do cabeçalho.
+              */}
+              <span className="-my-1.5 shrink-0">
+                <OrdenarPorMenu
+                  colunas={COLUNAS_DA_FOLHA}
+                  ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                  onOrdenar={(c) => ordenarFolha(c as ColunaDaFolha)}
+                />
+              </span>
+              <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-6 w-6" />
+
+              {/*
                 EXPANDIR/RECOLHER TODAS no celular.
 
                 No desktop este botão mora na última coluna do cabeçalho, em
@@ -587,8 +706,8 @@ export default function LancamentoDoMes({
                 dígitos baterem coluna a coluna — mas o rótulo centrado se lê
                 como título da coluna inteira, não como parte da primeira
                 linha de dados. */}
-            <span className="hidden border-l border-border px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:block">
-              Valor atual
+            <span className="hidden border-l border-border px-2 py-2 text-center md:block">
+              <OrdenarColuna campo="valor" ordem={ordem} onOrdenar={ordenarFolha}>Valor atual</OrdenarColuna>
             </span>
             {/*
               "Mês anterior" e não "referência": pelo contrato da folha, mês que
@@ -597,8 +716,8 @@ export default function LancamentoDoMes({
               própria ou não. Qual das duas origens está por trás fica no
               `title` de cada linha, para quem quiser conferir.
             */}
-            <span className="hidden border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground md:block">
-              Mês anterior
+            <span className="hidden border-l border-border px-3 py-2 text-center md:block">
+              <OrdenarColuna campo="anterior" ordem={ordem} onOrdenar={ordenarFolha}>Mês anterior</OrdenarColuna>
             </span>
             <span className="hidden border-l border-border md:flex md:items-center md:justify-center">
               {comBloco.length > 0 && (
@@ -637,6 +756,16 @@ export default function LancamentoDoMes({
             </p>
           )}
 
+          {/* Quem vigia o foco para a ordem não mexer durante a digitação
+              (ver `digitando`). O foco que só passa de um campo da folha para
+              outro, ou para um botão da mesma folha, não conta como saída. */}
+          <div
+            ref={folhaRef}
+            onFocus={(e) => { if (e.target instanceof HTMLInputElement) setDigitando(true); }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDigitando(false);
+            }}
+          >
           {comBloco.map((cat) => (
             <div key={cat.id}>
               {/* A categoria é uma faixa de seção discreta, não um título: ela
@@ -726,7 +855,7 @@ export default function LancamentoDoMes({
               */}
               {categoriaAberta(cat.id) && (
               <div className="divide-y divide-border/60 [&>*:nth-child(even)]:bg-muted/35">
-                {(porCategoria.get(cat.id) ?? []).map((c) => (
+                {(editaveisEmOrdem.get(cat.id) ?? []).map((c) => (
                   <LinhaDoMes
                     key={c.id}
                     custo={c}
@@ -751,7 +880,7 @@ export default function LancamentoDoMes({
                   faixa fechar com o total do mês — separadas, faltavam sempre
                   alguns milhares entre o que estava à vista e o painel.
                 */}
-                {(congeladasPorCategoria.get(cat.id) ?? []).map((c) => {
+                {[...(congeladasPorCategoria.get(cat.id) ?? [])].sort(comparar).map((c) => {
                   /*
                     A coluna PERÍODO mostra só a JANELA — "mai/2026 → fev/2027".
                     A palavra da frequência ("anual", "semestral") e o número da
@@ -881,6 +1010,7 @@ export default function LancamentoDoMes({
               )}
             </div>
           ))}
+          </div>
         </section>
       )}
 

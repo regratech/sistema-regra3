@@ -33,8 +33,36 @@ import CampoBusca from '@/components/CampoBusca';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { combinaAlgum } from '@/lib/texto';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/*
+  A ORDEM DOS CARTÕES (06/10/2026, "operacoes.lista"). Pedido do dono: "essas
+  regras devem ter em todos os lugares que têm ações, em operações também".
+  De partida, o evento mais próximo primeiro, como sempre foi (o banco já
+  entregava pela data). O admin escolhe a ordem de todos; quem escolhe a dele
+  fica com ela até voltar ao padrão. A ordem é viva: a operação criada ou
+  editada cai no lugar certo sozinha.
+*/
+type CampoDaLista =
+  | 'data' | 'nome' | 'tipo' | 'cliente' | 'convidados' | 'valor' | 'local' | 'andamento' | 'responsavel';
+const ORDEM_DO_SISTEMA: Ordem<CampoDaLista> = { campo: 'data', asc: true };
+/** O que o cartão mostra, na ordem em que aparece nele. */
+const CAMPOS_DA_LISTA: Array<{ id: CampoDaLista; label: string }> = [
+  { id: 'data', label: 'Data' },
+  { id: 'nome', label: 'Nome' },
+  { id: 'tipo', label: 'Tipo' },
+  { id: 'cliente', label: 'Cliente' },
+  { id: 'convidados', label: 'Convidados' },
+  { id: 'valor', label: 'Valor' },
+  { id: 'local', label: 'Local' },
+  { id: 'andamento', label: 'Andamento' },
+  { id: 'responsavel', label: 'Responsável' },
+];
+const CAMPOS_VALIDOS = CAMPOS_DA_LISTA.map((c) => c.id);
 
 export default function OperacoesPage() {
   const { isMember, canEdit } = useMembership();
@@ -151,6 +179,39 @@ export default function OperacoesPage() {
     [operacoes, q, tipoFiltro, periodo],
   );
 
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<CampoDaLista>(
+    'operacoes.lista', ORDEM_DO_SISTEMA, { validas: CAMPOS_VALIDOS },
+  );
+  // Cada campo é lido como o cartão o mostra: o tipo pelo nome (não pela
+  // chave) e o andamento pela porcentagem. O que o cartão esconde da
+  // degustação (cliente, convidados, valor) conta como vazio, e vazio vai
+  // para o fim nas duas direções. No empate, a data e depois o nome: duas
+  // festas do mesmo cliente aparecem na ordem em que acontecem.
+  const emOrdem = useMemo(() => {
+    const valor = (o: Operacao): string | number | null => {
+      const venda = !ehOperacaoDeDegustacao(o);
+      switch (ordem.campo) {
+        case 'data': return o.event_date;
+        case 'nome': return o.name;
+        case 'tipo': return tipoDe[o.tipo_key]?.label ?? o.tipo_key;
+        case 'cliente': return venda ? o.cliente_nome : null;
+        case 'convidados': return venda ? o.convidados : null;
+        case 'valor': return venda && o.valor_proposta != null ? Number(o.valor_proposta) : null;
+        case 'local': return o.local_evento;
+        case 'andamento': {
+          const p = progresso[o.id];
+          return p && p.total > 0 ? p.pct : null;
+        }
+        case 'responsavel': return o.responsible;
+        default: return null;
+      }
+    };
+    const porCampo = compararPor<Operacao>(valor, ordem.asc);
+    const porData = compararPor<Operacao>((o) => o.event_date, true);
+    const porNome = compararPor<Operacao>((o) => o.name, true);
+    return [...visiveis].sort((a, b) => porCampo(a, b) || porData(a, b) || porNome(a, b));
+  }, [visiveis, ordem, tipoDe, progresso]);
+
   useSetHeaderActions(
     podeEditar ? (
       <>
@@ -227,6 +288,21 @@ export default function OperacoesPage() {
             podeCriar={isAdmin}
             className="sm:w-52"
           />
+          {/* ORDENAR: os cartões não têm cabeçalho para clicar, então o menu
+              faz o papel dele, no computador e no celular. Ao lado, o voltar,
+              que só aparece para quem tem a ordem própria. `[&>button]`: os
+              dois ganham a altura dos vizinhos (h-10), senão a faixa fica
+              torta; é a mesma medida das Próximas ações. */}
+          <div className="flex shrink-0 items-center gap-0.5">
+            <div className="flex [&>button]:h-10 [&>button]:w-10">
+              <OrdenarPorMenu
+                colunas={CAMPOS_DA_LISTA}
+                ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+                onOrdenar={(c) => ordenar(c as CampoDaLista)}
+              />
+            </div>
+            <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="h-10 w-10 rounded-lg" />
+          </div>
           {podeEditar && (
             <div className="ml-auto flex shrink-0 items-center gap-2 lg:hidden">
               {/* O MESMO selo do cabeçalho largo: em tela estreita é este botão
@@ -272,7 +348,7 @@ export default function OperacoesPage() {
         </div>
       ) : (
         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(230px,1fr))]">
-          {visiveis.map((o) => {
+          {emOrdem.map((o) => {
             const prog = progresso[o.id];
             const cor = corDoTipo(o.tipo_key);
             // Degustação: sem cliente, convidados, valor nem negócio (ela não

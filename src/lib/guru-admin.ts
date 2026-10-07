@@ -1,11 +1,13 @@
 // Funções do admin para as compras das plataformas de venda (Guru e Kirvano):
 // buscar vendas novas, a prévia e o envio do aviãozinho em Configurações,
-// Clientes, e o grupo e o vencimento de cada oferta em Configurações, Grupos de
+// Clientes, e o grupo e a validade de cada oferta em Configurações, Grupos de
 // acesso, Ofertas.
 //
 // Decisão do dono de 16/09/2026: a aba Plataformas saiu e o acesso de quem
-// compra depende só do grupo e do vencimento da OFERTA. Produto ligado, grupo
-// do produto e prazo em dias deixaram de contar, e as funções que só serviam
+// compra depende só do grupo e do prazo da OFERTA. Produto ligado e grupo do
+// produto deixaram de contar. O prazo era uma data igual para todos; desde
+// 06/10/2026 (pedido 9 do dono) é a validade em dias contada da compra de cada
+// pessoa (migração 20261006230000). As funções que só serviam
 // àquela aba (produtos, fila de eventos, pendências, vendas, ficha do cliente
 // e números da base) saíram daqui. Oferta sem grupo não libera nada, de
 // propósito: provisionar sem alguém ter decidido o que aquela oferta abre é dar
@@ -325,8 +327,14 @@ export interface OfertaDoCatalogo {
   origem?: string | null;
   primeira_venda_paga?: string | null;
   ultima_venda_paga?: string | null;
-  /** aaaa-mm-dd. Último dia de acesso de quem comprou (vale até o fim do dia). */
-  data_vencimento?: string | null;
+  // ── Migração 20261006230000: validade em dias ──
+  /**
+   * Validade da oferta em dias, contada da compra de cada pessoa (o dia da
+   * compra é o primeiro). null: sem prazo, e também com o banco anterior. A
+   * data fixa (`data_vencimento`) saiu da regra e da tela; o banco ainda a
+   * devolve, sempre vazia, para a tela antiga.
+   */
+  duracao_dias?: number | null;
   // ── Migração 20261005200000: ofertas antes da primeira venda ──
   /** Como a linha nasceu: venda, busca na API do Guru ou link do Kirvano. null com o banco antigo. */
   fonte?: 'venda' | 'api' | 'manual' | null;
@@ -367,10 +375,11 @@ export interface OfertaDoCatalogo {
  * `guru_vendas`. As sem venda saem de `guru_ofertas`, que agora também recebe
  * as ofertas buscadas na API do Guru (Edge Function guru-ofertas) e as do
  * Kirvano adicionadas pelo link do checkout. É isso que deixa o dono escolher o
- * grupo e o vencimento ANTES de abrir as vendas.
+ * grupo e a validade ANTES de abrir as vendas.
  *
  * Com o banco antigo os campos novos não vêm: a linha fica `sem_vendas: false`
- * e `ativa: true` e a tela se comporta como antes.
+ * e `ativa: true` e a tela se comporta como antes. Sem `duracao_dias` (banco
+ * de antes da migração 20261006230000), a oferta aparece sem prazo.
  */
 export async function listarOfertasDoCatalogo(): Promise<OfertaDoCatalogo[]> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -384,9 +393,17 @@ export async function listarOfertasDoCatalogo(): Promise<OfertaDoCatalogo[]> {
       sem_vendas: o.sem_vendas === true,
       vendas_como_item: Number(o.vendas_como_item ?? 0) || 0,
       ativa: o.ativa == null ? true : !!o.ativa,
+      duracao_dias: diasOuNulo(o.duracao_dias),
       // numeric do Postgres pode chegar como texto pelo PostgREST.
       valor: o.valor == null || !Number.isFinite(Number(o.valor)) ? null : Number(o.valor),
     }));
+}
+
+/** Dias de validade como o banco devolve (int, às vezes texto): número inteiro positivo ou null. */
+function diasOuNulo(v: unknown): number | null {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /** O efeito de salvar uma oferta, da RPC `guru_oferta_salvar`. */
@@ -395,12 +412,17 @@ export interface PreviaDaOferta {
   nome: string;
   produto_nome: string | null;
   group_id: string | null;
-  data_vencimento: string | null;
-  vence_em: string | null;
-  ja_vencida: boolean;
-  muda_vencimento: boolean;
+  /** A validade em dias que a oferta passa a ter (null: sem prazo). */
+  duracao_dias: number | null;
+  /**
+   * A validade gravada no banco agora (null: sem prazo). undefined quando o
+   * banco não manda a chave: aí vale a que a tela mostra.
+   */
+  duracao_dias_antes?: number | null;
+  /** A validade é diferente da que está gravada no banco agora. */
+  muda_validade: boolean;
   muda_grupo: boolean;
-  /** Vencimento ou grupo mudam: só então o acesso de quem comprou é recalculado. */
+  /** Validade ou grupo mudam: só então o acesso de quem comprou é recalculado. */
   muda_acesso: boolean;
   /** Contas que continuam com acesso, mas com fim mais cedo. */
   contas_encurtam: number;
@@ -408,64 +430,91 @@ export interface PreviaDaOferta {
   primeiro_corte_em: string | null;
   /** Contas sem acesso hoje por esta oferta que passam a ter. */
   contas_voltam: number;
+  /**
+   * Das que voltam, as que hoje estão sem linha nenhuma no grupo da oferta,
+   * apesar da compra, e que a gravação devolve: quase sempre alguém tirou o
+   * grupo à mão. Pede confirmação. 0 com o banco que não tem a chave.
+   */
+  contas_voltam_sem_vinculo?: number;
   /** Pessoas com venda paga desta oferta, com ou sem conta. */
   compradores: number;
-  /** Das de cima, as que pela data nova não têm acesso por esta oferta. */
-  compradores_sem_acesso_pela_data: number;
-  /** Vendas pagas depois do vencimento: pagaram e não vão ter acesso. */
-  vendas_depois_do_vencimento: number;
+  /**
+   * Das de cima, as que pela validade nova já estão com o prazo acabado (o
+   * fim contado da compra delas já passou): pagaram e não têm acesso por esta
+   * oferta. 0 sem validade.
+   */
+  compradores_prazo_acabado: number;
+  /**
+   * Das mesmas pessoas, as que já estavam com o prazo acabado pela validade
+   * gravada agora: a diferença é quem ESTA mudança corta. undefined quando o
+   * banco não manda a chave.
+   */
+  compradores_prazo_acabado_antes?: number;
   contas_com_acesso_hoje: number;
   /** Contas que ficam sem o grupo desta oferta no momento em que salvar. */
   contas_perdem_agora: number;
   simulado: boolean;
   resultado: { direitos_alterados: number; contas_sincronizadas: number } | null;
   /**
-   * Vendas paradas por esta oferta (sem grupo ou vencida) que a gravação
-   * devolveu para a fila (migração 20260916120000). 0 na simulação, quando o
-   * grupo e o vencimento não mudaram e com o banco anterior, que não tem a chave.
+   * Vendas paradas por esta oferta (sem grupo ou com o prazo acabado) que a
+   * gravação devolveu para a fila (migração 20260916120000). 0 na simulação,
+   * quando o grupo e a validade não mudaram e com o banco que não tem a chave.
    */
   reenfileiradas?: number;
 }
 
 /**
- * Grupo e vencimento de UMA oferta.
+ * Grupo e validade (em dias) de UMA oferta.
  *
  * Com `simular` (padrão) não grava: devolve o efeito, que a tela mostra antes
- * de liberar o Salvar. Sem, grava, recalcula o fim do acesso de quem já
- * comprou e ressincroniza as contas (migração 20260915210000).
+ * de gravar. Sem, grava, recalcula o fim do acesso de quem já comprou (pela
+ * data da compra de cada um) e ressincroniza as contas (migração
+ * 20261006230000).
+ *
+ * O banco de antes da migração só conhece `p_data_vencimento`: a chamada volta
+ * PGRST202 e a tela diz que falta aplicar a atualização no banco. As chaves da
+ * resposta são as da migração (`duracao_dias`, `duracao_dias_antes`,
+ * `muda_validade`, `compradores_prazo_acabado`, `compradores_prazo_acabado_antes`,
+ * `contas_voltam_sem_vinculo`); os nomes de antes
+ * (`muda_vencimento`, `compradores_sem_acesso_pela_data`), que ela repete
+ * com o sentido novo, só valem quando os novos faltam.
  */
 export async function salvarOferta(
   ofertaId: string,
-  campos: { group_id: string | null; data_vencimento: string | null },
+  campos: { group_id: string | null; duracao_dias: number | null },
   simular = true,
 ): Promise<PreviaDaOferta> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (cal() as any).rpc('guru_oferta_salvar', {
     p_oferta_id: ofertaId,
     p_group_id: campos.group_id,
-    p_data_vencimento: campos.data_vencimento,
+    p_duracao_dias: campos.duracao_dias,
     p_simular: simular,
   });
   if (error) throw error;
-  const p = (data ?? {}) as Partial<PreviaDaOferta>;
+  const p = (data ?? {}) as Partial<PreviaDaOferta> & {
+    muda_vencimento?: boolean; compradores_sem_acesso_pela_data?: number;
+  };
   const n = (v: unknown) => Number(v ?? 0);
+  const mudaValidade = !!(p.muda_validade ?? p.muda_vencimento);
   return {
     oferta_id: p.oferta_id ?? ofertaId,
     nome: p.nome ?? ofertaId,
     produto_nome: p.produto_nome ?? null,
     group_id: p.group_id ?? null,
-    data_vencimento: p.data_vencimento ?? null,
-    vence_em: p.vence_em ?? null,
-    ja_vencida: !!p.ja_vencida,
-    muda_vencimento: !!p.muda_vencimento,
+    // O banco devolve a validade que grava; sem a chave, vale a que foi pedida.
+    duracao_dias: 'duracao_dias' in p ? diasOuNulo(p.duracao_dias) : campos.duracao_dias,
+    duracao_dias_antes: 'duracao_dias_antes' in p ? diasOuNulo(p.duracao_dias_antes) : undefined,
+    muda_validade: mudaValidade,
     muda_grupo: !!p.muda_grupo,
-    muda_acesso: p.muda_acesso == null ? !!p.muda_vencimento || !!p.muda_grupo : !!p.muda_acesso,
+    muda_acesso: p.muda_acesso == null ? mudaValidade || !!p.muda_grupo : !!p.muda_acesso,
     contas_encurtam: n(p.contas_encurtam),
     primeiro_corte_em: p.primeiro_corte_em ?? null,
     contas_voltam: n(p.contas_voltam),
+    contas_voltam_sem_vinculo: n(p.contas_voltam_sem_vinculo),
     compradores: n(p.compradores),
-    compradores_sem_acesso_pela_data: n(p.compradores_sem_acesso_pela_data),
-    vendas_depois_do_vencimento: n(p.vendas_depois_do_vencimento),
+    compradores_prazo_acabado: n(p.compradores_prazo_acabado ?? p.compradores_sem_acesso_pela_data),
+    compradores_prazo_acabado_antes: p.compradores_prazo_acabado_antes == null ? undefined : n(p.compradores_prazo_acabado_antes),
     contas_com_acesso_hoje: n(p.contas_com_acesso_hoje),
     contas_perdem_agora: n(p.contas_perdem_agora),
     simulado: p.simulado !== false,
@@ -494,7 +543,7 @@ export async function definirOfertasDoGrupo(
 //
 // Pedido do dono (05/10/2026): oferta nova do Guru e do Kirvano aparece em
 // Grupos de acesso, Ofertas ANTES da primeira venda, para ele marcar o grupo e
-// o vencimento antes de abrir as vendas. O Guru tem API de ofertas, então a
+// a validade antes de abrir as vendas. O Guru tem API de ofertas, então a
 // guru-ofertas busca sozinha de 10 em 10 minutos e o botão "Atualizar ofertas"
 // busca na hora. O Kirvano não tem: o dono cola o link do checkout, a função lê
 // o produto e o preço e a tela grava pela RPC guru_oferta_kirvano_adicionar.
@@ -779,7 +828,7 @@ export interface OfertaKirvanoAdicionada {
 /**
  * Grava a oferta do Kirvano em `guru_ofertas` (RPC guru_oferta_kirvano_adicionar):
  * `oferta` é o uuid, o link ou `kirvano:<uuid>`; o banco tira o uuid e confere
- * o produto. Nunca muda grupo, vencimento nem o produto de oferta que já existe.
+ * o produto. Nunca muda grupo, validade nem o produto de oferta que já existe.
  * Lança o erro do banco.
  */
 export async function adicionarOfertaKirvano(c: {
@@ -897,7 +946,7 @@ function erroDoProcessador(e: unknown): string {
 /**
  * Pede ao processador para andar com a fila agora.
  *
- * Gravar o grupo ou o vencimento de uma oferta devolve para a fila as vendas
+ * Gravar o grupo ou a validade de uma oferta devolve para a fila as vendas
  * que estavam paradas por ela (`guru_reenfileirar_por_oferta`, migração
  * 20260916120000). Só que não existe rotina periódica: sem este empurrão, a
  * venda devolvida só andaria quando chegasse a próxima venda pelo webhook. Até

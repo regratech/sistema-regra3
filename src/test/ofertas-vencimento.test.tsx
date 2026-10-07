@@ -1,18 +1,22 @@
-// Vencimento por oferta: Configurações, Grupos de acesso, Ofertas.
+// Validade das ofertas em dias: Configurações, Grupos de acesso, Ofertas.
 //
-// Pedido do dono em 15/09/2026: a data de vencimento de cada oferta CORTA O
-// ACESSO de todo mundo que comprou. Um dia errado aqui é cliente pagante sem
-// acesso (ou com acesso de graça), então as contas de dia são testadas no limite
-// do fuso, e a tela é testada no ponto que protege o cliente: nada grava sem a
-// prévia do banco, e o que tira acesso de quem tem hoje só grava depois da
-// confirmação. O resto grava na hora (pedido do dono em 16/09/2026). A gravação
-// que devolve venda parada para a fila chama o processador na sequência, porque
-// não há rotina periódica. A falha dele não desfaz a gravação.
+// Pedido 9 do dono (06/10/2026): a oferta tem VALIDADE EM DIAS contada da
+// compra de cada pessoa, e o dia da compra é o primeiro. Com 30 dias, quem
+// comprou em 01/10 (a qualquer hora, inclusive 23:50) tem acesso até o fim do
+// dia 30/10 e quem comprou em 02/10, até 31/10. A data fixa da oferta, que de
+// 15/09 a 06/10/2026 cortava o acesso de todo mundo no mesmo dia, saiu da tela.
+//
+// Um dia errado aqui é cliente pagante sem acesso (ou com acesso de graça),
+// então as contas de dia são testadas no limite do fuso, e a tela é testada no
+// ponto que protege o cliente: nada grava sem a prévia do banco, e o que tira
+// acesso de quem tem hoje (ou de quem comprou e ainda não tem conta) só grava
+// depois da confirmação. O resto grava na hora (pedido do dono em 16/09/2026).
+// A gravação que devolve venda parada para a fila chama o processador na
+// sequência, porque não há rotina periódica. A falha dele não desfaz a gravação.
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { format } from 'date-fns';
 import { FunctionsFetchError, FunctionsHttpError, FunctionsRelayError } from '@supabase/supabase-js';
 import type { OfertaDoCatalogo, PreviaDaOferta, ResultadoDoProcessamento } from '@/lib/guru-admin';
 import type { GrupoAcesso } from '@/lib/permissoes';
@@ -40,15 +44,17 @@ const base: OfertaDoCatalogo = {
   oferta_id: 'a2b2cbfa', nome: 'Mesas & Receitas  (teste)', produto_id: 'a29ce9f5', produto_nome: 'Mesas & Receitas',
   vendas: 1, ultima_venda: '2026-09-08T17:23:35+00:00', group_id: null, vendas_pagas: 1, origem: 'guru',
   primeira_venda_paga: '2026-09-08T17:26:04+00:00', ultima_venda_paga: '2026-09-08T17:26:04+00:00',
-  data_vencimento: null,
+  duracao_dias: null,
 };
-const vencida: OfertaDoCatalogo = {
+const comPrazo: OfertaDoCatalogo = {
   ...base, oferta_id: 'o-escalada', nome: 'A Escalada pré-venda 01', produto_nome: 'A Escalada', vendas: 23, vendas_pagas: 23,
   primeira_venda_paga: '2026-08-25T13:00:00+00:00', ultima_venda_paga: '2026-09-02T13:00:00+00:00',
-  data_vencimento: '2026-08-31', group_id: grupo.id,
+  duracao_dias: 30, group_id: grupo.id,
 };
+const MESAS = 'Mesas & Receitas (teste)';
+const ESCALADA = 'A Escalada pré-venda 01';
 
-let catalogo: OfertaDoCatalogo[] = [base, vencida];
+let catalogo: OfertaDoCatalogo[] = [base, comPrazo];
 const salvarOferta = vi.fn<(id: string, campos: unknown, simular?: boolean) => Promise<PreviaDaOferta>>();
 const processarVendasParadas = vi.fn<() => Promise<ResultadoDoProcessamento>>();
 
@@ -64,7 +70,8 @@ vi.mock('@/lib/permissoes', async (importOriginal) => ({
 }));
 
 const {
-  hojeEmSP, situacaoDaOferta, diasParaVencer, vendeuDepoisDoVencimento, diaNaTela, pedeConfirmacao, ordenarOfertas,
+  hojeEmSP, diaNaTela, pedeConfirmacao, cortaQuemComprou, compradoresCortados, ordenarOfertas, ultimoDiaDeAcesso,
+  fimDoAcessoDaCompra, lerDiasDeValidade, textoDosDias, validadeEncurta, MAX_DIAS_DE_VALIDADE,
 } = await import('@/lib/ofertas');
 const { diasDeCalendarioAte } = await import('@/lib/permissoes');
 const { default: OfertasDosGrupos } = await import('@/components/admin/OfertasDosGrupos');
@@ -80,12 +87,11 @@ const chavesRelidas = (espiao: { mock: { calls: unknown[][] } }) =>
   espiao.mock.calls.map(([filtro]) => JSON.stringify((filtro as { queryKey?: unknown } | undefined)?.queryKey));
 
 const previaPadrao: PreviaDaOferta = {
-  oferta_id: base.oferta_id, nome: 'Mesas & Receitas (teste)', produto_nome: 'Mesas & Receitas',
-  group_id: grupo.id, data_vencimento: null, vence_em: null,
-  ja_vencida: false, muda_vencimento: false, muda_grupo: true, muda_acesso: true,
+  oferta_id: base.oferta_id, nome: MESAS, produto_nome: 'Mesas & Receitas',
+  group_id: grupo.id, duracao_dias: null,
+  muda_validade: false, muda_grupo: true, muda_acesso: true,
   contas_encurtam: 0, primeiro_corte_em: null, contas_voltam: 0, compradores: 1,
-  compradores_sem_acesso_pela_data: 0, vendas_depois_do_vencimento: 0,
-  contas_com_acesso_hoje: 0, contas_perdem_agora: 0, simulado: true, resultado: null,
+  compradores_prazo_acabado: 0, contas_com_acesso_hoje: 0, contas_perdem_agora: 0, simulado: true, resultado: null,
 };
 
 beforeAll(() => {
@@ -103,29 +109,85 @@ function abrir() {
   );
 }
 
-describe('as contas de dia do vencimento', () => {
+describe('a validade em dias: as contas', () => {
   it('hoje em Brasília: 02:30 UTC de 01/10 ainda é 30/09', () => {
     expect(hojeEmSP(new Date('2026-10-01T02:30:00Z'))).toBe('2026-09-30');
     expect(hojeEmSP(new Date('2026-10-01T03:00:00Z'))).toBe('2026-10-01');
   });
 
-  it('ordenar: lançadas por último pela primeira venda paga, vendidas por último e vencimento', () => {
-    const a = { nome: 'A', primeira_venda_paga: '2024-01-10T12:00:00Z', ultima_venda_paga: '2026-09-10T12:00:00Z', data_vencimento: '2026-12-31' };
-    const b = { nome: 'B', primeira_venda_paga: '2026-08-25T12:00:00Z', ultima_venda_paga: '2026-08-26T12:00:00Z', data_vencimento: '2026-10-01' };
-    const c = { nome: 'C', primeira_venda_paga: null, ultima_venda_paga: null, ultima_venda: '2026-09-14T12:00:00Z', data_vencimento: null };
-    const d = { nome: 'D', primeira_venda_paga: null, ultima_venda_paga: null, ultima_venda: null, data_vencimento: null };
+  it('os exemplos do pedido do dono: o dia da compra é o primeiro e vale o dia de Brasília', () => {
+    // 30 dias, compra em 01/10 a qualquer hora: até 30/10.
+    expect(ultimoDiaDeAcesso('2026-10-01T03:00:00Z', 30)).toBe('2026-10-30'); // 00:00 de 01/10
+    expect(ultimoDiaDeAcesso('2026-10-01T13:00:00Z', 30)).toBe('2026-10-30'); // 10:00 de 01/10
+    expect(ultimoDiaDeAcesso('2026-10-02T02:50:00Z', 30)).toBe('2026-10-30'); // 23:50 de 01/10
+    // Compra em 02/10: até 31/10.
+    expect(ultimoDiaDeAcesso('2026-10-02T15:00:00Z', 30)).toBe('2026-10-31');
+    // 1 dia: só o dia da compra. 23:30 de 30/10 em Brasília já é 31/10 em UTC e conta como 30/10.
+    expect(ultimoDiaDeAcesso('2026-10-31T02:30:00Z', 1)).toBe('2026-10-30');
+    expect(ultimoDiaDeAcesso('2026-10-01T15:00:00Z', 1)).toBe('2026-10-01');
+    // A conta antiga (horário da compra + dias) dava 31/10 e 01/11 nesses casos.
+    expect(ultimoDiaDeAcesso('2026-10-01T13:00:00Z', 30)).not.toBe('2026-10-31');
+  });
+
+  it('o fim do acesso é 23:59:59.999 de Brasília do último dia; sem validade, não vence', () => {
+    expect(fimDoAcessoDaCompra('2026-10-01T13:00:00Z', 30)).toBe('2026-10-30T23:59:59.999-03:00');
+    expect(new Date(fimDoAcessoDaCompra('2026-10-02T02:50:00Z', 30)!).toISOString()).toBe('2026-10-31T02:59:59.999Z');
+    expect(new Date(fimDoAcessoDaCompra(new Date('2026-10-31T02:30:00Z'), 1)!).toISOString()).toBe('2026-10-31T02:59:59.999Z');
+    expect(fimDoAcessoDaCompra('2026-10-01T13:00:00Z', null)).toBeNull();
+    expect(fimDoAcessoDaCompra('2026-10-01T13:00:00Z', undefined)).toBeNull();
+  });
+
+  it('virada de mês, de ano e ano bissexto; um dia sozinho vale como ele mesmo', () => {
+    expect(ultimoDiaDeAcesso('2026-12-15', 30)).toBe('2027-01-13');
+    expect(ultimoDiaDeAcesso('2028-02-28', 2)).toBe('2028-02-29');
+    expect(ultimoDiaDeAcesso('2027-02-28', 2)).toBe('2027-03-01');
+    expect(ultimoDiaDeAcesso(new Date('2026-10-01T15:00:00Z'), 365)).toBe('2027-09-30');
+    // O teto da tela: 3.650 dias a partir de 01/10/2026 (com os 3 dias 29/02 do caminho).
+    expect(ultimoDiaDeAcesso('2026-10-01', MAX_DIAS_DE_VALIDADE)).toBe('2036-09-27');
+  });
+
+  it('o campo da validade: vazio é sem prazo; só inteiro de 1 a 3.650', () => {
+    expect(lerDiasDeValidade('')).toEqual({ dias: null, erro: null });
+    expect(lerDiasDeValidade('  ')).toEqual({ dias: null, erro: null });
+    expect(lerDiasDeValidade(' 30 ')).toEqual({ dias: 30, erro: null });
+    expect(lerDiasDeValidade('030')).toEqual({ dias: 30, erro: null });
+    expect(lerDiasDeValidade('1')).toEqual({ dias: 1, erro: null });
+    expect(lerDiasDeValidade('3650')).toEqual({ dias: 3650, erro: null });
+    const erro = 'A validade é um número de dias de 1 a 3.650. Deixe vazio para o acesso não vencer.';
+    for (const ruim of ['0', '00', '3651', '1,5', '1.5', '-3', 'abc', '30 dias']) {
+      expect(lerDiasDeValidade(ruim), ruim).toEqual({ dias: null, erro });
+    }
+  });
+
+  it('o texto dos dias e quando a validade nova encurta', () => {
+    expect(textoDosDias(null)).toBe('sem prazo');
+    expect(textoDosDias(1)).toBe('1 dia');
+    expect(textoDosDias(30)).toBe('30 dias');
+    expect(textoDosDias(1000)).toBe('1.000 dias');
+    expect(validadeEncurta(null, 30)).toBe(true); // a primeira validade
+    expect(validadeEncurta(30, 20)).toBe(true);
+    expect(validadeEncurta(30, 60)).toBe(false);
+    expect(validadeEncurta(30, 30)).toBe(false);
+    expect(validadeEncurta(30, null)).toBe(false); // tirar o prazo só amplia
+    expect(validadeEncurta(null, null)).toBe(false);
+  });
+
+  it('ordenar: lançadas por último pela primeira venda paga, vendidas por último e validade', () => {
+    const a = { nome: 'A', primeira_venda_paga: '2024-01-10T12:00:00Z', ultima_venda_paga: '2026-09-10T12:00:00Z', duracao_dias: 365 };
+    const b = { nome: 'B', primeira_venda_paga: '2026-08-25T12:00:00Z', ultima_venda_paga: '2026-08-26T12:00:00Z', duracao_dias: 30 };
+    const c = { nome: 'C', primeira_venda_paga: null, ultima_venda_paga: null, ultima_venda: '2026-09-14T12:00:00Z', duracao_dias: null };
+    const d = { nome: 'D', primeira_venda_paga: null, ultima_venda_paga: null, ultima_venda: null, duracao_dias: null };
     const nomes = (l: Array<{ nome: string }>) => l.map((x) => x.nome).join('');
     // Sem venda paga, cai para a última venda qualquer; sem nada, vai para o fim.
     expect(nomes(ordenarOfertas([a, b, c, d], 'lancamento'))).toBe('CBAD');
     expect(nomes(ordenarOfertas([a, b, c, d], 'ultima_venda'))).toBe('CABD');
-    expect(nomes(ordenarOfertas([a, b, c, d], 'vencimento', '2026-09-15'))).toBe('BACD');
-    // Vencidas vão depois das que ainda valem, a mais recente primeiro.
-    const velha = { nome: 'V', primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: '2025-01-10' };
-    const recente = { nome: 'R', primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: '2026-09-01' };
-    const hojeMesmo = { nome: 'H', primeira_venda_paga: null, ultima_venda_paga: null, data_vencimento: '2026-09-15' };
-    expect(nomes(ordenarOfertas([velha, d, recente, a, hojeMesmo, b], 'vencimento', '2026-09-15'))).toBe('HBARVD');
-    // Invertida: o mais distante primeiro, e sem vencimento continua no fim.
-    expect(nomes(ordenarOfertas([velha, d, recente, a, hojeMesmo, b], 'vencimento', '2026-09-15', { invertida: true }))).toBe('ABHRVD');
+    // Validade: a mais curta primeiro; sem prazo no fim, pelo nome.
+    expect(nomes(ordenarOfertas([a, d, b, c], 'vencimento', '2026-09-15'))).toBe('BACD');
+    const um = { nome: 'U', duracao_dias: 1 };
+    const empate = { nome: 'E', duracao_dias: 30 };
+    expect(nomes(ordenarOfertas([a, d, b, um, empate, c], 'vencimento', '2026-09-15'))).toBe('UBEACD');
+    // Invertida: a mais longa primeiro, e sem prazo continua no fim.
+    expect(nomes(ordenarOfertas([a, d, b, um, empate, c], 'vencimento', '2026-09-15', { invertida: true }))).toBe('ABEUCD');
     // Lançadas primeiro (invertida): a mais antiga no topo, sem venda no fim.
     expect(nomes(ordenarOfertas([a, b, c, d], 'lancamento', '2026-09-15', { invertida: true }))).toBe('ABCD');
     // Nome e grupo: de A a Z, e o contrário; sem grupo sempre no fim.
@@ -143,23 +205,6 @@ describe('as contas de dia do vencimento', () => {
     expect(nomes(original)).toBe('AB');
   });
 
-  it('no próprio dia do vencimento a oferta ainda vale; no dia seguinte, venceu', () => {
-    expect(situacaoDaOferta('2026-09-30', '2026-09-30')).toBe('vence_em_breve');
-    expect(situacaoDaOferta('2026-09-30', '2026-10-01')).toBe('vencida');
-    expect(situacaoDaOferta('2026-12-31', '2026-09-30')).toBe('vigente');
-    expect(situacaoDaOferta('2026-10-30', '2026-09-30')).toBe('vence_em_breve');
-    expect(situacaoDaOferta(null, '2026-09-30')).toBe('sem_vencimento');
-    expect(diasParaVencer('2026-09-30', '2026-09-30')).toBe(0);
-  });
-
-  it('venda depois do vencimento: vale o fim do dia em Brasília', () => {
-    // 23:59 de 30/09 em Brasília ainda é dentro do prazo.
-    expect(vendeuDepoisDoVencimento('2026-09-30', '2026-10-01T02:59:00Z')).toBe(false);
-    // 00:00:01 de 01/10 em Brasília já é depois.
-    expect(vendeuDepoisDoVencimento('2026-09-30', '2026-10-01T03:00:01Z')).toBe(true);
-    expect(vendeuDepoisDoVencimento(null, '2026-10-01T03:00:01Z')).toBe(false);
-  });
-
   it('dias até o vencimento de um vínculo, em dia de calendário: no último dia é 0', () => {
     const fim = '2026-09-30T23:59:59.999-03:00';
     expect(diasDeCalendarioAte(fim, new Date('2026-09-30T13:00:00Z'))).toBe(0);
@@ -168,19 +213,53 @@ describe('as contas de dia do vencimento', () => {
     expect(diasDeCalendarioAte(fim, new Date('2026-09-23T15:00:00Z'))).toBe(7);
   });
 
-  it('pede confirmação quando alguém com acesso hoje perde ou encurta, ou quando a data já passou', () => {
+  it('pede confirmação quando alguém com acesso hoje perde ou encurta, ou quando a validade nova corta quem comprou', () => {
     const p = { ...previaPadrao };
-    expect(pedeConfirmacao(p)).toBe(false);
-    expect(pedeConfirmacao({ ...p, contas_perdem_agora: 1 })).toBe(true);
-    expect(pedeConfirmacao({ ...p, contas_encurtam: 1 })).toBe(true);
-    // Vencimento novo e perto, mas ninguém com acesso hoje: grava direto.
-    expect(pedeConfirmacao({ ...p, muda_vencimento: true, data_vencimento: '2026-09-18', compradores: 5 })).toBe(false);
-    // Oferta vencida que volta a valer: só amplia.
-    expect(pedeConfirmacao({ ...p, contas_voltam: 3 })).toBe(false);
-    // Data que já passou, com compradores: pede, mesmo sem conta nenhuma.
-    expect(pedeConfirmacao({ ...p, muda_vencimento: true, ja_vencida: true, compradores_sem_acesso_pela_data: 3 })).toBe(true);
-    // Já estava vencida e a data não mudou (só o grupo): não é esta mudança que corta.
-    expect(pedeConfirmacao({ ...p, muda_vencimento: false, ja_vencida: true, compradores_sem_acesso_pela_data: 3 })).toBe(false);
+    expect(pedeConfirmacao(p, null)).toBe(false);
+    expect(pedeConfirmacao({ ...p, contas_perdem_agora: 1 }, null)).toBe(true);
+    expect(pedeConfirmacao({ ...p, contas_encurtam: 1 }, 30)).toBe(true);
+    // A primeira validade, sem ninguém com o prazo acabado: grava direto.
+    expect(pedeConfirmacao({ ...p, muda_validade: true, duracao_dias: 30, compradores: 5 }, null)).toBe(false);
+    // Oferta que volta a valer: só amplia.
+    expect(pedeConfirmacao({ ...p, contas_voltam: 3 }, 30)).toBe(false);
+    // A primeira validade deixa 3 compradores com o prazo acabado: pede, mesmo sem conta nenhuma.
+    expect(pedeConfirmacao({ ...p, muda_validade: true, duracao_dias: 30, compradores_prazo_acabado: 3 }, null)).toBe(true);
+    // Diminuir os dias com compradores de prazo acabado: pede.
+    expect(pedeConfirmacao({ ...p, muda_validade: true, duracao_dias: 7, compradores_prazo_acabado: 3 }, 30)).toBe(true);
+    // Aumentar os dias: os que ainda ficam de fora já estavam. Grava direto.
+    expect(pedeConfirmacao({ ...p, muda_validade: true, duracao_dias: 60, compradores_prazo_acabado: 3 }, 30)).toBe(false);
+    // Tirar o prazo: só amplia.
+    expect(pedeConfirmacao({ ...p, muda_validade: true, duracao_dias: null, compradores_prazo_acabado: 0 }, 30)).toBe(false);
+    // A validade não mudou (só o grupo): não é esta mudança que corta.
+    expect(pedeConfirmacao({ ...p, muda_validade: false, duracao_dias: 30, compradores_prazo_acabado: 3 }, 30)).toBe(false);
+    // A conta que está sem o grupo apesar da compra (tirado à mão) e volta: pede.
+    expect(pedeConfirmacao({ ...p, contas_voltam: 1, contas_voltam_sem_vinculo: 1 }, 30)).toBe(true);
+    expect(pedeConfirmacao({ ...p, contas_voltam: 1, contas_voltam_sem_vinculo: 0 }, 30)).toBe(false);
+  });
+
+  it('só corta quem ESTA mudança deixa de fora: os que já estavam pela validade de antes não contam', () => {
+    const p = { ...previaPadrao, muda_validade: true, duracao_dias: 7, duracao_dias_antes: 30 };
+    // De 30 para 7 dias: os 23 já estavam de fora pelos 30. Nada novo, grava direto.
+    expect(compradoresCortados({ ...p, compradores_prazo_acabado: 23, compradores_prazo_acabado_antes: 23 })).toBe(0);
+    expect(cortaQuemComprou({ ...p, compradores_prazo_acabado: 23, compradores_prazo_acabado_antes: 23 }, 30)).toBe(false);
+    expect(pedeConfirmacao({ ...p, compradores_prazo_acabado: 23, compradores_prazo_acabado_antes: 23 }, 30)).toBe(false);
+    // 3 já estavam e 10 ficam: 7 cortados agora.
+    expect(compradoresCortados({ ...p, compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: 3 })).toBe(7);
+    expect(pedeConfirmacao({ ...p, compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: 3 }, 30)).toBe(true);
+    // Sem a chave (banco que não manda), todos os de depois contam.
+    expect(compradoresCortados({ ...p, compradores_prazo_acabado: 10 })).toBe(10);
+  });
+
+  it('a validade gravada que o banco informa ganha da que a tela mostra', () => {
+    const p = { ...previaPadrao, muda_validade: true, duracao_dias: 40, compradores_prazo_acabado: 2 };
+    // Pela tela (30 para 40) aumenta; pelo banco (45 para 40) diminui: vale o banco.
+    expect(cortaQuemComprou({ ...p, duracao_dias_antes: 45 }, 30)).toBe(true);
+    expect(pedeConfirmacao({ ...p, duracao_dias_antes: 45 }, 30)).toBe(true);
+    // null do banco é "sem prazo", não "não informou".
+    expect(cortaQuemComprou({ ...p, duracao_dias_antes: null }, 60)).toBe(true);
+    // Sem a chave, vale a da tela.
+    expect(cortaQuemComprou(p, 30)).toBe(false);
+    expect(cortaQuemComprou(p, 60)).toBe(true);
   });
 
   it('o dia na tela não passa por Date', () => {
@@ -189,7 +268,7 @@ describe('as contas de dia do vencimento', () => {
   });
 });
 
-describe('venda parada de volta à fila: as funções de guru-admin', () => {
+describe('a gravação da oferta e a venda parada de volta à fila: as funções de guru-admin', () => {
   const { processarVendasParadas: processarDeVerdade, salvarOferta: salvarDeVerdade } = guruAdminReal;
 
   beforeEach(() => {
@@ -246,22 +325,76 @@ describe('venda parada de volta à fila: as funções de guru-admin', () => {
     }
   });
 
-  it('a gravação da oferta traz quantas vendas voltaram para a fila e 0 com o banco anterior', async () => {
-    banco.rpc.mockResolvedValueOnce({ data: { ...previaPadrao, simulado: false, reenfileiradas: '3' }, error: null });
-    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, data_vencimento: null }, false))
-      .resolves.toMatchObject({ reenfileiradas: 3, simulado: false });
-    expect(banco.rpc).toHaveBeenCalledWith('guru_oferta_salvar', expect.objectContaining({ p_simular: false }));
-    // A prévia padrão não tem a chave: é a resposta do banco anterior.
+  it('a gravação manda os dias (nunca a data) e traz quantas vendas voltaram para a fila, 0 com o banco anterior', async () => {
+    banco.rpc.mockResolvedValueOnce({
+      data: { ...previaPadrao, duracao_dias: 30, duracao_dias_antes: null, muda_validade: true, simulado: false, reenfileiradas: '3' },
+      error: null,
+    });
+    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, duracao_dias: 30 }, false))
+      .resolves.toMatchObject({ reenfileiradas: 3, simulado: false, duracao_dias: 30, duracao_dias_antes: null, muda_validade: true });
+    // Os argumentos exatos da RPC: o banco de antes (p_data_vencimento) responde PGRST202.
+    expect(banco.rpc).toHaveBeenCalledWith('guru_oferta_salvar', {
+      p_oferta_id: base.oferta_id, p_group_id: grupo.id, p_duracao_dias: 30, p_simular: false,
+    });
+    // A prévia padrão não tem a chave: é a resposta do banco que não devolve vendas para a fila.
     expect('reenfileiradas' in previaPadrao).toBe(false);
     banco.rpc.mockResolvedValueOnce({ data: { ...previaPadrao, simulado: false }, error: null });
-    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, data_vencimento: null }, false))
+    await expect(salvarDeVerdade(base.oferta_id, { group_id: grupo.id, duracao_dias: null }, false))
       .resolves.toMatchObject({ reenfileiradas: 0 });
+    expect(banco.rpc).toHaveBeenLastCalledWith('guru_oferta_salvar', expect.objectContaining({ p_duracao_dias: null }));
+    expect(JSON.stringify(banco.rpc.mock.calls)).not.toMatch(/data_vencimento/);
+  });
+
+  it('a resposta com os nomes de antes também serve, e os dias em texto viram número', async () => {
+    banco.rpc.mockResolvedValueOnce({
+      data: {
+        oferta_id: comPrazo.oferta_id, muda_vencimento: true, muda_grupo: false, duracao_dias: '30',
+        compradores: '7', compradores_sem_acesso_pela_data: '4', contas_com_acesso_hoje: 2,
+      },
+      error: null,
+    });
+    const comNomesDeAntes = await salvarDeVerdade(comPrazo.oferta_id, { group_id: grupo.id, duracao_dias: 30 });
+    expect(comNomesDeAntes).toMatchObject({
+      duracao_dias: 30, muda_validade: true, muda_acesso: true, compradores: 7, compradores_prazo_acabado: 4,
+      contas_com_acesso_hoje: 2, simulado: true,
+    });
+    // Sem a validade de antes na resposta: fica indefinida (a tela usa a dela).
+    expect(comNomesDeAntes.duracao_dias_antes).toBeUndefined();
+    // Os nomes novos ganham dos de antes.
+    banco.rpc.mockResolvedValueOnce({
+      data: { muda_validade: false, muda_vencimento: true, compradores_prazo_acabado: 1, compradores_sem_acesso_pela_data: 9, duracao_dias: null },
+      error: null,
+    });
+    await expect(salvarDeVerdade(comPrazo.oferta_id, { group_id: grupo.id, duracao_dias: null }))
+      .resolves.toMatchObject({ muda_validade: false, compradores_prazo_acabado: 1, duracao_dias: null });
+    // Sem a chave dos dias na resposta, vale a pedida.
+    banco.rpc.mockResolvedValueOnce({ data: { muda_validade: true }, error: null });
+    const semChaves = await salvarDeVerdade(comPrazo.oferta_id, { group_id: null, duracao_dias: 45 });
+    expect(semChaves).toMatchObject({ duracao_dias: 45, contas_voltam_sem_vinculo: 0 });
+    // Sem os de antes na resposta: indefinido (a tela conta todos os de depois).
+    expect(semChaves.compradores_prazo_acabado_antes).toBeUndefined();
+    // As chaves da revisão de 06/10/2026, em texto ou número.
+    banco.rpc.mockResolvedValueOnce({
+      data: { muda_validade: true, compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: '3', contas_voltam_sem_vinculo: '1' },
+      error: null,
+    });
+    await expect(salvarDeVerdade(comPrazo.oferta_id, { group_id: grupo.id, duracao_dias: 7 }))
+      .resolves.toMatchObject({ compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: 3, contas_voltam_sem_vinculo: 1 });
+  });
+
+  it('o catálogo traz a validade como número, e null sem ela (banco anterior)', async () => {
+    banco.rpc.mockResolvedValueOnce({
+      data: [{ ...base, duracao_dias: '30' }, { ...base, oferta_id: 'x', duracao_dias: undefined }, { ...base, oferta_id: 'y', duracao_dias: 0 }],
+      error: null,
+    });
+    const lista = await guruAdminReal.listarOfertasDoCatalogo();
+    expect(lista.map((o) => o.duracao_dias)).toEqual([30, null, null]);
   });
 });
 
 describe('tabela de ofertas', { timeout: 20_000 }, () => {
   beforeEach(() => {
-    catalogo = [base, vencida];
+    catalogo = [base, comPrazo];
     salvarOferta.mockReset();
     processarVendasParadas.mockReset();
     processarVendasParadas.mockResolvedValue({ ok: true });
@@ -281,12 +414,14 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
    * (a lista do teste faz as vezes do banco). A gravação traz o resultado.
    */
   const comoOBanco = async (id: string, campos: unknown, simular: boolean | undefined, previa: PreviaDaOferta) => {
-    const c = campos as { group_id: string | null; data_vencimento: string | null };
+    const c = campos as { group_id: string | null; duracao_dias: number | null };
     const atual = catalogo.find((o) => o.oferta_id === id)!;
     const resposta: PreviaDaOferta = {
       ...previa,
+      duracao_dias: c.duracao_dias,
+      duracao_dias_antes: atual.duracao_dias ?? null,
       muda_grupo: c.group_id !== (atual.group_id ?? null),
-      muda_vencimento: c.data_vencimento !== (atual.data_vencimento ?? null),
+      muda_validade: c.duracao_dias !== (atual.duracao_dias ?? null),
       simulado: simular !== false,
       resultado: simular === false ? { direitos_alterados: 0, contas_sincronizadas: 0 } : null,
       // Só a gravação devolve venda para a fila; a simulação responde 0.
@@ -302,38 +437,45 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     fireEvent.click(await screen.findByRole('combobox', { name: `Grupo de acesso de ${oferta}` }, ESPERA));
     fireEvent.click(await screen.findByRole('option', { name: opcao }, ESPERA));
   };
-  const abrirCalendario = async (oferta: string) =>
-    fireEvent.click(await screen.findByTitle(new RegExp(`^Vencimento de ${oferta.replace(/[()]/g, '\\$&')}`), {}, ESPERA));
-  /** O dia do mês aberto no calendário (sem os dias de fora, em cinza). */
-  const clicarDia = async (dia: number) => {
-    const dias = await screen.findAllByRole('gridcell', { name: String(dia) }, ESPERA);
-    const doMes = dias.find((d) => !/outside/.test(d.className)) ?? dias[0];
-    fireEvent.click(doMes);
+  const campoDias = (oferta: string, hidden = false) =>
+    screen.getByRole('textbox', { name: `Validade em dias de ${oferta}`, hidden }) as HTMLInputElement;
+  /** Digita a validade e sai do campo (ou aperta Enter), como a pessoa faz. */
+  const digitarDias = async (oferta: string, valor: string, como: 'sair' | 'Enter' = 'sair') => {
+    const campo = await screen.findByRole('textbox', { name: `Validade em dias de ${oferta}` }, ESPERA) as HTMLInputElement;
+    act(() => { campo.focus(); });
+    fireEvent.change(campo, { target: { value: valor } });
+    if (como === 'Enter') fireEvent.keyDown(campo, { key: 'Enter' });
+    else act(() => { campo.blur(); });
+    return campo;
   };
-  const hojeLocal = () => format(new Date(), 'yyyy-MM-dd');
   const acaoDoAviso = (n: number) =>
     (toast.success.mock.calls[n] as [string, { action: { label: string; onClick: () => void } }])[1].action;
+  const ateHoje = (dias: number) => diaNaTela(ultimoDiaDeAcesso(hojeEmSP(), dias));
 
-  it('mostra as ofertas, a vencida com o recado e os dias', async () => {
+  it('mostra as ofertas com a validade de cada uma, sem os recados da data', async () => {
     abrir();
-    expect(await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA)).toBeInTheDocument();
-    expect(screen.getByText('A Escalada pré-venda 01')).toBeInTheDocument();
-    // Os recados são só ícones ao lado do nome (16/09/2026): a frase é o nome do
-    // botão e aparece inteira no clique. Nada escrito embaixo da linha.
-    const vencidaIcone = screen.getByRole('button', { name: 'Vencida em 31/08/2026: quem comprou esta oferta não tem acesso por ela.' });
-    expect(screen.getByRole('button', { name: 'Vendeu depois do vencimento: quem pagou depois de 31/08/2026 não tem acesso.' }))
-      .toBeInTheDocument();
-    expect(screen.queryByText(/quem comprou esta oferta não tem acesso por ela/)).not.toBeInTheDocument();
-    // O ícone fica à esquerda do nome, no mesmo bloco.
-    const nomeDaEscalada = screen.getByText('A Escalada pré-venda 01', { selector: 'p' });
-    expect(nomeDaEscalada.parentElement!.parentElement!.contains(vencidaIcone)).toBe(true);
-    fireEvent.click(vencidaIcone);
-    expect(await screen.findByText('Vencida em 31/08/2026: quem comprou esta oferta não tem acesso por ela.', {}, ESPERA))
-      .toBeInTheDocument();
-    // Lançadas por último: a de teste (primeira venda em 08/09) vem antes da Escalada (25/08).
-    const nomes = screen.getAllByText(/Mesas & Receitas \(teste\)|A Escalada pré-venda 01/).map((e) => e.textContent);
-    expect(nomes[0]).toBe('Mesas & Receitas (teste)');
-    expect(screen.queryByText(/Data inicial/)).not.toBeInTheDocument();
+    expect(await screen.findByText(MESAS, {}, ESPERA)).toBeInTheDocument();
+    expect(screen.getByText(ESCALADA)).toBeInTheDocument();
+    // Sem prazo: o campo vazio diz isso. Com prazo: o número e "dias".
+    expect(campoDias(MESAS)).toHaveValue('');
+    expect(campoDias(MESAS)).toHaveAttribute('placeholder', 'Sem prazo');
+    expect(campoDias(ESCALADA)).toHaveValue('30');
+    expect(campoDias(ESCALADA).parentElement).toHaveTextContent('dias');
+    expect(campoDias(ESCALADA)).toHaveAttribute('inputMode', 'numeric');
+    // A data e os recados dela saíram (06/10/2026).
+    expect(screen.queryByTitle(/^Vencimento de/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Dias até vencer')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Ordenar pelo vencimento')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Vencida|Vence em|Vence hoje|Vendeu depois/ })).not.toBeInTheDocument();
+    // O título da coluna ordena e tem o "i" curto.
+    expect(screen.getByTitle('Ordenar pela validade')).toHaveTextContent('Validade (dias)');
+    fireEvent.click(screen.getByRole('button', { name: 'O que é a validade' }));
+    expect(await screen.findByText(
+      'Quantos dias o acesso vale, contados a partir da compra de cada pessoa. O dia da compra é o primeiro: com 30 dias, quem comprou em 01/10 tem acesso até o fim do dia 30/10. Vazio é sem prazo.',
+      {}, ESPERA)).toBeInTheDocument();
+    // Vendidas por último (o padrão): a de teste (vendeu em 08/09) vem antes da Escalada (última venda em 02/09).
+    const nomes = screen.getAllByText(/Mesas & Receitas \(teste\)|A Escalada pré-venda 01/, { selector: 'p[title]' }).map((e) => e.textContent);
+    expect(nomes[0]).toBe(MESAS);
     expect(screen.getByText('2 de 2 ofertas')).toBeInTheDocument();
     // Sem botão de salvar: a linha grava sozinha (16/09/2026).
     expect(screen.queryByRole('button', { name: /^Salvar/ })).not.toBeInTheDocument();
@@ -345,7 +487,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       ? new Promise((ok) => { soltarGravacao = () => { void comoOBanco(id, campos, simular, previaPadrao).then(ok); }; })
       : comoOBanco(id, campos, simular, previaPadrao)));
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(salvarOferta).toHaveBeenCalledTimes(2), ESPERA);
     expect(salvarOferta.mock.calls.map((c) => c[2])).toEqual([true, false]);
 
@@ -357,125 +499,276 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
 
     soltarGravacao();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Grupo salvo: Organização 2026.',
-      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
-    expect(salvarOferta).toHaveBeenCalledWith(base.oferta_id, { group_id: grupo.id, data_vencimento: null }, false);
+      expect.objectContaining({ description: MESAS })), ESPERA);
+    expect(salvarOferta).toHaveBeenCalledWith(base.oferta_id, { group_id: grupo.id, duracao_dias: null }, false);
     expect(tabela.previousElementSibling).toBe(barra);
-    expect(screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' }))
-      .toHaveTextContent('Organização 2026');
+    expect(screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}` })).toHaveTextContent('Organização 2026');
   });
 
-  it('escolher a data grava só a data, com o grupo gravado agora, e fecha o calendário', async () => {
-    catalogo = [{ ...base, group_id: grupo.id }, vencida];
+  it('digitar a validade e sair do campo grava só os dias, com o grupo gravado agora, e diz até quando vale', async () => {
+    catalogo = [{ ...base, group_id: grupo.id }, comPrazo];
     responder(previaPadrao);
     abrir();
-    await abrirCalendario('Mesas & Receitas (teste)');
-    fireEvent.click(await screen.findByRole('button', { name: /Hoje/ }, ESPERA));
+    await digitarDias(MESAS, '30');
 
     await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(base.oferta_id,
-      { group_id: grupo.id, data_vencimento: hojeLocal() }, false), ESPERA);
-    // O calendário fecha ao escolher: não sobra aberto para um segundo clique.
-    expect(screen.queryByRole('button', { name: /Limpar/ })).not.toBeInTheDocument();
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(`Vencimento salvo: ${diaNaTela(hojeLocal())}.`,
-      expect.anything()), ESPERA);
+      { group_id: grupo.id, duracao_dias: 30 }, false), ESPERA);
+    // A prévia antes, sempre.
+    expect(salvarOferta.mock.calls.map((c) => c[2])).toEqual([true, false]);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      `Validade salva: 30 dias. Quem comprar hoje tem acesso até ${ateHoje(30)}.`,
+      expect.objectContaining({ description: MESAS })), ESPERA);
     expect(acaoDoAviso(0).label).toBe('Desfazer');
+    expect(campoDias(MESAS)).toHaveValue('30');
   });
 
-  it('clicar no dia que já está marcado não apaga o vencimento', async () => {
+  it('Enter grava; Esc desfaz o que foi digitado; o mesmo número e letra não gravam nada', async () => {
     responder(previaPadrao);
     abrir();
-    await abrirCalendario('A Escalada pré-venda 01');
-    await clicarDia(31);
-    // Fecha e não grava nada: o dia continua o mesmo.
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Limpar/ })).not.toBeInTheDocument(), ESPERA);
+    await screen.findByText(ESCALADA, {}, ESPERA);
+
+    // Esc: o campo volta ao gravado e nada grava.
+    const campo = campoDias(ESCALADA);
+    act(() => { campo.focus(); });
+    fireEvent.change(campo, { target: { value: '99' } });
+    expect(campo).toHaveValue('99');
+    fireEvent.keyDown(campo, { key: 'Escape' });
+    expect(campo).toHaveValue('30');
+    // O mesmo número (com ou sem zero à esquerda): nada a gravar.
+    await digitarDias(ESCALADA, '30');
+    await digitarDias(ESCALADA, '030');
+    // Letra sozinha não apaga o que estava.
+    await digitarDias(ESCALADA, 'abc');
+    expect(campoDias(ESCALADA)).toHaveValue('30');
+    await new Promise((ok) => setTimeout(ok, 0));
     expect(salvarOferta).not.toHaveBeenCalled();
-    expect(screen.getByTitle(/^Vencimento de A Escalada pré-venda 01/)).toHaveTextContent('31/08/2026');
+    expect(toast.error).not.toHaveBeenCalled();
+
+    await digitarDias(ESCALADA, '45', 'Enter');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 45 }, false), ESPERA);
+  });
+
+  it('colar um número com ponto: os dígitos todos entram, sem corte antes do filtro', async () => {
+    responder(previaPadrao);
+    abrir();
+    const campo = await digitarDias(ESCALADA, '1.000');
+    expect(campo).not.toHaveAttribute('maxlength');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 1000 }, false), ESPERA);
+    // Acima do teto: avisa e não grava (nada de cortar para caber).
+    salvarOferta.mockClear();
+    await digitarDias(MESAS, '99999');
+    expect(toast.error).toHaveBeenCalledWith(
+      'A validade é um número de dias de 1 a 3.650. Deixe vazio para o acesso não vencer.', { description: MESAS });
+    expect(salvarOferta).not.toHaveBeenCalled();
+  });
+
+  it('apagar a validade tira o prazo', async () => {
+    responder({ ...previaPadrao, oferta_id: comPrazo.oferta_id });
+    abrir();
+    await digitarDias(ESCALADA, '');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: null }, false), ESPERA);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Validade removida: o acesso por esta oferta não vence.',
+      expect.anything()), ESPERA);
+    expect(campoDias(ESCALADA)).toHaveValue('');
+  });
+
+  it('zero ou acima de 3.650 dias: avisa, não grava e o campo volta ao gravado', async () => {
+    responder(previaPadrao);
+    abrir();
+    for (const ruim of ['0', '3651']) {
+      await digitarDias(ESCALADA, ruim);
+      expect(campoDias(ESCALADA)).toHaveValue('30');
+    }
+    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(toast.error).toHaveBeenCalledWith(
+      'A validade é um número de dias de 1 a 3.650. Deixe vazio para o acesso não vencer.', { description: ESCALADA });
+    expect(salvarOferta).not.toHaveBeenCalled();
   });
 
   it('o Desfazer volta só o campo daquela mudança e não apaga o que veio depois', async () => {
     responder(previaPadrao);
     abrir();
-    // 1) põe a data de hoje; 2) põe o grupo.
-    await abrirCalendario('Mesas & Receitas (teste)');
-    fireEvent.click(await screen.findByRole('button', { name: /Hoje/ }, ESPERA));
+    // 1) põe a validade; 2) põe o grupo.
+    await digitarDias(MESAS, '30');
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1), ESPERA);
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(2), ESPERA);
 
-    // Desfazer a DATA mantém o grupo novo.
+    // Desfazer a VALIDADE mantém o grupo novo.
     salvarOferta.mockClear();
     acaoDoAviso(0).onClick();
     await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(base.oferta_id,
-      { group_id: grupo.id, data_vencimento: null }, false), ESPERA);
+      { group_id: grupo.id, duracao_dias: null }, false), ESPERA);
+    await waitFor(() => expect(campoDias(MESAS)).toHaveValue(''), ESPERA);
 
-    // O aviso da data de novo: ela já mudou depois dele, não há o que desfazer.
+    // O aviso da validade de novo: ela já mudou depois dele, não há o que desfazer.
     salvarOferta.mockClear();
     acaoDoAviso(0).onClick();
     await waitFor(() => expect(toast.info).toHaveBeenCalledWith('Nada para desfazer: a oferta mudou de novo depois disso.',
-      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
+      expect.objectContaining({ description: MESAS })), ESPERA);
     expect(salvarOferta).not.toHaveBeenCalled();
   });
 
-  it('data que já passou pede confirmação em vermelho, mesmo sem ninguém com conta', async () => {
+  it('validade mais curta sem ninguém novo de prazo acabado (os 23 já estavam de fora pelos 30 dias): grava direto', async () => {
+    // A Escalada vendeu de 25/08 a 02/09: com 30 dias, em 06/10 os 23 já
+    // estavam de fora. Ir para 7 dias não corta ninguém novo.
     responder({
-      ...previaPadrao, oferta_id: vencida.oferta_id, nome: vencida.nome!, group_id: grupo.id,
-      data_vencimento: '2026-08-30', vence_em: '2026-08-31T02:59:59.999Z', ja_vencida: true,
-      compradores: 23, compradores_sem_acesso_pela_data: 23, vendas_depois_do_vencimento: 4,
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: grupo.id,
+      compradores: 23, compradores_prazo_acabado: 23, compradores_prazo_acabado_antes: 23,
       contas_com_acesso_hoje: 0, contas_perdem_agora: 0,
     });
     abrir();
-    await abrirCalendario('A Escalada pré-venda 01');
-    await clicarDia(30);
+    await digitarDias(ESCALADA, '7');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 7 }, false), ESPERA);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('validade mais curta que deixa compradores sem acesso pede confirmação em vermelho, mesmo sem ninguém com conta', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: grupo.id,
+      compradores: 23, compradores_prazo_acabado: 10, compradores_prazo_acabado_antes: 3,
+      contas_com_acesso_hoje: 0, contas_perdem_agora: 0,
+    });
+    abrir();
+    await digitarDias(ESCALADA, '7');
 
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     const alerta = within(dialogo).getByRole('alert');
-    expect(alerta).toHaveTextContent('O vencimento já passou');
-    expect(alerta).toHaveTextContent('23 pessoas que compraram esta oferta ficam sem acesso por ela.');
-    expect(within(dialogo).getByText('Vencimento: 31/08/2026 para 30/08/2026.')).toBeInTheDocument();
-    expect(within(dialogo).getByText(/4 vendas pagas foram feitas depois do vencimento/)).toBeInTheDocument();
+    expect(alerta).toHaveTextContent('O prazo de quem comprou há mais tempo já acabou');
+    // No vermelho só os que ESTA mudança corta; os que já estavam, no texto neutro.
+    expect(alerta).toHaveTextContent('7 pessoas que compraram esta oferta passam a ficar sem acesso por ela: o prazo de 7 dias contado da compra já acabou.');
+    expect(within(dialogo).getByText('3 pessoas que compraram esta oferta já estão com o prazo acabado e continuam sem acesso por ela.'))
+      .toBeInTheDocument();
+    expect(within(dialogo).getByText('Validade: 30 dias para 7 dias.')).toBeInTheDocument();
+    expect(within(dialogo).getByText(
+      `O acesso de quem comprou vale 7 dias a partir da compra, contando o dia da compra. Quem comprar hoje tem acesso até ${ateHoje(7)}.`,
+    )).toBeInTheDocument();
     expect(within(dialogo).getByText('Hoje nenhuma conta tem acesso por esta oferta. A regra vale para quem for liberado depois.')).toBeInTheDocument();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
+    // Enquanto espera a decisão, o campo mostra o novo e fica travado.
+    expect(campoDias(ESCALADA, true)).toHaveValue('7');
+    expect(campoDias(ESCALADA, true)).toBeDisabled();
 
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(vencida.oferta_id,
-      { group_id: grupo.id, data_vencimento: '2026-08-30' }, false), ESPERA);
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 7 }, false), ESPERA);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+  });
+
+  it('a primeira validade numa oferta sem prazo também pede confirmação quando corta quem comprou', async () => {
+    responder({ ...previaPadrao, compradores: 4, compradores_prazo_acabado: 1, contas_perdem_agora: 1, contas_com_acesso_hoje: 1 });
+    abrir();
+    await digitarDias(MESAS, '30');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).getByRole('alert')).toHaveTextContent(
+      '1 pessoa que comprou esta oferta passa a ficar sem acesso por ela: o prazo de 30 dias contado da compra já acabou. 1 conta perde o acesso agora.');
+    expect(within(dialogo).getByText('Validade: sem prazo para 30 dias.')).toBeInTheDocument();
+    // A perda de agora já está no vermelho: não repete embaixo.
+    expect(within(dialogo).queryByText(/perde agora o grupo/)).not.toBeInTheDocument();
+  });
+
+  it('aumentar a validade não pede confirmação, mesmo com compradores que continuam de fora', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA,
+      compradores: 23, compradores_prazo_acabado: 5, contas_com_acesso_hoje: 0, contas_voltam: 0,
+    });
+    abrir();
+    await digitarDias(ESCALADA, '60');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 60 }, false), ESPERA);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
+      `Validade salva: 60 dias. Quem comprar hoje tem acesso até ${ateHoje(60)}.`, expect.anything()), ESPERA);
   });
 
   it('mudança que tira o acesso de quem tem hoje: pede confirmação e trava a linha até decidir', async () => {
     responder({ ...previaPadrao, group_id: null, contas_com_acesso_hoje: 2, contas_perdem_agora: 2 });
     abrir();
-    await escolherGrupo('A Escalada pré-venda 01', 'Sem grupo');
+    await escolherGrupo(ESCALADA, 'Sem grupo');
 
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     expect(within(dialogo).getByText('Grupo de acesso: Organização 2026 para sem grupo.')).toBeInTheDocument();
     expect(within(dialogo).getByText('2 contas perdem agora o grupo que esta oferta dava.')).toBeInTheDocument();
     expect(within(dialogo).getByText('2 contas têm acesso por esta oferta hoje e terão o prazo recalculado.')).toBeInTheDocument();
+    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
     // Com a confirmação aberta, o resto da tela fica escondido para leitor de
     // tela, daí o `hidden`. A linha não aceita outra mudança.
-    expect(screen.getByRole('combobox', { name: 'Grupo de acesso de A Escalada pré-venda 01', hidden: true })).toBeDisabled();
+    expect(screen.getByRole('combobox', { name: `Grupo de acesso de ${ESCALADA}`, hidden: true })).toBeDisabled();
+    expect(campoDias(ESCALADA, true)).toBeDisabled();
 
     fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar' }));
-    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(vencida.oferta_id,
-      { group_id: null, data_vencimento: '2026-08-31' }, false), ESPERA);
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: null, duracao_dias: 30 }, false), ESPERA);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+  });
+
+  it('mudança que devolve o grupo a uma conta que está sem ele apesar da compra: pede confirmação e diz por quê', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: grupo.id,
+      contas_com_acesso_hoje: 1, contas_voltam: 1, contas_voltam_sem_vinculo: 1,
+    });
+    abrir();
+    await digitarDias(ESCALADA, '60');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    // A conta sem vínculo também está em contas_voltam: aparece uma vez só, no
+    // aviso dela, e não de novo no verde.
+    expect(within(dialogo).queryByText('1 conta volta a ter acesso por esta oferta.')).not.toBeInTheDocument();
+    expect(within(dialogo).getByText(
+      '1 conta que comprou esta oferta e hoje está sem o grupo volta a ter acesso. Se alguém tirou o grupo à mão, esta mudança devolve.',
+    )).toBeInTheDocument();
+    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
+    expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
+    fireEvent.click(within(dialogo).getByRole('button', { name: 'Confirmar' }));
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: grupo.id, duracao_dias: 60 }, false), ESPERA);
+  });
+
+  it('contas que voltam com e sem vínculo: o verde conta só as que tinham vínculo', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: grupo.id,
+      contas_com_acesso_hoje: 1, contas_voltam: 3, contas_voltam_sem_vinculo: 1,
+    });
+    abrir();
+    await digitarDias(ESCALADA, '60');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).getByText('2 contas voltam a ter acesso por esta oferta.')).toBeInTheDocument();
+    expect(within(dialogo).getByText(/^1 conta que comprou esta oferta e hoje está sem o grupo volta a ter acesso\./)).toBeInTheDocument();
   });
 
   it('cancelar a confirmação não grava e a linha volta ao que estava', async () => {
     responder({ ...previaPadrao, contas_com_acesso_hoje: 3, contas_encurtam: 2, primeiro_corte_em: '2026-12-01T02:59:59.999Z', contas_voltam: 1 });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     // Encurta e volta: diz as duas coisas.
     expect(within(dialogo).getByText('2 contas passam a ter o acesso encerrado mais cedo, a primeira em 30/11/2026.')).toBeInTheDocument();
     expect(within(dialogo).getByText('1 conta volta a ter acesso por esta oferta.')).toBeInTheDocument();
-    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)', hidden: true });
+    expect(within(dialogo).getByText('Sem validade, o acesso não vence.')).toBeInTheDocument();
+    const combo = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}`, hidden: true });
     expect(combo).toHaveTextContent('Organização 2026');
 
     fireEvent.click(within(dialogo).getByRole('button', { name: /Cancelar/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
     expect(combo).toHaveTextContent('Sem grupo');
     expect(combo).not.toBeDisabled();
+    expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
+  });
+
+  it('cancelar a confirmação de uma validade: o campo volta ao gravado', async () => {
+    responder({ ...previaPadrao, oferta_id: comPrazo.oferta_id, contas_com_acesso_hoje: 3, contas_encurtam: 3 });
+    abrir();
+    await digitarDias(ESCALADA, '10');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).getByText(/3 contas passam a ter o acesso encerrado mais cedo/)).toBeInTheDocument();
+    fireEvent.click(within(dialogo).getByRole('button', { name: /Cancelar/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), ESPERA);
+    expect(campoDias(ESCALADA)).toHaveValue('30');
+    expect(campoDias(ESCALADA)).not.toBeDisabled();
     expect(salvarOferta).not.toHaveBeenCalledWith(expect.anything(), expect.anything(), false);
   });
 
@@ -486,63 +779,95 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       ? new Promise((ok) => { soltarPreviaA = () => { void comoOBanco(id, campos, simular, corta).then(ok); }; })
       : comoOBanco(id, campos, simular, corta)));
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
-    await escolherGrupo('A Escalada pré-venda 01', 'Sem grupo');
+    await escolherGrupo(MESAS, 'Organização 2026');
+    await escolherGrupo(ESCALADA, 'Sem grupo');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
-    expect(within(dialogo).getByText('A Escalada pré-venda 01')).toBeInTheDocument();
+    expect(within(dialogo).getByText(ESCALADA)).toBeInTheDocument();
 
     soltarPreviaA();
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
       'Outra mudança está esperando confirmação. Termine aquela e faça esta de novo.',
-      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
+      expect.objectContaining({ description: MESAS })), ESPERA);
     // A confirmação aberta continua a da Escalada, e a outra linha ficou livre.
-    expect(within(screen.getByRole('dialog')).getByText('A Escalada pré-venda 01')).toBeInTheDocument();
-    const comboA = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)', hidden: true });
+    expect(within(screen.getByRole('dialog')).getByText(ESCALADA)).toBeInTheDocument();
+    const comboA = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}`, hidden: true });
     await waitFor(() => expect(comboA).not.toBeDisabled(), ESPERA);
     expect(comboA).toHaveTextContent('Sem grupo');
     expect(salvarOferta).not.toHaveBeenCalledWith(base.oferta_id, expect.anything(), false);
   });
 
   it('linha velha (outra tela gravou a oferta): não grava por cima e relê a lista', async () => {
-    // Na tela a oferta está sem data, mas no banco já tem vencimento: a prévia
-    // de uma troca só de grupo vê a data mudando também.
-    salvarOferta.mockResolvedValue({ ...previaPadrao, muda_grupo: true, muda_vencimento: true });
+    // Na tela a oferta está sem prazo, mas no banco já tem validade: a prévia de
+    // uma troca só de grupo vê os dias mudando também.
+    salvarOferta.mockResolvedValue({ ...previaPadrao, muda_grupo: true, muda_validade: true });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
       'Esta oferta tinha mudado em outra tela. A lista foi atualizada: confira e faça a mudança de novo.',
       expect.anything()), ESPERA);
     expect(salvarOferta).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}` }))
       .not.toBeDisabled(), ESPERA);
   });
 
-  it('oferta que já estava vencida e só muda o grupo, sem ninguém com acesso hoje: grava direto', async () => {
-    responder({
-      ...previaPadrao, oferta_id: vencida.oferta_id, nome: vencida.nome!, group_id: null,
-      data_vencimento: '2026-08-31', vence_em: '2026-09-01T02:59:59.999Z', ja_vencida: true,
-      compradores: 23, compradores_sem_acesso_pela_data: 23, contas_com_acesso_hoje: 0, contas_perdem_agora: 0,
+  it('linha velha pela validade: o banco já tem outros dias e a tela não grava por cima', async () => {
+    // A tela mostra 30 dias; outra tela gravou 45. Digitar 40 muda a validade
+    // nos dois casos, mas o banco diz que a de agora é 45.
+    salvarOferta.mockResolvedValue({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, muda_grupo: false, muda_validade: true,
+      duracao_dias: 40, duracao_dias_antes: 45,
     });
     abrir();
-    await escolherGrupo('A Escalada pré-venda 01', 'Sem grupo');
-    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(vencida.oferta_id,
-      { group_id: null, data_vencimento: '2026-08-31' }, false), ESPERA);
+    await digitarDias(ESCALADA, '40');
+    await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
+      'Esta oferta tinha mudado em outra tela. A lista foi atualizada: confira e faça a mudança de novo.',
+      expect.objectContaining({ description: ESCALADA })), ESPERA);
+    expect(salvarOferta).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(campoDias(ESCALADA)).not.toBeDisabled(), ESPERA);
+  });
+
+  it('oferta com compradores de prazo acabado que só muda o grupo, sem ninguém com acesso hoje: grava direto', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: null,
+      compradores: 23, compradores_prazo_acabado: 23, contas_com_acesso_hoje: 0, contas_perdem_agora: 0,
+    });
+    abrir();
+    await escolherGrupo(ESCALADA, 'Sem grupo');
+    await waitFor(() => expect(salvarOferta).toHaveBeenCalledWith(comPrazo.oferta_id,
+      { group_id: null, duracao_dias: 30 }, false), ESPERA);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Grupo removido.', expect.anything()), ESPERA);
+  });
+
+  it('na confirmação de outra mudança, os compradores de prazo acabado aparecem sem vermelho', async () => {
+    responder({
+      ...previaPadrao, oferta_id: comPrazo.oferta_id, nome: ESCALADA, group_id: null,
+      compradores: 23, compradores_prazo_acabado: 20, contas_com_acesso_hoje: 3, contas_perdem_agora: 3,
+    });
+    abrir();
+    await escolherGrupo(ESCALADA, 'Sem grupo');
+    const dialogo = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
+    expect(within(dialogo).getByText('20 pessoas que compraram esta oferta já estão com o prazo acabado e continuam sem acesso por ela.'))
+      .toBeInTheDocument();
+    expect(within(dialogo).getByText(
+      `O acesso de quem comprou vale 30 dias a partir da compra, contando o dia da compra. Quem comprar hoje tem acesso até ${ateHoje(30)}.`,
+    )).toBeInTheDocument();
   });
 
   it('prévia indisponível (banco sem a migração): nada grava, avisa e a linha volta', async () => {
     salvarOferta.mockRejectedValue({ code: 'PGRST202', message: 'Could not find the function' });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await digitarDias(MESAS, '30');
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(
       'A gravação de ofertas ainda não está disponível: falta aplicar no banco a atualização das ofertas.',
-      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
+      expect.objectContaining({ description: MESAS })), ESPERA);
     expect(salvarOferta).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' }))
-      .toHaveTextContent('Sem grupo'), ESPERA);
+    await waitFor(() => expect(campoDias(MESAS)).toHaveValue(''), ESPERA);
+    expect(campoDias(MESAS)).not.toBeDisabled();
   });
 
   it('enquanto grava, a linha mostra o novo valor e trava os campos dela', async () => {
@@ -551,13 +876,13 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       ? new Promise((ok) => { soltarGravacao = (p) => { gravarNoCatalogo(id, campos); ok(p); }; })
       : comoOBanco(id, campos, simular, previaPadrao)));
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
-    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' });
+    await escolherGrupo(MESAS, 'Organização 2026');
+    const combo = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}` });
     await waitFor(() => expect(salvarOferta).toHaveBeenCalledTimes(2), ESPERA);
     expect(combo).toBeDisabled();
     expect(combo).toHaveTextContent('Organização 2026');
-    expect(screen.getByTitle(/^Vencimento de Mesas & Receitas \(teste\)/)).toBeDisabled();
-    expect(screen.getAllByLabelText('Gravando Mesas & Receitas (teste)').length).toBeGreaterThan(0);
+    expect(campoDias(MESAS)).toBeDisabled();
+    expect(screen.getAllByLabelText(`Gravando ${MESAS}`).length).toBeGreaterThan(0);
 
     soltarGravacao({ ...previaPadrao, simulado: false, resultado: { direitos_alterados: 1, contas_sincronizadas: 2 } });
     await waitFor(() => expect(combo).not.toBeDisabled(), ESPERA);
@@ -571,12 +896,12 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     processarVendasParadas.mockImplementation(() => new Promise((ok) => { soltarProcessador = ok; }));
     responder({ ...previaPadrao, reenfileiradas: 2 });
     abrir();
-    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
+    await screen.findByText(MESAS, {}, ESPERA);
     const leituras = vi.mocked(guruAdmin.listarOfertasDoCatalogo).mock.calls.length;
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
       'Grupo salvo: Organização 2026. 2 vendas paradas voltaram para a fila.',
-      expect.objectContaining({ description: 'Mesas & Receitas (teste)' })), ESPERA);
+      expect.objectContaining({ description: MESAS })), ESPERA);
     expect(acaoDoAviso(0).label).toBe('Desfazer');
     expect(processarVendasParadas).toHaveBeenCalledTimes(1);
     // Depois da gravação de verdade, nunca na prévia.
@@ -585,10 +910,10 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       .toBeGreaterThan(salvarOferta.mock.invocationCallOrder[1]);
 
     // O processador ainda não respondeu e a linha já está livre.
-    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' });
+    const combo = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}` });
     await waitFor(() => expect(combo).not.toBeDisabled(), ESPERA);
     expect(combo).toHaveTextContent('Organização 2026');
-    expect(screen.queryAllByLabelText('Gravando Mesas & Receitas (teste)')).toHaveLength(0);
+    expect(screen.queryAllByLabelText(`Gravando ${MESAS}`)).toHaveLength(0);
     // A gravação terminou (a lista foi relida) sem esperar o lote.
     await waitFor(() => expect(vi.mocked(guruAdmin.listarOfertasDoCatalogo).mock.calls.length)
       .toBeGreaterThan(leituras), ESPERA);
@@ -615,7 +940,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
       primeiro_corte_em: '2026-12-01T02:59:59.999Z', reenfileiradas: 2,
     });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     const dialogo = await screen.findByRole('dialog', {}, ESPERA);
     // A prévia não devolve nada para a fila: nada a processar ainda.
     expect(processarVendasParadas).not.toHaveBeenCalled();
@@ -630,7 +955,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
   it('uma venda parada de volta: a frase vai no singular', async () => {
     responder({ ...previaPadrao, reenfileiradas: 1 });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith(
       'Grupo salvo: Organização 2026. 1 venda parada voltou para a fila.', expect.anything()), ESPERA);
     expect(processarVendasParadas).toHaveBeenCalledTimes(1);
@@ -639,7 +964,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
   it('nenhuma venda de volta à fila: não chama o processador nem fala em fila', async () => {
     responder({ ...previaPadrao, reenfileiradas: 0 });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Grupo salvo: Organização 2026.', expect.anything()), ESPERA);
     await new Promise((ok) => setTimeout(ok, 0));
     expect(processarVendasParadas).not.toHaveBeenCalled();
@@ -650,7 +975,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     processarVendasParadas.mockResolvedValue({ ok: false, erro: 'O processador de vendas ainda não está publicado.' });
     responder({ ...previaPadrao, reenfileiradas: 2 });
     abrir();
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     // Não promete liberar: a venda só volta a ser conferida.
     await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
       'Não foi possível processar agora: as vendas desta oferta serão conferidas de novo quando chegar a próxima venda.',
@@ -662,7 +987,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     // Nada foi desfeito nem gravado de novo: a oferta fica com o grupo novo.
     expect(salvarOferta).toHaveBeenCalledTimes(2);
     expect(catalogo.find((o) => o.oferta_id === base.oferta_id)?.group_id).toBe(grupo.id);
-    const combo = screen.getByRole('combobox', { name: 'Grupo de acesso de Mesas & Receitas (teste)' });
+    const combo = screen.getByRole('combobox', { name: `Grupo de acesso de ${MESAS}` });
     await waitFor(() => expect(combo).not.toBeDisabled(), ESPERA);
     expect(combo).toHaveTextContent('Organização 2026');
     expect(toast.warning).toHaveBeenCalledTimes(1);
@@ -674,7 +999,7 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
     const releituras = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
     try {
       abrir();
-      await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+      await escolherGrupo(MESAS, 'Organização 2026');
       await waitFor(() => expect(toast.warning).toHaveBeenCalledWith(
         'Não foi possível processar agora: a venda desta oferta será conferida de novo quando chegar a próxima venda.',
         { description: 'Sem conexão com o processador de vendas.' }), ESPERA);
@@ -688,58 +1013,57 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
   it('com filtro, a linha gravada não some da tela até mexer no filtro de novo', async () => {
     responder(previaPadrao);
     abrir();
-    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
-    const situacao = screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas');
+    await screen.findByText(MESAS, {}, ESPERA);
+    const situacao = screen.getByTitle('Filtrar pela validade, pelo grupo e pelas vendas');
     fireEvent.keyDown(situacao, { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vencimento' }, ESPERA));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem prazo' }, ESPERA));
     fireEvent.keyDown(situacao, { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByText('A Escalada pré-venda 01')).not.toBeInTheDocument(), ESPERA);
+    await waitFor(() => expect(screen.queryByText(ESCALADA)).not.toBeInTheDocument(), ESPERA);
 
-    await abrirCalendario('Mesas & Receitas (teste)');
-    fireEvent.click(await screen.findByRole('button', { name: /Hoje/ }, ESPERA));
+    await digitarDias(MESAS, '45');
     await waitFor(() => expect(toast.success).toHaveBeenCalled(), ESPERA);
-    // Já não é "sem vencimento", mas continua na tela para não pular.
-    expect(screen.getByText('Mesas & Receitas (teste)')).toBeInTheDocument();
+    // Já não é "sem prazo", mas continua na tela para não pular.
+    expect(screen.getByText(MESAS)).toBeInTheDocument();
 
-    // Trocar o filtro para "Vencida" solta a lista: a oferta, que agora vence
-    // hoje, sai, e a Escalada entra.
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem vencimento' }, ESPERA));
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Vencida' }, ESPERA));
-    await waitFor(() => expect(screen.queryByText('Mesas & Receitas (teste)')).not.toBeInTheDocument(), ESPERA);
-    expect(screen.getByText('A Escalada pré-venda 01')).toBeInTheDocument();
+    // Trocar o filtro para "Com prazo" solta a lista: a Escalada, que não
+    // estava na lista parada, entra, e a oferta gravada continua.
+    fireEvent.keyDown(screen.getByTitle('Filtrar pela validade, pelo grupo e pelas vendas'), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem prazo' }, ESPERA));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Com prazo' }, ESPERA));
+    await waitFor(() => expect(screen.getByText(ESCALADA)).toBeInTheDocument(), ESPERA);
+    expect(screen.getByText(MESAS)).toBeInTheDocument();
+    expect(campoDias(MESAS, true)).toHaveValue('45');
   });
 
   it('releitura que falha depois de gravar: avisa por cima e não empurra a tabela', async () => {
     responder(previaPadrao);
     abrir();
-    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
+    await screen.findByText(MESAS, {}, ESPERA);
     vi.mocked(guruAdmin.listarOfertasDoCatalogo).mockRejectedValueOnce(new Error('rede caiu'));
-    await escolherGrupo('Mesas & Receitas (teste)', 'Organização 2026');
+    await escolherGrupo(MESAS, 'Organização 2026');
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Não foi possível atualizar a lista de ofertas.'), ESPERA);
     expect(screen.queryByText('rede caiu')).not.toBeInTheDocument();
     const tabela = screen.getByTitle('Ordenar pela oferta').closest('.rounded-xl')!;
     expect(tabela.previousElementSibling).toBe(screen.getByPlaceholderText('Buscar oferta ou produto...').closest('.grid'));
   });
 
-  it('ordenar pelo título: vencimento no clique, o segundo clique inverte, e a oferta tem menu', async () => {
+  it('ordenar pelo título: validade no clique (sem prazo no fim), o segundo clique inverte, e a oferta tem menu', async () => {
     catalogo = [
-      base, vencida,
-      { ...base, oferta_id: 'o-zeta', nome: 'Zeta longe', data_vencimento: '2028-01-10', primeira_venda_paga: '2026-07-01T12:00:00Z' },
-      { ...base, oferta_id: 'o-alfa', nome: 'Alfa perto', data_vencimento: '2027-01-10', primeira_venda_paga: '2026-06-01T12:00:00Z' },
+      base, comPrazo,
+      { ...base, oferta_id: 'o-zeta', nome: 'Zeta longa', duracao_dias: 365, primeira_venda_paga: '2026-07-01T12:00:00Z' },
+      { ...base, oferta_id: 'o-alfa', nome: 'Alfa curta', duracao_dias: 7, primeira_venda_paga: '2026-06-01T12:00:00Z' },
     ];
     abrir();
-    await screen.findByText('Zeta longe', {}, ESPERA);
-    const ordemNaTela = () => screen.getAllByText(/^(Mesas & Receitas \(teste\)|A Escalada pré-venda 01|Zeta longe|Alfa perto)$/, { selector: 'p[title]' })
+    await screen.findByText('Zeta longa', {}, ESPERA);
+    const ordemNaTela = () => screen.getAllByText(/^(Mesas & Receitas \(teste\)|A Escalada pré-venda 01|Zeta longa|Alfa curta)$/, { selector: 'p[title]' })
       .map((e) => e.textContent!.split(' ')[0]);
-    // Lançadas por último: pela primeira venda paga.
-    expect(ordemNaTela()).toEqual(['Mesas', 'A', 'Zeta', 'Alfa']);
+    // A lista abre em Vendidas por último (07/10/2026): pela última venda paga.
+    expect(ordemNaTela()).toEqual(['Alfa', 'Mesas', 'Zeta', 'A']);
 
-    fireEvent.click(screen.getByTitle('Ordenar pelo vencimento'));
-    expect(ordemNaTela()).toEqual(['Alfa', 'Zeta', 'A', 'Mesas']);
-    // A coluna dos dias ordena pela mesma data; clicar de novo inverte.
-    fireEvent.click(screen.getByTitle('Ordenar pelos dias até vencer'));
-    expect(ordemNaTela()).toEqual(['Zeta', 'Alfa', 'A', 'Mesas']);
+    fireEvent.click(screen.getByTitle('Ordenar pela validade'));
+    expect(ordemNaTela()).toEqual(['Alfa', 'A', 'Zeta', 'Mesas']);
+    fireEvent.click(screen.getByTitle('Ordenar pela validade'));
+    expect(ordemNaTela()).toEqual(['Zeta', 'A', 'Alfa', 'Mesas']);
 
     fireEvent.keyDown(screen.getByTitle('Ordenar pela oferta'), { key: 'Enter' });
     fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Nome de A a Z' }, ESPERA));
@@ -750,38 +1074,25 @@ describe('tabela de ofertas', { timeout: 20_000 }, () => {
 
   it('a linha mostra o produto numa linha própria e o detalhe na ordem plataforma, vendas e período', async () => {
     abrir();
-    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
+    await screen.findByText(MESAS, {}, ESPERA);
     expect(screen.getByText('Mesas & Receitas', { selector: 'p' })).toBeInTheDocument();
     expect(screen.getByText('Guru · 1 venda paga · vendeu em 08/09/26')).toBeInTheDocument();
     expect(screen.getByText('Guru · 23 vendas pagas · vendeu de 25/08/26 a 02/09/26')).toBeInTheDocument();
   });
 
-  it('dias até vencer: número de dias, "Hoje" no último dia e vazio depois de vencida', async () => {
-    const hoje = hojeEmSP();
-    const [a, m, d] = hoje.split('-').map(Number);
-    const emDias = (n: number) => {
-      const dt = new Date(Date.UTC(a, m - 1, d + n, 12));
-      return dt.toISOString().slice(0, 10);
-    };
-    catalogo = [
-      { ...base, oferta_id: 'o-hoje', nome: 'Vence hoje', data_vencimento: hoje },
-      { ...base, oferta_id: 'o-10', nome: 'Vence em dez', data_vencimento: emDias(10) },
-      { ...base, oferta_id: 'o-vencida', nome: 'Já venceu', data_vencimento: emDias(-3) },
-    ];
+  it('filtro de situação: com prazo e sem prazo', async () => {
     abrir();
-    expect(await screen.findByText('Hoje', {}, ESPERA)).toBeInTheDocument();
-    expect(screen.getByText('10')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Vence hoje, no fim do dia.' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Vence em 10 dias.' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Vencida em .*: quem comprou esta oferta não tem acesso por ela\.$/ })).toBeInTheDocument();
-  });
-
-  it('filtro de situação: só as vencidas', async () => {
-    abrir();
-    await screen.findByText('Mesas & Receitas (teste)', {}, ESPERA);
-    fireEvent.keyDown(screen.getByTitle('Filtrar pelo vencimento, pelo grupo e pelas vendas'), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Vencida' }, ESPERA));
-    await waitFor(() => expect(screen.queryByText('Mesas & Receitas (teste)')).not.toBeInTheDocument(), ESPERA);
-    expect(screen.getByText('A Escalada pré-venda 01')).toBeInTheDocument();
+    await screen.findByText(MESAS, {}, ESPERA);
+    const filtro = screen.getByTitle('Filtrar pela validade, pelo grupo e pelas vendas');
+    fireEvent.keyDown(filtro, { key: 'Enter' });
+    // A data e os recados dela não viram filtro.
+    expect(screen.queryByRole('menuitemcheckbox', { name: /Vencida|Vence em|Vendeu depois|Sem vencimento/ })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Com prazo' }, ESPERA));
+    await waitFor(() => expect(screen.queryByText(MESAS)).not.toBeInTheDocument(), ESPERA);
+    expect(screen.getByText(ESCALADA)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Com prazo' }, ESPERA));
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Sem prazo' }, ESPERA));
+    await waitFor(() => expect(screen.queryByText(ESCALADA)).not.toBeInTheDocument(), ESPERA);
+    expect(screen.getByText(MESAS)).toBeInTheDocument();
   });
 });

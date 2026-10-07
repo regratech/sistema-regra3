@@ -1,10 +1,13 @@
 import { useState, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 import { Navigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
 import { useIsAdmin } from '@/hooks/use-is-admin';
 import { useEventCategories, useEventCategoriesDb } from '@/hooks/use-event-categories';
-import { invalidarAcoesDeCampanha } from '@/lib/acoes-sync';
+import { invalidarAcoesDeCampanha, invalidarAcoesDeOperacao } from '@/lib/acoes-sync';
+import { proximaDirecao, type OrdenacaoDoBloco } from '@/lib/acoes-ordem';
+import { propagarOrdemPacote, propagarOrdemSugestao } from '@/lib/ordem-propria';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 import {
   upsertEventCategory, deleteEventCategory,
   addEventSubcategory, deleteEventSubcategory, renameEventSubcategory,
@@ -15,8 +18,12 @@ import {
   importCategoryPackToSuggestion, duplicateSuggestedEvent, renameSuggestedBlock, deleteSuggestedBlock,
   getActionCatalog, renameTemplateBlock, deleteTemplateBlock,
   updateTemplateOrder, updateSuggestedActionOrder,
+  ordenarAcoesDoModelo, reordenarNoBloco, aplicarOrdem, criarFilaDaOrdem, type FilaDaOrdem,
+  encaixarAcaoNova, moverPeloPrazo, posicaoDaAcaoNova, escolheuOutraOrdem, ACAO_NOVA_DESCARTADA,
   DbActionTemplate, DbSuggestedEvent, DbSuggestedEventAction,
 } from '@/lib/supabase-store';
+import ThArrastavel, { type ArrastarColuna } from '@/components/ThArrastavel';
+import { BotaoOrdemPadrao } from '@/components/ThOrd';
 import ComboboxBusca from '@/components/ComboboxBusca';
 import BarraFixa from '@/components/BarraFixa';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
@@ -30,9 +37,11 @@ import Selecao from '@/components/Selecao';
 import InputSugestoes from '@/components/InputSugestoes';
 import InputDialog from '@/components/InputDialog';
 import ColunasPersonalizadasDialog from '@/components/ColunasPersonalizadasDialog';
+import BotaoDuplicarAcao from '@/components/BotaoDuplicarAcao';
+import { podeDuplicar, textoDaCopia } from '@/lib/duplicar-acao';
 import {
   colunasDaEtapa, colunaDeUmEvento, colunaObrigatoria, comValor, listarColunas, renomearEtapaNasColunasDoEvento,
-  type ColunaPersonalizada, type EventoDaColuna,
+  type CamposExtras, type ColunaPersonalizada, type EventoDaColuna,
 } from '@/lib/colunas-store';
 import CampoData from '@/components/CampoData';
 import CampoPadrao from '@/components/CampoPadrao';
@@ -45,6 +54,9 @@ type Aba = 'sugeridos' | 'pacotes';
 
 // ── Ordenação da lista de eventos sugeridos ──
 type CampoOrdem = 'name' | 'event_date' | 'event_category' | 'sales_potential' | 'visible';
+const CAMPOS_ORDEM: readonly CampoOrdem[] = ['name', 'event_date', 'event_category', 'sales_potential', 'visible'];
+// A ordem que a lista usava antes de ela ficar guardada no banco.
+const ORDEM_DA_LISTA: { campo: CampoOrdem; asc: boolean } = { campo: 'event_date', asc: true };
 // Alto primeiro na ordem crescente — é o que o admin quer ver no topo.
 const POTENCIAL_RANK: Record<string, number> = { Alto: 0, 'Médio': 1, Baixo: 2 };
 // Etapas oferecidas nos dropdowns: primeiro as do método (na ordem canônica),
@@ -58,13 +70,15 @@ function montarEtapas(doBanco: string[] | undefined): string[] {
 
 // Largura mínima da tabela de um bloco do pacote, por tamanho de tela. As
 // colunas têm largura fixa (celular | sm+): Entrega 52 | 80, Editar 48 | 88,
-// Ocultar 52 | 88, excluir 32 | 48, e cada coluna personalizada 128 | 208. O
-// "O que fazer" fica com o resto, e o mínimo garante a ele 150 | 260 px. Sem
-// coluna personalizada vale o mínimo de antes (340 | 680).
+// Ocultar 52 | 88, duplicar e excluir 56 | 72, e cada coluna personalizada
+// 128 | 208. O "O que fazer" fica com o resto, e o mínimo garante a ele
+// 150 | 260 px. Sem coluna personalizada vale o mínimo de antes (340 | 680):
+// no celular o "O que fazer" cede ao botão de duplicar os 24 px dele, para a
+// tabela continuar cabendo na tela de 375 px sem rolagem lateral.
 function larguraMinimaDaTabela(colunasPersonalizadas: number): CSSProperties {
   const n = colunasPersonalizadas;
-  const celular = n > 0 ? 150 + 184 + n * 128 : 340;
-  const telaGrande = n > 0 ? 260 + 304 + n * 208 : 680;
+  const celular = n > 0 ? 150 + 208 + n * 128 : 340;
+  const telaGrande = n > 0 ? 260 + 328 + n * 208 : 680;
   return { '--min-tabela': `${celular}px`, '--min-tabela-sm': `${telaGrande}px` } as CSSProperties;
 }
 
@@ -97,6 +111,173 @@ function moverBlocoCalc<T extends { id: string; category_key: string; sort_order
     .filter((t) => nova.get(t.id) !== t.sort_order)
     .map((t) => ({ id: t.id, sort_order: nova.get(t.id)! }));
   return updates.length ? { updates, nova } : null;
+}
+
+/** Os números novos de um modelo (só os que mudam) e o mapa completo, para a tela mudar na hora. */
+type CalcDaOrdem = { updates: Array<{ id: string; sort_order: number }>; nova: Map<string, number> } | null;
+
+/**
+ * O que uma gravação de ordem pode levar além dos números.
+ *
+ * `depoisDe`: a gravação do prazo que levou a ação de lugar. Se ela falhar, a
+ * ordem não grava e a tela volta (a ação ficaria no lugar de um prazo que o
+ * banco não tem). `inserir`: a ação nova, inserida depois de abrir a vaga
+ * dela. Nesse caso a ordem das que já existiam não muda e a propagação da
+ * ordem não roda: quem leva a ação nova aos eventos é o banco, no lugar do
+ * prazo de cada um (gatilhos de 20261006220000). `semDescer`: a ordem nova
+ * veio do prazo. A propagação da ordem também não roda: o banco leva o prazo
+ * novo e o lugar dele só onde o buffet não mexeu no prazo, e a sequência do
+ * modelo passaria por cima disso.
+ */
+type ExtraDaOrdem = { depoisDe?: Promise<boolean>; inserir?: () => Promise<void>; semDescer?: boolean };
+
+/**
+ * A cópia do "Duplicar" (ver src/lib/duplicar-acao.ts). Entra pelo mesmo
+ * caminho da ação nova, mas na vaga logo abaixo da original (`abaixoDe`), e
+ * não no lugar do prazo: com o mesmo prazo da original, ficar colada nela não
+ * desfaz a ordem de entrega. Leva as travas da original e, no pacote, os
+ * valores padrão das colunas personalizadas.
+ */
+type CopiaDaAcao = { abaixoDe: string; editable: boolean; hideable?: boolean; campos_extras?: CamposExtras };
+
+/**
+ * A vaga logo abaixo da original na etapa (`doBloco` na ordem da tela). Se a
+ * original saiu no meio do caminho (excluída em outra aba), a cópia vai para
+ * o fim da etapa.
+ */
+function posicaoAbaixoDe(doBloco: ReadonlyArray<{ id: string }>, id: string): number {
+  const i = doBloco.findIndex((x) => x.id === id);
+  return i < 0 ? doBloco.length : i + 1;
+}
+
+// Os cabeçalhos das tabelas de modelo só ORDENAM as linhas: a ordem das
+// colunas aqui é fixa (quem arrasta coluna é o admin, na tela do evento).
+const SEM_ARRASTAR: ArrastarColuna = {
+  arrastada: null, sobre: null, setArrastada: () => {}, setSobre: () => {}, soltar: () => {}, ativo: false,
+};
+
+// Nas colunas estreitas, no celular, a seta apagada (a coluna que não está
+// mandando na ordem) some: o rótulo já ocupa a coluna inteira e a seta o
+// empurrava para cima da vizinha. A seta da coluna ativa continua. O seletor
+// pega a classe `opacity-40` que o ThArrastavel põe na seta apagada.
+const SETA_SO_ATIVA_NO_CELULAR = 'max-sm:[&_svg.opacity-40]:hidden';
+
+// Um aviso só por rajada: o mesmo id troca o aviso anterior em vez de empilhar
+// um por clique nas setas.
+const AVISO_DA_ORDEM = 'ordem-do-modelo';
+
+/** A ordem gravou no modelo, mas não desceu (ex.: banco sem a migração). */
+const avisarOrdemQueNaoDesceu = (e: unknown, quem: string) =>
+  toast.error(
+    `A ordem foi salva no modelo, mas não chegou ${quem} que já existem. ${(e as Error)?.message ?? ''}`.trim(),
+    { id: AVISO_DA_ORDEM },
+  );
+
+/**
+ * O modelo mudou e o banco já levou a mudança às ações dos eventos que existem
+ * (e, no pacote, às das operações que usam o pacote: as degustações). Quem
+ * leva são os gatilhos de 20261006220000: ação nova, texto, prazo, etapa,
+ * exclusão e a data do evento sugerido.
+ *
+ * As telas de ações guardam o que leram por um minuto (staleTime do App):
+ * sem isto, o admin que sai daqui e abre um evento via a versão de antes.
+ * Só marca como velho, sem buscar agora (ver acoes-sync.ts): nesta aba
+ * nenhuma tela de ações está aberta, e quem abrir uma busca de novo. A outra
+ * aba ou o outro usuário com a tela aberta recebe pelo aviso ao vivo.
+ * `lista`: a data do evento mudou, e a lista de eventos mostra a data.
+ */
+function avisarAcoesDosEventos(qc: QueryClient, opcoes: { operacoes?: boolean; lista?: boolean } = {}) {
+  invalidarAcoesDeCampanha(qc);
+  if (opcoes.operacoes) invalidarAcoesDeOperacao(qc);
+  if (opcoes.lista) qc.invalidateQueries({ queryKey: ['eventos'] });
+}
+
+/** Quem recebe a exclusão de cada modelo, nas frases das confirmações. */
+type AlcanceDoModelo = { deOnde: string; onde: string; segue: string };
+const ALCANCE_DO_PACOTE: AlcanceDoModelo = {
+  deOnde: 'do pacote', onde: 'dos eventos e das operações que seguem este pacote', segue: 'o pacote',
+};
+const ALCANCE_DA_SUGESTAO: AlcanceDoModelo = {
+  deOnde: 'deste evento sugerido', onde: 'dos calendários que já têm este evento', segue: 'o evento sugerido',
+};
+
+/**
+ * A confirmação de excluir uma ação do modelo diz o que o banco faz com as
+ * cópias (modelo_desligar, 20261006220000): some a que ainda está pendente e
+ * em que o buffet não mexeu no texto, no prazo, na nota nem no responsável;
+ * a iniciada, a concluída e a que ele mexeu nesses quatro campos ficam, sem
+ * ligação. O que ele preencheu numa coluna personalizada não entra na
+ * conferência do banco, por isso a frase lista os quatro e não diz "sem
+ * mudança". O primeiro parágrafo é a consequência, o segundo a ressalva (é a
+ * divisão que o ConfirmDialog desenha).
+ *
+ * A ação sem descrição segue a mesma regra: ela também pode ter descido. O
+ * publicar copia todas as linhas do modelo, a vazia da "Nova etapa"
+ * inclusive, e o banco liga a cópia pela etapa e pelo texto vazio.
+ */
+function textoExcluirAcao(texto: string, a: AlcanceDoModelo): string {
+  const qual = texto.trim() ? `"${texto}"` : 'A ação sem descrição';
+  return `${qual} sai ${a.deOnde} e some ${a.onde} onde ainda está pendente.\n\n`
+    + `Onde o buffet já iniciou, concluiu ou mexeu nela (texto, prazo, nota ou responsável), a ação fica e deixa de seguir ${a.segue}.`;
+}
+
+/** O mesmo para a etapa inteira: cada ação dela segue a regra acima, e a criada pelo buffet nunca sai. */
+function textoExcluirEtapa(etapa: string, a: AlcanceDoModelo): string {
+  return `Todas as ações da etapa "${etapa}" saem ${a.deOnde} e somem ${a.onde} onde ainda estão pendentes.\n\n`
+    + 'As que o buffet criou, já iniciou ou concluiu ficam onde estão. Também ficam aquelas em que ele mexeu no texto, '
+    + 'no prazo, na nota ou no responsável.';
+}
+
+/**
+ * O texto apagado de uma ação do modelo não grava. Gravado vazio, o banco
+ * levava o vazio às cópias onde ainda estava o texto antigo, e a lixeira da
+ * linha vazia apagava essas cópias depois. Para tirar a ação, a lixeira, que
+ * pergunta antes.
+ */
+const SEM_DESCRICAO = 'A ação precisa de uma descrição. Para tirar a ação, use a lixeira.';
+
+/**
+ * O pacote importado para o evento sugerido não é rascunho: as linhas descem
+ * na hora (modelo_sugestao_novas, 20261006220000) e os calendários que já têm
+ * o evento passam a seguir estas ações.
+ */
+const textoDoPacoteImportado = (n: number) =>
+  n === 1
+    ? '1 ação copiada do pacote da categoria. Vale também para os calendários que já têm este evento.'
+    : `${n} ações copiadas do pacote da categoria. Valem também para os calendários que já têm este evento.`;
+
+/**
+ * O alvo de uma confirmação continua valendo enquanto a caixa some. O estado
+ * do alvo é limpo quando ela fecha, e o texto calculado do nulo aparecia
+ * durante o fade de saída na caixa já confirmada ('A ação sem descrição...',
+ * 'Todas as ações da etapa ""...').
+ */
+function useUltimoAlvo<T>(alvo: T | null): T | null {
+  const [ultimo, setUltimo] = useState<T | null>(alvo);
+  useEffect(() => { if (alvo !== null) setUltimo(alvo); }, [alvo]);
+  return alvo ?? ultimo;
+}
+
+/**
+ * As linhas com uma cópia gravando: o botão "Duplicar" delas fica desligado
+ * até a cópia entrar, e o segundo clique de um duplo clique não cria uma
+ * segunda cópia. O ref barra na hora, antes do render que desliga o botão.
+ */
+function useLinhasDuplicando() {
+  const emVoo = useRef(new Set<string>());
+  const [linhas, setLinhas] = useState<ReadonlySet<string>>(() => new Set());
+  const duplicar = async (id: string, gravar: () => Promise<void>) => {
+    if (emVoo.current.has(id)) return;
+    emVoo.current.add(id);
+    setLinhas(new Set(emVoo.current));
+    try {
+      await gravar();
+    } finally {
+      emVoo.current.delete(id);
+      setLinhas(new Set(emVoo.current));
+    }
+  };
+  return { gravando: (id: string) => linhas.has(id), duplicar };
 }
 
 // Busca tolerante: ignora acento e caixa.
@@ -178,12 +359,15 @@ export default function GerenciarEventosPage() {
   const [salvandoSugestao, setSalvandoSugestao] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteSuggTarget, setDeleteSuggTarget] = useState<DbSuggestedEvent | null>(null);
-  const [ordem, setOrdem] = useState<{ campo: CampoOrdem; asc: boolean }>({ campo: 'event_date', asc: true });
+  const suggNaConfirmacao = useUltimoAlvo(deleteSuggTarget);
+  // A ordem da lista fica guardada no banco (calendario.ordem_tabelas): o
+  // admin grava o padrão, que vale para quem entrar aqui depois dele. Sem nada
+  // gravado, a de sempre: data mais antiga primeiro. Clicar na mesma coluna
+  // inverte; em outra, começa pela crescente.
+  const {
+    ordem, ordenar: ordenarPor, personalizada: ordemPersonalizada, voltarAoPadrao: voltarOrdemDaLista,
+  } = useOrdemTabela<CampoOrdem>('admin.eventos-sugeridos', ORDEM_DA_LISTA, { validas: CAMPOS_ORDEM });
   const [buscaSugeridos, setBuscaSugeridos] = useState('');
-
-  // Clicar na mesma coluna inverte; em outra, começa pela ordem crescente.
-  const ordenarPor = (campo: CampoOrdem) =>
-    setOrdem((o) => (o.campo === campo ? { campo, asc: !o.asc } : { campo, asc: true }));
 
   // FILTROS da lista (não confundir com os campos de criação lá em cima):
   // aqui "" significa TODOS, que é a opção que abre cada um deles.
@@ -362,6 +546,9 @@ export default function GerenciarEventosPage() {
 
   const [deleteTplTarget, setDeleteTplTarget] = useState<DbActionTemplate | null>(null);
   const [deleteTplBlockTarget, setDeleteTplBlockTarget] = useState<string | null>(null);
+  // O texto das confirmações sai destes, que não se limpam ao fechar (useUltimoAlvo).
+  const tplNaConfirmacao = useUltimoAlvo(deleteTplTarget);
+  const blocoTplNaConfirmacao = useUltimoAlvo(deleteTplBlockTarget);
   const [buscaTpl, setBuscaTpl] = useState('');
   // Colunas personalizadas do PACOTE aberto (mesmo esquema do editor de
   // campanha): o diálogo abre direto no formulário ou na edição da etiqueta.
@@ -419,34 +606,107 @@ export default function GerenciarEventosPage() {
     return (catalogo?.acoesPorEtapa[etapa] ?? []).filter((a) => !jaNoBloco.has(a));
   }, [catalogo, tplDlgEtapa, templates]);
 
+  /**
+   * A ação nova (do "Adicionar ação" de uma etapa ou do "Nova etapa") entra no
+   * lugar do prazo dela, esteja a etapa toda em ordem de entrega ou não; só a
+   * seta do cabeçalho em outra coluna a manda para o fim (posicaoDaAcaoNova).
+   * Etapa nova vai para o fim do pacote.
+   *
+   * Passa pela fila da ordem: a vaga é aberta com números calculados sobre a
+   * tela, e um clique de ordem ainda gravando não pode chegar depois e
+   * desfazê-la. A propagação da ordem não roda (a ordem das que já existiam é
+   * a mesma): a ação nova chega aos eventos e às operações que seguem o pacote
+   * pelo banco, no lugar do prazo dela em cada um.
+   *
+   * `inserirNoPacote` é esse caminho; o "Duplicar" da linha passa por ele com
+   * a `copia` (ver duplicarTemplate). Devolve se gravou.
+   */
+  const inserirNoPacote = async (
+    etapa: string, texto: string, dias: number | null, copia?: CopiaDaAcao,
+  ): Promise<boolean> => {
+    const cat = catSel, sub = subSel;
+    // O pacote inteiro como está agora, não só o que a busca deixou à mostra.
+    const lista = pacoteAgora();
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((t) => t.category_key === etapa);
+    const vaga = encaixarAcaoNova(lista, (t) => t.category_key, etapa, copia
+      ? posicaoAbaixoDe(doBloco, copia.abaixoDe)
+      : posicaoDaAcaoNova(doBloco.map((t) => t.days_to_delivery), dias,
+        escolheuOutraOrdem(ordemDoBlocoTpl[chaveDaSetaTpl(etapa)])));
+    return gravarOrdemDoPacote(
+      vaga.updates.length ? { updates: vaga.updates, nova: vaga.nova } : null,
+      copia ? 'Erro ao duplicar.' : 'Erro ao adicionar.',
+      undefined,
+      {
+        inserir: async () => {
+          const nova = await addTemplate({
+            event_category: cat, event_subcategory: sub,
+            category_key: etapa, what_to_do: texto, days_to_delivery: dias,
+            sort_order: vaga.sort_order, editable: copia?.editable ?? true, hideable: copia?.hideable ?? true,
+            ...(copia?.campos_extras ? { campos_extras: copia.campos_extras } : {}),
+          });
+          // Direto no cache, sem releitura: ela podia chegar no meio de um
+          // clique de ordem que ainda espera a vez e pintar a ordem velha.
+          qc.setQueryData<DbActionTemplate[]>(['templates', cat, sub], (old) =>
+            aplicarOrdem([...(old ?? []).filter((t) => t.id !== nova.id), nova], new Map()));
+        },
+      },
+    );
+  };
+
   const handleAddTemplate = async () => {
     const etapa = tplDlgEtapa.trim(), texto = tplDlgAcao.trim();
     if (!etapa || !texto) return;
     setTplDlgOpen(false);
-    try {
-      await addTemplate({
-        event_category: catSel, event_subcategory: subSel,
-        category_key: etapa, what_to_do: texto,
-        days_to_delivery: tplDlgDias.trim() === '' ? null : Number(tplDlgDias),
-        sort_order: templates.length + 1, editable: true, hideable: true,
-      });
-      // Limpa a busca: senão a ação recém-criada nasce filtrada para fora e dá
-      // a impressão de que o botão não fez nada.
-      setBuscaTpl('');
-      toast.success(`Ação adicionada em "${etapa}". Vale para os próximos eventos desta categoria.`);
-      recarregarTemplates();
-      // a etapa/ação nova passa a aparecer nos dropdowns
-      qc.invalidateQueries({ queryKey: ['action-catalog'] });
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao adicionar.');
-    }
+    const dias = tplDlgDias.trim() === '' ? null : Number(tplDlgDias);
+    if (!(await inserirNoPacote(etapa, texto, dias))) return;
+    // Limpa a busca: senão a ação recém-criada nasce filtrada para fora e dá
+    // a impressão de que o botão não fez nada.
+    setBuscaTpl('');
+    toast.success(`Ação adicionada em "${etapa}". Chega também aos eventos e às operações que já seguem este pacote.`);
+    // a etapa/ação nova passa a aparecer nos dropdowns
+    qc.invalidateQueries({ queryKey: ['action-catalog'] });
+    avisarAcoesDosEventos(qc, { operacoes: true });
   };
+
+  /**
+   * "Duplicar" de uma ação do pacote: a cópia entra logo abaixo da original,
+   * com o prazo, a etapa, as travas e os valores padrão dela, e o texto com
+   * "(cópia)" (o motivo está em duplicar-acao.ts). Chega aos eventos e às
+   * operações que seguem o pacote pelo banco, como qualquer ação nova.
+   *
+   * A original sai do cache, e não da linha do último render: o texto e o
+   * prazo trocados no campo gravam no blur, que sai antes do clique.
+   */
+  const duplicandoTpl = useLinhasDuplicando();
+  const duplicarTemplate = (t: DbActionTemplate) => duplicandoTpl.duplicar(t.id, async () => {
+    const lista = pacoteAgora();
+    const original = lista.find((x) => x.id === t.id) ?? t;
+    if (!podeDuplicar(original.what_to_do)) return;
+    const etapa = original.category_key;
+    // Os textos da etapa inteira, também os que a busca esconde.
+    const texto = textoDaCopia(original.what_to_do,
+      lista.filter((x) => x.category_key === etapa).map((x) => x.what_to_do));
+    const gravou = await inserirNoPacote(etapa, texto, original.days_to_delivery, {
+      abaixoDe: original.id, editable: original.editable, hideable: original.hideable,
+      campos_extras: original.campos_extras ? { ...original.campos_extras } : undefined,
+    });
+    if (!gravou) return;
+    // A cópia tem o texto da original, então quase sempre passa na mesma
+    // busca. Só quando não passa a busca sai, pelo motivo do handleAddTemplate.
+    const termo = normalizar(buscaTpl.trim());
+    if (termo && !normalizar(`${etapa} ${texto}`).includes(termo)) setBuscaTpl('');
+    toast.success('Ação duplicada. Chega também aos eventos e às operações que já seguem este pacote.');
+    qc.invalidateQueries({ queryKey: ['action-catalog'] });
+    avisarAcoesDosEventos(qc, { operacoes: true });
+  });
 
   const renomearBlocoTpl = async (antigo: string, novo: string) => {
     const n = novo.trim();
     if (!n || n === antigo) return;
     try {
       await renameTemplateBlock(catSel, subSel, antigo, n);
+      // O banco renomeia a etapa nos eventos onde ela ainda tem o nome antigo.
+      avisarAcoesDosEventos(qc, { operacoes: true });
       // As colunas deste pacote marcadas no bloco passam a valer no nome novo.
       await renomearEtapaNasColunasDoEvento({ categoria: catSel, subcategoria: subSel }, antigo, n);
       qc.invalidateQueries({ queryKey: ['acao-colunas'] });
@@ -463,9 +723,29 @@ export default function GerenciarEventosPage() {
       await deleteTemplateBlock(catSel, subSel, deleteTplBlockTarget);
       setDeleteTplBlockTarget(null);
       recarregarTemplates();
+      // O banco tira dos eventos as ações da etapa que ainda estavam pendentes.
+      avisarAcoesDosEventos(qc, { operacoes: true });
       toast.success('Etapa excluída do pacote.');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir a etapa.');
+    }
+  };
+
+  // Ação excluída do pacote: o banco tira dos eventos (e das operações que usam
+  // o pacote) a cópia que ainda está pendente e em que o buffet não mexeu
+  // (texto, prazo, nota e responsável; ver textoExcluirAcao).
+  const excluirTemplate = async () => {
+    const alvo = deleteTplTarget;
+    if (!alvo) return;
+    setDeleteTplTarget(null);
+    try {
+      await deleteTemplate(alvo.id);
+      avisarAcoesDosEventos(qc, { operacoes: true });
+      toast.success('Ação padrão excluída.');
+    } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir a ação.');
+    } finally {
+      recarregarTemplates();
     }
   };
 
@@ -531,19 +811,143 @@ export default function GerenciarEventosPage() {
     }
   };
 
-  const moverBlocoTpl = async (bloco: string, dir: -1 | 1) => {
-    const calc = moverBlocoCalc(templates, bloco, dir);
-    if (!calc) return;
-    // Otimista: a tela reordena na hora; se falhar, recarrega do banco.
-    qc.setQueryData<DbActionTemplate[]>(['templates', catSel, subSel], (old) =>
-      old ? [...old.map((t) => ({ ...t, sort_order: calc.nova.get(t.id) ?? t.sort_order }))].sort((a, b) => a.sort_order - b.sort_order) : old);
+  // ── Ordem do pacote ──
+  // Desde 06/10/2026 a ORDEM do pacote desce para os eventos que já existem
+  // (e para as operações cujo tipo usa o pacote, as degustações), menos nas
+  // etapas que o buffet ordenou do jeito dele. Texto, prazo, etapa, ação nova
+  // e exclusão também descem, mas por outro caminho: os gatilhos do banco
+  // (20261006220000), sem passar por esta fila. Uma fila para a tela toda (o
+  // editor de evento sugerido usa a mesma): grava um clique por vez e propaga
+  // uma vez no fim da rajada.
+  const [enfileirarOrdem] = useState<FilaDaOrdem>(() => criarFilaDaOrdem());
+
+  const levarOrdemDoPacote = (cat: string, sub: string) => async () => {
+    // A tela já mostra a ordem nova; a releitura confere com o banco uma vez
+    // só, no fim, para não desfazer na tela um clique que ainda está na fila.
+    qc.invalidateQueries({ queryKey: ['templates', cat, sub] });
     try {
-      await updateTemplateOrder(calc.updates);
-      recarregarTemplates();
+      const n = await propagarOrdemPacote(cat, sub);
+      invalidarCalendarios();
+      invalidarAcoesDeOperacao(qc);
+      toast.success(
+        n > 0
+          ? `Ordem salva e aplicada em ${n} ${n === 1 ? 'evento ou operação' : 'eventos e operações'}.`
+          : 'Ordem salva. Nenhum evento existente segue este pacote.',
+        { id: AVISO_DA_ORDEM },
+      );
     } catch (e) {
-      recarregarTemplates();
-      toast.error((e as Error).message || 'Erro ao mover a etapa.');
+      avisarOrdemQueNaoDesceu(e, 'aos eventos e operações');
     }
+  };
+
+  // A ordem das ações de um evento sugerido desce para os calendários que já
+  // têm o evento. Usada pelo editor (SuggestionEditor), pela mesma fila.
+  const levarOrdemDaSugestao = (id: string) => async () => {
+    qc.invalidateQueries({ queryKey: ['sugg-actions', id] });
+    try {
+      const n = await propagarOrdemSugestao(id);
+      invalidarCalendarios();
+      toast.success(
+        n > 0
+          ? `Ordem salva e aplicada em ${n} ${n === 1 ? 'evento' : 'eventos'}.`
+          : 'Ordem salva. Nenhum calendário recebeu este evento ainda.',
+        { id: AVISO_DA_ORDEM },
+      );
+    } catch (e) {
+      avisarOrdemQueNaoDesceu(e, 'aos eventos');
+    }
+  };
+
+  // O pacote como está no cache AGORA. Os cliques de ordem leem daqui, e não
+  // da lista do último render: o prazo trocado no campo grava no blur, que
+  // dispara no mousedown do cabeçalho, e o clique não pode ordenar pelo valor
+  // de antes (patchTemplate já pôs o valor novo no cache).
+  const pacoteAgora = () => qc.getQueryData<DbActionTemplate[]>(['templates', catSel, subSel]) ?? templates;
+
+  /**
+   * Mostra a ordem nova na hora e põe a gravação na fila. `calc` nulo: nada a
+   * gravar, só propagar. Se a gravação falhar, a fila chama o desfazer: a
+   * ordem volta à de antes do clique (sem esperar a releitura, para o clique
+   * seguinte não partir de uma ordem que não foi gravada) e `voltarSeta`
+   * devolve a seta do cabeçalho. Devolve se gravou (ver ExtraDaOrdem).
+   */
+  const gravarOrdemDoPacote = (
+    calc: CalcDaOrdem,
+    erro: string,
+    voltarSeta?: () => void,
+    extra: ExtraDaOrdem = {},
+  ): Promise<boolean> => new Promise((terminou) => {
+    const cat = catSel, sub = subSel;
+    const chave = ['templates', cat, sub];
+    const antes = new Map((qc.getQueryData<DbActionTemplate[]>(chave) ?? []).map((t) => [t.id, t.sort_order]));
+    if (calc) {
+      void qc.cancelQueries({ queryKey: chave });
+      qc.setQueryData<DbActionTemplate[]>(chave, (old) => (old ? aplicarOrdem(old, calc.nova) : old));
+    }
+    // Se chegou a vez desta gravação. A que a fila descarta (outra do mesmo
+    // pacote falhou antes) só passa pelo desfazer.
+    let rodou = false;
+    void enfileirarOrdem(async () => {
+      rodou = true;
+      // O aviso do prazo que não gravou é de quem gravava o prazo.
+      if (extra.depoisDe && !(await extra.depoisDe)) return false;
+      try {
+        if (calc) await updateTemplateOrder(calc.updates);
+        await extra.inserir?.();
+        terminou(true);
+        return true;
+      } catch (e) {
+        // A releitura confere com o banco: com várias linhas, parte da
+        // gravação pode ter entrado.
+        qc.invalidateQueries({ queryKey: chave });
+        toast.error((e as Error).message || erro);
+        return false;
+      }
+    }, `pacote|${cat}|${sub}`, extra.inserir || extra.semDescer ? null : levarOrdemDoPacote(cat, sub), () => {
+      qc.setQueryData<DbActionTemplate[]>(chave, (old) => (old ? aplicarOrdem(old, antes) : old));
+      voltarSeta?.();
+      // O único aviso era o erro da gravação anterior, e o diálogo já fechou.
+      if (!rodou && extra.inserir) toast.error(ACAO_NOVA_DESCARTADA);
+      terminou(false);
+    });
+  });
+
+  const moverBlocoTpl = (bloco: string, dir: -1 | 1) => {
+    const calc = moverBlocoCalc(pacoteAgora(), bloco, dir);
+    if (!calc) return;
+    gravarOrdemDoPacote(calc, 'Erro ao mover a etapa.');
+  };
+
+  // A seta de cada bloco: a última coluna clicada nele. A chave leva o pacote
+  // para a seta não passar de um pacote para outro com o mesmo nome de etapa.
+  const [ordemDoBlocoTpl, setOrdemDoBlocoTpl] = useState<Record<string, OrdenacaoDoBloco>>({});
+  const chaveDaSetaTpl = (bloco: string) => `${catSel}|${subSel}|${bloco}`;
+  const setaTpl = (bloco: string, colunaId: string) => {
+    const o = ordemDoBlocoTpl[chaveDaSetaTpl(bloco)];
+    return o?.colunaId === colunaId ? o.direcao : null;
+  };
+
+  /**
+   * Clique no cabeçalho: ordena o bloco INTEIRO por esta coluna (não só o que
+   * a busca deixou à mostra) e grava como a ordem do pacote. É uma foto: a
+   * ordem não se refaz sozinha quando um prazo muda depois.
+   */
+  const ordenarBlocoTpl = (bloco: string, colunaId: string, personalizada?: ColunaPersonalizada) => {
+    const chave = chaveDaSetaTpl(bloco);
+    const setaAntes = ordemDoBlocoTpl[chave];
+    const direcao = proximaDirecao(setaAntes ?? null, colunaId);
+    setOrdemDoBlocoTpl((m) => ({ ...m, [chave]: { colunaId, direcao } }));
+    // Gravação recusada: a seta volta a ser a de antes, senão o próximo clique
+    // nesta coluna sairia na direção contrária à que o admin queria.
+    const voltarSeta = () => setOrdemDoBlocoTpl((m) => {
+      const n = { ...m };
+      if (setaAntes) n[chave] = setaAntes; else delete n[chave];
+      return n;
+    });
+    const lista = pacoteAgora();
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((t) => t.category_key === bloco);
+    const ids = ordenarAcoesDoModelo(doBloco, colunaId, direcao, personalizada).map((t) => t.id);
+    gravarOrdemDoPacote(reordenarNoBloco(lista, (t) => t.category_key, bloco, ids), 'Erro ao ordenar a etapa.', voltarSeta);
   };
 
   /**
@@ -563,15 +967,19 @@ export default function GerenciarEventosPage() {
       const n = await propagarTravaDaAcao(catSel, subSel, t.category_key, t.what_to_do, editable, hideable);
       if (n > 0) {
         invalidarCalendarios();
-        // O aviso nomeia a AÇÃO e conta EVENTOS, não "ações": a primeira versão
-        // dizia "vale para 104 ações já criadas" e dava a impressão de que o
-        // clique tinha travado 104 ações diferentes. É a mesma ação, uma em
-        // cada evento que já existe.
+        // propagate_trava_acao trava também a cópia das operações que usam o pacote.
+        invalidarAcoesDeOperacao(qc);
+        // O aviso nomeia a AÇÃO e conta onde ela está, não "ações": a primeira
+        // versão dizia "vale para 104 ações já criadas" e dava a impressão de
+        // que o clique tinha travado 104 ações diferentes. É a mesma ação, uma
+        // em cada evento ou operação que já existe: o número de
+        // propagate_trava_acao soma os eventos e as operações do pacote.
         const oQue = patch.editable !== undefined
           ? (editable ? 'liberada para edição' : 'travada')
           : (hideable ? 'liberada para ocultar' : 'marcada como obrigatória');
         toast.success(
-          `"${t.what_to_do}" ficou ${oQue} também nos ${n} ${n === 1 ? 'evento' : 'eventos'} que já existem.`,
+          `"${t.what_to_do}" ficou ${oQue} também em ${n} `
+          + `${n === 1 ? 'evento ou operação que já existe' : 'eventos e operações que já existem'}.`,
         );
       }
     } catch (e) {
@@ -580,13 +988,61 @@ export default function GerenciarEventosPage() {
     }
   };
 
-  const patchTemplate = async (id: string, patch: Partial<DbActionTemplate>) => {
+  /**
+   * Texto e prazo gravam no blur. O cache recebe o valor ANTES da gravação:
+   * o blur dispara no mousedown do cabeçalho, e o clique que vem logo depois
+   * tem de ordenar pelo prazo novo, não pelo de antes. Sem releitura quando dá
+   * certo (o cache já tem o valor): ela podia chegar no meio de uma gravação
+   * de ordem e pintar a ordem velha. Quando falha, a releitura devolve o valor
+   * do banco. Devolve se gravou.
+   *
+   * O banco leva o texto e o prazo novos aos eventos (e às operações que usam
+   * o pacote) onde o campo ainda tem o valor antigo do modelo: onde o buffet
+   * mudou, fica o dele.
+   */
+  const patchTemplate = async (id: string, patch: Partial<DbActionTemplate>): Promise<boolean> => {
+    const chave = ['templates', catSel, subSel];
+    void qc.cancelQueries({ queryKey: chave });
+    qc.setQueryData<DbActionTemplate[]>(chave, (old) => old?.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       await updateTemplate(id, patch);
-      recarregarTemplates();
+      avisarAcoesDosEventos(qc, { operacoes: true });
+      return true;
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao salvar.');
+      recarregarTemplates();
+      return false;
     }
+  };
+
+  /**
+   * Prazo trocado no campo (grava ao sair dele, nunca enquanto digita): a ação
+   * vai para o lugar do prazo novo no pacote, esteja a etapa toda em ordem de
+   * entrega ou não. Fica onde está quando já cabe ali ou quando a seta do
+   * cabeçalho está em outra coluna (moverPeloPrazo).
+   *
+   * Nos eventos que já existem quem leva o prazo é o banco: só onde o buffet
+   * não mexeu no prazo, e lá a ação vai para o lugar do prazo novo na etapa
+   * DELE (menos na etapa que o buffet ordenou por outra coluna). Por isso a
+   * sequência do pacote não é propagada aqui (`semDescer`): ela levaria a
+   * ação de lugar também onde o buffet ficou com o prazo dele.
+   */
+  const mudarPrazoTpl = (id: string, prazo: number | null) => {
+    // A etapa ANTES da troca: patchTemplate já põe o prazo novo no cache.
+    const lista = pacoteAgora();
+    const bloco = lista.find((t) => t.id === id)?.category_key;
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((t) => t.category_key === bloco);
+    const ids = bloco === undefined
+      ? null
+      : moverPeloPrazo(doBloco, id, prazo, escolheuOutraOrdem(ordemDoBlocoTpl[chaveDaSetaTpl(bloco)]));
+    const gravouPrazo = patchTemplate(id, { days_to_delivery: prazo });
+    if (!ids || bloco === undefined) return;
+    void gravarOrdemDoPacote(
+      reordenarNoBloco(pacoteAgora(), (t) => t.category_key, bloco, ids),
+      'Erro ao levar a ação ao lugar do prazo.',
+      undefined,
+      { depoisDe: gravouPrazo, semDescer: true },
+    );
   };
 
   // ── Categorias ──
@@ -1038,6 +1494,8 @@ export default function GerenciarEventosPage() {
           categorias={categorias}
           onAlternarVisivel={handleToggleVisivel}
           onBack={() => { setEditando(null); recarregarSugeridos(); }}
+          enfileirarOrdem={enfileirarOrdem}
+          levarOrdem={levarOrdemDaSugestao(editando.id)}
         />
       )}
 
@@ -1083,6 +1541,9 @@ export default function GerenciarEventosPage() {
                 {sugeridosVisiveis.length} de {sugeridos.length} {sugeridos.length === 1 ? 'evento' : 'eventos'}
               </span>
             )}
+            {/* Só aparece para quem tem a ordem própria guardada. O admin, que
+                é quem usa esta tela, grava o padrão e nunca vê o botão. */}
+            <BotaoOrdemPadrao visivel={ordemPersonalizada} onClick={voltarOrdemDaLista} />
           </div>
 
           <section className="overflow-x-auto rounded-2xl border border-border">
@@ -1174,6 +1635,45 @@ export default function GerenciarEventosPage() {
               placeholder="Buscar por etapa ou ação..."
               className="min-w-0 flex-1 sm:max-w-sm"
             />
+            <InfoDica rotulo="Sobre o pacote" className="shrink-0">
+              <p>Clique no cabeçalho de uma coluna para ordenar a etapa por ela. As setas da etapa mudam o lugar da etapa.</p>
+              <p className="mt-2">
+                A ação nova e o prazo mudado entram no lugar pelo prazo (o que vence antes no topo), mesmo numa etapa
+                arrumada de outro jeito. Só a etapa com a seta do cabeçalho em outra coluna, ou na entrega ao contrário,
+                fica como está e a ação nova vai para o fim dela. A seta vale até recarregar a página ou sair desta tela.
+              </p>
+              <p className="mt-2">
+                O que muda aqui chega também aos eventos que já seguem este pacote e às operações que o usam:
+              </p>
+              <ul className="mt-1 list-disc space-y-1 pl-4">
+                <li>
+                  a ação nova entra em cada evento no lugar do prazo dela (no fim da etapa que o buffet ordenou por
+                  outra coluna);
+                </li>
+                <li>texto, prazo e nome da etapa mudam onde o buffet não mexeu. Onde ele mudou, fica o dele;</li>
+                <li>
+                  a ação excluída some onde ainda está pendente e o buffet não mexeu no texto, no prazo, na nota nem no
+                  responsável. Nas outras ela fica;
+                </li>
+                <li>
+                  a ordem das etapas é sempre a do pacote. A ordem que você dá às ações de uma etapa desce também, menos
+                  onde o buffet ordenou a etapa do jeito dele. A ação nova e o prazo mudado vão para o lugar do prazo
+                  mesmo ali, menos onde ele ordenou por outra coluna.
+                </li>
+              </ul>
+              <p className="mt-2">
+                O evento ou a operação que já passou e não tem mais nada pendente não recebe ação nova nem mudança de
+                texto, prazo, etapa ou ordem.
+              </p>
+              <p className="mt-2">
+                O evento que veio de um evento sugerido com ações próprias segue o evento sugerido, não o pacote. Para
+                mudar esse evento, mude o evento sugerido.
+              </p>
+              <p className="mt-2">
+                Trocar o valor padrão de uma coluna personalizada não muda o que já está nos eventos: vale para as ações
+                que nascerem depois.
+              </p>
+            </InfoDica>
             {buscaTpl.trim() !== '' && (
               <span className="text-xs text-muted-foreground">
                 {templatesVisiveis.length} de {templates.length} {templates.length === 1 ? 'ação' : 'ações'}
@@ -1268,22 +1768,46 @@ export default function GerenciarEventosPage() {
                 <table className="w-full min-w-[var(--min-tabela)] table-fixed text-[13px] sm:min-w-[var(--min-tabela-sm)] sm:text-sm"
                   style={larguraMinimaDaTabela((colunasPadraoPorBloco[bloco] ?? []).length)}>
                   <thead>
+                    {/* Cada cabeçalho ordena ESTE bloco e grava como a ordem do
+                        pacote, que desce para os eventos que já existem. A
+                        seta é a do último clique neste bloco. */}
                     <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <th className="px-2 py-2 font-semibold sm:px-4">O que fazer</th>
+                      <ThArrastavel id="what_to_do" arrastar={SEM_ARRASTAR} className="px-2 py-2 font-semibold sm:px-4"
+                        onOrdenar={() => ordenarBlocoTpl(bloco, 'what_to_do')} ordenacao={setaTpl(bloco, 'what_to_do')}>
+                        O que fazer
+                      </ThArrastavel>
                       {/* Colunas personalizadas: aqui se escolhe o valor com que
                           a ação já nasce no evento. */}
                       {(colunasPadraoPorBloco[bloco] ?? []).map((c) => (
-                        <th key={c.id} className="w-32 truncate px-1 py-2 font-semibold sm:w-52 sm:px-2"
-                          title="Valor com que a ação já nasce nos próximos eventos. O buffet pode trocar dentro do evento.">
-                          {c.label}
-                        </th>
+                        <ThArrastavel key={c.id} id={c.id} arrastar={SEM_ARRASTAR}
+                          className="w-32 overflow-hidden px-1 py-2 font-semibold sm:w-52 sm:px-2"
+                          onOrdenar={() => ordenarBlocoTpl(bloco, c.id, c)} ordenacao={setaTpl(bloco, c.id)}>
+                          {/* O limite deixa lugar para a seta: sem ele, o nome
+                              comprido empurrava a seta para fora da coluna. */}
+                          <span className="block max-w-[6.25rem] truncate sm:max-w-[11rem]"
+                            title="Valor com que a ação já nasce nos próximos eventos. O buffet pode trocar dentro do evento.">
+                            {c.label}
+                          </span>
+                        </ThArrastavel>
                       ))}
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-20 sm:px-2 sm:text-[11px]" title="Quantos dias antes do evento esta ação deve estar pronta. Número negativo: dias depois do evento.">Entrega</th>
+                      <ThArrastavel id="dias" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-20 sm:px-2 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBlocoTpl(bloco, 'dias')} ordenacao={setaTpl(bloco, 'dias')}>
+                        <span title="Quantos dias antes do evento esta ação deve estar pronta. Número negativo: dias depois do evento. Ordenar pela entrega põe primeiro o que vence antes.">Entrega</span>
+                      </ThArrastavel>
                       {/* Duas permissões do usuário sobre a ação do método:
                           mexer no texto e tirar do checklist. */}
-                      <th className="w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]">Editar</th>
-                      <th className="w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]">Ocultar</th>
-                      <th className="w-8 px-0 py-2 text-right sm:w-12 sm:px-2"></th>
+                      <ThArrastavel id="editable" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[48px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBlocoTpl(bloco, 'editable')} ordenacao={setaTpl(bloco, 'editable')}>
+                        Editar
+                      </ThArrastavel>
+                      <ThArrastavel id="hideable" arrastar={SEM_ARRASTAR}
+                        className={`${SETA_SO_ATIVA_NO_CELULAR} w-[52px] px-1 py-2 text-center text-[10px] font-semibold sm:w-[88px] sm:px-2 sm:text-[11px]`}
+                        onOrdenar={() => ordenarBlocoTpl(bloco, 'hideable')} ordenacao={setaTpl(bloco, 'hideable')}>
+                        Ocultar
+                      </ThArrastavel>
+                      <th className="w-14 px-0 py-2 text-right sm:w-[72px] sm:px-2"></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1302,7 +1826,7 @@ export default function GerenciarEventosPage() {
                         ))}
                         <td className="px-1 py-1 text-center sm:px-2 sm:py-1.5">
                           <input type="number" defaultValue={t.days_to_delivery ?? ''}
-                            onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) patchTemplate(t.id, { days_to_delivery: v }); }}
+                            onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== t.days_to_delivery) mudarPrazoTpl(t.id, v); }}
                             className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm" />
                         </td>
                         <td className="px-1 py-1 text-center sm:px-2 sm:py-1.5">
@@ -1330,10 +1854,15 @@ export default function GerenciarEventosPage() {
                           </label>
                         </td>
                         <td className="px-0 py-1 text-right sm:px-2 sm:py-1.5">
-                          <button onClick={() => setDeleteTplTarget(t)} title="Excluir ação padrão"
-                            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
+                          <div className="flex items-center justify-end">
+                            {podeDuplicar(t.what_to_do) && (
+                              <BotaoDuplicarAcao onClick={() => void duplicarTemplate(t)} disabled={duplicandoTpl.gravando(t.id)} />
+                            )}
+                            <button onClick={() => setDeleteTplTarget(t)} title="Excluir ação padrão"
+                              className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -1351,7 +1880,7 @@ export default function GerenciarEventosPage() {
       <ConfirmDialog
         open={!!deleteSuggTarget}
         onOpenChange={(o) => !o && setDeleteSuggTarget(null)}
-        title={`Excluir "${deleteSuggTarget?.name}" para todos os usuários?`}
+        title={`Excluir "${suggNaConfirmacao?.name ?? ''}" para todos os usuários?`}
         description={
           'Atenção: o evento vai desaparecer do calendário de todos os usuários, inclusive de quem já ligou a campanha, atribuiu responsáveis ou concluiu ações. Todo esse trabalho será perdido e não há como desfazer.\n\n' +
           'Se você só quer parar de oferecer o evento daqui pra frente, use o botão "Visível" para ocultar: assim ele some apenas para quem ainda não começou.'
@@ -1363,17 +1892,19 @@ export default function GerenciarEventosPage() {
         open={!!deleteTplTarget}
         onOpenChange={(o) => !o && setDeleteTplTarget(null)}
         title="Excluir ação padrão?"
-        description={`"${deleteTplTarget?.what_to_do}" deixa de entrar nos próximos eventos desta categoria. Eventos já criados não são afetados.`}
-        onConfirm={async () => { if (deleteTplTarget) { await deleteTemplate(deleteTplTarget.id); setDeleteTplTarget(null); recarregarTemplates(); toast.success('Ação padrão excluída.'); } }}
+        description={textoExcluirAcao(tplNaConfirmacao?.what_to_do ?? '', ALCANCE_DO_PACOTE)}
+        onConfirm={excluirTemplate}
         confirmLabel="Excluir"
+        destrutiva
       />
       <ConfirmDialog
         open={!!deleteTplBlockTarget}
         onOpenChange={(o) => !o && setDeleteTplBlockTarget(null)}
         title="Excluir etapa inteira do pacote?"
-        description={`Todas as ações da etapa "${deleteTplBlockTarget}" saem do pacote. Eventos já criados não são afetados.`}
+        description={textoExcluirEtapa(blocoTplNaConfirmacao ?? '', ALCANCE_DO_PACOTE)}
         onConfirm={excluirBlocoTpl}
         confirmLabel="Excluir"
+        destrutiva
       />
 
       {/* Colunas do PACOTE aberto: valem em todo evento desta categoria e
@@ -1600,13 +2131,17 @@ const encurtarCategoria = (nome: string) =>
 // Editor de um evento sugerido: dados + ações padrão PRÓPRIAS do evento.
 // ═════════════════════════════════════════════════════════════════════════
 function SuggestionEditor({
-  s, categorias, onAlternarVisivel, onBack,
+  s, categorias, onAlternarVisivel, onBack, enfileirarOrdem, levarOrdem,
 }: {
   s: DbSuggestedEvent;
   categorias: Record<string, EventCategoryDef>;
   /** Publica ou tira o evento dos calendários — a mesma ação da lista. */
   onAlternarVisivel: (s: DbSuggestedEvent) => Promise<void>;
   onBack: () => void;
+  /** A fila de ordem da tela (a mesma do pacote): um clique por vez, uma propagação por rajada. */
+  enfileirarOrdem: FilaDaOrdem;
+  /** Leva a ordem deste evento sugerido aos calendários que já têm o evento. */
+  levarOrdem: () => Promise<void>;
 }) {
   const qc = useQueryClient();
   const [nome, setNome] = useState(s.name);
@@ -1646,6 +2181,14 @@ function SuggestionEditor({
   const [novaEtapaOpen, setNovaEtapaOpen] = useState(false);
   const [novaEtapa, setNovaEtapa] = useState('');
   const [deleteBlockTarget, setDeleteBlockTarget] = useState<string | null>(null);
+  // A ação pede confirmação antes de sair: a exclusão chega aos calendários
+  // que já têm o evento (ver excluirAcao).
+  const [deleteAcaoTarget, setDeleteAcaoTarget] = useState<DbSuggestedEventAction | null>(null);
+  // O texto das confirmações sai destes, que não se limpam ao fechar (useUltimoAlvo).
+  const blocoNaConfirmacao = useUltimoAlvo(deleteBlockTarget);
+  const acaoNaConfirmacao = useUltimoAlvo(deleteAcaoTarget);
+  // A data nova muda os calendários dos buffets: pergunta antes de gravar (ver salvarDados).
+  const [confirmarData, setConfirmarData] = useState(false);
   // Bloco (etapa) para o qual o diálogo de nova ação está aberto. O label é
   // guardado à parte para o título não piscar vazio durante o fade de saída.
   const [acaoBloco, setAcaoBloco] = useState<string | null>(null);
@@ -1671,17 +2214,40 @@ function SuggestionEditor({
 
   // Evento que ainda não tem ações próprias abre JÁ PREENCHIDO: importa o
   // pacote da categoria automaticamente (uma vez) para o admin editar em cima.
+  //
+  // As ações importadas descem pelo banco: os calendários que já têm o evento
+  // passam a seguir as ações dele (até aqui seguiam o pacote). Categoria sem
+  // pacote não é erro (devolve 0); o erro que chega aqui é de verdade (rede,
+  // permissão, o banco recusou) e era engolido, com a tela parada em
+  // "Montando a sequência" para sempre.
+  //
+  // Só com a categoria GRAVADA, a de quando o editor abriu: antes bastava
+  // escolher a categoria no seletor, sem "Salvar dados", e o pacote dela ia
+  // para todos os calendários do evento sem o admin pedir. Com a categoria
+  // escolhida e não gravada, quem traz o pacote é o botão "Importar pacote da
+  // categoria", que é um pedido.
   const autoImportou = useRef(false);
+  const catGravada = s.event_category ?? '', subGravada = s.event_subcategory ?? '';
   useEffect(() => {
     if (!isFetched || autoImportou.current) return;
     if (acoes.length > 0) { autoImportou.current = true; return; }
-    if (!cat || !sub) return;
+    if (!catGravada || !subGravada) return;
     autoImportou.current = true;
-    importCategoryPackToSuggestion({ ...s, event_category: cat, event_subcategory: sub })
-      .then((n) => { if (n > 0) recarregar(); })
-      .catch(() => { /* sem pacote na categoria: segue vazio */ });
+    importCategoryPackToSuggestion({ ...s, event_category: catGravada, event_subcategory: subGravada })
+      .then((n) => {
+        if (n === 0) return;
+        recarregar();
+        avisarAcoesDosEventos(qc);
+        toast.success(textoDoPacoteImportado(n));
+      })
+      .catch((e) => {
+        const motivo = (e as Error)?.message;
+        toast.error(motivo
+          ? `Não foi possível trazer o pacote da categoria: ${motivo}`
+          : 'Não foi possível trazer o pacote da categoria.');
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isFetched, acoes.length, cat, sub]);
+  }, [isFetched, acoes.length, catGravada, subGravada]);
 
   // Agrupa por etapa (bloco), preservando a ordem.
   const blocos: Record<string, DbSuggestedEventAction[]> = {};
@@ -1713,8 +2279,27 @@ function SuggestionEditor({
 
   const inputCls = 'glass-input rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';
 
-  const salvarDados = async () => {
+  /**
+   * A DATA desce: o banco leva a data nova aos calendários que já têm o evento
+   * e ainda estavam na data antiga, e recalcula as entregas por ela
+   * (modelo_data_dos_eventos, 20261006220000). Onde o buffet trocou a data do
+   * evento, fica a dele. Nome, potencial, categoria e orientação continuam
+   * valendo só para as próximas publicações. `dataSalva`: a data que o banco
+   * tem agora, para o segundo "Salvar" sem trocar a data não dizer que ela
+   * desceu de novo.
+   *
+   * Com a data nova, pergunta antes: ela muda a data e recalcula as entregas
+   * em todos os calendários que têm o evento, e isso não se desfaz com um
+   * clique. O buffet que já tem outro evento com este nome na data nova fica
+   * de fora (o banco pula e avisa no log), e a confirmação diz isso.
+   */
+  const dataSalva = useRef(s.event_date);
+  const salvarDados = () => {
     if (!nome.trim() || !data) { toast.error('Preencha nome e data.'); return; }
+    if (data !== dataSalva.current) { setConfirmarData(true); return; }
+    void gravarDados();
+  };
+  const gravarDados = async () => {
     setSalvando(true);
     try {
       await updateSuggestedEvent(s.id, {
@@ -1722,7 +2307,17 @@ function SuggestionEditor({
         event_category: cat || null, event_subcategory: sub || null,
         suggestion: orientacao.trim() || null,
       });
-      toast.success('Dados salvos. Valem para novas publicações e novos usuários.');
+      const dataMudou = data !== dataSalva.current;
+      dataSalva.current = data;
+      if (dataMudou) {
+        avisarAcoesDosEventos(qc, { lista: true });
+        toast.success(
+          'Dados salvos. A data nova chega também aos calendários que já têm o evento, menos onde o buffet trocou a '
+          + 'data, onde já tem outro evento com este nome na data nova e onde o evento já passou sem nada pendente.',
+        );
+      } else {
+        toast.success('Dados salvos. Valem para as próximas publicações e para usuários novos.');
+      }
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao salvar.');
     } finally {
@@ -1730,17 +2325,46 @@ function SuggestionEditor({
     }
   };
 
-  const addAcaoNoBloco = async (bloco: string, texto = '', dias: number | null = 30) => {
-    try {
-      await addSuggestedEventAction({
-        suggested_event_id: s.id, category_key: bloco, what_to_do: texto,
-        days_to_delivery: dias, sort_order: acoes.length + 1, editable: true,
-      });
-      recarregar();
+  /**
+   * A ação nova entra no lugar dela (mesma regra do pacote, ver
+   * handleAddTemplate): pelo prazo em qualquer etapa, no fim da etapa com a
+   * seta do cabeçalho em outra coluna, e etapa nova no fim do evento. Pela
+   * fila da ordem e sem a propagação da ordem: a ação com texto chega aos
+   * calendários que já têm o evento pelo banco, no lugar do prazo de cada um.
+   * A sem texto ("Nova etapa") desce quando ganhar um. Devolve se gravou.
+   *
+   * `copia`: o "Duplicar" da linha (ver duplicarAcao), que entra logo abaixo
+   * da original em vez de no lugar do prazo.
+   */
+  const addAcaoNoBloco = async (
+    bloco: string, texto = '', dias: number | null = 30, copia?: CopiaDaAcao,
+  ): Promise<boolean> => {
+    const lista = acoesAgora();
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((a) => a.category_key === bloco);
+    const vaga = encaixarAcaoNova(lista, (a) => a.category_key, bloco, copia
+      ? posicaoAbaixoDe(doBloco, copia.abaixoDe)
+      : posicaoDaAcaoNova(doBloco.map((a) => a.days_to_delivery), dias, escolheuOutraOrdem(ordemDoBloco[bloco])));
+    const gravou = await gravarOrdem(
+      vaga.updates.length ? { updates: vaga.updates, nova: vaga.nova } : null,
+      copia ? 'Erro ao duplicar.' : 'Erro ao adicionar.',
+      undefined,
+      {
+        inserir: async () => {
+          const nova = await addSuggestedEventAction({
+            suggested_event_id: s.id, category_key: bloco, what_to_do: texto,
+            days_to_delivery: dias, sort_order: vaga.sort_order, editable: copia?.editable ?? true,
+          });
+          // Direto no cache, sem releitura no meio da fila (ver handleAddTemplate).
+          qc.setQueryData<DbSuggestedEventAction[]>(['sugg-actions', s.id], (old) =>
+            aplicarOrdem([...(old ?? []).filter((a) => a.id !== nova.id), nova], new Map()));
+        },
+      },
+    );
+    if (gravou) {
       qc.invalidateQueries({ queryKey: ['action-catalog'] });
-    } catch (e) {
-      toast.error((e as Error).message || 'Erro ao adicionar.');
+      if (texto.trim()) avisarAcoesDosEventos(qc);
     }
+    return gravou;
   };
 
   // Confirma o diálogo de nova ação do bloco.
@@ -1749,9 +2373,32 @@ function SuggestionEditor({
     const bloco = acaoBloco, texto = novaAcao.trim();
     const dias = novaAcaoDias.trim() === '' ? null : Number(novaAcaoDias);
     setAcaoBloco(null); setNovaAcao(''); setNovaAcaoDias('30');
-    await addAcaoNoBloco(bloco, texto, dias);
-    toast.success(`Ação adicionada em "${bloco}".`);
+    if (await addAcaoNoBloco(bloco, texto, dias)) {
+      toast.success(`Ação adicionada em "${bloco}". Chega também aos calendários que já têm este evento.`);
+    }
   };
+
+  /**
+   * "Duplicar" de uma ação deste evento sugerido: a cópia entra logo abaixo da
+   * original, com o prazo, a etapa e o "Editar" dela, e o texto com "(cópia)"
+   * (o motivo está em duplicar-acao.ts). A tabela daqui não tem "Ocultar" nem
+   * valores de coluna personalizada, então não há o que copiar deles. Chega
+   * aos calendários que já têm o evento pelo banco, como qualquer ação nova
+   * com texto. A original sai do cache (ver duplicarTemplate).
+   */
+  const duplicando = useLinhasDuplicando();
+  const duplicarAcao = (a: DbSuggestedEventAction) => duplicando.duplicar(a.id, async () => {
+    const lista = acoesAgora();
+    const original = lista.find((x) => x.id === a.id) ?? a;
+    if (!podeDuplicar(original.what_to_do)) return;
+    const bloco = original.category_key;
+    const texto = textoDaCopia(original.what_to_do,
+      lista.filter((x) => x.category_key === bloco).map((x) => x.what_to_do));
+    const gravou = await addAcaoNoBloco(bloco, texto, original.days_to_delivery, {
+      abaixoDe: original.id, editable: original.editable,
+    });
+    if (gravou) toast.success('Ação duplicada. Chega também aos calendários que já têm este evento.');
+  });
 
   const criarEtapa = async (nome: string) => {
     const n = nome.trim();
@@ -1765,6 +2412,8 @@ function SuggestionEditor({
     if (!n || n === antigo) return;
     try {
       await renameSuggestedBlock(s.id, antigo, n);
+      // O banco renomeia a etapa nos calendários onde ela ainda tem o nome antigo.
+      avisarAcoesDosEventos(qc);
       // As colunas desta campanha marcadas no bloco passam a valer no nome novo
       // (o antigo fica, para as campanhas já publicadas com ele).
       await renomearEtapaNasColunasDoEvento({ sugestaoId: s.id }, antigo, n);
@@ -1781,30 +2430,144 @@ function SuggestionEditor({
       await deleteSuggestedBlock(s.id, deleteBlockTarget);
       setDeleteBlockTarget(null);
       recarregar();
+      // O banco tira dos calendários as ações da etapa que ainda estavam pendentes.
+      avisarAcoesDosEventos(qc);
       toast.success('Etapa excluída.');
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao excluir a etapa.');
     }
   };
 
-  const moverBloco = async (bloco: string, dir: -1 | 1) => {
-    const calc = moverBlocoCalc(acoes, bloco, dir);
-    if (!calc) return;
-    // Otimista: reordena na tela na hora; se falhar, recarrega do banco.
-    qc.setQueryData<DbSuggestedEventAction[]>(['sugg-actions', s.id], (old) =>
-      old ? [...old.map((a) => ({ ...a, sort_order: calc.nova.get(a.id) ?? a.sort_order }))].sort((a, b) => a.sort_order - b.sort_order) : old);
+  /**
+   * Antes a lixeira apagava sem perguntar: valia só para as próximas
+   * publicações. Agora a exclusão chega aos calendários que já têm o evento
+   * (sai a cópia pendente em que o buffet não mexeu), então toda ação pede
+   * confirmação, a sem descrição também: o publicar copia a linha vazia da
+   * "Nova etapa" para os calendários novos, e o banco apaga essas cópias
+   * pendentes quando ela sai daqui.
+   */
+  const pedirExclusaoDaAcao = (a: DbSuggestedEventAction) => setDeleteAcaoTarget(a);
+  const excluirAcao = async (a: DbSuggestedEventAction) => {
     try {
-      await updateSuggestedActionOrder(calc.updates);
-      recarregar();
+      await deleteSuggestedEventAction(a.id);
+      avisarAcoesDosEventos(qc);
     } catch (e) {
+      toast.error((e as Error).message || 'Erro ao excluir a ação.');
+    } finally {
       recarregar();
-      toast.error((e as Error).message || 'Erro ao mover a etapa.');
     }
   };
 
-  const patchAcao = async (id: string, patch: Partial<{ category_key: string; what_to_do: string; days_to_delivery: number | null; editable: boolean }>) => {
-    try { await updateSuggestedEventAction(id, patch); recarregar(); }
-    catch (e) { toast.error((e as Error).message || 'Erro ao salvar.'); }
+  // As ações como estão no cache AGORA (mesmo motivo de `pacoteAgora`: o
+  // prazo que grava no blur já está no cache quando o clique chega).
+  const acoesAgora = () => qc.getQueryData<DbSuggestedEventAction[]>(['sugg-actions', s.id]) ?? acoes;
+
+  /**
+   * Mostra a ordem nova na hora e põe a gravação na fila; no fim da rajada a
+   * ordem desce para os calendários que já têm este evento (menos nas etapas
+   * que o buffet ordenou). `calc` nulo: nada a gravar, só propagar. Se a
+   * gravação falhar, a ordem e a seta voltam às de antes do clique (o
+   * desfazer que a fila chama). Devolve se gravou (ver ExtraDaOrdem).
+   */
+  const gravarOrdem = (
+    calc: CalcDaOrdem,
+    erro: string,
+    voltarSeta?: () => void,
+    extra: ExtraDaOrdem = {},
+  ): Promise<boolean> => new Promise((terminou) => {
+    const chave = ['sugg-actions', s.id];
+    const antes = new Map((qc.getQueryData<DbSuggestedEventAction[]>(chave) ?? []).map((a) => [a.id, a.sort_order]));
+    if (calc) {
+      void qc.cancelQueries({ queryKey: chave });
+      qc.setQueryData<DbSuggestedEventAction[]>(chave, (old) => (old ? aplicarOrdem(old, calc.nova) : old));
+    }
+    // Se chegou a vez desta gravação (ver gravarOrdemDoPacote).
+    let rodou = false;
+    void enfileirarOrdem(async () => {
+      rodou = true;
+      // O aviso do prazo que não gravou é de quem gravava o prazo.
+      if (extra.depoisDe && !(await extra.depoisDe)) return false;
+      try {
+        if (calc) await updateSuggestedActionOrder(calc.updates);
+        await extra.inserir?.();
+        terminou(true);
+        return true;
+      } catch (e) {
+        recarregar();
+        toast.error((e as Error).message || erro);
+        return false;
+      }
+    }, `sugestao|${s.id}`, extra.inserir || extra.semDescer ? null : levarOrdem, () => {
+      qc.setQueryData<DbSuggestedEventAction[]>(chave, (old) => (old ? aplicarOrdem(old, antes) : old));
+      voltarSeta?.();
+      if (!rodou && extra.inserir) toast.error(ACAO_NOVA_DESCARTADA);
+      terminou(false);
+    });
+  });
+
+  const moverBloco = (bloco: string, dir: -1 | 1) => {
+    const calc = moverBlocoCalc(acoesAgora(), bloco, dir);
+    if (!calc) return;
+    gravarOrdem(calc, 'Erro ao mover a etapa.');
+  };
+
+  // A seta de cada bloco: a última coluna clicada nele.
+  const [ordemDoBloco, setOrdemDoBloco] = useState<Record<string, OrdenacaoDoBloco>>({});
+  const seta = (bloco: string, colunaId: string) =>
+    (ordemDoBloco[bloco]?.colunaId === colunaId ? ordemDoBloco[bloco].direcao : null);
+
+  /** Clique no cabeçalho: ordena o bloco por esta coluna e grava (uma foto, não ordem viva). */
+  const ordenarBloco = (bloco: string, colunaId: string) => {
+    const setaAntes = ordemDoBloco[bloco];
+    const direcao = proximaDirecao(setaAntes ?? null, colunaId);
+    setOrdemDoBloco((m) => ({ ...m, [bloco]: { colunaId, direcao } }));
+    const voltarSeta = () => setOrdemDoBloco((m) => {
+      const n = { ...m };
+      if (setaAntes) n[bloco] = setaAntes; else delete n[bloco];
+      return n;
+    });
+    const lista = acoesAgora();
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((a) => a.category_key === bloco);
+    const ids = ordenarAcoesDoModelo(doBloco, colunaId, direcao).map((a) => a.id);
+    gravarOrdem(reordenarNoBloco(lista, (a) => a.category_key, bloco, ids), 'Erro ao ordenar a etapa.', voltarSeta);
+  };
+
+  // Valor no cache antes da gravação, como em patchTemplate: o clique no
+  // cabeçalho logo depois do blur ordena pelo valor novo, e a falta de
+  // releitura no acerto não pinta a ordem velha no meio de uma gravação.
+  // Texto, prazo e etapa descem pelo banco onde o buffet não mexeu; o
+  // "Editar" deste evento sugerido não desce (não há gatilho para ele).
+  const patchAcao = async (
+    id: string,
+    patch: Partial<{ category_key: string; what_to_do: string; days_to_delivery: number | null; editable: boolean }>,
+  ): Promise<boolean> => {
+    const chave = ['sugg-actions', s.id];
+    void qc.cancelQueries({ queryKey: chave });
+    qc.setQueryData<DbSuggestedEventAction[]>(chave, (old) => old?.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+    try {
+      await updateSuggestedEventAction(id, patch);
+      if ('what_to_do' in patch || 'days_to_delivery' in patch || 'category_key' in patch) avisarAcoesDosEventos(qc);
+      return true;
+    } catch (e) { toast.error((e as Error).message || 'Erro ao salvar.'); recarregar(); return false; }
+  };
+
+  // Prazo trocado no campo: mesma regra de mudarPrazoTpl (a ação vai ao lugar
+  // do prazo novo neste evento sugerido, em qualquer etapa sem a seta em outra
+  // coluna). Nos calendários quem leva o prazo e o lugar dele é o banco, só
+  // onde o buffet não mexeu no prazo; por isso a sequência daqui não desce.
+  const mudarPrazo = (id: string, prazo: number | null) => {
+    const lista = acoesAgora();
+    const bloco = lista.find((a) => a.id === id)?.category_key;
+    const doBloco = [...lista].sort((a, b) => a.sort_order - b.sort_order).filter((a) => a.category_key === bloco);
+    const ids = bloco === undefined ? null : moverPeloPrazo(doBloco, id, prazo, escolheuOutraOrdem(ordemDoBloco[bloco]));
+    const gravouPrazo = patchAcao(id, { days_to_delivery: prazo });
+    if (!ids || bloco === undefined) return;
+    void gravarOrdem(
+      reordenarNoBloco(acoesAgora(), (a) => a.category_key, bloco, ids),
+      'Erro ao levar a ação ao lugar do prazo.',
+      undefined,
+      { depoisDe: gravouPrazo, semDescer: true },
+    );
   };
 
   const importarPacote = async () => {
@@ -1812,7 +2575,11 @@ function SuggestionEditor({
     try {
       const n = await importCategoryPackToSuggestion({ ...s, event_category: cat || null, event_subcategory: sub || null });
       if (n === 0) toast.error('Nada para importar. Escolha categoria e subcategoria com pacote.');
-      else toast.success(`${n} ações copiadas do pacote da categoria. Personalize à vontade.`);
+      else {
+        // Os calendários que já têm o evento passam a seguir estas ações.
+        avisarAcoesDosEventos(qc);
+        toast.success(textoDoPacoteImportado(n));
+      }
       recarregar();
     } catch (e) {
       toast.error((e as Error).message || 'Erro ao importar.');
@@ -1923,7 +2690,14 @@ function SuggestionEditor({
         <div className="mt-3 flex flex-wrap items-center gap-1.5">
           <Button onClick={salvarDados} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar dados'}</Button>
           <InfoDica rotulo="Sobre salvar os dados">
-            Alterações valem para novas publicações e usuários novos. Calendários que já receberam o evento não mudam.
+            <p>
+              A data nova chega também aos calendários que já têm este evento e as entregas das ações são recalculadas
+              por ela. Onde o buffet trocou a data do evento ou já tem outro evento com este nome na data nova, fica a
+              dele. O evento que já passou e não tem mais nada pendente também fica com a data dele.
+            </p>
+            <p className="mt-2">
+              Nome, potencial, categoria e orientação valem para as próximas publicações e para usuários novos.
+            </p>
           </InfoDica>
         </div>
       </section>
@@ -1936,7 +2710,35 @@ function SuggestionEditor({
             {/* Só faz sentido explicar a sequência quando existe uma. */}
             {acoes.length > 0 && (
               <InfoDica rotulo="Sobre a sequência de ações">
-                A sequência vale para as <strong>próximas</strong> publicações deste evento e para usuários novos.
+                <p>Clique no cabeçalho de uma coluna para ordenar a etapa por ela. As setas da etapa mudam o lugar da etapa.</p>
+                <p className="mt-2">
+                  A ação nova e o prazo mudado entram no lugar pelo prazo (o que vence antes no topo), mesmo numa etapa
+                  arrumada de outro jeito. Só a etapa com a seta do cabeçalho em outra coluna, ou na entrega ao
+                  contrário, fica como está e a ação nova vai para o fim dela. A seta vale até recarregar a página ou
+                  sair desta tela.
+                </p>
+                <p className="mt-2">O que muda aqui chega também aos calendários que já têm este evento:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-4">
+                  <li>
+                    a ação nova entra em cada calendário no lugar do prazo dela (no fim da etapa que o buffet ordenou
+                    por outra coluna);
+                  </li>
+                  <li>texto, prazo e nome da etapa mudam onde o buffet não mexeu. Onde ele mudou, fica o dele;</li>
+                  <li>
+                    a ação excluída some onde ainda está pendente e o buffet não mexeu no texto, no prazo, na nota nem
+                    no responsável. Nas outras ela fica;
+                  </li>
+                  <li>
+                    a ordem das etapas é sempre a deste evento. A ordem que você dá às ações de uma etapa desce também,
+                    menos onde o buffet ordenou a etapa do jeito dele. A ação nova e o prazo mudado vão para o lugar do
+                    prazo mesmo ali, menos onde ele ordenou por outra coluna.
+                  </li>
+                </ul>
+                <p className="mt-2">
+                  O calendário em que o evento já passou e não tem mais nada pendente não recebe ação nova nem mudança
+                  de texto, prazo, etapa ou ordem.
+                </p>
+                <p className="mt-2">O cadeado de "Editar" vale para as próximas publicações.</p>
               </InfoDica>
             )}
           </h2>
@@ -1952,16 +2754,18 @@ function SuggestionEditor({
           </div>
         </div>
 
+        {/* "Montando" só com a categoria gravada na tela: é a única que a
+            importação sozinha usa. A escolhida e não gravada vem pelo botão. */}
         {acoes.length === 0 && (
-          cat && sub ? (
+          catGravada && subGravada && cat === catGravada && sub === subGravada ? (
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
               Montando a sequência a partir do pacote da categoria... Se nada aparecer, a categoria
               ainda não tem pacote. Crie as etapas aqui ou monte o pacote na aba "Ações padrão".
             </p>
           ) : (
             <p className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-3 text-sm text-muted-foreground">
-              Escolha a <strong>categoria e a subcategoria</strong> acima para trazer o pacote pronto,
-              ou crie as etapas manualmente com o botão "Nova etapa".
+              Escolha a <strong>categoria e a subcategoria</strong> acima e clique em "Importar pacote da categoria"
+              para trazer o pacote pronto, ou crie as etapas manualmente com o botão "Nova etapa".
             </p>
           )
         )}
@@ -2040,15 +2844,27 @@ function SuggestionEditor({
             <div className="overflow-x-auto">
               <table className="w-full min-w-[340px] text-[13px] sm:min-w-[680px] sm:text-sm">
                 <thead>
+                  {/* Cada cabeçalho ordena ESTE bloco e grava como a ordem do
+                      evento sugerido, que desce para os calendários que já têm
+                      o evento. */}
                   <tr className="border-b border-border text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    <th className="px-4 py-2">O que fazer</th>
-                    <th className="w-24 px-4 py-2 text-center" title="Quantos dias antes do evento esta ação deve estar pronta">Entrega</th>
+                    <ThArrastavel id="what_to_do" arrastar={SEM_ARRASTAR} className="px-4 py-2"
+                      onOrdenar={() => ordenarBloco(bloco, 'what_to_do')} ordenacao={seta(bloco, 'what_to_do')}>
+                      O que fazer
+                    </ThArrastavel>
+                    <ThArrastavel id="dias" arrastar={SEM_ARRASTAR} className="w-24 px-4 py-2 text-center"
+                      onOrdenar={() => ordenarBloco(bloco, 'dias')} ordenacao={seta(bloco, 'dias')}>
+                      <span title="Quantos dias antes do evento esta ação deve estar pronta. Ordenar pela entrega põe primeiro o que vence antes.">Entrega</span>
+                    </ThArrastavel>
                     {/* "Editar", e não "Usuário pode editar?": o rótulo comprido
                         quebrava em duas linhas e engordava o cabeçalho. Quem
                         responde a pergunta é a própria linha, que já diz
                         "Editável" ou "Travada" ao lado do interruptor. */}
-                    <th className="w-32 px-4 py-2">Editar</th>
-                    <th className="w-8 px-0 py-2 text-right sm:w-14 sm:px-4"></th>
+                    <ThArrastavel id="editable" arrastar={SEM_ARRASTAR} className="w-32 px-4 py-2"
+                      onOrdenar={() => ordenarBloco(bloco, 'editable')} ordenacao={seta(bloco, 'editable')}>
+                      Editar
+                    </ThArrastavel>
+                    <th className="w-14 px-0 py-2 text-right sm:w-24 sm:px-4"></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2056,12 +2872,21 @@ function SuggestionEditor({
                     <tr key={a.id} className="border-b border-border/60 last:border-0 hover:bg-primary/[0.03]">
                       <td className="px-4 py-1.5">
                         <input defaultValue={a.what_to_do} maxLength={200} placeholder="Insira a ação…"
-                          onBlur={(e) => { if (e.target.value !== a.what_to_do) patchAcao(a.id, { what_to_do: e.target.value.trim() }); }}
+                          onBlur={(e) => {
+                            const v = e.target.value.trim();
+                            // Texto apagado não grava (ver SEM_DESCRICAO): o campo volta ao gravado.
+                            if (!v) {
+                              e.target.value = a.what_to_do;
+                              if (a.what_to_do.trim()) toast.error(SEM_DESCRICAO);
+                              return;
+                            }
+                            if (v !== a.what_to_do) patchAcao(a.id, { what_to_do: v });
+                          }}
                           className="w-full rounded-md border border-transparent bg-transparent px-2 py-1 text-sm font-medium text-foreground transition-colors placeholder:text-muted-foreground/40 hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none" />
                       </td>
                       <td className="px-4 py-1.5 text-center">
                         <input type="number" defaultValue={a.days_to_delivery ?? ''}
-                          onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) patchAcao(a.id, { days_to_delivery: v }); }}
+                          onBlur={(e) => { const v = e.target.value === '' ? null : Number(e.target.value); if (v !== a.days_to_delivery) mudarPrazo(a.id, v); }}
                           className="w-11 rounded-md border border-transparent bg-transparent px-0.5 py-1 text-center text-[13px] text-foreground transition-colors hover:border-border focus:border-primary/50 focus:bg-primary/5 focus:outline-none sm:w-16 sm:px-1 sm:text-sm" />
                       </td>
                       <td className="px-4 py-1.5">
@@ -2073,10 +2898,15 @@ function SuggestionEditor({
                         </label>
                       </td>
                       <td className="px-0 py-1 text-right sm:px-4 sm:py-1.5">
-                        <button onClick={async () => { await deleteSuggestedEventAction(a.id); recarregar(); }} title="Excluir ação"
-                          className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
-                          <Trash2 className="h-4 w-4" />
-                        </button>
+                        <div className="flex items-center justify-end">
+                          {podeDuplicar(a.what_to_do) && (
+                            <BotaoDuplicarAcao onClick={() => void duplicarAcao(a)} disabled={duplicando.gravando(a.id)} />
+                          )}
+                          <button onClick={() => pedirExclusaoDaAcao(a)} title="Excluir ação"
+                            className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive">
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -2147,9 +2977,31 @@ function SuggestionEditor({
         open={!!deleteBlockTarget}
         onOpenChange={(o) => !o && setDeleteBlockTarget(null)}
         title="Excluir etapa inteira?"
-        description={`Todas as ações da etapa "${deleteBlockTarget}" saem do padrão deste evento.`}
+        description={textoExcluirEtapa(blocoNaConfirmacao ?? '', ALCANCE_DA_SUGESTAO)}
         onConfirm={excluirBloco}
         confirmLabel="Excluir"
+        destrutiva
+      />
+      <ConfirmDialog
+        open={!!deleteAcaoTarget}
+        onOpenChange={(o) => !o && setDeleteAcaoTarget(null)}
+        title="Excluir ação?"
+        description={textoExcluirAcao(acaoNaConfirmacao?.what_to_do ?? '', ALCANCE_DA_SUGESTAO)}
+        onConfirm={() => { if (deleteAcaoTarget) void excluirAcao(deleteAcaoTarget); }}
+        confirmLabel="Excluir"
+        destrutiva
+      />
+      <ConfirmDialog
+        open={confirmarData}
+        onOpenChange={setConfirmarData}
+        title="Mudar a data do evento?"
+        description={
+          'A data muda também nos calendários que já têm este evento e as entregas das ações são recalculadas por ela.\n\n'
+          + 'Onde o buffet trocou a data do evento ou já tem outro evento com este nome na data nova, fica a dele. '
+          + 'O evento que já passou e não tem mais nada pendente também fica com a data dele.'
+        }
+        onConfirm={() => { void gravarDados(); }}
+        confirmLabel="Salvar e mudar a data"
       />
     </div>
   );

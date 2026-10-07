@@ -54,9 +54,39 @@ import ReceitaFormDialog, { type ReceitaInicial } from '@/components/financeiro/
 import AFaturarDialog from '@/components/financeiro/AFaturarDialog';
 import VisaoMensalFaturamento from '@/components/financeiro/VisaoMensalFaturamento';
 import { estadoDoBuffet } from '@/components/financeiro/EstadoDoBuffet';
+import OrdenarColuna from '@/components/financeiro/OrdenarColuna';
+import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
+import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
 
 type Visao = 'faturamentos' | 'recebimentos' | 'meses';
+
+/*
+  A ORDEM DA TABELA DE FATURAMENTOS (06/10/2026, "fin.faturamentos").
+
+  De partida, a de sempre: o próximo vencimento em aberto, que é a resposta a
+  "o que eu preciso cobrar primeiro" (ver `compararPorVencimento`). Ela não tem
+  coluna na tabela, então mora no menu "Ordenar" junto das outras: sem ele, o
+  primeiro clique num cabeçalho a fazia sumir de vez para quem não tem como
+  voltar (o admin, que grava o padrão).
+*/
+type ColunaFaturamentos = 'vencimento' | 'descricao' | 'data' | 'total' | 'recebido';
+const ORDEM_DOS_FATURAMENTOS: Ordem<ColunaFaturamentos> = { campo: 'vencimento', asc: true };
+const COLUNAS_DOS_FATURAMENTOS: Array<{ id: ColunaFaturamentos; label: string }> = [
+  { id: 'vencimento', label: 'Próximo vencimento' },
+  { id: 'descricao', label: 'Faturamento' },
+  { id: 'data', label: 'Data' },
+  { id: 'total', label: 'Total' },
+  { id: 'recebido', label: 'Recebido' },
+];
+const CAMPOS_DOS_FATURAMENTOS = COLUNAS_DOS_FATURAMENTOS.map((c) => c.id);
+const VALOR_DA_RECEITA: Record<Exclude<ColunaFaturamentos, 'vencimento'>, (r: Receita) => string | number | null> = {
+  descricao: (r) => r.descricao,
+  data: (r) => r.data_evento,
+  total: (r) => totalDaReceita(r),
+  recebido: (r) => recebidoDaReceita(r),
+};
 
 /**
  * O vencimento mais próximo que ainda tem dinheiro para entrar.
@@ -70,6 +100,27 @@ const proximoVencimento = (r: Receita): string | null => {
   const abertas = (r.parcelas ?? []).filter((p) => faltaDaParcela(p) >= 0.005);
   if (abertas.length === 0) return null;
   return abertas.reduce((menor, p) => (p.vencimento < menor ? p.vencimento : menor), abertas[0].vencimento);
+};
+
+/**
+ * A ordem pelo PRÓXIMO VENCIMENTO em aberto, não pela data do evento. Eram
+ * coisas parecidas enquanto todo faturamento tinha uma parcela só; com
+ * parcelamento elas se separam, e é o vencimento que manda ligar para o
+ * cliente. O casamento de junho parcelado até outubro reaparece no topo toda
+ * vez que uma parcela dele vence.
+ *
+ * Quem não deve mais nada vai para o fim nas DUAS direções, na ordem inversa
+ * do evento (o mais recente primeiro): é histórico, e histórico se lê de trás
+ * para a frente. É a mesma linha que aparece em cinza.
+ */
+const compararPorVencimento = (asc: boolean) => (a: Receita, b: Receita) => {
+  const va = proximoVencimento(a);
+  const vb = proximoVencimento(b);
+  if (!va || !vb) {
+    if (va === vb) return (b.data_evento ?? '').localeCompare(a.data_evento ?? '');
+    return va ? -1 : 1;
+  }
+  return asc ? va.localeCompare(vb) : vb.localeCompare(va);
 };
 
 /**
@@ -97,6 +148,22 @@ export default function FaturamentoPage() {
   const [visao, setVisao] = useEstadoPersistente<Visao>('fin.fat.visao', 'faturamentos');
   const [busca, setBusca] = useEstadoPersistente('fin.fat.busca', '');
   const [statusFiltro, setStatusFiltro] = useEstadoPersistente<string[]>('fin.fat.status', []);
+  const { ordem, ordenar, personalizada, voltarAoPadrao } = useOrdemTabela<ColunaFaturamentos>(
+    'fin.faturamentos', ORDEM_DOS_FATURAMENTOS, { validas: CAMPOS_DOS_FATURAMENTOS },
+  );
+  /** O menu "Ordenar" e o "Voltar à ordem padrão": moram na célula da busca. */
+  const ordenarPorMenu = (
+    <>
+      <span className="-my-1.5 shrink-0">
+        <OrdenarPorMenu
+          colunas={COLUNAS_DOS_FATURAMENTOS}
+          ordenacao={{ colunaId: ordem.campo, direcao: ordem.asc ? 'asc' : 'desc' }}
+          onOrdenar={(c) => ordenar(c as ColunaFaturamentos)}
+        />
+      </span>
+      <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} />
+    </>
+  );
   const [form, setForm] = useState<'nova' | Receita | null>(null);
   const [inicial, setInicial] = useState<ReceitaInicial | null>(null);
   const [aFaturar, setAFaturar] = useState(false);
@@ -158,29 +225,11 @@ export default function FaturamentoPage() {
       .filter((r) => combinaAlgum([r.descricao, r.cliente_nome, r.observacoes], busca))
       .filter((r) => statusFiltro.length === 0
         || (r.parcelas ?? []).some((p) => statusFiltro.includes(statusDaParcela(p, hoje))))
-      /*
-        A ORDEM DA LISTA responde "o que eu preciso cobrar primeiro".
-
-        A chave é o PRÓXIMO VENCIMENTO em aberto, não a data do evento. Eram
-        coisas parecidas enquanto todo faturamento tinha uma parcela só; com
-        parcelamento elas se separam, e é o vencimento que manda ligar para o
-        cliente. O casamento de junho parcelado até outubro reaparece no topo
-        toda vez que uma parcela dele vence.
-
-        Quem não deve mais nada vai para o fim, na ordem inversa do evento (o
-        mais recente primeiro): é histórico, e histórico se lê de trás para a
-        frente. É a mesma linha que aparece em cinza.
-      */
-      .sort((a, b) => {
-        const va = proximoVencimento(a);
-        const vb = proximoVencimento(b);
-        if (!va || !vb) {
-          if (va === vb) return (b.data_evento ?? '').localeCompare(a.data_evento ?? '');
-          return va ? -1 : 1;
-        }
-        return va.localeCompare(vb);
-      }),
-    [receitas, busca, statusFiltro, hoje],
+      // A ordem é viva: uma baixa registrada move a linha na hora, como antes.
+      .sort(ordem.campo === 'vencimento'
+        ? compararPorVencimento(ordem.asc)
+        : compararPor(VALOR_DA_RECEITA[ordem.campo], ordem.asc)),
+    [receitas, busca, statusFiltro, hoje, ordem],
   );
 
   /*
@@ -542,6 +591,8 @@ export default function FaturamentoPage() {
                 */}
                 <div className="flex items-center gap-1 border-b border-border bg-muted md:hidden">
                   <BuscaNaTabela value={busca} onChange={setBusca} className="flex-1 px-3 py-2" />
+                  {/* Sem cabeçalho no celular, o menu é quem ordena. */}
+                  {ordenarPorMenu}
                   {receitasVisiveis.length > 0 && (
                     <button
                       type="button"
@@ -557,15 +608,21 @@ export default function FaturamentoPage() {
                 </div>
 
                 <header className="relative hidden border-b border-border bg-muted md:grid md:grid-cols-[minmax(0,1fr)_116px_136px_200px] md:items-stretch md:gap-0 md:pr-[104px]">
-                  <BuscaNaTabela value={busca} onChange={setBusca} className="px-4 py-2" />
-                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Data
+                  {/* A coluna do nome não tem rótulo para clicar (a busca é o
+                      rótulo dela) e o próximo vencimento não tem coluna: os
+                      dois ordenam pelo menu, que mora colado na busca. */}
+                  <div className="flex min-w-0 items-center gap-1 pr-2">
+                    <BuscaNaTabela value={busca} onChange={setBusca} className="min-w-0 flex-1 py-2 pl-4" />
+                    {ordenarPorMenu}
+                  </div>
+                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center">
+                    <OrdenarColuna campo="data" ordem={ordem} onOrdenar={ordenar}>Data</OrdenarColuna>
                   </span>
-                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Total
+                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center">
+                    <OrdenarColuna campo="total" ordem={ordem} onOrdenar={ordenar}>Total</OrdenarColuna>
                   </span>
-                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    Recebido
+                  <span className="whitespace-nowrap border-l border-border px-3 py-2 text-center">
+                    <OrdenarColuna campo="recebido" ordem={ordem} onOrdenar={ordenar}>Recebido</OrdenarColuna>
                   </span>
 
                   {/* Em cima da faixa reservada às ações das linhas: é a única
