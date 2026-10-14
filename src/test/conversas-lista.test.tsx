@@ -190,44 +190,66 @@ describe('ListaDeConversas: a linha', () => {
   });
 });
 
-describe('ListaDeConversas: o filtro', () => {
-  const abrirFiltro = () => fireEvent.keyDown(screen.getByTitle('Filtrar as conversas'), { key: 'Enter' });
-  const opcao = (nome: string) => screen.queryByRole('menuitemcheckbox', { name: new RegExp(`^${nome}$`) });
+// Desde 14/10/2026 o filtro são abas, como no Chatwoot: as mesmas opções de
+// opcoesDoFiltro (o rótulo completo vai no title de cada aba).
+describe('ListaDeConversas: as abas do filtro', () => {
+  const abas = () => screen.getByRole('group', { name: 'Filtrar as conversas' });
+  const aba = (titulo: string) => within(abas()).queryByTitle(titulo);
 
   it('"Não lidas" deixa só a conversa com mensagem nova do cliente', () => {
     montar({ filtro: 'nao_lidas' });
     expect(screen.getByText('Ana Souza')).toBeInTheDocument();
     expect(screen.queryByText('Bruno')).toBeNull();
     expect(screen.queryByText('(11) 98765-4321')).toBeNull();
+    expect(aba('Não lidas')).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('escolher "Não lidas" avisa a página; "Todas" volta ao começo', () => {
     const { onFiltro, unmount } = montar();
-    abrirFiltro();
-    fireEvent.click(opcao('Não lidas')!);
+    expect(aba('Todas as conversas')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(aba('Não lidas')!);
     expect(onFiltro).toHaveBeenLastCalledWith('nao_lidas');
     unmount();
 
     const outro = montar({ filtro: 'nao_lidas' });
-    abrirFiltro();
-    fireEvent.click(opcao('Todas')!);
+    fireEvent.click(aba('Todas as conversas')!);
     expect(outro.onFiltro).toHaveBeenLastCalledWith('todas');
   });
 
   it('sem o robô, nada de "Com o robô" nem "Aguardando a equipe"', () => {
     montar();
-    abrirFiltro();
-    expect(opcao('Não lidas')).not.toBeNull();
-    expect(opcao('Com o robô')).toBeNull();
-    expect(opcao('Aguardando a equipe')).toBeNull();
+    expect(aba('Não lidas')).not.toBeNull();
+    expect(aba('Com o robô')).toBeNull();
+    expect(aba('Aguardando a equipe')).toBeNull();
+    expect(within(abas()).getAllByRole('button')).toHaveLength(2);
   });
 
-  it('com o robô ligado, as opções do estado aparecem', () => {
-    montar({ numero: { ...NUMERO, robo_ligado: true } });
-    abrirFiltro();
-    expect(opcao('Aguardando a equipe')).not.toBeNull();
-    expect(opcao('Com o robô')).not.toBeNull();
-    expect(opcao('Com a equipe')).not.toBeNull();
+  it('com o robô ligado, as abas do estado aparecem, com o rótulo curto', () => {
+    const { onFiltro } = montar({ numero: { ...NUMERO, robo_ligado: true } });
+    expect(aba('Aguardando a equipe')).toHaveTextContent(/^Aguardando/);
+    expect(aba('Com o robô')).toHaveTextContent(/^Robô/);
+    expect(aba('Com a equipe')).toHaveTextContent(/^Equipe/);
+    fireEvent.click(aba('Com o robô')!);
+    expect(onFiltro).toHaveBeenLastCalledWith('robo');
+  });
+
+  it('cada aba conta o que já está carregado: "Todas" 3 e "Não lidas" 1', () => {
+    montar();
+    expect(aba('Todas as conversas')).toHaveTextContent('Todas3');
+    expect(aba('Não lidas')).toHaveTextContent('Não lidas1');
+  });
+
+  it('com mais páginas no banco o número vira "pelo menos" (3+), e zero pela metade fica sem número', () => {
+    const lidas = CONVERSAS.map((c) => ({ ...c, lida_ate: em(30, 23) }));
+    montar({ conversas: lidas, temMais: true });
+    expect(aba('Todas as conversas')).toHaveTextContent('Todas3+');
+    expect(aba('Não lidas')).toHaveTextContent(/^Não lidas$/);
+  });
+
+  it('o número que a página manda (de outras listas no cache) vale mais que a conta da própria lista', () => {
+    montar({ contagem: { todas: '12', nao_lidas: '4' } });
+    expect(aba('Todas as conversas')).toHaveTextContent('Todas12');
+    expect(aba('Não lidas')).toHaveTextContent('Não lidas4');
   });
 
   it('a busca vai para a página a cada tecla', () => {

@@ -1,4 +1,5 @@
-// A foto do contato, na lista e no topo da conversa aberta.
+// A foto do contato: na lista, no topo da conversa aberta, no painel do
+// contato e no cartão dele.
 //
 // A foto é o endereço do próprio WhatsApp (o servidor procura e guarda; o
 // arquivo não passa pelo Regra+). Duas coisas no <img>:
@@ -18,6 +19,8 @@ import { fotoValida, iniciaisDoContato, type Conversa } from '@/lib/conversas';
 const TAMANHO = {
   lista: 'h-10 w-10 text-[14px]',
   cabecalho: 'h-9 w-9 text-[13px]',
+  painel: 'h-10 w-10 text-[14px]',
+  cartao: 'h-14 w-14 text-[18px]',
 } as const;
 
 export default function AvatarDoContato({
