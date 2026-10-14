@@ -214,6 +214,15 @@ export const chavesConversas = {
     ['conversas', empresa ?? null, 'mensagens', conversa ?? null] as const,
   nomes: (empresa: string | null | undefined) => ['conversas', empresa ?? null, 'nomes'] as const,
   midia: (caminho: string) => ['conversas', 'midia', caminho] as const,
+  /**
+   * O cadastro do cliente ligado à conversa (painel do contato). Debaixo do
+   * buffet, como o resto: o cache não pode servir o cliente de outra conta.
+   */
+  cliente: (empresa: string | null | undefined, clienteId: string | null | undefined) =>
+    ['conversas', empresa ?? null, 'cliente', clienteId ?? null] as const,
+  /** Os negócios (fato_lead) do cliente ligado à conversa. */
+  negocios: (empresa: string | null | undefined, clienteId: string | null | undefined) =>
+    ['conversas', empresa ?? null, 'negocios', clienteId ?? null] as const,
 };
 
 // ── Erros ───────────────────────────────────────────────────────────────────
@@ -954,6 +963,107 @@ export function opcoesDoFiltro(roboLigado: boolean): Array<{ value: FiltroConver
     );
   }
   return opcoes;
+}
+
+// ── Caixa de entrada (abas, linha da lista e painel do contato) ─────────────
+
+/** Todas as abas da lista, na ordem: "Todas" primeiro, depois as do filtro. */
+export function abasDaLista(roboLigado: boolean): FiltroConversas[] {
+  return ['todas', ...opcoesDoFiltro(roboLigado).map((o) => o.value)];
+}
+
+/** O rótulo curto da aba (o completo, de opcoesDoFiltro, vai no title). */
+export const ROTULO_CURTO_DO_FILTRO: Record<FiltroConversas, string> = {
+  todas: 'Todas',
+  nao_lidas: 'Não lidas',
+  aguardando_equipe: 'Aguardando',
+  robo: 'Robô',
+  equipe: 'Equipe',
+};
+
+/** Uma lista já carregada: as linhas e se o banco tem mais páginas dela. */
+export interface ListaCarregada {
+  conversas: ConversaComLeitura[];
+  temMais: boolean;
+}
+
+/** A conversa entra nesta aba? (o mesmo corte do banco mais a conta da não lida). */
+function entraNaAba(c: ConversaComLeitura, filtro: FiltroConversas): boolean {
+  if (filtro === 'todas') return true;
+  if (filtro === 'nao_lidas') return naoLida(c);
+  return c.estado === filtro;
+}
+
+/** "12", "40+" ou nada. Mais que 99 vira "99+". */
+function numeroDaAba(n: number, temMais: boolean): string | undefined {
+  if (temMais && n === 0) return undefined;
+  if (n > 99) return '99+';
+  return temMais ? `${n}+` : String(n);
+}
+
+/**
+ * O número de cada aba, só com o que já está carregado: a lista NÃO faz
+ * consulta a mais para contar. A aba aberta conta as linhas dela ("40+"
+ * quando há mais páginas). A aba de outra lista já carregada (e ainda em dia
+ * no cache) conta a dela. Sem isso, as abas saem da lista "Todas" carregada:
+ * completa, o número é exato; pela metade, é "pelo menos" ("3+"), e zero pela
+ * metade fica sem número (pode haver mais para trás).
+ */
+export function contagemDasAbas(
+  filtro: FiltroConversas,
+  aberta: ListaCarregada,
+  outras: Partial<Record<FiltroConversas, ListaCarregada>> = {},
+): Partial<Record<FiltroConversas, string>> {
+  const listas: Partial<Record<FiltroConversas, ListaCarregada>> = { ...outras, [filtro]: aberta };
+  const todas = listas.todas;
+  const contagem: Partial<Record<FiltroConversas, string>> = {};
+  (['todas', 'nao_lidas', 'aguardando_equipe', 'robo', 'equipe'] as FiltroConversas[]).forEach((f) => {
+    const propria = listas[f];
+    const valor = propria
+      ? numeroDaAba(propria.conversas.filter((c) => entraNaAba(c, f)).length, propria.temMais)
+      : todas
+        ? numeroDaAba(todas.conversas.filter((c) => entraNaAba(c, f)).length, todas.temMais)
+        : undefined;
+    if (valor !== undefined) contagem[f] = valor;
+  });
+  return contagem;
+}
+
+/** Iguais no relógio, mesmo que o texto venha com outro formato (Z ou +00:00). */
+const mesmoInstante = (a: string | null | undefined, b: string | null | undefined) =>
+  !!a && !!b && Date.parse(a) === Date.parse(b);
+
+/**
+ * Quem mandou a última mensagem, para o ícone da linha. A conversa guarda a
+ * hora da última de cada lado (o gatilho do banco): a última mensagem é do
+ * cliente quando a hora dela é a última do cliente, e da equipe quando é a
+ * última da equipe. O resto só pode ser robô quando o robô está ligado e
+ * atendendo; fora disso (mensagem da sincronização, aviso, automação) não dá
+ * para dizer, e a linha fica sem ícone em vez de chutar.
+ */
+export function quemMandouAUltima(
+  c: Pick<Conversa, 'ultima_mensagem_em' | 'ultima_do_cliente_em' | 'ultima_da_equipe_em' | 'estado'>,
+  roboLigado: boolean,
+): 'cliente' | 'equipe' | 'robo' | null {
+  if (!c.ultima_mensagem_em) return null;
+  if (mesmoInstante(c.ultima_mensagem_em, c.ultima_do_cliente_em)) return 'cliente';
+  if (mesmoInstante(c.ultima_mensagem_em, c.ultima_da_equipe_em)) return 'equipe';
+  return roboLigado && c.estado === 'robo' ? 'robo' : null;
+}
+
+/** Quem está com a conversa (só faz sentido com o robô ligado no número). */
+export const ROTULO_DO_ESTADO: Record<EstadoConversa, string> = {
+  robo: 'Com o robô',
+  aguardando_equipe: 'Aguardando a equipe',
+  equipe: 'Com a equipe',
+};
+
+/** "Hoje, 14:32", "Ontem, 09:10", "29 de setembro, 18:00" (o dia como no separador da conversa). */
+export function diaEHora(iso: string | null | undefined, agora: Date = new Date()): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${rotuloDoDia(iso, agora)}, ${format(d, 'HH:mm')}`;
 }
 
 /** O QR vem ora em base64 puro, ora já com o prefixo data-URI. */
