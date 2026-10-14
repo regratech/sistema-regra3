@@ -1,7 +1,8 @@
-// Uma mensagem da conversa.
+// Uma mensagem da conversa, no desenho do Chatwoot.
 //
-// O cliente fica à esquerda. Tudo que sai do número do buffet fica à direita,
-// com um rótulo pequeno de quem mandou: "Pelo celular" (a equipe respondeu no
+// O cliente fica à esquerda, em cinza claro. Tudo que sai do número do buffet
+// fica à direita, na cor da marca (o robô um tom mais forte), com quem mandou
+// no pé do balão, ao lado da hora: "Pelo celular" (a equipe respondeu no
 // aparelho), o nome da pessoa (respondeu pelo Regra+), "Robô". Quando o robô
 // e a resposta pelo painel chegarem, a bolha já sabe mostrá-los.
 //
@@ -14,7 +15,7 @@
 import type { ComponentType } from 'react';
 import { format } from 'date-fns';
 import {
-  AlertCircle, Ban, BarChart3, Bot, Check, CheckCheck, Clock, Contact, MapPin, Smartphone,
+  AlertCircle, Ban, BarChart3, Bot, Check, CheckCheck, Clock, Contact, Headset, MapPin, Smartphone, Zap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import InfoDica from '@/components/InfoDica';
@@ -36,6 +37,14 @@ const ICONE_DO_TIPO: Partial<Record<Mensagem['tipo'], ComponentType<{ className?
   localizacao: MapPin,
   contato: Contact,
   enquete: BarChart3,
+};
+
+/** O ícone pequeno ao lado de quem mandou, no pé do balão. */
+const ICONE_DO_AUTOR: Partial<Record<Mensagem['autor'], ComponentType<{ className?: string }>>> = {
+  equipe_celular: Smartphone,
+  equipe_painel: Headset,
+  robo: Bot,
+  automacao: Zap,
 };
 
 const TEM_ARQUIVO = new Set<Mensagem['tipo']>(['audio', 'imagem', 'documento', 'video', 'figurinha']);
@@ -91,8 +100,9 @@ export default function Bolha({
   }
 
   const daDireita = m.autor !== 'cliente';
+  const doRobo = m.autor === 'robo' || m.autor === 'automacao';
   const rotulo = rotuloDoAutor(m, nomeDe);
-  const IconeDoAutor = m.autor === 'equipe_celular' ? Smartphone : m.autor === 'robo' ? Bot : null;
+  const IconeDoAutor = ICONE_DO_AUTOR[m.autor];
   const apagada = !!m.apagada_em;
   const reacoes = Object.entries(m.reacoes ?? {}).filter(([, emoji]) => !!emoji);
   const tique = m.de_mim && m.status_envio ? TIQUES[m.status_envio] : null;
@@ -100,22 +110,17 @@ export default function Bolha({
 
   return (
     <div className={cn('flex', daDireita ? 'justify-end' : 'justify-start')} data-autor={m.autor}>
-      <div className={cn('flex max-w-[85%] flex-col sm:max-w-[70%]', daDireita ? 'items-end' : 'items-start')}>
+      <div className={cn('flex min-w-0 max-w-[85%] flex-col md:max-w-[75%]', daDireita ? 'items-end' : 'items-start')}>
         <div
           className={cn(
-            'min-w-[88px] rounded-2xl px-3 py-2 text-[13.5px] leading-relaxed text-foreground shadow-sm',
-            daDireita ? 'rounded-br-md bg-primary/10' : 'rounded-bl-md border border-border bg-background',
+            'min-w-[88px] max-w-full rounded-2xl px-3 py-1.5 text-[13.5px] leading-normal text-foreground [overflow-wrap:anywhere]',
+            !daDireita && 'rounded-bl-md bg-muted',
+            daDireita && !doRobo && 'rounded-br-md border border-primary/25 bg-primary/10',
+            doRobo && 'rounded-br-md border border-primary/35 bg-primary/20',
           )}
         >
-          {rotulo && (
-            <p className="mb-0.5 flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-              {IconeDoAutor && <IconeDoAutor className="h-3 w-3" />}
-              {rotulo}
-            </p>
-          )}
-
           {citada && !apagada && (
-            <p className="mb-1 line-clamp-2 rounded-md border-l-2 border-primary/60 bg-muted/60 px-2 py-1 text-[12px] text-muted-foreground">
+            <p className="mb-1 line-clamp-2 rounded-md border-l-2 border-primary/60 bg-background/70 px-2 py-1 text-[12px] text-muted-foreground">
               {citada.texto?.trim() || ROTULO_DO_TIPO[citada.tipo]}
             </p>
           )}
@@ -134,7 +139,17 @@ export default function Bolha({
             <Conteudo m={m} />
           )}
 
-          <p className="mt-1 flex items-center justify-end gap-1 text-[10.5px] text-muted-foreground">
+          {/* O pé do balão: quem mandou, a edição, a hora e os tiques. */}
+          <p className="mt-0.5 flex flex-wrap items-center justify-end gap-x-1 text-[10.5px] leading-4 text-muted-foreground">
+            {rotulo && (
+              <>
+                <span className="inline-flex min-w-0 items-center gap-0.5 font-semibold">
+                  {IconeDoAutor && <IconeDoAutor className="h-3 w-3 shrink-0" />}
+                  {rotulo}
+                </span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
             {/* Editada pelo celular e o texto novo não chegou (o WhatsApp manda
                 a edição cifrada e o servidor não conseguiu abrir): a bolha
                 fica com o texto que havia e avisa que ele pode estar velho. */}
@@ -152,7 +167,7 @@ export default function Bolha({
               // O texto de antes da edição fica guardado: aparece ao passar o mouse.
               <span title={m.texto_original?.trim() ? `Antes da edição: ${m.texto_original}` : undefined}>Editada ·</span>
             )}
-            <span>{hora}</span>
+            <time dateTime={m.enviada_em}>{hora}</time>
             {tique && (
               <span title={tique.rotulo} aria-label={tique.rotulo} className={cn('inline-flex', tique.cor)}>
                 <tique.icone className="h-3.5 w-3.5" />
