@@ -8,7 +8,8 @@
 // (ou as iniciais), o nome que o WhatsApp mandou (ou o telefone), a hora
 // curta, o ícone de quem mandou a última (cliente, equipe ou robô), a prévia,
 // o selo "Cliente" quando o contato já é um cliente do buffet e o círculo de
-// não lida. A conversa aberta ganha a barra na cor da marca à esquerda.
+// não lida, com o número de mensagens quando o banco conta (99+ acima de
+// 99). A conversa aberta ganha a barra na cor da marca à esquerda.
 //
 // As abas são os filtros de sempre (opcoesDoFiltro): "Todas", "Não lidas" e,
 // só com o robô ligado, as do estado. O número de cada aba sai do que já está
@@ -35,8 +36,8 @@ import { SeloCliente } from '@/components/conversas/PecasDoContato';
 import StatusDoNumero from '@/components/conversas/StatusDoNumero';
 import { useRolagemGuardada } from '@/hooks/use-rolagem-guardada';
 import {
-  ROTULO_CURTO_DO_FILTRO, abasDaLista, contagemDasAbas, horaCurta, naoLida, nomeDaConversa, opcoesDoFiltro,
-  quemMandouAUltima, tipoDaPrevia,
+  ROTULO_CURTO_DO_FILTRO, abasDaLista, contagemDasAbas, horaCurta, naoLida, nomeDaConversa, numeroDoCirculo,
+  opcoesDoFiltro, quemMandouAUltima, tipoDaPrevia,
   type ConversaComLeitura, type FiltroConversas, type FiltroDeNumero, type NumeroWhatsApp, type TipoMensagem,
 } from '@/lib/conversas';
 
@@ -79,6 +80,7 @@ function Linha({
 }) {
   const nome = nomeDaConversa(c);
   const nl = naoLida(c);
+  const qtd = c.nao_lidas ?? 0;
   const IconePrevia = (() => {
     const tipo = tipoDaPrevia(c.ultima_mensagem_previa);
     return tipo ? ICONE_DA_PREVIA[tipo] : undefined;
@@ -124,14 +126,25 @@ function Linha({
             {c.ultima_mensagem_previa ?? ''}
           </span>
           {c.cliente_id && <SeloCliente />}
-          {nl && (
+          {/* Com a contagem do banco, o número no círculo; sem ela (a função
+              ainda não existe ou falhou), só o círculo, como antes. */}
+          {nl && (qtd > 0 ? (
+            <span
+              className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-primary px-1 text-[10.5px] font-bold tabular-nums leading-none text-primary-foreground"
+              role="img"
+              aria-label={qtd === 1 ? '1 mensagem não lida' : `${numeroDoCirculo(qtd)} mensagens não lidas`}
+              title={qtd === 1 ? '1 mensagem não lida' : `${numeroDoCirculo(qtd)} mensagens não lidas`}
+            >
+              {numeroDoCirculo(qtd)}
+            </span>
+          ) : (
             <span
               className="h-[10px] w-[10px] shrink-0 rounded-full bg-primary ring-2 ring-primary/20"
               role="img"
               aria-label="Não lida"
               title="Não lida"
             />
-          )}
+          ))}
         </span>
       </span>
     </Link>

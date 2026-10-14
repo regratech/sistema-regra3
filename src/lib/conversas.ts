@@ -128,7 +128,16 @@ export interface NumeroDoBuffet {
 }
 
 /** A conversa com até onde a pessoa logada leu (whatsapp_leitura). */
-export type ConversaComLeitura = Conversa & { lida_ate: string | null };
+export type ConversaComLeitura = Conversa & {
+  lida_ate: string | null;
+  /**
+   * Quantas mensagens do cliente chegaram depois da leitura da pessoa (a RPC
+   * whatsapp_contar_nao_lidas, que conta até 100). Ausente quando a função
+   * ainda não existe no banco ou falhou: aí a tela mostra só o círculo, sem
+   * número.
+   */
+  nao_lidas?: number;
+};
 
 export type AutorMensagem = 'cliente' | 'robo' | 'equipe_painel' | 'equipe_celular' | 'automacao' | 'sistema';
 export type TipoMensagem =
@@ -492,11 +501,63 @@ export async function minhasLeituras(ids: string[]): Promise<Record<string, stri
   return mapa;
 }
 
-/** Uma página da lista já com a leitura de cada conversa: é o que a tela mostra. */
+/** No máximo de ids por chamada da contagem (o mesmo limite da RPC). */
+export const LIMITE_CONTAGEM = 200;
+
+/**
+ * A RPC da contagem ainda não existe neste banco (a migração 20261014120000
+ * não foi aplicada): a sessão lembra para não pagar a recusa a cada página.
+ */
+let semContagem = false;
+
+/** Esquece o que a sessão aprendeu sobre a contagem (para os testes). */
+export function esquecerContagem() {
+  semContagem = false;
+}
+
+/**
+ * Quantas mensagens não lidas cada conversa tem, para a pessoa logada: uma
+ * chamada para a página inteira, nunca uma por linha. A RPC só devolve as
+ * conversas do buffet de quem chama e conta até 100 por conversa.
+ *
+ * Nunca derruba a lista: a função que não existe (o banco antes da migração)
+ * ou que falha devolve null, e a tela fica como antes (o círculo sem número).
+ */
+export async function contarNaoLidas(ids: string[]): Promise<Record<string, number> | null> {
+  if (!ids.length || semContagem) return null;
+  try {
+    const { data, error } = await db().rpc('whatsapp_contar_nao_lidas', { p_conversas: ids.slice(0, LIMITE_CONTAGEM) });
+    if (error) {
+      if (centralIndisponivel(error)) semContagem = true;
+      return null;
+    }
+    const mapa: Record<string, number> = {};
+    ((Array.isArray(data) ? data : []) as Array<{ conversa_id?: unknown; qtd?: unknown }>).forEach((l) => {
+      const n = Number(l.qtd);
+      if (typeof l.conversa_id === 'string' && Number.isFinite(n) && n >= 0) mapa[l.conversa_id] = n;
+    });
+    return mapa;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Uma página da lista já com a leitura de cada conversa e quantas mensagens
+ * ela tem sem ler: é o que a tela mostra. A leitura e a contagem saem juntas,
+ * uma chamada de cada por página. O tempo real busca a página de novo quando
+ * chega mensagem, e a contagem vem junto.
+ */
 export async function paginaDeConversas(opcoes: OpcoesDaLista = {}): Promise<ConversaComLeitura[]> {
   const conversas = await listarConversas(opcoes);
-  const lidas = await minhasLeituras(conversas.map((c) => c.id));
-  return conversas.map((c) => ({ ...c, lida_ate: lidas[c.id] ?? null }));
+  const ids = conversas.map((c) => c.id);
+  const [lidas, contagem] = await Promise.all([minhasLeituras(ids), contarNaoLidas(ids)]);
+  return conversas.map((c) => {
+    const linha: ConversaComLeitura = { ...c, lida_ate: lidas[c.id] ?? null };
+    // Conversa que a RPC não devolveu fica sem número (não é zero).
+    if (contagem && contagem[c.id] !== undefined) linha.nao_lidas = contagem[c.id];
+    return linha;
+  });
 }
 
 /** O cursor da próxima página, ou undefined quando a última veio incompleta. */
@@ -586,7 +647,8 @@ export function marcarLidaNoCache(qc: QueryClient, empresa: string | null | unde
           const agora = new Date().toISOString();
           const chegou = c.ultima_do_cliente_recebida_em ?? c.ultima_do_cliente_em;
           const ate = chegou && Date.parse(chegou) > Date.parse(agora) ? chegou : agora;
-          return { ...c, lida_ate: ate };
+          // Lida: o número do círculo zera junto (sem número, segue sem).
+          return c.nao_lidas === undefined ? { ...c, lida_ate: ate } : { ...c, lida_ate: ate, nao_lidas: 0 };
         })),
       };
     },
@@ -1001,6 +1063,26 @@ function numeroDaAba(n: number, temMais: boolean): string | undefined {
   return temMais ? `${n}+` : String(n);
 }
 
+/** O número do círculo da conversa: "1" a "99", ou "99+". */
+export function numeroDoCirculo(n: number): string {
+  return n > 99 ? '99+' : String(n);
+}
+
+/**
+ * O número da aba "Não lidas". Com a contagem de todas as não lidas da lista
+ * (a RPC no ar), é a SOMA das mensagens não lidas; a conversa que bateu o teto
+ * da RPC (100) vira "pelo menos". Sem a contagem de alguma, volta a ser o
+ * número de conversas não lidas, como antes.
+ */
+function numeroDasNaoLidas(lista: ListaCarregada): string | undefined {
+  const naoLidas = lista.conversas.filter(naoLida);
+  const comNumero = naoLidas.filter((c) => typeof c.nao_lidas === 'number' && c.nao_lidas > 0);
+  if (!naoLidas.length || comNumero.length !== naoLidas.length) return numeroDaAba(naoLidas.length, lista.temMais);
+  const soma = comNumero.reduce((total, c) => total + (c.nao_lidas as number), 0);
+  const noTeto = comNumero.some((c) => (c.nao_lidas as number) >= 100);
+  return numeroDaAba(soma, lista.temMais || noTeto);
+}
+
 /**
  * O número de cada aba, só com o que já está carregado: a lista NÃO faz
  * consulta a mais para contar. A aba aberta conta as linhas dela ("40+"
@@ -1018,12 +1100,12 @@ export function contagemDasAbas(
   const todas = listas.todas;
   const contagem: Partial<Record<FiltroConversas, string>> = {};
   (['todas', 'nao_lidas', 'aguardando_equipe', 'robo', 'equipe'] as FiltroConversas[]).forEach((f) => {
-    const propria = listas[f];
-    const valor = propria
-      ? numeroDaAba(propria.conversas.filter((c) => entraNaAba(c, f)).length, propria.temMais)
-      : todas
-        ? numeroDaAba(todas.conversas.filter((c) => entraNaAba(c, f)).length, todas.temMais)
-        : undefined;
+    const fonte = listas[f] ?? todas;
+    const valor = !fonte
+      ? undefined
+      : f === 'nao_lidas'
+        ? numeroDasNaoLidas(fonte)
+        : numeroDaAba(fonte.conversas.filter((c) => entraNaAba(c, f)).length, fonte.temMais);
     if (valor !== undefined) contagem[f] = valor;
   });
   return contagem;
