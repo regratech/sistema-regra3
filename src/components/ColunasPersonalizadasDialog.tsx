@@ -28,6 +28,7 @@ import { Switch } from '@/components/ui/switch';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import EtapasPicker, { type GrupoDeEtapas } from '@/components/EtapasPicker';
 import Selecao from '@/components/Selecao';
+import { cn } from '@/lib/utils';
 import { format, parseISO } from 'date-fns';
 import { useEventCategories } from '@/hooks/use-event-categories';
 import { getSuggestedEventsAdmin } from '@/lib/supabase-store';
@@ -337,6 +338,20 @@ export default function ColunasPersonalizadasDialog({
 
   const fechar = () => { setRascunho(null); setAbertoDireto(false); setNovaOpcao(''); onFechar(); };
 
+  /*
+    Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a abertura
+    e o Salvar só libera preenchido. Tipo, módulo e alcance nascem escolhidos;
+    o que pode faltar é o nome, os blocos (fora de "Todos os blocos") e as
+    opções do dropdown. As checagens do salvar ficam como rede de segurança.
+  */
+  const falta = rascunho ? {
+    nome: !rascunho.label.trim(),
+    tipo: !rascunho.tipo,
+    etapas: !(modoEvento && rascunho.alcance === 'todos') && rascunho.etapas.length === 0,
+    opcoes: rascunho.tipo === 'dropdown' && rascunho.opcoes.length < 2,
+  } : null;
+  const incompleto = !!falta && Object.values(falta).some(Boolean);
+
   const salvar = async () => {
     if (!rascunho) return;
     if (!rascunho.label.trim()) { toast.error('Dê um nome à coluna'); return; }
@@ -566,6 +581,7 @@ export default function ColunasPersonalizadasDialog({
                   onChange={(e) => setRascunho({ ...rascunho, label: e.target.value })}
                   placeholder="Ex.: Aprovação da arte"
                   maxLength={40}
+                  className={cn(falta?.nome && '!border-destructive')}
                 />
               </div>
 
@@ -576,7 +592,7 @@ export default function ColunasPersonalizadasDialog({
                   <Selecao
                     value={rascunho.tipo}
                     onChange={(v) => setRascunho({ ...rascunho, tipo: v as TipoColuna })}
-                    className={selectCls}
+                    className={cn(selectCls, falta?.tipo && '!border-destructive')}
                     options={TIPOS_COLUNA.map((t) => ({ value: t.value, label: t.label }))}
                   />
                 </div>
@@ -621,6 +637,7 @@ export default function ColunasPersonalizadasDialog({
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addOpcao(novaOpcao); setNovaOpcao(''); } }}
                       placeholder="Digite a opção e Enter"
                       maxLength={60}
+                      className={cn(falta?.opcoes && '!border-destructive')}
                     />
                     <Button type="button" variant="outline" onClick={() => { addOpcao(novaOpcao); setNovaOpcao(''); }}>
                       Adicionar
@@ -656,12 +673,16 @@ export default function ColunasPersonalizadasDialog({
                             oferecidas. A busca ajuda quando a lista é longa.</>}
                     </InfoDica>
                   </label>
-                  <EtapasPicker
-                    grupos={grupos}
-                    valor={rascunho.etapas}
-                    carregando={!evento && (carregandoA || carregandoB)}
-                    onChange={(etapas) => setRascunho({ ...rascunho, etapas })}
-                  />
+                  {/* O EtapasPicker não recebe classe: a borda vermelha chega
+                      ao botão dele por aqui. */}
+                  <div className={cn(falta?.etapas && '[&_[role=combobox]]:!border-destructive')}>
+                    <EtapasPicker
+                      grupos={grupos}
+                      valor={rascunho.etapas}
+                      carregando={!evento && (carregandoA || carregandoB)}
+                      onChange={(etapas) => setRascunho({ ...rascunho, etapas })}
+                    />
+                  </div>
                 </div>
               )}
             </div>
@@ -682,7 +703,11 @@ export default function ColunasPersonalizadasDialog({
               <Button variant="ghost" onClick={() => { setRascunho(null); setAbertoDireto(false); setNovaOpcao(''); }}>
                 {abertoDireto ? `Ver colunas do ${dono}` : 'Voltar'}
               </Button>
-              <Button onClick={salvar} disabled={salvando}>
+              <Button
+                onClick={salvar}
+                disabled={salvando || incompleto}
+                title={incompleto && !salvando ? 'Preencha os campos com borda vermelha' : undefined}
+              >
                 {salvando ? 'Salvando…' : rascunho.id ? 'Salvar alterações' : 'Criar coluna'}
               </Button>
             </DialogFooter>

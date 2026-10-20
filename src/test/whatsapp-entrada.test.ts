@@ -1214,7 +1214,10 @@ describe('whatsapp-entrada: a edição cifrada', () => {
 });
 
 describe('whatsapp-entrada: a foto do contato', () => {
-  const URL_DA_FOTO = 'https://pps.whatsapp.net/v/t61.24694-24/1_n.jpg?ccb=11-4&oh=01_Q5&oe=6ACB9610&_nc_sid=5e03e0&_nc_cat=1';
+  // O oe (segundos em hexadecimal) fica 3 dias à frente de agora: com uma data fixa,
+  // ele vence e a função cai nos 7 dias padrão.
+  const OE = Math.floor(Date.now() / 1000) + 3 * 24 * 60 * 60;
+  const URL_DA_FOTO = `https://pps.whatsapp.net/v/t61.24694-24/1_n.jpg?ccb=11-4&oh=01_Q5&oe=${OE.toString(16).toUpperCase()}&_nc_sid=5e03e0&_nc_cat=1`;
 
   it('depois da mensagem nova do cliente, busca uma vez e grava a URL com o vencimento do oe', async () => {
     const chamadas = evolucaoFalsa({ '/chat/fetchProfilePictureUrl/': { wuid: CLIENTE, profilePictureUrl: URL_DA_FOTO } });
@@ -1225,7 +1228,7 @@ describe('whatsapp-entrada: a foto do contato', () => {
       metodo: 'POST', url: `https://evolution.exemplo/chat/fetchProfilePictureUrl/${INSTANCIA}`, corpo: { number: CLIENTE },
     }]);
     const [conversa] = banco.linhas('whatsapp_conversa');
-    expect(conversa).toMatchObject({ foto_url: URL_DA_FOTO, foto_expira_em: new Date(0x6ACB9610 * 1000).toISOString() });
+    expect(conversa).toMatchObject({ foto_url: URL_DA_FOTO, foto_expira_em: new Date(OE * 1000).toISOString() });
     expect(conversa.foto_buscada_em).toBeTruthy();
     // A mensagem foi gravada e marcada antes da busca.
     expect(banco.linhas('whatsapp_entrada')[0].processado_em).toBeTruthy();

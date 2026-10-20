@@ -282,6 +282,9 @@ function PrazoDoGrupoDialog({
   }, [aberto]);
   const lido = lerDiasDeValidade(texto);
   const salvar = () => { if (lido.dias != null) onSalvar(lido.dias); };
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido.
+  const faltaDias = lido.dias == null;
 
   return (
     <Dialog open={!!alvo} onOpenChange={(aberto) => { if (!aberto) onCancelar(); }}>
@@ -304,7 +307,11 @@ function PrazoDoGrupoDialog({
             value={texto}
             onChange={(e) => setTexto(e.target.value.replace(/\D/g, ''))}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } }}
-            className="glass-input h-10 w-28 rounded-lg px-3 text-right text-sm font-medium tabular-nums text-foreground placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            aria-invalid={faltaDias || undefined}
+            className={cn(
+              'glass-input h-10 w-28 rounded-lg px-3 text-right text-sm font-medium tabular-nums text-foreground placeholder:font-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30',
+              faltaDias && '!border-destructive',
+            )}
           />
           <span className="text-sm text-muted-foreground">dias contados da compra</span>
         </label>
@@ -315,7 +322,8 @@ function PrazoDoGrupoDialog({
         )}
         <DialogFooter className="flex-row gap-2">
           <Button variant="outline" className="flex-1 sm:flex-none" onClick={onCancelar}>Cancelar</Button>
-          <Button className="flex-1 sm:flex-none" disabled={lido.dias == null} onClick={salvar}>
+          <Button className="flex-1 sm:flex-none" disabled={faltaDias} onClick={salvar}
+            title={faltaDias ? 'Preencha os campos com borda vermelha' : undefined}>
             Salvar grupo e prazo
           </Button>
         </DialogFooter>

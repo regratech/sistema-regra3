@@ -421,7 +421,7 @@ function DadosDoCliente({ linha, noCelular = false }: { linha: ClienteOferta; no
         </div>
       )}
       <div className="col-span-2">
-        <Campo rotulo="Telefone">{formatarTelefone(linha.telefone)}</Campo>
+        <Campo rotulo="Telefone">{linha.telefone ? <span className="tabular-nums">{formatarTelefone(linha.telefone)}</span> : null}</Campo>
       </div>
       <div className="col-span-2">
         <Campo rotulo="Produto">{linha.produto_nome}</Campo>

@@ -133,7 +133,7 @@ export default function ClientePicker({
                           <Check className={cn('mr-2 h-4 w-4 shrink-0', value === c.id ? 'opacity-100' : 'opacity-0')} />
                           <span className="min-w-0 flex-1 truncate">{c.nome}</span>
                           {c.telefone && (
-                            <span className="ml-2 shrink-0 text-[11.5px] text-muted-foreground">
+                            <span className="ml-2 shrink-0 text-[11.5px] tabular-nums text-muted-foreground">
                               {mascaraTelefone(c.telefone)}
                             </span>
                           )}

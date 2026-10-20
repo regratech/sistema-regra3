@@ -670,13 +670,17 @@ function NovoColaborador({
     nome: inicial.nome, sobrenome: inicial.sobrenome, funcoes: [] as string[],
     diaria: null as number | null, telefone: '',
   });
-  const [tentou, setTentou] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((a) => ({ ...a, [k]: v }));
+  // Pedido da dona, 16/10/2026: o nome fica com a borda vermelha desde a
+  // abertura (antes só depois de tentar cadastrar) e o botão só libera com ele
+  // preenchido. O telefone pela metade também fica vermelho e segura.
+  const faltaNome = !f.nome.trim();
+  const faltaTelefone = !telefoneValidoOuVazio(f.telefone);
+  const faltaAlgo = faltaNome || faltaTelefone;
 
   async function cadastrar() {
     if (salvando) return;
-    setTentou(true);
     const nome = f.nome.trim();
     if (!nome) { toast.error('Informe o nome do colaborador.'); return; }
     // Mesma regra de telefone do resto do sistema: país + DDD + número.
@@ -727,7 +731,7 @@ function NovoColaborador({
         </InfoDica>
       </p>
       <Grade>
-        <Campo label="Nome *" falta={tentou && !f.nome.trim()}>
+        <Campo label="Nome *" falta={faltaNome}>
           <Texto value={f.nome} autoFocus onChange={(e) => set('nome', e.target.value)} onKeyDown={enter} />
         </Campo>
         <Campo label="Sobrenome">
@@ -749,13 +753,18 @@ function NovoColaborador({
             onEnter={cadastrar}
           />
         </Campo>
-        <Campo label="Telefone" className="col-span-2">
+        <Campo label="Telefone" className="col-span-2" falta={faltaTelefone}>
           <TelefoneInput value={f.telefone} onChange={(v) => set('telefone', v)} />
         </Campo>
       </Grade>
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="ghost" onClick={onCancelar} disabled={salvando}>Cancelar</Button>
-        <Button type="button" onClick={cadastrar} disabled={salvando}>
+        <Button
+          type="button"
+          onClick={cadastrar}
+          disabled={salvando || faltaAlgo}
+          title={!salvando && faltaAlgo ? 'Preencha os campos com borda vermelha' : undefined}
+        >
           {salvando ? 'Cadastrando…' : 'Cadastrar e incluir'}
         </Button>
       </div>

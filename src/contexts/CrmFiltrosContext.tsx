@@ -29,11 +29,13 @@ export interface FiltrosDaTela {
    */
   compacto?: boolean;
   /**
-   * O aviso "Editando o CRM de..." do admin fica só com o ícone (o texto vai
-   * no title). É o que deixa a Lista da Agenda caber numa linha só: o nome do
-   * buffet já aparece no seletor ao lado.
+   * A tela filtra por pessoa: o seletor de buffet do admin abre a equipe de
+   * cada buffet, e escolher alguém leva para o buffet já com o filtro nessa
+   * pessoa (14/10/2026). Sem isto, o seletor não mostra a equipe.
    */
-  avisoCurto?: boolean;
+  onMembro?: (empresaId: string, usuarioId: string) => void;
+  /** O usuário que o filtro da tela já está mostrando, para marcar na lista. */
+  membroFiltrado?: string | null;
 }
 
 interface CrmFiltrosContextType extends FiltrosDaTela {
@@ -45,7 +47,6 @@ const CrmFiltrosContext = createContext<CrmFiltrosContextType>({
   busca: null,
   acao: null,
   compacto: false,
-  avisoCurto: false,
   definir: () => {},
 });
 
@@ -60,8 +61,8 @@ export function CrmFiltrosProvider({ children }: { children: ReactNode }) {
 
 /** Lido pelo cabeçalho do CRM. */
 export function useCrmFiltros(): FiltrosDaTela {
-  const { filtros, busca, acao, compacto, avisoCurto } = useContext(CrmFiltrosContext);
-  return { filtros, busca, acao, compacto, avisoCurto };
+  const { filtros, busca, acao, compacto, onMembro, membroFiltrado } = useContext(CrmFiltrosContext);
+  return { filtros, busca, acao, compacto, onMembro, membroFiltrado };
 }
 
 /**

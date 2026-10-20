@@ -84,7 +84,7 @@ const corDoStatus = (st: string) => STATUS_COMPROMISSO.find((x) => x.value === s
 
 export default function MesDaAgenda({
   compromissos, degustacoes, eventos, mes, onMudarMes, onAbrir, onAbrirDegustacao, onNovo, nomeDoUsuario, meuUsuarioId,
-  carregando = false,
+  carregando = false, semNavegacao = false,
 }: {
   compromissos: Compromisso[];
   /** As degustações do período, já filtradas: a coletiva vira uma linha só. */
@@ -102,6 +102,8 @@ export default function MesDaAgenda({
   meuUsuarioId: string | null;
   /** Mês novo chegando: o aviso fica na linha da navegação, sem empurrar a grade. */
   carregando?: boolean;
+  /** A barra da agenda já tem Hoje, setas e o mês: aqui elas não se repetem. */
+  semNavegacao?: boolean;
 }) {
   const celular = useIsMobile();
   const hoje = hojeEmBrasilia();
@@ -149,7 +151,7 @@ export default function MesDaAgenda({
 
   const navegacao = (
     <div className="flex flex-wrap items-center gap-2">
-      <NavegacaoDoMes mes={primeiro} onMudarMes={onMudarMes} onHoje={irParaHoje} />
+      {!semNavegacao && <NavegacaoDoMes mes={primeiro} onMudarMes={onMudarMes} onHoje={irParaHoje} />}
       {carregando && <span className="text-[12px] text-muted-foreground">Carregando o mês…</span>}
       <div className="ml-auto flex flex-wrap items-center gap-1.5">
         {RESUMO.filter((r) => r.sempre || resumo[r.status]).map((r) => {

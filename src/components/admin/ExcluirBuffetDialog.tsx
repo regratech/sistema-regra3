@@ -209,12 +209,17 @@ function Conteudo({
           onDrop={(e) => e.preventDefault()}
           onKeyDown={(e) => { if (e.key === 'Enter') void excluir(); }}
           disabled={enviando}
+          // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+          // abertura; o Excluir já só acende com a frase certa.
+          aria-invalid={!confere || undefined}
+          className={cn(!confere && 'border-destructive')}
         />
       </div>
 
       <DialogFooter className="flex-row gap-2">
         <Button variant="outline" autoFocus className="flex-1 sm:flex-none" onClick={onFechar}>Cancelar</Button>
-        <Button variant="destructive" className="flex-1 sm:flex-none" disabled={!podeExcluir} onClick={() => void excluir()}>
+        <Button variant="destructive" className="flex-1 sm:flex-none" disabled={!podeExcluir} onClick={() => void excluir()}
+          title={!confere && !enviando ? 'Preencha os campos com borda vermelha' : undefined}>
           {enviando ? 'Excluindo…' : 'Excluir buffet'}
         </Button>
       </DialogFooter>

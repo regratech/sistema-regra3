@@ -682,7 +682,7 @@ export async function listarHistoricoDoLead(leadId: string): Promise<EventoDoNeg
 export async function registrarNoHistorico(payload: {
   empresa_id: string;
   lead_id: string;
-  tipo: Extract<TipoEventoNegocio, 'nota' | 'contato' | 'proposta' | 'documento'>;
+  tipo: Extract<TipoEventoNegocio, 'nota' | 'contato' | 'proposta' | 'documento' | 'orcamento'>;
   subtipo: string | null;
   texto: string | null;
   dados: Record<string, unknown>;

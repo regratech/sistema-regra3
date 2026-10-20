@@ -23,6 +23,7 @@ import { MapPin } from 'lucide-react';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import InfoDica from '@/components/InfoDica';
+import { cn } from '@/lib/utils';
 import CampoData from '@/components/CampoData';
 import CampoHora from '@/components/CampoHora';
 import { AreaTexto, Campo, Grade, Secao, Selecao, Texto } from './Campos';
@@ -209,6 +210,18 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
     return p.data === f.data ? horaFalada(p.hora) : `${horaFalada(p.hora)} do dia seguinte`;
   }, [f.data, f.hora, f.duracao]);
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. As mesmas regras do salvar(),
+  // que continua conferindo antes de gravar.
+  const faltaDia = !f.data;
+  const faltaInicio = !horaCompleta(f.hora);
+  const vagasDigitadas = ehIndividual ? 1 : vagasValidas(f.vagas);
+  const faltaVagas = vagasDigitadas === undefined
+    || (!!degustacao && !ehIndividual && vagasDigitadas < degustacao.inscritos);
+  const faltaResponsavel = !f.responsavel || (!!usuarios && !usuarios.some((u) => u.id === f.responsavel));
+  const faltaLocal = f.meio === 'presencial_fora' && !f.local.trim();
+  const faltaCampo = faltaDia || faltaInicio || faltaVagas || faltaResponsavel || faltaLocal;
+
   // A agenda, as vagas, os negócios e a operação da degustação.
   const invalidar = () => invalidarDaAgenda(qc);
 
@@ -320,17 +333,18 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
       <div className="scroll-fino -mx-1.5 space-y-5 overflow-y-auto px-1.5 py-2">
         <Secao>
           <Grade>
-            <Campo label="Dia">
+            <Campo label="Dia *" falta={faltaDia}>
               <CampoData
                 valor={f.data}
                 onChange={(v) => set('data', v)}
                 compacto={false}
                 title="Dia da degustação"
                 placeholder="Escolha o dia"
-                className="w-full"
+                // O botão do dia não é combobox: a borda do Campo não chega nele.
+                className={cn('w-full', faltaDia && '!border-destructive')}
               />
             </Campo>
-            <Campo label="Início">
+            <Campo label="Início *" falta={faltaInicio}>
               <CampoHora value={f.hora} onChange={(v) => set('hora', v)} placeholder="Ex.: 14:00" />
             </Campo>
             <Campo label="Duração">
@@ -351,7 +365,8 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
               </div>
             </div>
             <Campo
-              label="Vagas"
+              label="Vagas *"
+              falta={faltaVagas}
               dica={ehIndividual
                 ? 'A degustação individual é de um cliente só: a vaga é sempre uma.'
                 : 'Ocupa vaga quem está a confirmar, confirmado ou já teve baixa (veio ou faltou). Não dá para deixar menos vagas do que clientes já dentro.'}
@@ -376,7 +391,7 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
             </Campo>
 
             {f.meio === 'presencial_fora' ? (
-              <Campo label="Local" className="col-span-2" dica="O endereço vai para o compromisso de cada cliente e para a operação.">
+              <Campo label="Local *" falta={faltaLocal} className="col-span-2" dica="O endereço vai para o compromisso de cada cliente e para a operação.">
                 <Texto
                   value={f.local}
                   onChange={(e) => set('local', e.target.value)}
@@ -394,7 +409,8 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
             )}
 
             <Campo
-              label="Responsável"
+              label="Responsável *"
+              falta={faltaResponsavel}
               className="col-span-2"
               dica="A degustação ocupa o horário dessa pessoa mesmo antes de entrar o primeiro cliente."
             >
@@ -422,7 +438,12 @@ function Formulario({ onFechar, empresaId, inicial, degustacao, onSalva }: Omit<
         <Button variant="ghost" className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={onFechar} disabled={salvando}>
           Cancelar
         </Button>
-        <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvar} disabled={salvando}>
+        <Button
+          className="h-11 flex-1 sm:h-10 sm:flex-none"
+          onClick={salvar}
+          disabled={salvando || faltaCampo}
+          title={!salvando && faltaCampo ? 'Preencha os campos com borda vermelha' : undefined}
+        >
           {salvando ? 'Salvando…' : degustacao ? 'Salvar' : 'Criar degustação'}
         </Button>
       </DialogFooter>

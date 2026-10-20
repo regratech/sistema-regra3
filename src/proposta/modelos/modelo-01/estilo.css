@@ -1,0 +1,195 @@
+/*
+ * Modelo 01 — A4, branco e verde. Medidas do arquivo da Regra 3 (docs/superpowers/specs/modelos/modelo-01.md).
+ * As regras ficam sob .modelo-01 para valer sobre as margens zeradas da folha.
+ */
+.folha.modelo-01 {
+  --cor-vazio: color-mix(in srgb, var(--cor-destaque) 18%, #ffffff);
+  color: var(--cor-texto);
+  font-family: 'Montserrat';
+}
+
+/*
+ * Cardápio: as peças correm uma embaixo da outra (os espaços são os do modelo). Com frase de destaque, a
+ * descrição fica embaixo: o espaço antes dela cresce até ela terminar perto do rodapé.
+ */
+.modelo-01 .m01-conteudo {
+  display: flex;
+  flex-direction: column;
+}
+
+.modelo-01 .m01-descricao {
+  max-width: 130mm;
+  min-height: 41mm;
+  margin-bottom: 12mm;
+  font-size: 13.8pt;
+  line-height: 6.83mm;
+  white-space: pre-line;
+}
+
+.modelo-01 .m01-chamada {
+  margin-bottom: 23mm;
+  font-family: 'Lato';
+  font-size: 20.5pt;
+  line-height: 8mm;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: pre-line;
+}
+
+.modelo-01 .m01-espaco {
+  flex: 1 0 12mm;
+}
+
+.modelo-01 .m01-descricao-de-baixo {
+  width: 140mm;
+  margin-left: 18mm;
+  font-size: 13.8pt;
+  line-height: 6.83mm;
+  white-space: pre-line;
+}
+
+.modelo-01 .m01-parte + .m01-parte {
+  margin-top: 13.6mm;
+}
+
+.modelo-01 .m01-titulo-da-parte {
+  padding-left: 1mm;
+  font-size: 18.1pt;
+  font-weight: 700;
+  line-height: 7mm;
+  text-transform: uppercase;
+}
+
+.modelo-01 .m01-sublinhado {
+  width: 53.6mm;
+  height: 0.4mm;
+  background: var(--cor-destaque);
+}
+
+.modelo-01 .m01-sublinhado + .m01-itens {
+  margin-top: 2.12mm;
+}
+
+/* Lista só (sem títulos de parte): itens de 15,6 pt. Com títulos de parte: itens de 13,8 pt. */
+.modelo-01 .m01-item {
+  position: relative;
+  padding-left: 10.5mm;
+  font-size: 15.6pt;
+  line-height: 7.7mm;
+}
+
+.modelo-01 .m01-com-titulos .m01-item {
+  padding-left: 10mm;
+  font-size: 13.8pt;
+  line-height: 6.85mm;
+}
+
+/* Página "só listas" (Bebidas do modelo): sem sublinhado, itens de 18 pt, 3,5 mm mais à direita. */
+.modelo-01 .m01-so-listas .m01-parte {
+  margin-left: 3.5mm;
+}
+
+.modelo-01 .m01-so-listas .m01-parte + .m01-parte {
+  margin-top: 20mm;
+}
+
+.modelo-01 .m01-so-listas .m01-titulo-da-parte + .m01-itens {
+  margin-top: 1.3mm;
+}
+
+.modelo-01 .m01-so-listas .m01-item {
+  padding-left: 11.2mm;
+  font-size: 18pt;
+  line-height: 8.76mm;
+}
+
+/* Ponto da lista: centrado na altura das minúsculas da primeira linha. */
+.modelo-01 .m01-marcador {
+  position: absolute;
+  left: 4.4mm;
+  top: 3.44mm;
+  width: 1.9mm;
+  height: 1.9mm;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.modelo-01 .m01-com-titulos .m01-marcador {
+  top: 3.15mm;
+  width: 1.5mm;
+  height: 1.5mm;
+}
+
+.modelo-01 .m01-so-listas .m01-marcador {
+  left: 5.4mm;
+  top: 3.9mm;
+  width: 1.8mm;
+  height: 1.8mm;
+}
+
+.modelo-01 .m01-so-listas .m01-observacao {
+  margin-left: 5.2mm;
+  font-size: 15.6pt;
+  line-height: 7.7mm;
+}
+
+.modelo-01 .m01-selos {
+  display: inline-flex;
+  gap: 1mm;
+  margin-left: 1.8mm;
+}
+
+.modelo-01 .m01-item-descricao {
+  display: block;
+  font-size: 12pt;
+  line-height: 5.8mm;
+}
+
+.modelo-01 .m01-observacao {
+  margin-top: 3mm;
+  font-size: 15.6pt;
+  line-height: 7.7mm;
+  white-space: pre-line;
+}
+
+.modelo-01 .m01-com-titulos .m01-observacao {
+  font-size: 13.8pt;
+  line-height: 6.85mm;
+}
+
+/* Adicionais: nome sublinhado, descrição e preço, um embaixo do outro. */
+.modelo-01 .m01-adicional > :not(.m01-sublinhado) {
+  padding-left: 1mm;
+}
+
+.modelo-01 .m01-adicional-descricao {
+  font-size: 12pt;
+  line-height: 5.8mm;
+  white-space: pre-line;
+}
+
+/* O 2º adicional tem espaços um pouco maiores no modelo. */
+.modelo-01 .m01-adicional-direita .m01-sublinhado {
+  margin-top: 0.6mm;
+}
+
+.modelo-01 .m01-adicional-direita .m01-adicional-descricao {
+  margin-top: 1mm;
+  text-align: justify;
+}
+
+.modelo-01 .m01-adicional-direita .m01-adicional-preco {
+  margin-top: 10.8mm;
+}
+
+.modelo-01 .m01-adicional-preco {
+  margin-top: 7.5mm;
+  font-size: 16pt;
+  line-height: 7.72mm;
+}
+
+/* Sobre nós: texto de cada condição, centrado na altura da sua linha. */
+.modelo-01 .m01-condicao {
+  font-size: 10.8pt;
+  line-height: 5.02mm;
+}

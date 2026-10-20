@@ -12,6 +12,7 @@ import { useTicketsAdmin } from '@/hooks/use-assistente';
 import { responderTicket, type StatusTicket, type TicketAdmin } from '@/lib/assistente';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
@@ -66,6 +67,10 @@ export default function ChamadosAdmin() {
       setSalvando(false);
     }
   };
+
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Enviar só libera preenchido.
+  const faltaResposta = !resposta.trim();
 
   const fmt = (iso: string) => { try { return format(parseISO(iso), 'dd/MM/yyyy HH:mm'); } catch { return ''; } };
   const abertos = tickets.filter((t) => t.status === 'aberto').length;
@@ -160,8 +165,10 @@ export default function ChamadosAdmin() {
               </div>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Resposta</label>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Resposta *</label>
               <Textarea value={resposta} onChange={(e) => setResposta(e.target.value)} rows={5} maxLength={4000}
+                aria-invalid={faltaResposta || undefined}
+                className={cn(faltaResposta && 'border-destructive')}
                 placeholder="Escreva a resposta que o usuário vai ver no assistente." />
             </div>
             <div>
@@ -181,7 +188,13 @@ export default function ChamadosAdmin() {
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAlvo(null)}>Cancelar</Button>
-            <Button onClick={salvar} disabled={salvando}>{salvando ? 'Enviando...' : 'Enviar resposta'}</Button>
+            <Button
+              onClick={salvar}
+              disabled={salvando || faltaResposta}
+              title={!salvando && faltaResposta ? 'Preencha os campos com borda vermelha' : undefined}
+            >
+              {salvando ? 'Enviando...' : 'Enviar resposta'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

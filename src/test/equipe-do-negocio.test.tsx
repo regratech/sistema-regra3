@@ -167,7 +167,8 @@ describe('EquipeDoNegocio: escolher e cadastrar', () => {
     const aoMudar = vi.fn();
     abrir({ inicial: [], aoMudar });
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar colaborador' }));
-    fireEvent.change(screen.getByLabelText('Nome *'), { target: { value: 'Neide' } });
+    // Regex: o nome vazio abre marcado e o rótulo ganha o "(falta preencher)".
+    fireEvent.change(screen.getByLabelText(/^Nome \*/), { target: { value: 'Neide' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar e incluir' }));
     await waitFor(() => expect(loja.salvarPessoaEquipe).toHaveBeenCalled());
     expect(loja.salvarPessoaEquipe.mock.calls[0][0]).toMatchObject({ empresa_id: 'emp-1', nome: 'Neide', ativo: true });
@@ -177,7 +178,11 @@ describe('EquipeDoNegocio: escolher e cadastrar', () => {
   it('cadastrar sem nome não grava', () => {
     abrir({ inicial: [] });
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar colaborador' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cadastrar e incluir' }));
+    // Desde 16/10/2026 o botão fica travado e o nome já abre com a borda vermelha.
+    const botao = screen.getByRole('button', { name: 'Cadastrar e incluir' });
+    expect(botao).toBeDisabled();
+    expect(screen.getByText('Nome *').closest('label')).toHaveAttribute('data-falta');
+    fireEvent.click(botao);
     expect(loja.salvarPessoaEquipe).not.toHaveBeenCalled();
   });
 });

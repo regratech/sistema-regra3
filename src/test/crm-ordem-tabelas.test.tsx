@@ -307,7 +307,7 @@ describe('No celular, o "Ordenar" da ponta', () => {
     cleanup();
 
     await leuAOrdem(abrir(<EquipePage />), 'crm.equipe');
-    expect(itens(await abrirMenu())).toEqual(['Nome', 'O que faz', 'Contato', 'Diária']);
+    expect(itens(await abrirMenu())).toEqual(['Nome', 'Função', 'Valor', 'Contato']);
   });
 });
 
@@ -323,7 +323,7 @@ describe('Equipe: crm.equipe', () => {
   it('o clique do usuário grava a dele', async () => {
     await leuAOrdem(abrir(<EquipePage />), 'crm.equipe');
     await waitFor(() => expect(ordemNaTela(NOMES)).toEqual(['Juliana', 'Marcos', 'Rodrigo']));
-    fireEvent.click(cabecalho('Diária'));
+    fireEvent.click(cabecalho('Valor'));
     await waitFor(() => expect(ordemNaTela(NOMES)).toEqual(['Marcos', 'Juliana', 'Rodrigo']));
     await waitFor(() => expect(salvou()).toEqual([
       { _tabela: 'crm.equipe', _coluna: 'diaria', _asc: true, _padrao: false },

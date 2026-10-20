@@ -50,6 +50,18 @@ export default function ParametrosDialog({
     setTicket(Number(config?.valor_medio_evento ?? 0));
   }, [open, config]);
 
+  /*
+    Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+    abertura e o Salvar só libera preenchido. As faixas são as mesmas que o
+    `gravar` recusa (ele segue conferindo, como rede de segurança): o campo
+    apagado vale zero e fica vermelho onde zero não serve.
+  */
+  const faltaMc = !(mc > 0 && mc <= 100);
+  const faltaDias = !(dias >= 1 && dias <= 31);
+  const faltaHoras = !(horas >= 1 && horas <= 24);
+  const faltaAliquota = !(aliquota >= 0 && aliquota < 100);
+  const faltaCampo = faltaMc || faltaDias || faltaHoras || faltaAliquota;
+
   const gravar = async () => {
     if (!empresaId) { toast.error('Escolha o buffet no seletor'); return; }
     if (!(mc > 0 && mc <= 100)) { toast.error('A margem de contribuição precisa ficar entre 1% e 100%'); return; }
@@ -109,32 +121,36 @@ export default function ParametrosDialog({
               que o do vizinho. Com o controle ancorado na base, os inputs de
               cada linha ficam sempre alinhados entre si. */}
           <Campo
-            label="Margem de contribuição (%)"
+            label="Margem de contribuição (%) *"
             className="justify-between"
+            falta={faltaMc}
             dica="Do que entra de uma venda, quanto sobra depois de pagar os custos variáveis daquele evento (alimentos, staff, descartáveis, locação). É esta sobra que paga a despesa fixa e vira lucro. O método parte de 50%."
           >
             {numero(mc, setMc, 1, 100, 0.5)}
           </Campo>
 
           <Campo
-            label="Alíquota de imposto (%)"
+            label="Alíquota de imposto (%) *"
             className="justify-between"
+            falta={faltaAliquota}
             dica="O percentual que sai do faturamento bruto em impostos. No Simples Nacional costuma começar em 6%."
           >
             {numero(aliquota, setAliquota, 0, 99, 0.1)}
           </Campo>
 
           <Campo
-            label="Dias produtivos por mês"
+            label="Dias produtivos por mês *"
             className="justify-between"
+            falta={faltaDias}
             dica="Quantos dias por mês a estrutura realmente é usada para produzir. O método trabalha com 22."
           >
             {numero(dias, setDias, 1, 31)}
           </Campo>
 
           <Campo
-            label="Horas produtivas por dia"
+            label="Horas produtivas por dia *"
             className="justify-between"
+            falta={faltaHoras}
             dica="Quantas horas de trabalho efetivo cabem num dia produtivo. O método trabalha com 8."
           >
             {numero(horas, setHoras, 1, 24)}
@@ -188,7 +204,12 @@ export default function ParametrosDialog({
               <RotateCcw className="h-4 w-4" />
               Padrão do método
             </Button>
-            <Button onClick={gravar} disabled={salvando} className="px-3 text-[13px] sm:px-4 sm:text-sm">
+            <Button
+              onClick={gravar}
+              disabled={salvando || faltaCampo}
+              title={!salvando && faltaCampo ? 'Preencha os campos com borda vermelha' : undefined}
+              className="px-3 text-[13px] sm:px-4 sm:text-sm"
+            >
               {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
               Salvar
             </Button>

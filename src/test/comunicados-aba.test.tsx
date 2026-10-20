@@ -268,21 +268,25 @@ describe('subaba Comunicados', { timeout: 20_000 }, () => {
     renderizar(<ComunicadosAba />);
     fireEvent.click(await screen.findByRole('button', { name: /Novo/ }, ESPERA));
     const caixa = await screen.findByRole('dialog', {}, ESPERA);
-    // Recém aberto não dá bronca.
+    // Recém aberto não dá bronca escrita, mas os obrigatórios já têm a borda
+    // vermelha e o Criar fica travado até preencher.
     expect(within(caixa).queryByText('Dê um nome ao comunicado.')).not.toBeInTheDocument();
+    expect(within(caixa).getByLabelText('Nome *')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(caixa).getByRole('button', { name: 'Criar comunicado' })).toBeDisabled();
 
-    fireEvent.change(within(caixa).getByLabelText('Nome'), { target: { value: 'Aviso de setembro' } });
-    fireEvent.change(within(caixa).getByLabelText('Assunto do e-mail'), { target: { value: 'Novidade para {{ .Apelido }}' } });
+    fireEvent.change(within(caixa).getByLabelText('Nome *'), { target: { value: 'Aviso de setembro' } });
+    fireEvent.change(within(caixa).getByLabelText('Assunto do e-mail *'), { target: { value: 'Novidade para {{ .Apelido }}' } });
     expect(within(caixa).getByText(/A variável \{\{ \.Apelido \}\} do assunto não existe/)).toBeInTheDocument();
     expect(within(caixa).getByText('Escreva o texto do e-mail.')).toBeInTheDocument();
 
+    expect(within(caixa).getByRole('button', { name: 'Criar comunicado' })).toBeDisabled();
     fireEvent.click(within(caixa).getByRole('button', { name: 'Criar comunicado' }));
     expect(lib.criarComunicado).not.toHaveBeenCalled();
 
-    fireEvent.change(within(caixa).getByLabelText('Assunto do e-mail'), { target: { value: 'Novidade para ' } });
-    fireEvent.change(within(caixa).getByLabelText('Texto'), { target: { value: 'Preço <b>R$ 10</b> & $& $$\n\nSegundo parágrafo, ' } });
+    fireEvent.change(within(caixa).getByLabelText('Assunto do e-mail *'), { target: { value: 'Novidade para ' } });
+    fireEvent.change(within(caixa).getByLabelText('Texto *'), { target: { value: 'Preço <b>R$ 10</b> & $& $$\n\nSegundo parágrafo, ' } });
     fireEvent.click(within(caixa).getByRole('button', { name: 'Inserir a variável PrimeiroNome' }));
-    expect((within(caixa).getByLabelText('Texto') as HTMLTextAreaElement).value).toBe(
+    expect((within(caixa).getByLabelText('Texto *') as HTMLTextAreaElement).value).toBe(
       'Preço <b>R$ 10</b> & $& $$\n\nSegundo parágrafo, {{ .PrimeiroNome }}');
     expect(within(caixa).queryByRole('list')).not.toBeInTheDocument();
 
@@ -314,7 +318,7 @@ describe('subaba Comunicados', { timeout: 20_000 }, () => {
     expect(within(caixa).getByText('Editar comunicado')).toBeInTheDocument();
     const salvar = within(caixa).getByRole('button', { name: 'Salvar' });
     expect(salvar).toBeDisabled();
-    fireEvent.change(within(caixa).getByLabelText('Nome'), { target: { value: 'Aulas de novembro' } });
+    fireEvent.change(within(caixa).getByLabelText('Nome *'), { target: { value: 'Aulas de novembro' } });
     fireEvent.click(salvar);
     await waitFor(() => expect(lib.salvarComunicado).toHaveBeenCalledWith('c1', expect.objectContaining({ nome: 'Aulas de novembro' })), ESPERA);
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('O comunicado tem uma variável desconhecida.'), ESPERA);

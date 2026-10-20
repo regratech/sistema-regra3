@@ -47,6 +47,7 @@ import CampoBusca from '@/components/CampoBusca';
 import ThOrd, { compararPor, type Ordem } from '@/components/ThOrd';
 import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+import { cn } from '@/lib/utils';
 
 /**
  * As colunas que ordenam a lista de usuários (06/10/2026: o cabeçalho ordena,
@@ -142,6 +143,15 @@ export default function AdminPage() {
   // lista de bloqueio. Some quando o e-mail muda.
   const [novoErroServidor, setNovoErroServidor] = useState<{ mensagem: string; sugestao: string | null } | null>(null);
   const novoEndereco = validarEndereco(novoEmail);
+  /*
+    Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a abertura
+    e o botão só libera preenchido. O e-mail ESCRITO errado não trava o botão:
+    clicar é o que mostra o motivo e a sugestão embaixo do campo.
+  */
+  const novoFaltaEmail = !novoEmail.trim();
+  const novoFaltaGrupo = !novoGrupo;
+  const novoIncompleto = novoFaltaEmail || novoFaltaGrupo;
+  const novoEmailInvalido = (novoEmailTocado && !!novoEmail.trim() && !novoEndereco.ok) || !!novoErroServidor;
   // Qual tela mostrar vem da ROTA, não de um estado interno: cada uma tem
   // endereço próprio (/admin/usuarios, /admin/grupos, /admin/clientes), aparece
   // no menu lateral e pode ser recarregada ou compartilhada por link.
@@ -752,10 +762,11 @@ export default function AdminPage() {
                 placeholder="Ex.: Casa de Arte Buffet" maxLength={100} autoFocus />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail (login)</label>
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">E-mail (login) *</label>
               <Input type="email" value={novoEmail} onChange={(e) => mudarNovoEmail(e.target.value)}
                 onBlur={() => setNovoEmailTocado(true)}
-                aria-invalid={(novoEmailTocado && !!novoEmail.trim() && !novoEndereco.ok) || !!novoErroServidor}
+                aria-invalid={novoEmailInvalido}
+                className={cn((novoFaltaEmail || novoEmailInvalido) && '!border-destructive')}
                 placeholder="email@exemplo.com" maxLength={200} />
               {novoErroServidor ? (
                 <RecadoDoEndereco className="mt-1.5" tipo="erro" mensagem={novoErroServidor.mensagem}
@@ -770,14 +781,14 @@ export default function AdminPage() {
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Grupo de acesso <span className="text-destructive">*</span>
+                Grupo de acesso *
               </label>
               <GrupoPicker
                 grupos={grupos}
                 value={novoGrupo}
                 onChange={setNovoGrupo}
                 onCriarNovo={() => { setGrupoNovoPara(null); setGrupoDialog(true); }}
-                className="px-3 py-2 text-sm"
+                className={cn('px-3 py-2 text-sm', novoFaltaGrupo && '!border-destructive')}
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {novoGrupo
@@ -788,7 +799,11 @@ export default function AdminPage() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setNovoOpen(false)}>Cancelar</Button>
-            <Button onClick={handleCriarUsuario} disabled={novoBusy}>
+            <Button
+              onClick={handleCriarUsuario}
+              disabled={novoBusy || novoIncompleto}
+              title={novoIncompleto && !novoBusy ? 'Preencha os campos com borda vermelha' : undefined}
+            >
               {novoBusy ? 'Enviando convite…' : 'Criar e enviar convite'}
             </Button>
           </DialogFooter>
@@ -810,16 +825,21 @@ export default function AdminPage() {
             </div>
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                E-mail (login)
+                E-mail (login) *
                 <InfoDica rotulo="Sobre: e-mail (login)">O e-mail é o login do usuário e será atualizado na conta.</InfoDica>
               </label>
+              {/* Mesmo pedido de 16/10/2026: sem e-mail, borda vermelha e Salvar travado. */}
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
-                placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />
+                className={cn(!editEmail.trim() && '!border-destructive')}
+                placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter' && editEmail.trim()) handleEditSave(); }} />
             </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setEditTarget(null)}>Cancelar</Button>
-            <Button onClick={handleEditSave} disabled={editBusy}>{editBusy ? 'Salvando...' : 'Salvar'}</Button>
+            <Button onClick={handleEditSave} disabled={editBusy || !editEmail.trim()}
+              title={!editEmail.trim() && !editBusy ? 'Preencha os campos com borda vermelha' : undefined}>
+              {editBusy ? 'Salvando...' : 'Salvar'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

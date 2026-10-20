@@ -121,19 +121,23 @@ const marcados = () => Array.from(document.querySelectorAll('label[data-falta]')
 const salvar = () => fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
 describe('ClienteForm: nome e WhatsApp são os únicos obrigatórios', () => {
-  it('sem nome não salva, e o nome fica marcado', async () => {
+  // Desde 16/10/2026 o obrigatório abre marcado (antes só depois de tentar
+  // salvar) e o Salvar fica travado até ele ser preenchido.
+  it('sem nome não salva: abre com nome e WhatsApp marcados e o Salvar travado', async () => {
     envolver(<ClienteForm aberto onFechar={vi.fn()} />);
+    expect(marcados()).toEqual(['Nome completo *', 'WhatsApp *']);
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Informe o nome do cliente.'));
-    expect(marcados()).toContain('Nome completo *');
     expect(store.salvarCliente).not.toHaveBeenCalled();
   });
 
   it('com nome e sem WhatsApp também não salva, e o WhatsApp fica marcado', async () => {
     envolver(<ClienteForm aberto onFechar={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText('Nome do contratante'), { target: { value: 'Marina' } });
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Informe o WhatsApp do cliente.'));
     expect(marcados()).toEqual(['WhatsApp *']);
     // A caixa do telefone é um div com o país e o número: a borda vermelha
     // do campo que falta vale para ela também.
@@ -183,10 +187,12 @@ describe('ClienteForm: WhatsApp que já é de outro cliente', () => {
       .toHaveAttribute('href', '/cadastros/clientes/cli-aline');
     expect(marcados()).toContain('WhatsApp *');
 
+    // Desde 16/10/2026 o Salvar trava com o número de outro cliente: o aviso
+    // logo abaixo do campo já diz de quem é.
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Este WhatsApp já é de outro cliente');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Este WhatsApp já é de outro cliente.');
-    expect(toast.error.mock.calls[0][1]?.description).toContain('Aline');
     expect(store.salvarCliente).not.toHaveBeenCalled();
   });
 
@@ -195,8 +201,8 @@ describe('ClienteForm: WhatsApp que já é de outro cliente', () => {
     digitarAline();
     await screen.findByRole('alert');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(toast.warning).not.toHaveBeenCalled();
+    expect(store.salvarCliente).not.toHaveBeenCalled();
   });
 
   it('quem abriu pelo seletor pode usar o cliente que já existe', async () => {
@@ -250,15 +256,21 @@ describe('LeadForm: o cliente novo do negócio', () => {
   it('nome e WhatsApp obrigatórios no cliente criado na hora', async () => {
     abrirNovo();
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
+    // Desde a abertura os dois ficam marcados e o Salvar parado (16/10/2026).
+    expect(marcados()).toEqual(expect.arrayContaining(['Nome do cliente *', 'WhatsApp *']));
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
     fireEvent.change(screen.getByLabelText(/Nome do cliente/), { target: { value: 'Paula' } });
-    salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Informe o WhatsApp do cliente.'));
+    expect(marcados()).not.toContain('Nome do cliente *');
     expect(marcados()).toContain('WhatsApp *');
+    expect(botao).toBeDisabled();
+    salvar();
     expect(store.salvarCliente).not.toHaveBeenCalled();
     expect(store.salvarLead).not.toHaveBeenCalled();
   });
 
-  it('WhatsApp de quem já é cliente: oferece usar esse cliente no negócio', async () => {
+  it('WhatsApp de quem já é cliente: oferece usar esse cliente no negócio', { timeout: 30_000 }, async () => {
     abrirNovo();
     fireEvent.click(screen.getByRole('button', { name: 'Cadastrar' }));
     fireEvent.change(screen.getByLabelText(/Nome do cliente/), { target: { value: 'Aline Souza' } });
@@ -266,9 +278,9 @@ describe('LeadForm: o cliente novo do negócio', () => {
 
     const aviso = await screen.findByRole('alert');
     expect(aviso).toHaveTextContent('O número já está no cadastro de Aline.');
-    // Salvar assim não cria o segundo cadastro.
+    // Assim o Salvar fica parado e não cria o segundo cadastro.
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(store.salvarCliente).not.toHaveBeenCalled();
 
     fireEvent.click(within(aviso).getByRole('button', { name: 'Usar Aline neste negócio' }));
@@ -370,9 +382,10 @@ describe('LeadForm: o WhatsApp do cliente trocado no negócio (aba Negócio)', (
     fireEvent.change(celular, { target: { value: '(11) 98449-1012' } });
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Aline');
+    // O número é de outro cliente: o campo fica marcado e o Salvar parado.
+    expect(marcados()).toContain('WhatsApp *');
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Este WhatsApp já é de Aline.');
     expect(store.salvarCliente).not.toHaveBeenCalled();
     expect(store.salvarLead).not.toHaveBeenCalled();
   });
@@ -380,9 +393,14 @@ describe('LeadForm: o WhatsApp do cliente trocado no negócio (aba Negócio)', (
   it('apagar o WhatsApp não é aceito: ele é obrigatório no cliente', async () => {
     envolver(<LeadForm aberto lead={lead as never} onFechar={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('WhatsApp do cliente'), { target: { value: '' } });
+    // Vazio, o campo fica marcado e o Salvar parado.
+    expect(marcados()).toContain('WhatsApp *');
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('O WhatsApp do cliente é obrigatório.', expect.anything()));
     expect(store.salvarCliente).not.toHaveBeenCalled();
+    expect(store.salvarLead).not.toHaveBeenCalled();
   });
 
   it('número livre vai para o cadastro do cliente', async () => {

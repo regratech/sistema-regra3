@@ -207,6 +207,23 @@ function Painel({
       )
     : '';
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. As funções de salvar continuam
+  // conferindo antes de gravar.
+  const PREENCHA = 'Preencha os campos com borda vermelha';
+  const faltaResultado = !chip && !texto.trim();
+  const proximoNoPassado = comProximo && !!inicioDoProximo && new Date(inicioDoProximo).getTime() <= Date.now();
+  const faltaDiaDoProximo = comProximo && !prox.data;
+  const faltaHoraDoProximo = comProximo && (!horaCompleta(prox.hora) || proximoNoPassado);
+  const motivoDoFeito = faltaResultado || faltaDiaDoProximo || (comProximo && !horaCompleta(prox.hora)) ? PREENCHA
+    : proximoNoPassado ? 'O próximo passo precisa ficar para depois de agora' : undefined;
+  const mesmoHorario = nova.data === atual.data && nova.hora === atual.hora;
+  const faltaNovoDia = !nova.data;
+  const faltaNovaHora = !horaCompleta(nova.hora) || mesmoHorario;
+  const motivoDaRemarcacao = faltaNovoDia || !horaCompleta(nova.hora) ? PREENCHA
+    : mesmoHorario ? 'Escolha um horário diferente do atual' : undefined;
+  const faltaTroca = !outraColetiva;
+
   const terminar = (mensagem: string) => {
     // A baixa pode mover o negócio (a falta numa degustação volta para
     // Qualificado) e tirar a operação da degustação individual.
@@ -376,10 +393,11 @@ function Painel({
       {passo === 'feito' && (
         <div className="space-y-4">
           <div className="space-y-2">
-            <Rotulo>Resultado</Rotulo>
+            <Rotulo>Resultado *</Rotulo>
+            {/* Basta um dos dois: o chip ou o texto. Sem nenhum, os dois ficam em vermelho. */}
             <div className="flex flex-wrap gap-1.5">
               {RESULTADOS.map((r) => (
-                <Chip key={r} ativo={chip === r} onClick={() => setChip(chip === r ? '' : r)}>{r}</Chip>
+                <Chip key={r} ativo={chip === r} falta={faltaResultado} onClick={() => setChip(chip === r ? '' : r)}>{r}</Chip>
               ))}
             </div>
             <AreaTexto
@@ -388,6 +406,8 @@ function Painel({
               placeholder="Conte mais, se quiser"
               maxLength={1000}
               aria-label="Como foi"
+              aria-invalid={faltaResultado || undefined}
+              className={cn(faltaResultado && '!border-destructive')}
             />
           </div>
 
@@ -441,17 +461,18 @@ function Painel({
                       options={TIPOS_DO_PROXIMO}
                     />
                   </Campo>
-                  <Campo label="Dia">
+                  <Campo label="Dia *" falta={faltaDiaDoProximo}>
                     <CampoData
                       valor={prox.data}
                       onChange={(v) => setProx((p) => ({ ...p, data: v }))}
                       compacto={false}
                       title="Dia do próximo passo"
                       placeholder="Escolha o dia"
-                      className="w-full"
+                      // O botão do dia não é combobox: a borda do Campo não chega nele.
+                      className={cn('w-full', faltaDiaDoProximo && '!border-destructive')}
                     />
                   </Campo>
-                  <Campo label="Hora">
+                  <Campo label="Hora *" falta={faltaHoraDoProximo}>
                     <CampoHora value={prox.hora} onChange={(v) => setProx((p) => ({ ...p, hora: v }))} placeholder="Ex.: 10:00" />
                   </Campo>
                 </Grade>
@@ -484,17 +505,18 @@ function Painel({
 
       {passo === 'remarcar' && (
         <Grade>
-          <Campo label="Novo dia">
+          <Campo label="Novo dia *" falta={faltaNovoDia}>
             <CampoData
               valor={nova.data}
               onChange={(v) => setNova((n) => ({ ...n, data: v }))}
               compacto={false}
               title="Novo dia"
               placeholder="Escolha o dia"
-              className="w-full"
+              // O botão do dia não é combobox: a borda do Campo não chega nele.
+              className={cn('w-full', faltaNovoDia && '!border-destructive')}
             />
           </Campo>
-          <Campo label="Nova hora" dica="A duração continua a mesma. O horário antigo fica guardado no histórico.">
+          <Campo label="Nova hora *" falta={faltaNovaHora} dica="A duração continua a mesma. O horário antigo fica guardado no histórico.">
             <CampoHora value={nova.hora} onChange={(v) => setNova((n) => ({ ...n, hora: v }))} placeholder="Ex.: 14:00" />
           </Campo>
         </Grade>
@@ -503,16 +525,18 @@ function Painel({
       {passo === 'trocar' && (
         <div className="space-y-2">
           <Rotulo dica="O cliente sai desta degustação e entra na escolhida, com o dia, a hora e o local dela. A vaga dele aqui fica livre.">
-            Nova degustação
+            Nova degustação *
           </Rotulo>
-          <EscolhaDaColetiva
-            empresaId={c.empresa_id}
-            valor={outraColetiva?.id ?? ''}
-            onEscolher={setOutraColetiva}
-            daVez={c.degustacao_id}
-            semDaVez
-            vazio="Nenhuma outra degustação coletiva marcada"
-          />
+          <div className={cn(faltaTroca && '[&_[role=combobox].glass-input]:!border-destructive')}>
+            <EscolhaDaColetiva
+              empresaId={c.empresa_id}
+              valor={outraColetiva?.id ?? ''}
+              onEscolher={setOutraColetiva}
+              daVez={c.degustacao_id}
+              semDaVez
+              vazio="Nenhuma outra degustação coletiva marcada"
+            />
+          </div>
         </div>
       )}
 
@@ -522,7 +546,8 @@ function Painel({
             Voltar
           </Button>
           {passo === 'feito' && (
-            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarFeito} disabled={salvando}>
+            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarFeito}
+              disabled={salvando || !!motivoDoFeito} title={salvando ? undefined : motivoDoFeito}>
               {salvando ? 'Salvando…' : 'Salvar'}
             </Button>
           )}
@@ -532,12 +557,14 @@ function Painel({
             </Button>
           )}
           {passo === 'remarcar' && (
-            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarRemarcacao} disabled={salvando}>
+            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarRemarcacao}
+              disabled={salvando || !!motivoDaRemarcacao} title={salvando ? undefined : motivoDaRemarcacao}>
               {salvando ? 'Salvando…' : 'Salvar novo horário'}
             </Button>
           )}
           {passo === 'trocar' && (
-            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarTroca} disabled={salvando}>
+            <Button className="h-11 flex-1 sm:h-10 sm:flex-none" onClick={salvarTroca}
+              disabled={salvando || faltaTroca} title={!salvando && faltaTroca ? PREENCHA : undefined}>
               {salvando ? 'Salvando…' : 'Salvar a troca'}
             </Button>
           )}
@@ -631,7 +658,13 @@ function Rotulo({ children, dica }: { children: ReactNode; dica?: string }) {
   );
 }
 
-function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => void; children: ReactNode }) {
+function Chip({ ativo, onClick, children, falta = false }: {
+  ativo: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  /** Nenhum chip escolhido num grupo obrigatório: a borda fica vermelha. */
+  falta?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -640,7 +673,8 @@ function Chip({ ativo, onClick, children }: { ativo: boolean; onClick: () => voi
       className={cn(
         'inline-flex min-h-[40px] items-center gap-1 rounded-full border px-3.5 py-2 text-[13.5px] font-medium transition-colors',
         'focus:outline-none focus:ring-2 focus:ring-primary/30',
-        ativo ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-muted',
+        ativo ? 'border-primary bg-primary/10 text-primary'
+          : cn(falta ? 'border-destructive' : 'border-border', 'text-foreground hover:bg-muted'),
       )}
     >
       {ativo && <Check className="h-3.5 w-3.5 shrink-0" />}

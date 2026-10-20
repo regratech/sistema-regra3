@@ -40,6 +40,7 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import TelefoneInput from '@/components/TelefoneInput';
+import { cn } from '@/lib/utils';
 import StatusDoNumero from '@/components/conversas/StatusDoNumero';
 import { telefoneEmDigitos, telefoneValido } from '@/lib/telefone';
 import {
@@ -365,10 +366,14 @@ export default function DialogoDoNumero({
                   {CHECKLIST.map((item) => (
                     <li key={item.id}>
                       <label className="flex cursor-pointer items-start gap-2.5 text-[13px] leading-snug text-foreground">
+                        {/* Pedido da dona, 16/10/2026: obrigatório com borda
+                            vermelha desde a abertura e o botão só libera com
+                            tudo marcado. */}
                         <Checkbox
                           checked={marcados.has(item.id)}
                           onCheckedChange={(v) => alternar(item.id, v === true)}
-                          className="mt-0.5"
+                          aria-invalid={!marcados.has(item.id) || undefined}
+                          className={cn('mt-0.5', !marcados.has(item.id) && 'border-destructive')}
                         />
                         <span>{item.texto}</span>
                       </label>
@@ -402,7 +407,7 @@ export default function DialogoDoNumero({
                 <div className="divide-y divide-border/60 rounded-lg border border-border text-[13px]">
                   <div className="flex items-center justify-between gap-3 px-3 py-2.5">
                     <span className="text-muted-foreground">Número</span>
-                    <span className="font-medium text-foreground">{telefoneNaTela(numero?.telefone) || 'Não informado'}</span>
+                    <span className="font-medium tabular-nums text-foreground">{telefoneNaTela(numero?.telefone) || 'Não informado'}</span>
                   </div>
                   {numero?.nome_perfil && (
                     <div className="flex items-center justify-between gap-3 px-3 py-2.5">
@@ -484,9 +489,15 @@ export default function DialogoDoNumero({
                   </>
                 ) : (
                   <>
-                    <label className="block text-[13px] font-medium text-foreground">
+                    {/* Pedido da dona, 16/10/2026: obrigatório com borda
+                        vermelha desde a abertura e o Gerar só libera
+                        preenchido. */}
+                    <label className={cn(
+                      'block text-[13px] font-medium text-foreground',
+                      !telefoneValido(telefone) && '[&_div.glass-input]:!border-destructive',
+                    )}>
                       <span className="mb-1 flex items-center gap-1.5">
-                        Número do WhatsApp do buffet
+                        Número do WhatsApp do buffet *
                         <InfoDica compacto rotulo="Sobre o código">
                           O WhatsApp manda um código de 8 letras para digitar no celular, no lugar de ler o QR.
                         </InfoDica>
@@ -501,6 +512,7 @@ export default function DialogoDoNumero({
                       <Button
                         className="flex-1"
                         disabled={!telefoneValido(telefone) || mCodigo.isPending}
+                        title={!telefoneValido(telefone) && !mCodigo.isPending ? 'Preencha os campos com borda vermelha' : undefined}
                         onClick={() => mCodigo.mutate()}
                       >
                         {mCodigo.isPending ? 'Gerando…' : 'Gerar código'}

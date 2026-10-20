@@ -103,8 +103,6 @@ export default function ClienteForm({
   const [f, setF] = useState<FormState>(vazio());
   const [tagsTexto, setTagsTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
-  // Tentou salvar sem o obrigatório: o nome e o WhatsApp ganham a borda vermelha.
-  const [tentou, setTentou] = useState(false);
   // O dono do número que o banco apontou no salvar (a consulta de baixo pode
   // não ter chegado a tempo, ou alguém cadastrou o mesmo número agora).
   const [donoNoSalvar, setDonoNoSalvar] = useState<ClienteDoTelefone | null>(null);
@@ -115,15 +113,21 @@ export default function ClienteForm({
     setAba('essencial');
     setF(cliente ? { ...cliente } : { ...vazio(), nome: nomeInicial ?? '' });
     setTagsTexto((cliente?.tags ?? []).join(', '));
-    setTentou(false);
     setDonoNoSalvar(null);
   }, [aberto, cliente, nomeInicial]);
 
   // Quem já tem o WhatsApp digitado, assim que o número fica completo.
   const donoConsultado = useDonoDoTelefone(empresaDoRegistro, f.telefone, cliente?.id, aberto);
   const donoDoTelefone = donoConsultado ?? donoNoSalvar;
-  const faltaNome = tentou && !f.nome?.trim();
-  const faltaTelefone = tentou && !telefoneValido(f.telefone);
+  // Pedido da dona, 16/10/2026: o obrigatório fica com a borda vermelha desde
+  // a abertura (antes só depois de tentar salvar) e o Salvar só libera com
+  // tudo preenchido. O opcional preenchido errado também fica vermelho e
+  // segura o Salvar: o salvar recusaria do mesmo jeito.
+  const faltaNome = !f.nome?.trim();
+  const faltaTelefone = !telefoneValido(f.telefone);
+  const faltaTelefoneAlt = !telefoneValidoOuVazio(f.telefone_alt);
+  const faltaDocumento = !documentoValidoOuVazio(f.documento);
+  const faltaAlgo = faltaNome || faltaTelefone || faltaTelefoneAlt || faltaDocumento;
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
@@ -149,7 +153,6 @@ export default function ClienteForm({
 
   async function salvar() {
     if (!empresaDoRegistro) return;
-    setTentou(true);
     if (!f.nome?.trim()) {
       setAba('essencial');
       toast.error('Informe o nome do cliente.');
@@ -277,7 +280,7 @@ export default function ClienteForm({
         <Abas
           abas={ABAS.map((a) => ({
             ...a,
-            alerta: a.value === 'essencial' && (faltaNome || faltaTelefone || !!donoDoTelefone),
+            alerta: a.value === 'essencial' && (faltaAlgo || !!donoDoTelefone),
           }))}
           ativa={aba}
           onChange={setAba}
@@ -322,6 +325,7 @@ export default function ClienteForm({
                   <Campo
                     label="CNPJ"
                     className="col-span-2"
+                    falta={faltaDocumento}
                     dica="Complete os 14 dígitos e a razão social, o e-mail e o endereço vêm da Receita automaticamente."
                   >
                     <DocumentoInput
@@ -373,7 +377,7 @@ export default function ClienteForm({
                     gravado não se perde, apenas não se edita por aqui. */}
                 {!pj && (
                   <>
-                    <Campo label="CPF" dica="Necessário para contrato e nota fiscal">
+                    <Campo label="CPF" dica="Necessário para contrato e nota fiscal" falta={faltaDocumento}>
                       <DocumentoInput
                         value={f.documento ?? ''}
                         onChange={(v) => set('documento', v)}
@@ -408,7 +412,7 @@ export default function ClienteForm({
                     onUsar={onUsarExistente ? () => { onUsarExistente(donoDoTelefone); onFechar(); } : undefined}
                   />
                 )}
-                <Campo label="Telefone alternativo" className="col-span-2">
+                <Campo label="Telefone alternativo" className="col-span-2" falta={faltaTelefoneAlt}>
                   <TelefoneInput
                     rotulo="Telefone alternativo"
                     value={f.telefone_alt ?? ''}
@@ -628,7 +632,16 @@ export default function ClienteForm({
 
         <DialogFooter>
           <Button variant="ghost" onClick={onFechar}>Cancelar</Button>
-          <Button onClick={salvar} disabled={salvando}>
+          {/* O WhatsApp de outro cliente também segura: o aviso logo abaixo
+              do campo diz de quem é e oferece o caminho. */}
+          <Button
+            onClick={salvar}
+            disabled={salvando || faltaAlgo || !!donoDoTelefone}
+            title={salvando ? undefined
+              : faltaAlgo ? 'Preencha os campos com borda vermelha'
+              : donoDoTelefone ? 'Este WhatsApp já é de outro cliente'
+              : undefined}
+          >
             {salvando ? 'Salvando…' : 'Salvar'}
           </Button>
         </DialogFooter>

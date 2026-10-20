@@ -31,7 +31,8 @@ vi.mock('@/integrations/supabase/client', () => ({
 }));
 
 const store = vi.hoisted(() => ({
-  salvarPessoaEquipe: vi.fn(async (_p: Record<string, unknown>) => undefined),
+  salvarPessoaEquipe: vi.fn(async (p: Record<string, unknown>) => ({ id: 'novo', ...p })),
+  listarEquipe: vi.fn(async (_e?: string | null): Promise<unknown[]> => []),
 }));
 vi.mock('@/lib/crm-store', () => store);
 vi.mock('@/hooks/use-crm', () => ({ useCrm: () => ({ empresaId: 'emp-1' }) }));
@@ -120,22 +121,29 @@ describe('filtrarEquipe: a lista da aba', () => {
 describe('EquipeForm: o cadastro', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  const abrir = async (item: PessoaEquipe | null = null) => {
+  const abrir = async (item: PessoaEquipe | null = null, funcaoInicial?: string) => {
     const { default: EquipeForm } = await import('@/components/crm/EquipeForm');
     render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <EquipeForm aberto pessoa={item} onFechar={vi.fn()} />
+        <EquipeForm aberto pessoa={item} onFechar={vi.fn()} funcaoInicial={funcaoInicial} />
       </QueryClientProvider>,
     );
   };
   const salvar = () => fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
-  it('sem nome não grava', async () => {
+  // Desde 16/10/2026 o Salvar fica travado enquanto falta o obrigatório, e o
+  // nome já abre com a borda vermelha (antes o aviso só vinha no clique).
+  it('sem nome não grava: o nome abre marcado e o Salvar travado', { timeout: 30_000 }, async () => {
     await abrir();
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    expect(screen.getByText('Nome *').closest('label')).toHaveAttribute('data-falta');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toContain('Informe o nome');
     expect(store.salvarPessoaEquipe).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText(/Nome \*/), { target: { value: 'Ana' } });
+    expect(botao).toBeEnabled();
+    expect(screen.getByText('Nome *').closest('label')).not.toHaveAttribute('data-falta');
   });
 
   it('grava nome, sobrenome, funções, diária e ativo', async () => {
@@ -148,20 +156,46 @@ describe('EquipeForm: o cadastro', () => {
     });
   });
 
+  it('pelo orçamento traz quem já é da equipe e só acrescenta a função nova', { timeout: 30_000 }, async () => {
+    store.listarEquipe.mockResolvedValueOnce(equipe);
+    await abrir(null, 'Coordenador');
+    await waitFor(() => expect(screen.getAllByRole('combobox').some((b) => /Já é da equipe/.test(b.textContent ?? ''))).toBe(true), { timeout: 8000 });
+    fireEvent.click(screen.getAllByRole('combobox').find((b) => /Já é da equipe/.test(b.textContent ?? ''))!);
+    // Quem já faz a função (ativo) não aparece: já está na lista do orçamento.
+    fireEvent.click(await screen.findByRole('option', { name: /Marcos Andrade/ }, { timeout: 8000 }));
+    expect(await screen.findByText(/Coordenador para Marcos Andrade/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nome \*/)).toHaveValue('Marcos');
+    salvar();
+    await waitFor(() => expect(store.salvarPessoaEquipe).toHaveBeenCalled());
+    expect(store.salvarPessoaEquipe.mock.calls[0][0]).toMatchObject({
+      id: '1', nome: 'Marcos', funcoes: ['Bartender', 'Garçom', 'Coordenador'],
+    });
+  });
+
   it('telefone incompleto não passa (mesma regra do resto do sistema)', async () => {
     await abrir(pessoa({ id: '9', nome: 'Teste', telefone: '+5519999' }));
+    // Pela metade, o telefone fica vermelho e segura o Salvar (16/10/2026).
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(screen.getByText('Telefone').closest('label')).toHaveAttribute('data-falta');
     salvar();
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toContain('telefone');
     expect(store.salvarPessoaEquipe).not.toHaveBeenCalled();
   });
 
-  it('o campo de funções aceita marcar mais de uma', async () => {
+  it('a planilha de funções aceita mais de uma, e a primeira é a principal', { timeout: 30_000 }, async () => {
     await abrir();
-    fireEvent.change(screen.getByPlaceholderText('Ex.: Garçom'), { target: { value: 'Bartender' } });
-    fireEvent.click(screen.getByRole('button', { name: /Adicionar/ }));
-    fireEvent.change(screen.getByPlaceholderText('Ex.: Garçom'), { target: { value: 'Garçom' } });
-    fireEvent.click(screen.getByRole('button', { name: /Adicionar/ }));
+    // "O que faz e quanto cobra" virou uma planilha (15/10/2026): a função
+    // entra pela lista no fim dela, e cada linha tem a diária própria.
+    const escolher = async (nome: string) => {
+      fireEvent.click(screen.getAllByRole('combobox').find((b) => /Adicionar/.test(b.textContent ?? ''))!);
+      fireEvent.click(await screen.findByRole('option', { name: nome }, { timeout: 8000 }));
+      await waitFor(() => expect(screen.queryByRole('option')).not.toBeInTheDocument(), { timeout: 8000 });
+      // Folga para o foco voltar ao campo: com a suíte inteira rodando, 30 ms não bastavam.
+      await new Promise((r) => setTimeout(r, 120));
+    };
+    await escolher('Bartender');
+    await escolher('Garçom');
+    expect(screen.getByText('principal')).toBeInTheDocument();
+    expect(screen.getByTitle('Diária como Garçom')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Nome \*/), { target: { value: 'Novo' } });
     salvar();
     await waitFor(() => expect(store.salvarPessoaEquipe).toHaveBeenCalled());

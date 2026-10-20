@@ -382,7 +382,7 @@ describe('DegustacaoPainel', () => {
     abrirPainel();
     fireEvent.click(screen.getByRole('button', { name: /Remarcar/ }));
     const janela = screen.getByRole('dialog', { name: /Remarcar a degustação/ });
-    expect(within(janela).getByLabelText('Início')).toHaveValue('14:00');
+    expect(within(janela).getByLabelText(/^Início \*/)).toHaveValue('14:00');
   });
 });
 
@@ -446,8 +446,12 @@ describe('NovaDegustacaoDialog', () => {
   it('presencial fora pede o endereço e grava o local', async () => {
     abrirNova();
     await escolher('Presencial no buffet', 'Presencial fora');
-    fireEvent.click(screen.getByRole('button', { name: 'Criar degustação' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Informe o endereço da degustação'));
+    // Sem o endereço o campo fica em vermelho e o Criar travado.
+    const criar = screen.getByRole('button', { name: 'Criar degustação' });
+    expect(criar).toBeDisabled();
+    expect(criar).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    expect(screen.getByPlaceholderText('Endereço').closest('label')).toHaveAttribute('data-falta', 'true');
+    fireEvent.click(criar);
     expect(store.criarDegustacao).not.toHaveBeenCalled();
 
     fireEvent.change(screen.getByPlaceholderText('Endereço'), { target: { value: ' Salão Jardim ' } });
@@ -459,8 +463,9 @@ describe('NovaDegustacaoDialog', () => {
   it('vagas fora de 1 a 200 não grava', async () => {
     abrirNova();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '0' } });
+    expect(screen.getByRole('spinbutton').closest('label')).toHaveAttribute('data-falta', 'true');
+    expect(screen.getByRole('button', { name: 'Criar degustação' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Criar degustação' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('As vagas precisam ser um número de 1 a 200'));
     expect(store.criarDegustacao).not.toHaveBeenCalled();
   });
 
@@ -479,8 +484,8 @@ describe('NovaDegustacaoDialog', () => {
   it('a remarcação chama mudarDegustacao no buffet da degustação e devolve como ficou', async () => {
     const { onSalva } = abrirRemarcar();
     expect(screen.getByRole('heading', { name: /Remarcar a degustação/ })).toBeInTheDocument();
-    expect(screen.getByLabelText('Início')).toHaveValue('14:00');
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '1500' } });
+    expect(screen.getByLabelText(/^Início \*/)).toHaveValue('14:00');
+    fireEvent.change(screen.getByLabelText(/^Início \*/), { target: { value: '1500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(store.mudarDegustacao).toHaveBeenCalled());
@@ -508,7 +513,7 @@ describe('NovaDegustacaoDialog', () => {
   it('o erro do banco ao remarcar vai para o aviso como veio', async () => {
     store.mudarDegustacao.mockRejectedValueOnce({ message: 'Esse horário já está ocupado: reunião em 03/10 às 15:00' });
     const { onSalva } = abrirRemarcar();
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '1500' } });
+    fireEvent.change(screen.getByLabelText(/^Início \*/), { target: { value: '1500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Esse horário já está ocupado: reunião em 03/10 às 15:00'));
     expect(onSalva).not.toHaveBeenCalled();
@@ -518,8 +523,9 @@ describe('NovaDegustacaoDialog', () => {
   it('não deixa baixar as vagas para menos do que os clientes que já estão dentro', async () => {
     abrirRemarcar();
     fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '2' } });
+    expect(screen.getByRole('spinbutton').closest('label')).toHaveAttribute('data-falta', 'true');
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('A degustação já tem mais clientes do que 2 vagas'));
     expect(store.mudarDegustacao).not.toHaveBeenCalled();
   });
 
@@ -529,9 +535,9 @@ describe('NovaDegustacaoDialog', () => {
     const vagas = screen.getByRole('spinbutton');
     expect(vagas).toBeDisabled();
     expect(vagas).toHaveValue(1);
-    expect(screen.getByRole('button', { name: 'Sobre: Vagas' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sobre: Vagas *' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText(/^Início \*/), { target: { value: '1000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(store.salvarCompromisso).toHaveBeenCalled());
     expect(store.salvarCompromisso.mock.calls[0][0]).toEqual({

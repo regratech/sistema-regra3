@@ -5,15 +5,31 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import {
   Command, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem,
 } from '@/components/ui/command';
-import { Building2, ChevronDown, Layers, Check } from 'lucide-react';
+import { Building2, ChevronDown, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { MEU, TODOS, useEscopo } from '@/contexts/CrmEscopoContext';
+import { MEU, useEscopo } from '@/contexts/CrmEscopoContext';
 import { useCrm } from '@/hooks/use-crm-empresa';
 import type { Buffet } from '@/lib/crm';
 import { filtroCmdk } from '@/lib/texto';
+import { listarPessoasDoBuffet } from '@/lib/crm-store';
+import { BotaoDaEquipe, MembrosDoBuffet } from '@/components/MembrosNoSeletor';
 
-export default function BuffetPicker() {
+/**
+ * `compacto` (pedido do dono, 14/10/2026): sem a caixa, para morar no
+ * cabeçalho do app, mas com a foto E o nome do buffet: só a foto não deixava
+ * saber em qual cliente se está.
+ */
+export default function BuffetPicker({
+  compacto = false, onMembro, membroFiltrado = null,
+}: {
+  compacto?: boolean;
+  /** A tela filtra por pessoa: cada buffet abre a equipe dele (ver MembrosNoSeletor). */
+  onMembro?: (empresaId: string, usuarioId: string) => void;
+  membroFiltrado?: string | null;
+}) {
   const [open, setOpen] = useState(false);
+  /** O buffet com a equipe aberta na lista (um por vez). */
+  const [aberto, setAberto] = useState<string | null>(null);
   const { valor, setValor, buffets, isAdmin, nomeEscopo } = useEscopo();
   const { empresaId } = useCrm();
 
@@ -34,20 +50,43 @@ export default function BuffetPicker() {
 
   /** Buffet em foco: o escolhido na lista, ou o próprio quando é "Meu buffet". */
   const buffetEscolhido =
-    valor === TODOS
-      ? null
-      : buffets.find((b) => b.empresa_id === (valor === MEU ? empresaId : valor)) ?? null;
+    buffets.find((b) => b.empresa_id === (valor === MEU ? empresaId : valor)) ?? null;
 
-  const item = (chave: string, conteudo: React.ReactNode, busca: string) => (
-    <CommandItem
-      key={chave}
-      value={busca}
-      onSelect={() => { setValor(chave); setOpen(false); }}
-      className="cursor-pointer gap-2"
-    >
-      {conteudo}
-      <Check className={cn('ml-auto h-4 w-4', valor === chave ? 'opacity-100 text-primary' : 'opacity-0')} />
-    </CommandItem>
+  /**
+   * Uma linha de buffet. Com `empresa` (a tela filtra por pessoa), ganha a
+   * setinha que abre a equipe; escolher alguém troca o buffet e filtra a tela.
+   */
+  const item = (chave: string, conteudo: React.ReactNode, busca: string, empresa?: { id: string; nome: string }) => (
+    <div key={chave}>
+      <CommandItem
+        value={busca}
+        onSelect={() => { setValor(chave); setOpen(false); }}
+        className="cursor-pointer gap-2"
+      >
+        {conteudo}
+        <Check className={cn('ml-auto h-4 w-4', valor === chave ? 'opacity-100 text-primary' : 'opacity-0')} />
+        {onMembro && empresa && (
+          <BotaoDaEquipe
+            aberto={aberto === chave}
+            nome={empresa.nome}
+            onAlternar={() => setAberto((a) => (a === chave ? null : chave))}
+          />
+        )}
+      </CommandItem>
+      {onMembro && empresa && aberto === chave && (
+        <MembrosDoBuffet
+          chave={['crm', 'equipe-do-seletor', empresa.id]}
+          // O dono do buffet sempre no topo (pedido do dono, 14/10/2026); os
+          // outros seguem pelo nome, como o banco devolve.
+          carregar={async () => (await listarPessoasDoBuffet(empresa.id))
+            .filter((p) => p.ativo)
+            .sort((a, b) => Number(b.perfil === 'dono') - Number(a.perfil === 'dono'))
+            .map((p) => ({ id: p.id, nome: p.nome }))}
+          escolhido={valor === chave ? membroFiltrado : null}
+          onEscolher={(m) => { setValor(chave); onMembro(empresa.id, m.id); setOpen(false); }}
+        />
+      )}
+    </div>
   );
 
   return (
@@ -61,15 +100,18 @@ export default function BuffetPicker() {
         */}
         <button
           title={`Buffet: ${rotulo}`}
-          className="glass-input inline-flex h-10 min-w-0 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-foreground sm:gap-2 sm:px-3"
+          aria-label={`Buffet: ${rotulo}. Trocar de buffet`}
+          className={compacto
+            // Sem caixa, como os outros botões da faixa de cima: a foto e o
+            // nome do buffet, para saber sempre de quem é o CRM aberto.
+            ? 'inline-flex h-8 min-w-0 max-w-[220px] shrink items-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30'
+            : 'glass-input inline-flex h-10 min-w-0 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-medium text-foreground sm:gap-2 sm:px-3'}
         >
           {/* Com um buffet escolhido, quem identifica é a FOTO dele — no
               celular o ícone genérico era igual para todos e não dizia nada. */}
-          {valor === TODOS
-            ? <Layers className="h-4 w-4 shrink-0 text-primary" />
-            : buffetEscolhido
-              ? avatar(buffetEscolhido, 'h-5 w-5')
-              : <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />}
+          {buffetEscolhido
+            ? avatar(buffetEscolhido, 'h-5 w-5')
+            : <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />}
           <span className="hidden min-w-0 truncate text-left sm:inline sm:max-w-[160px]">{rotulo}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
@@ -80,15 +122,9 @@ export default function BuffetPicker() {
           <CommandInput placeholder="Buscar buffet..." />
           <CommandList>
             <CommandEmpty>Nenhum buffet encontrado.</CommandEmpty>
+            {/* Sem "Todos os buffets" (pedido do dono, 14/10/2026): o admin
+                vê sempre um buffet por vez, e o seletor diz qual. */}
             <CommandGroup>
-              {item(TODOS,
-                <>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10">
-                    <Layers className="h-4 w-4 text-primary" />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate">Todos os buffets</span>
-                </>,
-                'todos os buffets')}
               {item(MEU,
                 <>
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
@@ -96,7 +132,8 @@ export default function BuffetPicker() {
                   </span>
                   <span className="min-w-0 flex-1 truncate">Meu buffet</span>
                 </>,
-                'meu buffet')}
+                'meu buffet',
+                empresaId ? { id: empresaId, nome: 'Meu buffet' } : undefined)}
             </CommandGroup>
 
             {outros.length > 0 && (
@@ -107,7 +144,8 @@ export default function BuffetPicker() {
                       {avatar(b, 'h-7 w-7')}
                       <span className="min-w-0 flex-1 truncate">{b.nome}</span>
                     </>,
-                    `${b.nome} ${b.email ?? ''}`)
+                    `${b.nome} ${b.email ?? ''}`,
+                    { id: b.empresa_id, nome: b.nome })
                 )}
               </CommandGroup>
             )}

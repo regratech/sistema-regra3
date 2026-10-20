@@ -32,16 +32,16 @@ type CampoOrdem = 'buffet' | 'nome' | 'funcoes' | 'contato' | 'diaria';
 // A ordem mora no banco (crm.equipe): a do usuário, senão a que o admin
 // escolheu para todos, senão esta, que era a da tela antes.
 const ORDEM_DO_SISTEMA: Ordem<CampoOrdem> = { campo: 'nome', asc: true };
-const COLUNAS: readonly CampoOrdem[] = ['buffet', 'nome', 'funcoes', 'contato', 'diaria'];
+const COLUNAS: readonly CampoOrdem[] = ['buffet', 'nome', 'funcoes', 'diaria', 'contato'];
 // Quem não vê a coluna "Buffet" não pode ficar preso à ordem do admin por ela.
 const COLUNAS_SEM_BUFFET = COLUNAS.filter((c) => c !== 'buffet');
 /** O "Ordenar" do celular oferece as mesmas colunas do cabeçalho. */
 const COLUNAS_DO_MENU: { id: CampoOrdem; label: string }[] = [
   { id: 'buffet', label: 'Buffet' },
   { id: 'nome', label: 'Nome' },
-  { id: 'funcoes', label: 'O que faz' },
+  { id: 'funcoes', label: 'Função' },
+  { id: 'diaria', label: 'Valor' },
   { id: 'contato', label: 'Contato' },
-  { id: 'diaria', label: 'Diária' },
 ];
 
 // O que o PRÓXIMO clique faz, para o tooltip da coluna.
@@ -57,6 +57,21 @@ const SITUACOES = [
   { value: 'ativo',   label: 'Ativos' },
   { value: 'inativo', label: 'Inativos' },
 ];
+
+/** A diária da pessoa numa função: a própria da função, senão a padrão. */
+const diariaDaFuncaoDaPessoa = (p: PessoaEquipe, f: string): number | null =>
+  p.diaria_por_funcao?.[f] ?? p.diaria ?? null;
+
+const diariasDaPessoa = (p: PessoaEquipe): number[] => {
+  const vs = (p.funcoes ?? []).map((f) => diariaDaFuncaoDaPessoa(p, f)).filter((v): v is number => v != null && v > 0);
+  return vs.length ? vs : (p.diaria != null && p.diaria > 0 ? [p.diaria] : []);
+};
+
+const maiorDiaria = (p: PessoaEquipe): number | null => {
+  const vs = diariasDaPessoa(p);
+  return vs.length ? Math.max(...vs) : null;
+};
+
 
 export default function EquipePage() {
   const qc = useQueryClient();
@@ -85,7 +100,8 @@ export default function EquipePage() {
       nome:    (p) => nomeInteiro(p),
       funcoes: (p) => (p.funcoes ?? []).join(", "),
       contato: (p) => p.telefone,
-      diaria:  (p) => p.diaria,
+      // Ordena pela maior diária da pessoa (a de quem cobra diferente por função).
+      diaria:  (p) => maiorDiaria(p),
     };
     return [...base].sort(compararPor(valor[ordem.campo], ordem.asc));
   }, [todos, busca, funcoes, situacao, ordem.campo, ordem.asc, nomeDoBuffet]);
@@ -105,19 +121,19 @@ export default function EquipePage() {
       .map((f) => ({ value: f, label: f }));
   }, [todos, funcoes]);
 
-  // Busca, filtros e ação moram no cabeçalho fixo do módulo.
+  // Busca, filtros e ação moram no cabeçalho fixo do módulo. A busca fica
+  // na MESMA linha dos filtros (pedido da dona, 15/10/2026): ela ocupa o que
+  // sobra e os filtros ficam à direita dela.
   useSetCrmFiltros({
     compacto: true,
-    busca: (
-      <CampoBusca
-        value={busca}
-        onChange={setBusca}
-        placeholder="Buscar por nome, função, telefone ou e-mail"
-        className="w-full"
-      />
-    ),
     filtros: (
       <div className="flex items-center gap-2">
+        <CampoBusca
+          value={busca}
+          onChange={setBusca}
+          placeholder="Buscar por nome, função, telefone ou e-mail"
+          className="min-w-0 flex-1"
+        />
         <FiltroDropdown
           multi
           compacto
@@ -141,9 +157,9 @@ export default function EquipePage() {
           // não filtrar. O filtro de função ao lado NÃO pode ter isto: quem
           // está sem função nenhuma não casa com opção alguma.
           tudoEhTodos
-          rotuloTodos="Ativos e inativos"
-          rotuloTodosCurto="Situação"
-          title="Filtrar por situação"
+          rotuloTodos="Status"
+          rotuloTodosCurto="Status"
+          title="Filtrar por status (ativos ou inativos)"
           className="w-auto shrink-0 sm:w-[170px]"
         />
       </div>
@@ -192,15 +208,17 @@ export default function EquipePage() {
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border">
           {/* No celular ficam Nome e Contato; o resto sai da tabela. */}
-          <table className="w-full text-[13.5px] sm:min-w-[720px]">
-            <thead className="bg-muted/40 text-left text-[12px] uppercase tracking-wide text-muted-foreground">
+          {/* Compacta (pedido da dona, 15/10/2026): letra de 13px, cabeçalho e
+              linhas baixos. Função e valor em colunas próprias, linha a linha. */}
+          <table className="w-full text-[13px] sm:min-w-[680px] [&_th]:px-3 [&_th]:py-1.5">
+            <thead className="bg-muted/40 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
               <tr>
                 {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" cls="hidden sm:table-cell" {...ordProps} />}
                 <ThOrd campo="nome"    label="Nome" {...ordProps} />
-                <ThOrd campo="funcoes" label="O que faz" cls="hidden sm:table-cell" {...ordProps} />
-                <ThOrd campo="contato" label="Contato" {...ordProps} />
-                <ThOrd campo="diaria"  label="Diária" cls="hidden sm:table-cell" {...ordProps} />
-                <th className={cn('px-1 py-2.5 sm:px-4', !colunaDaPonta && 'sm:hidden')}>
+                <ThOrd campo="funcoes" label="Função" cls="hidden sm:table-cell" {...ordProps} />
+                <ThOrd campo="diaria"  label="Valor" cls="hidden sm:table-cell" {...ordProps} />
+                <ThOrd campo="contato" label="Contato" cls="text-center" {...ordProps} />
+                <th className={cn('px-1 sm:px-2', !colunaDaPonta && 'sm:hidden')}>
                   <div className="flex items-center justify-end gap-0.5">
                     <BotaoOrdemPadrao visivel={personalizada} onClick={voltarAoPadrao} className="-my-1.5" />
                     <div className="-my-1.5 sm:hidden">
@@ -218,14 +236,16 @@ export default function EquipePage() {
               {lista.map((p) => {
                 const wa = linkWhatsapp(p.telefone);
                 return (
-                  <tr key={p.id} className={p.ativo ? undefined : 'opacity-50'}>
+                  // Linhas em cores alternadas (pedido da dona, 15/10/2026): ajuda a
+                  // seguir a pessoa de uma coluna para a outra.
+                  <tr key={p.id} className={cn('even:bg-muted/40', !p.ativo && 'opacity-50')}>
                     {mostrarBuffet && (
-                      <td className="hidden whitespace-nowrap px-4 py-2.5 text-[12.5px] text-muted-foreground sm:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-1.5 align-middle text-[12px] text-muted-foreground sm:table-cell">
                         {nomeDoBuffet(p.empresa_id)}
                       </td>
                     )}
-                    <td className="px-2 py-2.5 sm:px-4">
-                      <span className="block max-w-[130px] truncate font-medium text-foreground sm:max-w-[240px]">
+                    <td className="px-2 py-1.5 align-middle sm:px-3">
+                      <span className="block max-w-[130px] truncate font-medium leading-5 text-foreground sm:max-w-[220px]">
                         {nomeInteiro(p)}
                       </span>
                       {/* No celular as funções e o aviso de inativo entram aqui
@@ -239,18 +259,25 @@ export default function EquipePage() {
                         )}
                       </div>
                     </td>
-                    <td className="hidden px-4 py-2.5 sm:table-cell">
-                      <div className="flex flex-wrap gap-1">
-                        {(p.funcoes ?? []).map((f) => (
-                          <span key={f} className="inline-flex items-center rounded-full bg-primary/10 px-2 py-0.5 text-[11.5px] font-medium text-primary">
-                            {f}
-                          </span>
-                        ))}
-                      </div>
+                    <td className="hidden px-3 py-1.5 align-middle sm:table-cell">
+                      {(p.funcoes ?? []).map((f) => (
+                        <span key={f} className="block truncate leading-5 text-foreground">{f}</span>
+                      ))}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2.5 sm:px-4">
+                    <td className="hidden whitespace-nowrap px-3 py-1.5 align-middle tabular-nums text-muted-foreground sm:table-cell">
+                      {/* Na mesma linha da função ao lado; sem função, a diária padrão. */}
+                      {(p.funcoes ?? []).length > 0
+                        ? (p.funcoes ?? []).map((f) => {
+                          const v = diariaDaFuncaoDaPessoa(p, f);
+                          return <span key={f} className="block leading-5">{v != null ? formatBRL(v) : ''}</span>;
+                        })
+                        : <span className="block leading-5">{p.diaria != null ? formatBRL(p.diaria) : ''}</span>}
+                    </td>
+                    {/* Telefone no centro da coluna e com algarismos de largura igual:
+                        números de tamanhos diferentes ficam alinhados (15/10/2026). */}
+                    <td className="whitespace-nowrap px-2 py-1.5 text-center align-middle leading-5 tabular-nums sm:px-3">
                       {p.telefone ? (
-                        <span className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                           <span className="block max-w-[110px] truncate sm:max-w-none">{mascaraTelefone(p.telefone)}</span>
                           {wa && (
                             <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"
@@ -261,17 +288,14 @@ export default function EquipePage() {
                         </span>
                       ) : <span className="text-muted-foreground">Sem telefone</span>}
                     </td>
-                    <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground sm:table-cell">
-                      {p.diaria != null ? formatBRL(p.diaria) : ''}
-                    </td>
-                    <td className={cn('px-1 py-2.5 sm:px-4', !colunaDaPonta && 'sm:hidden')}>
+                    <td className={cn('px-1 py-1 align-middle sm:px-2', !colunaDaPonta && 'sm:hidden')}>
                       {podeEditar && (
                         <div className="flex justify-end gap-0.5 sm:gap-1">
-                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                          <Button variant="ghost" size="icon" className="h-7 w-7"
                             title="Editar" onClick={() => setForm({ aberto: true, item: p })}>
                             <Pencil className="h-4 w-4" />
                           </Button>
-                          <Button variant="ghost" size="icon" className="h-8 w-8 sm:h-10 sm:w-10"
+                          <Button variant="ghost" size="icon" className="h-7 w-7"
                             title="Excluir" onClick={() => setExcluir(p)}>
                             <Trash2 className="h-4 w-4 text-destructive" />
                           </Button>

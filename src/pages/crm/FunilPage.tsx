@@ -32,6 +32,7 @@ import { useArrastarToque } from '@/hooks/use-arrastar-toque';
 import CampoBusca from '@/components/CampoBusca';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
+import { textoDoCodigo } from '@/lib/codigos';
 
 // Depois destes dias sem andar, o cartão acende: em buffet a maior parte das
 // vendas perdidas morre de esquecimento, não de preço.
@@ -144,7 +145,7 @@ export default function FunilPage() {
         if (!d || d < periodo.de || d > (periodo.ate || periodo.de)) return false;
       }
       if (!t) return true;
-      return [l.cliente?.nome, l.titulo, l.local_evento, l.tipo_evento?.nome]
+      return [l.cliente?.nome, l.titulo, l.local_evento, l.tipo_evento?.nome, textoDoCodigo(l.codigo)]
         .some((campo) => campo && semAcento(campo).includes(alvo));
     });
   }, [leads, busca, periodo]);
@@ -438,7 +439,7 @@ export default function FunilPage() {
           icone={KanbanSquare}
           titulo={busca.trim() ? 'Nenhum negócio encontrado' : 'Funil vazio'}
           descricao={busca.trim()
-            ? `Nada casa com “${busca.trim()}”. A busca olha cliente, título, local e tipo de evento.`
+            ? `Nada casa com “${busca.trim()}”. A busca olha cliente, título, código, local e tipo de evento.`
             : 'Cada pedido de orçamento vira um cartão aqui. É assim que nenhum lead fica perdido no WhatsApp pessoal do vendedor.'}
           acao={
             busca.trim() ? (
@@ -633,7 +634,13 @@ export default function FunilPage() {
       <Dialog open={!!perda} onOpenChange={(v) => !v && setPerda(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Por que este negócio foi perdido?</DialogTitle></DialogHeader>
-          <Campo label="Motivo *" dica="Se 'preço' domina em festa infantil mas não em casamento, o problema é posicionamento, não precificação.">
+          {/* Pedido da dona, 16/10/2026: o obrigatório já abre com a borda
+              vermelha, e o botão só libera com o motivo escolhido. */}
+          <Campo
+            label="Motivo *"
+            falta={!perda?.motivo}
+            dica="Se 'preço' domina em festa infantil mas não em casamento, o problema é posicionamento, não precificação."
+          >
             <Selecao
               value={perda?.motivo ?? ''}
               onChange={(v) => setPerda((p) => (p ? { ...p, motivo: v } : p))}
@@ -645,6 +652,7 @@ export default function FunilPage() {
             <Button variant="ghost" onClick={() => setPerda(null)}>Cancelar</Button>
             <Button
               disabled={!perda?.motivo}
+              title={!perda?.motivo ? 'Preencha os campos com borda vermelha' : undefined}
               onClick={async () => {
                 if (!perda?.motivo) return;
                 await mover(perda.leadId, 'perdido', perda.motivo);
@@ -720,6 +728,7 @@ function Cartao({
       </p>
       {/* A linha do cliente ocupa o lugar dela mesmo vazia. */}
       <p className="h-[13px] truncate text-[10px] leading-[13px] text-muted-foreground sm:h-[16px] sm:text-[11.5px] sm:leading-[16px]">
+        {lead.codigo ? <span className="mr-1 tabular-nums">#{lead.codigo}</span> : null}
         {lead.titulo && lead.cliente?.nome ? lead.cliente.nome : ' '}
       </p>
 

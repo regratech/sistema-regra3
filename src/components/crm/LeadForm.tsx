@@ -56,6 +56,7 @@ import {
 } from '@/lib/hora';
 import CampoDinheiro from '@/components/CampoDinheiro';
 import { cn } from '@/lib/utils';
+import CodigoBadge from '@/components/CodigoBadge';
 
 type Aba = AbaLead;
 
@@ -185,7 +186,7 @@ const daFicha = (f: LeadFicha | null | undefined): FichaState => {
 };
 
 export default function LeadForm({
-  aberto, onFechar, lead, abaInicial, etapaDestino, voltaDaPerda,
+  aberto, onFechar, lead, abaInicial, etapaDestino, voltaDaPerda, clienteInicial, onSalvo,
 }: {
   aberto: boolean;
   onFechar: () => void;
@@ -201,6 +202,10 @@ export default function LeadForm({
   etapaDestino?: EtapaFunil;
   /** Negócio perdido: a etapa em que ele estava, que é para onde ele reabre. */
   voltaDaPerda?: EtapaFunil;
+  /** Negócio NOVO já com este cliente (a Precificação abre assim). */
+  clienteInicial?: string | null;
+  /** Avisa quem abriu que o negócio foi gravado (a Precificação escolhe o novo). */
+  onSalvo?: (lead: { id: string; cliente_id: string }) => void;
 }) {
   const qc = useQueryClient();
   const { empresaId } = useCrm();
@@ -255,8 +260,7 @@ export default function LeadForm({
   const [novoCliente, setNovoCliente] = useState(false);
   const [nc, setNc] = useState({ nome: '', telefone: '', email: '', origem: '' });
   // Cliente novo: nome e WhatsApp são obrigatórios, e o WhatsApp é único no
-  // buffet. `tentouCliente` marca os dois depois do primeiro Salvar barrado.
-  const [tentouCliente, setTentouCliente] = useState(false);
+  // buffet. Os dois ficam marcados desde a abertura (ver `faltaNome`).
   /** Quem o salvar descobriu que já tem o WhatsApp digitado (a consulta pode não ter chegado). */
   const [donoNoSalvar, setDonoNoSalvar] = useState<ClienteDoTelefone | null>(null);
   // Contato do solicitante: mora na ficha do CLIENTE, mas se preenche aqui —
@@ -271,7 +275,6 @@ export default function LeadForm({
     setAba(abaInicial ?? 'negocio');
     setNovoCliente(false);
     setNc({ nome: '', telefone: '', email: '', origem: '' });
-    setTentouCliente(false);
     setDonoNoSalvar(null);
     // A ficha do negócio anterior (ou a que este diálogo já mostrou) não pode
     // sobrar: sem isto, abrir outro negócio traria os campos do primeiro.
@@ -300,7 +303,8 @@ export default function LeadForm({
       observacoes: lead.observacoes ?? '',
       motivo_perda: lead.motivo_perda ?? '',
       motivo_perda_outro: lead.motivo_perda_outro ?? '',
-    } : vazio());
+    } : { ...vazio(), cliente_id: clienteInicial ?? '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o cliente inicial só vale ao abrir
   }, [aberto, lead, abaInicial, etapaDestino]);
 
   /**
@@ -400,7 +404,6 @@ export default function LeadForm({
   const usarClienteExistente = (dono: ClienteDoTelefone) => {
     setNovoCliente(false);
     setNc({ nome: '', telefone: '', email: '', origem: '' });
-    setTentouCliente(false);
     setDonoNoSalvar(null);
     set('cliente_id', dono.id);
     // A lista do seletor pode não ter esse cliente ainda (cadastrado agora por
@@ -450,16 +453,40 @@ export default function LeadForm({
   // Onde marcar o que falta: enquanto o negócio está em Novo lead (a única
   // etapa em que a ficha cobra) ou depois de uma tentativa barrada de sair.
   // O campo ganha a borda vermelha e a aba dele, um ponto vermelho.
-  const mostrarFalta = lead?.etapa_funil === 'novo' || tentouSair;
+  // A etapa escolhida pede a coleta (sair de Novo lead, ou voltar do Perdido
+  // para depois dele): o salvar recusaria com falta, então os campos marcam.
+  const exigeColeta = etapaExigeColeta(lead?.etapa_funil ?? 'novo', f.etapa_funil);
+  const mostrarFalta = lead?.etapa_funil === 'novo' || tentouSair || exigeColeta;
   const falta = (campo: string) => mostrarFalta && faltando.includes(campo);
-  // O cliente novo sem nome ou WhatsApp (ou com o WhatsApp de outro) também
-  // acende o ponto, e o WhatsApp trocado que é de outro cliente: os dois moram
-  // na aba Negócio.
-  const faltaNoCliente = (tentouCliente && (!nc.nome.trim() || !telefoneValido(nc.telefone))) || !!donoDoNovo;
+
+  /*
+    OBRIGATÓRIOS (pedido da dona, 16/10/2026): borda vermelha desde a abertura
+    e o Salvar só libera preenchido. É a mesma conta que o salvar() recusa; as
+    conferências de lá continuam como segurança.
+  */
+  const cadastroNovo = novoCliente && !f.id;
+  const faltaNome = cadastroNovo && !nc.nome.trim();
+  // O WhatsApp do cliente novo: vazio, inválido ou já de outro cliente do buffet.
+  const faltaTelefoneNovo = cadastroNovo && (!telefoneValido(nc.telefone) || !!donoDoNovo);
+  const faltaCliente = !novoCliente && !f.cliente_id;
+  // O WhatsApp do cliente escolhido só é cobrado quando o contato muda, que é
+  // quando o salvar regrava o cadastro dele: vazio, inválido ou de outro cliente.
+  const mudouContato = !!clienteEscolhido && (
+    (clienteEscolhido.email ?? '') !== contato.email
+    || trocouCelular
+    || (clienteEscolhido.origem ?? '') !== contato.origem);
+  const faltaCelular = !novoCliente && mudouContato && (!telefoneValido(contato.telefone) || !!donoDoCelular);
+  const faltaMotivo = f.etapa_funil === 'perdido' && !f.motivo_perda;
+  const faltaColeta = exigeColeta && faltando.length > 0;
+  const faltaObrigatorio =
+    faltaNome || faltaTelefoneNovo || faltaCliente || faltaCelular || faltaMotivo || faltaColeta;
+  // O que falta na aba Negócio também acende o ponto dela (o cliente, o
+  // WhatsApp, o motivo da perda); os campos da coleta seguem a regra de cima.
+  const faltaNoNegocio = faltaNome || faltaTelefoneNovo || faltaCliente || faltaCelular || faltaMotivo;
   const abasComAlerta = (lead ? ABAS : ABAS.filter((a) => a.value !== 'agenda' && a.value !== 'historico')).map((a) => ({
     ...a,
     alerta: (mostrarFalta && faltando.some((campo) => abaDoCampo(campo) === a.value))
-      || (a.value === 'negocio' && ((novoCliente && faltaNoCliente) || !!donoDoCelular)),
+      || (a.value === 'negocio' && (faltaNoNegocio || !!donoDoCelular)),
   }));
 
   const diaDaSemana = f.data_desejada
@@ -510,7 +537,6 @@ export default function LeadForm({
     if (novoCliente) {
       // Nome e WhatsApp são o mínimo do cadastro novo; o resto do cliente se
       // completa com o tempo, na ficha dele.
-      setTentouCliente(true);
       if (!nc.nome.trim()) { setAba('negocio'); toast.error('Informe o nome do cliente.'); return; }
       if (!soDigitos(nc.telefone)) { setAba('negocio'); toast.error('Informe o WhatsApp do cliente.'); return; }
       if (!telefoneValido(nc.telefone)) {
@@ -548,7 +574,7 @@ export default function LeadForm({
     // lead": sem isto bastava criar o negócio já em "Qualificado" para nunca
     // mais ser cobrado. O banco recusaria de qualquer jeito; aqui a recusa vem
     // com o nome dos campos e a aba já aberta onde eles estão.
-    if (etapaExigeColeta(lead?.etapa_funil ?? 'novo', f.etapa_funil) && faltando.length > 0) {
+    if (faltaColeta) {
       setTentouSair(true);
       irParaOQueFalta();
       toast.error(`Para mover para ${rotuloDaEtapa(f.etapa_funil)}, complete os dados que faltam`, {
@@ -620,17 +646,12 @@ export default function LeadForm({
         // era barrado com "já é de outro cliente".
         setNovoCliente(false);
         setNc({ nome: '', telefone: '', email: '', origem: '' });
-        setTentouCliente(false);
         setDonoNoSalvar(null);
         set('cliente_id', criado.id);
         invalidarCliente(qc, criado.id);
       } else if (clienteEscolhido) {
         // Só vai ao banco o que mudou de fato na ficha do cliente.
-        const mudou =
-          (clienteEscolhido.email ?? '') !== contato.email
-          || trocouCelular
-          || (clienteEscolhido.origem ?? '') !== contato.origem;
-        if (mudou) {
+        if (mudouContato) {
           // O celular É o WhatsApp do cadastro: obrigatório e único no buffet.
           if (!soDigitos(contato.telefone)) {
             setAba('negocio');
@@ -781,6 +802,7 @@ export default function LeadForm({
       // A escala deste evento muda o aviso de "em outro evento" dos outros.
       qc.invalidateQueries({ queryKey: ['crm', 'escala-do-dia'] });
       toast.success(idExistente ? 'Negócio atualizado.' : 'Negócio criado.');
+      onSalvo?.({ id: leadId, cliente_id: clienteId });
       // A janela fica aberta (pedido do dono): fecha no X ou no clique fora.
       // No negócio que acabou de nascer, a escala da tela é a dele: sem isto o
       // segundo salvar não gravaria a equipe.
@@ -811,7 +833,10 @@ export default function LeadForm({
           tamanho a cada troca de aba, porque cada uma tem um número de campos. */}
       <DialogContent className="grid h-[calc(100dvh-1.5rem)] max-w-3xl grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-hidden sm:h-[640px] sm:max-h-[calc(100dvh-3rem)]">
         <DialogHeader>
-          <DialogTitle>{f.id ? 'Editar negócio' : 'Novo negócio'}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {f.id ? 'Editar negócio' : 'Novo negócio'}
+            <CodigoBadge codigo={lead?.codigo} title="Código do negócio" />
+          </DialogTitle>
         </DialogHeader>
 
         <Abas abas={abasComAlerta} ativa={aba} onChange={setAba} />
@@ -821,7 +846,9 @@ export default function LeadForm({
         <div ref={corpoRef} className="scroll-fino -mx-1.5 overflow-y-auto px-1.5 py-2">
           {aba === 'negocio' && (
             <Secao>
-              {tentouSair && faltando.length > 0 && etapaExigeColeta(lead?.etapa_funil ?? 'novo', f.etapa_funil) && (
+              {/* Sempre que a etapa pede a coleta e falta algo: com o Salvar
+                  apagado, é este aviso que diz o porquê. */}
+              {faltaColeta && (
                 <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/[0.06] px-3 py-2.5 text-[13px] text-foreground">
                   <p className="font-medium">
                     Para mover para {rotuloDaEtapa(f.etapa_funil)}, complete os campos marcados em vermelho.
@@ -854,13 +881,13 @@ export default function LeadForm({
 
               {novoCliente && !f.id ? (
                 <Grade cols={3}>
-                  <Campo label="Nome do cliente *" className="col-span-2" falta={tentouCliente && !nc.nome.trim()}>
+                  <Campo label="Nome do cliente *" className="col-span-2" falta={faltaNome}>
                     <Texto value={nc.nome} onChange={(e) => setNc({ ...nc, nome: e.target.value })} autoFocus />
                   </Campo>
                   <Campo
                     label="WhatsApp *"
                     className="col-span-2"
-                    falta={(tentouCliente && !telefoneValido(nc.telefone)) || !!donoDoNovo}
+                    falta={faltaTelefoneNovo}
                     dica="Obrigatório e único no buffet: se o número já for de um cliente, o negócio usa esse cliente."
                   >
                     <TelefoneInput
@@ -895,7 +922,7 @@ export default function LeadForm({
                   </Campo>
                 </Grade>
               ) : (
-                <Campo label="Cliente *">
+                <Campo label="Cliente *" falta={faltaCliente}>
                   <Selecao
                     value={f.cliente_id}
                     onChange={(v) => set('cliente_id', v)}
@@ -920,7 +947,7 @@ export default function LeadForm({
                   <Campo
                     label="WhatsApp *"
                     className="col-span-2 sm:col-span-1"
-                    falta={!!donoDoCelular}
+                    falta={faltaCelular || !!donoDoCelular}
                     dica="Vai para o cadastro do cliente. É obrigatório e único no buffet."
                   >
                     <TelefoneInput
@@ -1158,7 +1185,7 @@ export default function LeadForm({
               </Grade>
 
               {f.etapa_funil === 'perdido' && (
-                <Campo label="Motivo da perda *" dica="Sem motivo padronizado não existe relatório de perda">
+                <Campo label="Motivo da perda *" falta={faltaMotivo} dica="Sem motivo padronizado não existe relatório de perda">
                   {/* "Outro" abre o campo do lado: é justamente no relatório de
                       perda que "Outro" não diz nada — e é ele que deveria mudar o
                       próximo orçamento. */}
@@ -1538,12 +1565,16 @@ export default function LeadForm({
               {semMudanca ? 'Fechar' : 'Cancelar'}
             </Button>
             {/* Sem mudança o Salvar fica meio transparente e parado; mudou
-                qualquer coisa, ele ganha a cor. */}
+                qualquer coisa, ele ganha a cor. Faltando obrigatório, também
+                fica parado (pedido da dona, 16/10/2026). */}
             <Button
               className="flex-1 sm:flex-none"
               onClick={salvar}
-              disabled={salvando || !fichaPronta || semMudanca}
-              title={!fichaPronta ? 'Esperando a ficha deste negócio carregar' : semMudanca ? 'Nada mudou para salvar' : undefined}
+              disabled={salvando || !fichaPronta || faltaObrigatorio || semMudanca}
+              title={salvando ? undefined
+                : !fichaPronta ? 'Esperando a ficha deste negócio carregar'
+                  : faltaObrigatorio ? 'Preencha os campos com borda vermelha'
+                    : semMudanca ? 'Nada mudou para salvar' : undefined}
             >
               {salvando ? 'Salvando…' : 'Salvar'}
             </Button>

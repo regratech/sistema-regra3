@@ -155,7 +155,7 @@ export default function PainelDoContato({
             <p className="truncate text-[14px] font-bold leading-tight text-foreground" title={nome}>{nome}</p>
             {telefone ? (
               <p className="flex items-center gap-0.5 text-[12px] tabular-nums text-muted-foreground">
-                <span className="truncate">{telefone}</span>
+                <span className="truncate tabular-nums">{telefone}</span>
                 <Copiar texto={telefone} />
               </p>
             ) : conversa.lid ? (

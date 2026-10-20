@@ -23,6 +23,7 @@ import { TituloComDica } from '@/components/InfoDica';
 import CampoExtra from '@/components/CampoExtra';
 import ResponsavelPicker from '@/components/ResponsavelPicker';
 import Selecao from '@/components/Selecao';
+import { cn } from '@/lib/utils';
 import { OPCOES_STATUS_ACAO } from '@/lib/operacoes-store';
 import {
   campoPreenchido, colunaObrigatoria, type CamposExtras, type ColunaPersonalizada,
@@ -112,6 +113,11 @@ export default function NovaAcaoDialog({
   // outros buffets. Ação sem texto chegaria lá como linha muda.
   const incompleto = faltando.length > 0 || texto.trim() === '';
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Adicionar só libera preenchido.
+  const falta = (c: ColunaPersonalizada): boolean =>
+    faltando.includes(c) || (c.chave === 'what_to_do' && texto.trim() === '');
+
   const adicionar = async () => {
     if (incompleto) return;
     setSalvando(true);
@@ -131,6 +137,7 @@ export default function NovaAcaoDialog({
   };
 
   const controle = (c: ColunaPersonalizada) => {
+    const borda = falta(c) && BORDA_FALTA;
     switch (c.chave) {
       case 'what_to_do':
         return (
@@ -141,7 +148,7 @@ export default function NovaAcaoDialog({
             onChange={(e) => setTexto(e.target.value)}
             maxLength={1000}
             placeholder="Ex.: Fotografar o cardápio finalizado"
-            className={estiloCampo}
+            className={cn(estiloCampo, borda)}
           />
         );
       case 'dias':
@@ -151,7 +158,7 @@ export default function NovaAcaoDialog({
             value={dias}
             onChange={(e) => mudarDias(e.target.value)}
             placeholder="30"
-            className={`${estiloCampo} [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`}
+            className={cn(estiloCampo, '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none', borda)}
           />
         );
       case 'data':
@@ -160,7 +167,7 @@ export default function NovaAcaoDialog({
             type="date"
             value={data}
             onChange={(e) => mudarData(e.target.value)}
-            className={estiloCampo}
+            className={cn(estiloCampo, borda)}
           />
         );
       case 'status':
@@ -169,12 +176,12 @@ export default function NovaAcaoDialog({
             value={status}
             onChange={setStatus}
             options={OPCOES_STATUS_ACAO}
-            className={estiloCampo}
+            className={cn(estiloCampo, borda)}
           />
         );
       case 'responsavel':
         return (
-          <div className="rounded-lg border border-border bg-background px-1 py-0.5">
+          <div className={cn('rounded-lg border border-border bg-background px-1 py-0.5', borda)}>
             <ResponsavelPicker
               value={responsavel}
               options={responsaveis}
@@ -185,7 +192,7 @@ export default function NovaAcaoDialog({
         );
       default:
         return (
-          <div className="rounded-lg border border-border bg-background px-1 py-0.5">
+          <div className={cn('rounded-lg border border-border bg-background px-1 py-0.5', borda)}>
             <CampoExtra
               coluna={c}
               valor={extras[c.id]}
@@ -214,6 +221,8 @@ export default function NovaAcaoDialog({
             <div key={c.id} className={c.chave === 'what_to_do' ? 'col-span-2' : 'col-span-2 sm:col-span-1'}>
               <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                 {c.label}
+                {/* Em span: o rótulo continua sendo só o nome da coluna. */}
+                {obrigatoriaAqui(c) && <span aria-hidden> *</span>}
                 {!obrigatoriaAqui(c) && (
                   <span className="ml-1 font-normal normal-case tracking-normal text-muted-foreground/70">(opcional)</span>
                 )}
@@ -238,6 +247,7 @@ export default function NovaAcaoDialog({
             <Button
               className="flex-1 sm:flex-none"
               disabled={incompleto || salvando}
+              title={incompleto && !salvando ? 'Preencha os campos com borda vermelha' : undefined}
               onClick={adicionar}
             >
               {salvando ? 'Adicionando…' : 'Adicionar'}
@@ -248,6 +258,9 @@ export default function NovaAcaoDialog({
     </Dialog>
   );
 }
+
+/** A borda vermelha do obrigatório vazio. O `!` vence o `.glass-input`. */
+const BORDA_FALTA = '!border-destructive';
 
 const estiloCampo =
   'glass-input w-full rounded-lg px-3 py-2 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30';

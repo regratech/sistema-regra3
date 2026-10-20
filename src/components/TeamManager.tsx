@@ -26,6 +26,8 @@ import InputDialog from '@/components/InputDialog';
 import { conferirEmailDoMembro } from '@/lib/membro-email';
 import { invalidarPessoas } from '@/lib/cadastro-sync';
 import NivelDeConversas from '@/components/conversas/NivelDeConversas';
+import AgendaDoMembro from '@/components/crm/AgendaDoMembro';
+import { cn } from '@/lib/utils';
 
 type CampoOrdem = 'name' | 'email' | 'acesso' | 'cargo' | 'papel' | 'created_at';
 
@@ -379,6 +381,12 @@ export default function TeamManager({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fichaTemLogin]);
 
+  // Pedido da dona, 16/10/2026: na ficha, nome e e-mail vazios ganham a borda
+  // vermelha desde a abertura e o Salvar só libera com os dois preenchidos. O
+  // e-mail escrito errado continua respondendo no Salvar, que diz o porquê.
+  const faltaNaFicha = { nome: !editName.trim(), email: !editEmail.trim() };
+  const fichaIncompleta = faltaNaFicha.nome || faltaNaFicha.email;
+
   const handleEditSave = async () => {
     if (!editTarget) return;
     if (!editName.trim()) { toast.error('Informe o nome'); return; }
@@ -584,16 +592,17 @@ export default function TeamManager({
       <Dialog open={!!editTarget} onOpenChange={(o) => { if (!o) setEditTarget(null); }}>
         <DialogContent className="glass-strong sm:max-w-md">
           <DialogHeader>
-            <TituloComDica dica="Tudo do membro num lugar só: nome, e-mail, cargo, papel e o acesso ao sistema.">Editar membro</TituloComDica>
+            <TituloComDica dica="Tudo do membro num lugar só: nome, e-mail, cargo, papel, o acesso ao sistema e a agenda.">Editar membro</TituloComDica>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome</label>
-              <Input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus />
+              <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome *</label>
+              <Input value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus
+                className={cn(faltaNaFicha.nome && '!border-destructive')} />
             </div>
             <div>
               <label className="mb-1 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                E-mail
+                E-mail *
                 {/* Quem já tem login: a explicação vira "i" ao lado do rótulo. */}
                 {fichaTemLogin && (
                   <InfoDica rotulo="Sobre o e-mail do membro">
@@ -602,7 +611,9 @@ export default function TeamManager({
                 )}
               </label>
               <Input type="email" value={editEmail} onChange={(e) => setEditEmail(e.target.value)} maxLength={200}
-                placeholder="email@exemplo.com" onKeyDown={(e) => { if (e.key === 'Enter') handleEditSave(); }} />
+                className={cn(faltaNaFicha.email && '!border-destructive')}
+                placeholder="email@exemplo.com"
+                onKeyDown={(e) => { if (e.key === 'Enter' && !fichaIncompleta) handleEditSave(); }} />
             </div>
 
             {/*
@@ -694,6 +705,11 @@ export default function TeamManager({
               {/* O nível nas Conversas (WhatsApp do buffet). Só aparece para
                   quem administra as conversas; grava na hora. */}
               {membroDaFicha && <NivelDeConversas memberId={membroDaFicha.id} temLogin={fichaTemLogin} />}
+
+              {/* Pedido da dona, 19/10/2026: ligar a agenda do membro para o
+                  agente sugerir horário, e os horários livres dele. Grava na
+                  hora, como o acesso e as conversas. */}
+              {membroDaFicha && <AgendaDoMembro memberId={membroDaFicha.id} />}
             </div>
 
             {/* A saída sem volta, sozinha e em vermelho, como na ficha de
@@ -710,7 +726,10 @@ export default function TeamManager({
               fecha por eles, pelo X ou clicando fora. */}
           <DialogFooter className="flex-row gap-2">
             <Button variant="outline" className="flex-1" onClick={() => setEditTarget(null)}>Cancelar</Button>
-            <Button className="flex-1" onClick={handleEditSave} disabled={editBusy}>{editBusy ? 'Salvando...' : 'Salvar'}</Button>
+            <Button className="flex-1" onClick={handleEditSave} disabled={editBusy || fichaIncompleta}
+              title={fichaIncompleta && !editBusy ? 'Preencha os campos com borda vermelha' : undefined}>
+              {editBusy ? 'Salvando...' : 'Salvar'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

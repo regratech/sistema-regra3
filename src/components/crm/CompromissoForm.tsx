@@ -33,6 +33,7 @@ import { AreaTexto, Campo, Grade, ListaChips, Secao, Selecao, Texto } from './Ca
 import ClientePicker from './ClientePicker';
 import PorNaMinhaAgenda from './PorNaMinhaAgenda';
 import NovaDegustacaoDialog from './NovaDegustacaoDialog';
+import SugerirHorarioLivre from './SugerirHorarioLivre';
 import {
   useDegustacao, useDegustacoes, useEventosOperacao, useFicha, useFornecedores, useLeads, useMeuUsuarioId,
   useNomesUsuarios, useUsuarios,
@@ -369,6 +370,30 @@ function Formulario({
   const temCozinha = TIPOS_COM_COZINHA.includes(f.tipo);
   const ehFollowUp = f.tipo === 'follow_up';
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. As mesmas regras do salvar(),
+  // que continua conferindo tudo antes de gravar. Só leitura não pinta nada.
+  const editavel = !somenteLeitura;
+  const faltaColetiva = editavel && ehColetiva && !f.degustacao_id;
+  const faltaDia = editavel && !ehColetiva && !f.data;
+  const faltaInicio = editavel && !ehColetiva && !horaCompleta(f.hora);
+  const fimAntesDoInicio = !ehColetiva && !!f.data && horaCompleta(f.hora) && horaCompleta(f.fim)
+    && duracaoMinutos(instanteDeBrasilia(f.data, f.hora), fimDoDia(f.data, f.hora, f.fim)) <= 0;
+  const faltaFim = editavel && !ehColetiva && (!horaCompleta(f.fim) || fimAntesDoInicio);
+  const faltaComQuem = editavel
+    && !(f.modo === 'negocio' ? f.lead_id : f.modo === 'cliente' ? f.cliente_id : f.fornecedor_id);
+  const faltaResponsavel = editavel && !ehColetiva
+    && (!f.responsavel || (!!usuarios && !usuarios.some((u) => u.id === f.responsavel)));
+  const pessoasInvalidas = editavel && temPessoas && inteiroPositivo(f.pessoas_cliente) === undefined;
+  const cozinhaInvalida = editavel && temCozinha && f.cozinha_precisa && inteiroPositivo(f.cozinha_pessoas) === undefined;
+  const faltaCampo = faltaColetiva || faltaDia || faltaInicio || faltaFim || faltaComQuem || faltaResponsavel
+    || pessoasInvalidas || cozinhaInvalida;
+  // A coletiva escolhida ainda carregando também segura o Salvar, sem borda:
+  // o campo já está preenchido.
+  const travaSalvar = faltaCampo || (ehColetiva && !!f.degustacao_id && !coletiva);
+  const motivoDaTrava = faltaCampo ? 'Preencha os campos com borda vermelha'
+    : travaSalvar ? 'Espere a degustação carregar' : undefined;
+
   // ── Trocas que mexem em mais de um campo ──
 
   /** Num compromisso novo, o tipo sugere o meio e a duração. Ao editar, só troca o tipo. */
@@ -614,7 +639,12 @@ function Formulario({
                     Ao confirmar, o negócio sai de Qualificado e vai para Degustação ou visita no funil.
                   </InfoDica>
                 )}
-                <Button className="h-11 sm:h-9" onClick={() => salvar('confirmado')} disabled={salvando}>
+                <Button
+                  className="h-11 sm:h-9"
+                  onClick={() => salvar('confirmado')}
+                  disabled={salvando || travaSalvar}
+                  title={salvando ? undefined : motivoDaTrava}
+                >
                   <Check /> Confirmar
                 </Button>
               </span>
@@ -638,7 +668,8 @@ function Formulario({
             </Campo>
             {ehColetiva ? (
               <Grupo
-                label="Degustação"
+                label="Degustação *"
+                falta={faltaColetiva}
                 className="col-span-2"
                 dica="Na coletiva vários clientes provam juntos, no mesmo dia e hora. Cada cliente tem o seu compromisso, com as pessoas, as restrições e a cozinha dele."
               >
@@ -685,18 +716,19 @@ function Formulario({
                     disabled={somenteLeitura}
                   />
                 </Campo>
-                <Campo label="Dia">
+                <Campo label="Dia *" falta={faltaDia}>
                   <CampoData
                     valor={f.data}
                     onChange={(v) => set('data', v)}
                     compacto={false}
                     title="Dia do compromisso"
                     placeholder="Escolha o dia"
-                    className="w-full"
+                    // O botão do dia não é combobox: a borda do Campo não chega nele.
+                    className={cn('w-full', faltaDia && '!border-destructive')}
                     disabled={somenteLeitura}
                   />
                 </Campo>
-                <Campo label="Início">
+                <Campo label="Início *" falta={faltaInicio}>
                   <CampoHora value={f.hora} onChange={trocarHora} placeholder="Ex.: 14:00" disabled={somenteLeitura} />
                 </Campo>
                 <Campo label="Duração">
@@ -708,12 +740,25 @@ function Formulario({
                     disabled={somenteLeitura}
                   />
                 </Campo>
-                <Campo label="Fim">
+                <Campo label="Fim *" falta={faltaFim}>
                   <CampoHora value={f.fim} onChange={trocarFim} placeholder="Ex.: 16:00" disabled={somenteLeitura} />
                 </Campo>
               </>
             )}
           </Grade>
+
+          {/* Pedido da dona, 19/10/2026: os próximos horários livres do
+              responsável, os mesmos que o agente enxerga. Escolher um
+              preenche o dia, o início e o fim. */}
+          {!ehColetiva && !somenteLeitura && (
+            <SugerirHorarioLivre
+              empresaId={empresaDoRegistro}
+              responsavelId={f.responsavel || null}
+              nomeDoResponsavel={(usuarios ?? []).find((u) => u.id === f.responsavel)?.nome ?? nomeDe(f.responsavel)}
+              duracaoMin={f.duracao}
+              onEscolher={(h) => setF((a) => ({ ...a, data: h.data, hora: h.hora, fim: h.fim, duracao: h.duracao }))}
+            />
+          )}
 
           {/* Na coletiva o dia é o da degustação, e quem cuida dele é ela. */}
           {!ehColetiva && eventosDoDia.length > 0 && (
@@ -728,7 +773,7 @@ function Formulario({
 
         <Secao>
           <Grade>
-            <Grupo label="Com quem" className="col-span-2">
+            <Grupo label="Com quem *" falta={faltaComQuem} className="col-span-2">
               {!travadoNoNegocio && !somenteLeitura && (
                 <div className="flex flex-wrap gap-1.5">
                   {MODOS.map((m) => (
@@ -754,6 +799,7 @@ function Formulario({
                   nomeAtual={f.cliente_nome}
                   onChange={(id, nome) => setF((a) => ({ ...a, cliente_id: id ?? '', cliente_nome: nome }))}
                   disabled={somenteLeitura}
+                  className={cn(faltaComQuem && 'border-destructive')}
                 />
               )}
               {f.modo === 'fornecedor' && (
@@ -792,7 +838,7 @@ function Formulario({
             )}
 
             {!ehColetiva && (
-              <Campo label="Responsável" className="col-span-2">
+              <Campo label="Responsável *" falta={faltaResponsavel} className="col-span-2">
                 <Selecao
                   value={f.responsavel}
                   onChange={(v) => set('responsavel', v)}
@@ -839,7 +885,7 @@ function Formulario({
         {temPessoas && (
           <Secao titulo="Pessoas do cliente">
             <Grade>
-              <Campo label="Quantas pessoas vêm">
+              <Campo label="Quantas pessoas vêm" falta={pessoasInvalidas}>
                 <Texto
                   type="number"
                   inputMode="numeric"
@@ -900,7 +946,7 @@ function Formulario({
                       disabled={somenteLeitura}
                     />
                   </Campo>
-                  <Campo label="Para quantas pessoas">
+                  <Campo label="Para quantas pessoas" falta={cozinhaInvalida}>
                     <Texto
                       type="number"
                       inputMode="numeric"
@@ -995,7 +1041,8 @@ function Formulario({
               // Marcando a visita, salvar já confirma: pedido da IA sem
               // confirmação não põe o negócio na etapa.
               onClick={() => salvar(marcarVisita ? 'confirmado' : undefined)}
-              disabled={salvando}
+              disabled={salvando || travaSalvar}
+              title={salvando ? undefined : motivoDaTrava}
             >
               {salvando ? 'Salvando…' : marcarVisita ? 'Salvar e mover' : 'Salvar'}
             </Button>
@@ -1138,16 +1185,23 @@ function ResumoDaColetiva({ d, responsavel }: { d: Degustacao; responsavel: stri
  * clique no rótulo acionaria o primeiro botão de dentro (um participante, o
  * "x" de uma restrição).
  */
+/** A mesma borda vermelha do `Campo` (Campos.tsx), para o grupo que não é label. */
+const GRUPO_FALTANDO =
+  '[&_input.glass-input]:!border-destructive [&_[role=combobox].glass-input]:!border-destructive '
+  + '[&_div.glass-input]:!border-destructive';
+
 function Grupo({
-  label, dica, className, children,
+  label, dica, className, children, falta = false,
 }: {
   label: string;
   dica?: string;
   className?: string;
   children: ReactNode;
+  /** Falta preencher: o campo de dentro ganha a borda vermelha. */
+  falta?: boolean;
 }) {
   return (
-    <div className={cn('flex flex-col gap-1.5', className)}>
+    <div data-falta={falta || undefined} className={cn('flex flex-col gap-1.5', falta && GRUPO_FALTANDO, className)}>
       <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
         {label}
         {dica && <InfoDica rotulo={`Sobre: ${label}`}>{dica}</InfoDica>}

@@ -22,6 +22,7 @@ import {
   Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
 import { Check, Loader2, Lock, X } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface Props {
   open: boolean;
@@ -123,6 +124,18 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
     setResponsavel(operacao?.responsavel_usuario_id ?? '');
     setNotes(operacao?.notes ?? '');
   }, [open, operacao, inicial]);
+
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. As checagens do salvar ficam
+  // como rede de segurança.
+  const falta = {
+    data: !eventDate,
+    tipo: !tipoKey,
+    nome: !name.trim(),
+    cliente: !clienteId && !ehDegustacao,
+  };
+  const incompleto = Object.values(falta).some(Boolean);
+  const BORDA_FALTA = '!border-destructive';
 
   const salvar = async () => {
     if (!donoId) { toast.error('Escolha o buffet no seletor antes de criar a operação'); return; }
@@ -239,7 +252,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
                 <Lock className="ml-auto h-3 w-3 shrink-0" />
               </p>
             ) : (
-              <Input className={campo} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
+              <Input className={cn(campo, falta.data && BORDA_FALTA)} type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} />
             )}
           </div>
           <div>
@@ -264,13 +277,13 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
                 value={tipoKey}
                 onChange={setTipoKey}
                 podeCriar={isAdmin}
-                className="h-9 px-3 py-0"
+                className={cn('h-9 px-3 py-0', falta.tipo && BORDA_FALTA)}
               />
             )}
           </div>
           <div className="sm:col-span-2">
             <label className={label}>Nome do evento *</label>
-            <Input className={campo} value={name} onChange={(e) => setName(e.target.value)}
+            <Input className={cn(campo, falta.nome && BORDA_FALTA)} value={name} onChange={(e) => setName(e.target.value)}
               placeholder="Ex.: Casamento Ana & Pedro" maxLength={120} />
           </div>
           {/* Os campos da venda. A degustação não tem nenhum deles: os
@@ -284,7 +297,7 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
                   value={clienteId}
                   nomeAtual={clienteNome}
                   onChange={(id, nome) => { setClienteId(id); setClienteNome(nome); }}
-                  className="h-9"
+                  className={cn('h-9', falta.cliente && BORDA_FALTA)}
                 />
               </div>
               <div>
@@ -333,7 +346,12 @@ export default function OperacaoFormDialog({ open, onOpenChange, operacao, buffe
             à esquerda, com ícone — e "Cancelar" ao lado, discreto. Os dois
             popups de "Novo evento" precisam ser a mesma coisa. */}
         <DialogFooter className="justify-start sm:justify-start">
-          <Button onClick={salvar} disabled={salvando} className="gap-1.5">
+          <Button
+            onClick={salvar}
+            disabled={salvando || incompleto}
+            title={incompleto && !salvando ? 'Preencha os campos com borda vermelha' : undefined}
+            className="gap-1.5"
+          >
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             {salvando ? 'Salvando…' : editando ? 'Salvar alterações' : 'Salvar evento'}
           </Button>

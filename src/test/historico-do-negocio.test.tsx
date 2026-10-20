@@ -358,8 +358,11 @@ describe('HistoricoDoNegocio: o registro', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Contato' }));
     fireEvent.change(screen.getByPlaceholderText('Como foi o contato?'), { target: { value: 'Confirmou os convidados' } });
     expect(registrar()).toBeDisabled();
-    expect(registrar()).toHaveAttribute('title', 'Escolha o canal');
+    expect(registrar()).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    // O canal que falta já aparece em vermelho, sem precisar tentar registrar.
+    expect(screen.getByRole('radiogroup', { name: 'Canal' })).toHaveAttribute('aria-invalid', 'true');
     fireEvent.click(screen.getByRole('radio', { name: 'Ligação' }));
+    expect(screen.getByRole('radiogroup', { name: 'Canal' })).not.toHaveAttribute('aria-invalid');
     expect(screen.getByRole('radio', { name: 'Ligação' })).toHaveAttribute('aria-checked', 'true');
     // Com o canal e sem o texto também não dá: o contato precisa dizer como foi.
     const caixa = screen.getByPlaceholderText('Como foi o contato?');
@@ -402,7 +405,7 @@ describe('HistoricoDoNegocio: o registro', () => {
     fireEvent.change(screen.getByPlaceholderText('O que aconteceu?'), { target: { value: 'Ligou de manhã' } });
     fireEvent.click(screen.getByRole('button', { name: 'Outra data e hora' }));
     // O rótulo é da hora, e não do "i" do horário de Brasília ao lado dele.
-    const hora = screen.getByLabelText('Hora');
+    const hora = screen.getByLabelText('Hora *');
     expect(hora).toHaveAttribute('placeholder', 'Ex.: 14:30');
     // Abre no agora de Brasília.
     expect(hora).toHaveValue('12:00');
@@ -558,11 +561,11 @@ describe('HistoricoDoNegocio: o documento', () => {
     expect(screen.getByRole('button', { name: 'Escolher arquivo' })).toBeInTheDocument();
 
     expect(registrar()).toBeDisabled();
-    expect(registrar()).toHaveAttribute('title', 'Escolha o tipo do documento');
+    expect(registrar()).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
     fireEvent.click(screen.getByRole('radio', { name: 'Contrato' }));
     expect(screen.getByRole('radio', { name: 'Contrato' })).toHaveAttribute('aria-checked', 'true');
     expect(registrar()).toBeDisabled();
-    expect(registrar()).toHaveAttribute('title', 'Escolha o arquivo');
+    expect(registrar()).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
 
     const contrato = arquivo('Contrato assinado.pdf', 'application/pdf', 250_000);
     escolher(contrato);
@@ -573,7 +576,7 @@ describe('HistoricoDoNegocio: o documento', () => {
     // Tirar o arquivo volta a exigir.
     fireEvent.click(screen.getByRole('button', { name: 'Tirar Contrato assinado.pdf' }));
     expect(nomesEscolhidos()).toEqual([]);
-    expect(registrar()).toHaveAttribute('title', 'Escolha o arquivo');
+    expect(registrar()).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
 
     escolher(contrato);
     fireEvent.click(registrar());
@@ -651,7 +654,7 @@ describe('HistoricoDoNegocio: o documento', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Documento' }));
     expect(nomesEscolhidos()).toEqual(['planta.pdf']);
     // O arquivo já conta para o documento; falta só o tipo.
-    expect(registrar()).toHaveAttribute('title', 'Escolha o tipo do documento');
+    expect(registrar()).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
     expect(screen.queryByRole('button', { name: 'Escolher arquivo' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Anexar outro/ })).toBeInTheDocument();
 

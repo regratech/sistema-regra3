@@ -9,6 +9,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Upload } from '
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import InfoDica from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   baixarModelo, conferirArquivo, marcarRepetidas, textoDoValor, type Coluna, type Conferencia,
 } from '@/lib/importacao';
@@ -111,7 +112,15 @@ export default function ImportarDialog({
               type="file"
               accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               onChange={(e) => escolher(e.target.files?.[0] ?? null)}
-              className="min-w-0 flex-1 text-[13px] file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-[13px] file:font-medium file:text-primary hover:file:bg-primary/20"
+              // Pedido da dona, 16/10/2026: obrigatório com borda vermelha
+              // desde a abertura; o Importar já só libera com linhas prontas.
+              aria-invalid={!arquivo || undefined}
+              aria-label="Arquivo para importar"
+              className={cn(
+                'min-w-0 flex-1 rounded-lg border p-1 text-[13px]',
+                arquivo ? 'border-transparent' : 'border-destructive',
+                'file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-[13px] file:font-medium file:text-primary hover:file:bg-primary/20',
+              )}
             />
             <InfoDica rotulo="Sobre o arquivo">
               Aceita .csv e .xlsx. A primeira linha precisa ser o cabeçalho.
@@ -246,7 +255,11 @@ export default function ImportarDialog({
 
         <DialogFooter>
           <Button variant="ghost" onClick={fechar}>Cancelar</Button>
-          <Button onClick={importar} disabled={importando || validas.length === 0}>
+          <Button
+            onClick={importar}
+            disabled={importando || validas.length === 0}
+            title={!importando && !arquivo ? 'Preencha os campos com borda vermelha' : undefined}
+          >
             <Upload className="mr-1.5 h-4 w-4" />
             {importando ? 'Importando…' : `Importar ${validas.length || ''}`.trim()}
           </Button>

@@ -1608,6 +1608,10 @@ function LinhaDoMes({
           title={`Nota de ${rotuloMes(mes)} · ${custo.nome}`}
           placeholder="A luz veio alta por causa do evento do dia 14…"
           defaultValue={linha?.observacoes ?? ''}
+          // A nota é opcional e apagar o texto é como se tira a nota do mês
+          // (o gravarNota grava NULL): sem isto o InputDialog a pintaria de
+          // vermelho e travaria o Confirmar com o campo vazio.
+          permitirVazio
           onConfirm={gravarNota}
         />
       )}

@@ -195,6 +195,18 @@ export default function CustoFormDialog({
     setParcelas('1');
   };
 
+  /*
+    Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+    abertura e o Salvar só libera preenchido. São as mesmas recusas do
+    `gravar`, que continuam lá como rede de segurança (o Enter do valor chama
+    o gravar direto).
+  */
+  const faltaCategoria = !categoriaId;
+  const faltaNome = !nome.trim();
+  const faltaData = !recorrente && !primeiraParcela;
+  const faltaCampo = faltaCategoria || faltaNome || faltaData;
+  const dicaFalta = faltaCampo ? 'Preencha os campos com borda vermelha' : undefined;
+
   const gravar = async (continuar: boolean) => {
     if (!empresaId) { toast.error('Escolha o buffet no seletor antes de lançar o custo'); return; }
     if (!categoriaId) { toast.error('Escolha a categoria do custo'); return; }
@@ -274,7 +286,7 @@ export default function CustoFormDialog({
 
         <div className="space-y-3">
           <Grade>
-            <Campo label="Categoria" className="col-span-2">
+            <Campo label="Categoria *" className="col-span-2" falta={faltaCategoria}>
               <Selecao
                 value={categoriaId}
                 onChange={(v) => { setCategoriaId(v); setNome(''); }}
@@ -290,8 +302,9 @@ export default function CustoFormDialog({
             </Campo>
 
             <Campo
-              label="Custo"
+              label="Custo *"
               className="col-span-2"
+              falta={faltaNome}
               dica="Escolha da lista do método ou digite o seu. O que você digitar entra no catálogo e vira sugestão da próxima vez."
             >
               <ComboboxBusca
@@ -299,6 +312,9 @@ export default function CustoFormDialog({
                 onChange={setNome}
                 options={sugestoes}
                 disabled={!categoriaId}
+                // O botão do combobox não é `.glass-input` e a borda do Campo
+                // não o alcança: o vermelho vai direto nele.
+                className={cn(faltaNome && '!border-destructive')}
                 placeholder="Escolha ou digite…"
                 searchPlaceholder="Buscar custo…"
                 emptyLabel="Digite para criar um custo novo."
@@ -392,7 +408,8 @@ export default function CustoFormDialog({
               </Campo>
 
               <Campo
-                label="1ª parcela"
+                label="1ª parcela *"
+                falta={faltaData}
                 dica="Quando vence a primeira. É por ela que o sistema sabe em que mês a conta começa a pesar e em que mês ela acaba."
               >
                 <CampoData
@@ -401,6 +418,8 @@ export default function CustoFormDialog({
                   compacto={false}
                   title="Vencimento da 1ª parcela"
                   placeholder="Escolher"
+                  // O CampoData é um botão: a borda do Campo não chega nele.
+                  className={cn(faltaData && '!border-destructive')}
                 />
               </Campo>
 
@@ -456,7 +475,8 @@ export default function CustoFormDialog({
               */}
               {unica && !recorrente && (
                 <Campo
-                  label="Pagamento em"
+                  label="Pagamento em *"
+                  falta={faltaData}
                   dica="O dia em que essa conta é paga. É o único mês em que ela pesa no ponto de equilíbrio."
                 >
                   <CampoData
@@ -465,6 +485,7 @@ export default function CustoFormDialog({
                     compacto={false}
                     title="Data do pagamento"
                     placeholder="Escolher"
+                    className={cn(faltaData && '!border-destructive')}
                   />
                 </Campo>
               )}
@@ -618,11 +639,16 @@ export default function CustoFormDialog({
           </Button>
           {!editando && (
             // Ninguém lança um custo fixo só: são vinte de uma sentada.
-            <Button variant="outline" onClick={() => gravar(true)} disabled={salvando}>
+            <Button
+              variant="outline"
+              onClick={() => gravar(true)}
+              disabled={salvando || faltaCampo}
+              title={salvando ? undefined : dicaFalta}
+            >
               Salvar e lançar outro
             </Button>
           )}
-          <Button onClick={() => gravar(false)} disabled={salvando}>
+          <Button onClick={() => gravar(false)} disabled={salvando || faltaCampo} title={salvando ? undefined : dicaFalta}>
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Salvar
           </Button>

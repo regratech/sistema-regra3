@@ -172,6 +172,10 @@ const trocarEtapa = async (de: string, para: string) => {
   fireEvent.click(await screen.findByRole('option', { name: para }));
 };
 
+/** Os rótulos dos campos marcados com a borda vermelha, na aba aberta. */
+const marcados = () => Array.from(document.querySelectorAll('label[data-falta]'))
+  .map((l) => l.querySelector('span')?.firstChild?.textContent?.trim());
+
 describe('LeadForm: a ficha em abas', () => {
   it('mostra as abas do negócio, com a equipe dentro do Interno', () => {
     abrir(lead);
@@ -215,10 +219,6 @@ describe('LeadForm: a ficha em abas', () => {
     expect(aba).toHaveAttribute('data-etapa', 'novo');
     expect(aba).toHaveAttribute('data-etapa-desde', '2026-09-20T12:00:00Z');
   });
-
-  /** Os rótulos dos campos marcados com a borda vermelha, na aba aberta. */
-  const marcados = () => Array.from(document.querySelectorAll('label[data-falta]'))
-    .map((l) => l.querySelector('span')?.firstChild?.textContent?.trim());
 
   it('o que falta para sair de Novo lead fica marcado no campo, e a aba ganha o ponto vermelho', () => {
     abrir(lead);
@@ -284,25 +284,38 @@ describe('LeadForm: a trava de Novo lead', () => {
   it('não grava nada ao tentar avançar sem a coleta, e avisa o que falta', async () => {
     abrir(lead);
     await trocarEtapa('Novo lead', 'Cardápio e orçamento');
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Para mover para Cardápio e orçamento, complete os dados que faltam');
-    expect(toast.error.mock.calls[0][1]?.description).toBe(
+    // Desde 16/10/2026 o Salvar fica parado com obrigatório faltando, e o
+    // aviso de cima diz o que falta.
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    const aviso = screen.getByRole('alert');
+    expect(aviso).toHaveTextContent('Para mover para Cardápio e orçamento, complete os campos marcados em vermelho.');
+    expect(aviso).toHaveTextContent(
       'Falta preencher: tipo de evento, data desejada, convidados, local, cidade, horário de início, horário de término, tipo de serviço.',
     );
+    fireEvent.click(botao);
     expect(store.salvarLead).not.toHaveBeenCalled();
     expect(store.salvarFicha).not.toHaveBeenCalled();
     // O diálogo não fecha: a pessoa continua de onde parou.
     expect(fechar).not.toHaveBeenCalled();
   });
 
-  it('marcar como perdido nunca depende da ficha', async () => {
+  it('marcar como perdido nunca depende da ficha, só do motivo', { timeout: 30_000 }, async () => {
     abrir(lead);
     await trocarEtapa('Novo lead', 'Perdido');
+    // O motivo é obrigatório: marcado e com o Salvar parado até a escolha.
+    expect(marcados()).toContain('Motivo da perda *');
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    // O foco volta ao seletor de etapa depois que a lista fecha: abrir a
+    // próxima antes disso a faria fechar sozinha.
+    await waitFor(() => expect(document.activeElement).toHaveTextContent('Perdido'));
+    await trocarEtapa('Escolha o motivo', 'Preço');
+    expect(marcados()).not.toContain('Motivo da perda *');
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(store.salvarLead).toHaveBeenCalled());
+    expect(store.salvarLead.mock.calls[0][0]).toMatchObject({ etapa_funil: 'perdido', motivo_perda: 'Preço' });
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -358,10 +371,9 @@ describe('LeadForm: a trava de Novo lead', () => {
     abrir(completo);
     await trocarEtapa('Novo lead', 'Cardápio e orçamento');
     fireEvent.change(screen.getByPlaceholderText('Ex.: 19:30'), { target: { value: '19' } });
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Falta preencher: horário de início.');
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][1]?.description).toContain('horário de início');
     expect(store.salvarLead).not.toHaveBeenCalled();
   });
 
@@ -508,18 +520,19 @@ describe('LeadForm: arrastado para Qualificado com dados faltando', () => {
     expect(document.querySelectorAll('label[data-falta]').length).toBe(8);
   });
 
-  it('salvar com falta não grava, não fecha e leva o cursor ao primeiro campo que falta', async () => {
+  it('com falta o Salvar fica parado, o aviso diz o que falta e nada é gravado', async () => {
     ficha.atual = { ...fichaCompleta, hora_fim: null };
     abrir(completo, { etapaDestino: 'qualificado' });
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Para mover para Qualificado, complete os dados que faltam');
-    expect(toast.error.mock.calls[0][1]?.description).toBe('Falta preencher: horário de término.');
+    // Pedido de 16/10/2026: obrigatório faltando deixa o Salvar parado.
+    const botao = screen.getByRole('button', { name: 'Salvar' });
+    expect(botao).toBeDisabled();
+    expect(botao).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    expect(screen.getByRole('alert')).toHaveTextContent('Falta preencher: horário de término.');
+    expect(marcados()).toEqual(['Término']);
+    fireEvent.click(botao);
     expect(store.salvarLead).not.toHaveBeenCalled();
+    expect(store.salvarFicha).not.toHaveBeenCalled();
     expect(fechar).not.toHaveBeenCalled();
-    await waitFor(() => expect(document.activeElement?.closest('label[data-falta]')).not.toBeNull());
-    expect(document.activeElement).toBe(screen.getByPlaceholderText('Ex.: 23:00'));
   });
 
   it('completo, salvar move o negócio para Qualificado e a janela fica aberta', async () => {

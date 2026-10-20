@@ -82,14 +82,17 @@ export function CrmEscopoProvider({ children }: { children: ReactNode }) {
     } catch { /* segue só em memória */ }
   };
 
-  const bruto = !isAdmin ? MEU : (salvo ?? TODOS);   // admin começa vendo o todo
+  // "Todos os buffets" saiu do seletor (pedido do dono, 14/10/2026): o admin
+  // vê sempre um buffet por vez. Começa no próprio, e quem tinha "todos"
+  // guardado também cai nele.
+  const bruto = !isAdmin ? MEU : (salvo && salvo !== TODOS ? salvo : MEU);
   const ehEspecifico = bruto !== MEU && bruto !== TODOS;
   const achado = ehEspecifico ? lista.find((b) => b.empresa_id === bruto) ?? null : null;
 
   // Seleção órfã: o buffet guardado sumiu da lista (apagado, ou passou a ser
   // filtrado). Sem isto o rótulo ficaria preso num "—" para sempre.
   const orfa = ehEspecifico && isSuccess && !achado;
-  const valor = orfa ? TODOS : bruto;
+  const valor = orfa ? MEU : bruto;
 
   useEffect(() => {
     if (!orfa) return;
@@ -135,6 +138,15 @@ export function CrmEscopoProvider({ children }: { children: ReactNode }) {
   }, [valor, achado, lista, empresaId, isAdmin, podeEditarBase]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/**
+ * Leva o escopo para fora da casca do CRM. O cabeçalho do app (TopBar) fica
+ * fora do CrmEscopoProvider: o que a casca manda para lá (o seletor de buffet)
+ * perderia o escopo e não apareceria. A casca embrulha o que manda com isto.
+ */
+export function PonteDoEscopo({ valor, children }: { valor: EscopoCrm; children: ReactNode }) {
+  return <Ctx.Provider value={valor}>{children}</Ctx.Provider>;
 }
 
 export function useEscopo() {

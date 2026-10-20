@@ -1,79 +1,99 @@
-// A semana da agenda comercial.
+// A grade de horários da agenda comercial, no jeito do calendário do Teams
+// (pedido do dono, 14/10/2026): as horas descem pela esquerda, cada dia é uma
+// coluna e o compromisso ocupa a altura da duração dele. Serve ao Dia (uma
+// coluna), à Semana de trabalho (segunda a sexta) e à Semana (sete dias). A
+// barra de cima (Hoje, setas, mês e o modo) mora em BarraDaAgenda.
 //
-// No computador, sete colunas (segunda a domingo); no celular, um dia por vez,
-// com as setas de dia e uma faixa dos sete dias para tocar. Não é grade hora a
-// hora: cada dia é uma LISTA pela hora, que é o que cabe numa tela de 375 px e
-// o que a equipe lê ("o que tenho na terça").
+// - Clicar no vazio marca um compromisso naquele dia, na meia hora clicada.
+// - Compromissos no mesmo horário dividem a largura da coluna, lado a lado.
+// - A linha da hora atual atravessa a grade; no dia de hoje ela ganha a bolinha.
+// - Os eventos da Operação ficam numa faixa "Dia todo" em cima, em cinza e só
+//   para leitura: é para ninguém marcar degustação no dia em que o salão está
+//   ocupado.
+// - A degustação coletiva é UM bloco, e não um por cliente: o bloco abre a
+//   degustação (onAbrirDegustacao), onde estão os clientes.
 //
-// Em cima de cada dia vêm, em cinza e só para leitura, os eventos da Operação:
-// é para ninguém marcar degustação no dia em que o salão está ocupado.
-//
-// A degustação coletiva é UM bloco no dia ("14h Coletiva · 3 de 8"), e não um
-// por cliente: oito clientes às 14h enchiam a coluna e escondiam o resto do
-// dia. O bloco abre a degustação (onAbrirDegustacao), onde estão os clientes.
-// A coletiva sem cliente aparece também: ela já ocupa o horário de quem conduz.
-//
-// O dia de cada compromisso sai de partesDeBrasilia, nunca do fuso do
+// O dia e a hora de cada compromisso saem de partesDeBrasilia, nunca do fuso do
 // navegador: uma degustação às 23h30 de terça em Brasília já é quarta em UTC,
 // e quem abre de Portugal tem de ver a mesma terça que o buffet combinou.
-import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, MapPin, Plus } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { Lock, MapPin } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { useIsMobile } from '@/hooks/use-mobile';
 import {
   comQuem, degustacaoLotada, ehPresencial, hojeEmBrasilia, horaFalada, itensDaAgenda, partesDeBrasilia,
-  pendentesDaDegustacao, primeiroNome, rotuloStatus, rotuloTipo, segundaDaSemana, somarDias, tipoDoCompromisso,
+  pendentesDaDegustacao, primeiroNome, rotuloStatus, rotuloTipo, somarDias, tipoDoCompromisso,
   vagasCurtas, vagasFaladas,
   type Compromisso, type Degustacao, type EventoDaOperacao, type ItemDaAgenda,
 } from '@/lib/agenda';
+import { chaveDoItem, horaDosMinutos, minutosDaHora, posicionarDoDia } from '@/lib/agenda-calendario';
+import { faixasFechadasDoDia, type PeriodoLivre } from '@/lib/disponibilidade';
 
-/** Na ordem da semana da agenda: começa na segunda. */
-const DIAS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
-const DIAS_LONGOS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
+/** Na ordem da semana da agenda: começa na segunda (getDay: 0 é domingo). */
+const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+const DIAS_LONGOS = ['Domingo', 'Segunda-feira', 'Terça-feira', 'Quarta-feira', 'Quinta-feira', 'Sexta-feira', 'Sábado'];
+
+/** Altura de uma hora na grade, em pixels. Meia hora é a menor fatia clicável. */
+export const HORA_PX = 48;
+/** Onde a grade abre quando hoje não está nela: o começo do expediente. */
+const HORA_DE_ABRIR = 8;
 
 /** "2026-09-29" vira "29/09". */
 const diaMes = (data: string) => `${data.slice(8, 10)}/${data.slice(5, 7)}`;
 
+/** O dia da semana de uma data AAAA-MM-DD, sem passar pelo fuso do navegador. */
+const diaDaSemana = (data: string) => new Date(`${data}T12:00:00Z`).getUTCDay();
+
 /** "ter 29/09": o nome do dia na tela e no leitor de tela. */
-const rotuloDoDia = (data: string, i: number) => `${DIAS[i]} ${diaMes(data)}`;
+const rotuloDoDia = (data: string) => `${DIAS[diaDaSemana(data)]} ${diaMes(data)}`;
 
 const instante = (iso: string) => new Date(iso).getTime();
 
-/** A chave do item no dia: o compromisso solto ou a degustação inteira. */
-const chaveDoItem = (i: ItemDaAgenda) => (i.tipo === 'compromisso' ? i.compromisso.id : `deg-${i.degustacao.id}`);
+/** Os minutos de agora em Brasília, relidos a cada minuto (a linha da hora anda). */
+function useMinutoDeBrasilia() {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const id = window.setInterval(() => setAgora(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const partes = partesDeBrasilia(agora);
+  return { hoje: partes.data, minutos: minutosDaHora(partes.hora) };
+}
 
 interface DoDia { eventos: EventoDaOperacao[]; itens: ItemDaAgenda[] }
 
 export default function SemanaDaAgenda({
-  compromissos, degustacoes, eventos, segunda, onMudarSemana, onAbrir, onAbrirDegustacao, onNovo, nomeDoUsuario,
-  meuUsuarioId,
+  compromissos, degustacoes, eventos, dias, onAbrir, onAbrirDegustacao, onNovo, nomeDoUsuario, meuUsuarioId,
+  disponibilidade = null,
 }: {
   compromissos: Compromisso[];
   /** As degustações do período, já filtradas: a coletiva vira um bloco só. */
   degustacoes: Degustacao[];
   eventos: EventoDaOperacao[];
-  /** AAAA-MM-DD da segunda-feira da semana mostrada. */
-  segunda: string;
-  onMudarSemana: (novaSegunda: string) => void;
+  /** Os dias das colunas, AAAA-MM-DD, na ordem: um (Dia), cinco ou sete. */
+  dias: string[];
   onAbrir: (c: Compromisso) => void;
   /** O bloco da coletiva abre a degustação, e não um cliente dela. */
   onAbrirDegustacao: (d: Degustacao) => void;
-  /** Sem ele, o espaço vazio do dia não marca nada (quem só vê). */
+  /** Sem ele, o vazio da grade não marca nada (quem só vê). */
   onNovo?: (data: string, hora: string) => void;
   nomeDoUsuario: (id: string | null) => string;
   meuUsuarioId: string | null;
+  /**
+   * A disponibilidade da UMA pessoa mostrada (pedido da dona, 19/10/2026):
+   * fora dos horários livres dela a grade fica trancada em cinza, como no
+   * Teams, e o clique ali não marca compromisso. Com a equipe toda, ou com
+   * quem não salvou horário nenhum, nada fica cinza.
+   */
+  disponibilidade?: { nome: string; horarios: PeriodoLivre[] } | null;
 }) {
-  const celular = useIsMobile();
-  const hoje = hojeEmBrasilia();
-  const dias = useMemo(() => Array.from({ length: 7 }, (_, i) => somarDias(segunda, i)), [segunda]);
+  const { hoje, minutos: minutoAgora } = useMinutoDeBrasilia();
+  const rolagem = useRef<HTMLDivElement>(null);
 
   const porDia = useMemo(() => {
     const m = new Map<string, DoDia>(dias.map((d) => [d, { eventos: [], itens: [] }]));
     // A RPC devolve a data pura; o slice aguenta se um dia vier com hora junto.
     for (const e of eventos) m.get((e.data ?? '').slice(0, 10))?.eventos.push(e);
-    // Os clientes da coletiva entram no item dela; o dia é o da degustação,
-    // que é o horário de todos eles.
+    // Os clientes da coletiva entram no item dela; o dia é o da degustação.
     for (const i of itensDaAgenda(compromissos, degustacoes)) m.get(partesDeBrasilia(i.inicio).data)?.itens.push(i);
     for (const v of m.values()) {
       // Pelo instante, e não pelo texto: o banco pode devolver fusos diferentes.
@@ -83,174 +103,191 @@ export default function SemanaDaAgenda({
     return m;
   }, [dias, eventos, compromissos, degustacoes]);
 
-  // O dia do celular. Escolha que caiu fora da semana mostrada (a semana mudou
-  // pelo computador, ou por quem está em volta) não vale: volta para hoje,
-  // quando hoje está nesta semana, ou para a segunda.
-  const [escolhido, setEscolhido] = useState<string | null>(null);
-  const diaVisivel = escolhido && dias.includes(escolhido)
-    ? escolhido
-    : dias.includes(hoje) ? hoje : dias[0];
+  const temHoje = dias.includes(hoje);
 
-  const irParaDia = (d: string) => {
-    setEscolhido(d);
-    const s = segundaDaSemana(d);
-    if (s !== segunda) onMudarSemana(s);
-  };
+  // Ao abrir (e ao trocar de período), a grade rola até uma hora antes de
+  // agora, quando hoje está nela, ou até o começo do expediente.
+  const chaveDoPeriodo = `${dias[0]}|${dias.length}`;
+  useEffect(() => {
+    const alvo = temHoje ? Math.max(0, minutoAgora - 60) : HORA_DE_ABRIR * 60;
+    if (rolagem.current) rolagem.current.scrollTop = (alvo / 60) * HORA_PX;
+    // Só quando o período muda: rolar a cada minuto tiraria a tela da mão de quem usa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDoPeriodo]);
 
-  const irParaHoje = () => {
-    setEscolhido(hoje);
-    const s = segundaDaSemana(hoje);
-    if (s !== segunda) onMudarSemana(s);
+  const temEventos = dias.some((d) => (porDia.get(d)?.eventos.length ?? 0) > 0);
+  // A primeira coluna é a das horas; as outras dividem o resto igualmente. No
+  // celular a semana rola de lado, com um mínimo legível por dia.
+  const colunas = { gridTemplateColumns: `56px repeat(${dias.length}, minmax(${dias.length > 1 ? '96px' : '0'}, 1fr))` };
+
+  // As faixas trancadas de cada coluna, pelo dia da semana dela.
+  const fechadasPorDia = useMemo(() => {
+    const m = new Map<string, Array<{ inicio: number; fim: number }>>();
+    if (!disponibilidade?.horarios.length) return m;
+    for (const d of dias) m.set(d, faixasFechadasDoDia(disponibilidade.horarios, diaDaSemana(d)));
+    return m;
+  }, [dias, disponibilidade]);
+  const fechado = (dia: string, min: number) =>
+    (fechadasPorDia.get(dia) ?? []).some((f) => f.inicio <= min && min < f.fim);
+  const tituloFechado = disponibilidade ? `Fora do horário livre de ${primeiroNome(disponibilidade.nome) || disponibilidade.nome}` : '';
+
+  const marcar = (dia: string, e: MouseEvent<HTMLElement>) => {
+    if (!onNovo) return;
+    const caixa = e.currentTarget.getBoundingClientRect();
+    const meiaHora = Math.floor(((e.clientY - caixa.top) / HORA_PX) * 2);
+    const min = Math.min(23 * 60 + 30, Math.max(0, meiaHora * 30));
+    // O horário trancado em cinza não marca compromisso pela grade.
+    if (fechado(dia, min)) return;
+    onNovo(dia, horaDosMinutos(min));
   };
 
   const pecas = { nomeDoUsuario, meuUsuarioId };
-  const item = (i: ItemDaAgenda, largo = false) => (i.tipo === 'compromisso'
-    ? <Bloco key={chaveDoItem(i)} c={i.compromisso} largo={largo} onAbrir={onAbrir} {...pecas} />
-    : (
-      <BlocoDaColetiva key={chaveDoItem(i)} d={i.degustacao} largo={largo} onAbrir={onAbrirDegustacao} {...pecas} />
-    ));
-
-  if (celular) {
-    const i = dias.indexOf(diaVisivel);
-    const doDia = porDia.get(diaVisivel) ?? { eventos: [], itens: [] };
-    const perto = diaVisivel === hoje ? 'Hoje'
-      : diaVisivel === somarDias(hoje, 1) ? 'Amanhã'
-        : diaVisivel === somarDias(hoje, -1) ? 'Ontem' : null;
-
-    return (
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline" size="icon" className="h-11 w-11 shrink-0"
-            aria-label="Dia anterior" onClick={() => irParaDia(somarDias(diaVisivel, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-[15px] font-semibold text-foreground">{DIAS_LONGOS[i]} {diaMes(diaVisivel)}</p>
-            {perto && <p className="text-[12px] text-muted-foreground">{perto}</p>}
-          </div>
-          <Button variant="outline" className="h-11 shrink-0 px-3" onClick={irParaHoje}>Hoje</Button>
-          <Button
-            variant="outline" size="icon" className="h-11 w-11 shrink-0"
-            aria-label="Dia seguinte" onClick={() => irParaDia(somarDias(diaVisivel, 1))}
-          >
-            <ChevronRight />
-          </Button>
-        </div>
-
-        {/* A faixa dos sete dias: 49 px cada numa tela de 375, sem rolar de lado. */}
-        <div className="grid grid-cols-7 gap-1">
-          {dias.map((d, j) => {
-            const qtd = porDia.get(d)?.itens.length ?? 0;
-            const ativo = d === diaVisivel;
-            return (
-              <button
-                key={d}
-                type="button"
-                aria-pressed={ativo}
-                aria-label={`${rotuloDoDia(d, j)}${qtd ? `, ${qtd} ${qtd === 1 ? 'compromisso' : 'compromissos'}` : ''}`}
-                onClick={() => irParaDia(d)}
-                className={cn(
-                  'flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border text-[12px] transition-colors',
-                  ativo ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-background text-foreground',
-                  !ativo && d === hoje && 'border-primary/60 text-primary',
-                )}
-              >
-                <span className={cn(!ativo && 'text-muted-foreground')}>{DIAS[j]}</span>
-                <span className="text-[14px] font-semibold leading-none">{Number(d.slice(8, 10))}</span>
-                <span
-                  aria-hidden
-                  className={cn('h-1 w-1 rounded-full', qtd ? (ativo ? 'bg-primary-foreground' : 'bg-primary') : 'bg-transparent')}
-                />
-              </button>
-            );
-          })}
-        </div>
-
-        <section aria-label={rotuloDoDia(diaVisivel, i)} className="flex min-h-[40vh] flex-col gap-1.5">
-          {doDia.eventos.map((e) => <Evento key={e.id} evento={e} />)}
-          {doDia.itens.map((i) => item(i, true))}
-          {!doDia.eventos.length && !doDia.itens.length && (
-            <p className="py-6 text-center text-[13px] text-muted-foreground">Nada marcado neste dia</p>
-          )}
-          {onNovo && (
-            <button
-              type="button"
-              onClick={() => onNovo(diaVisivel, '10:00')}
-              className="flex min-h-[44px] w-full flex-1 items-start justify-center gap-1.5 rounded-lg border border-dashed border-border pt-3 text-[13px] font-medium text-muted-foreground transition-colors hover:bg-muted/40"
-            >
-              <Plus className="h-4 w-4" /> Novo compromisso
-            </button>
-          )}
-        </section>
-      </div>
-    );
-  }
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline" size="icon" aria-label="Semana anterior"
-          onClick={() => onMudarSemana(somarDias(segunda, -7))}
-        >
-          <ChevronLeft />
-        </Button>
-        <Button variant="outline" onClick={irParaHoje}>Hoje</Button>
-        <Button
-          variant="outline" size="icon" aria-label="Semana seguinte"
-          onClick={() => onMudarSemana(somarDias(segunda, 7))}
-        >
-          <ChevronRight />
-        </Button>
-        <span className="ml-1 text-[14px] font-medium text-foreground">
-          {diaMes(dias[0])} a {diaMes(dias[6])}
-        </span>
-      </div>
-
-      <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-border bg-border">
-        {dias.map((d, i) => {
-          const doDia = porDia.get(d) ?? { eventos: [], itens: [] };
-          const ehHoje = d === hoje;
-          const rotulo = rotuloDoDia(d, i);
-          return (
-            <section key={d} aria-label={rotulo} className="flex min-h-[340px] min-w-0 flex-col bg-background">
-              <div className={cn('flex items-baseline justify-between border-b border-border px-2 py-1.5', ehHoje && 'bg-primary/5')}>
-                <span className={cn('text-[12px]', ehHoje ? 'font-medium text-primary' : 'text-muted-foreground')}>
-                  {DIAS[i]}
-                </span>
-                <span
-                  className={cn(
-                    'text-[14px] font-semibold tabular-nums',
-                    ehHoje ? 'rounded-full bg-primary px-1.5 text-primary-foreground' : 'text-foreground',
-                  )}
+    <div className="overflow-hidden rounded-xl border border-border bg-background">
+      <div
+        ref={rolagem}
+        className="relative max-h-[calc(100dvh-15rem)] min-h-[420px] overflow-auto overscroll-contain"
+        data-testid="grade-da-agenda"
+      >
+        <div className={cn(dias.length > 1 && 'min-w-[600px] lg:min-w-0')}>
+          {/* O cabeçalho dos dias fica parado em cima ao rolar as horas. */}
+          <div className="sticky top-0 z-20 grid border-b border-border bg-background" style={colunas}>
+            <div className="border-r border-border" />
+            {dias.map((d) => {
+              const ehHoje = d === hoje;
+              return (
+                <div
+                  key={d}
+                  className={cn('min-w-0 border-r border-border px-2 pb-1.5 pt-2 last:border-r-0', ehHoje && 'border-t-2 border-t-primary')}
                 >
-                  {Number(d.slice(8, 10))}
+                  <span className={cn('block text-[22px] font-semibold leading-none tabular-nums', ehHoje ? 'text-primary' : 'text-foreground')}>
+                    {Number(d.slice(8, 10))}
+                  </span>
+                  <span className={cn('mt-1 block truncate text-[12px]', ehHoje ? 'font-medium text-primary' : 'text-muted-foreground')}>
+                    {DIAS_LONGOS[diaDaSemana(d)]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* A faixa "Dia todo": os eventos da Operação, só para leitura. */}
+          {temEventos && (
+            <div className="grid border-b border-border bg-muted/20" style={colunas}>
+              <div className="border-r border-border px-1.5 py-1.5 text-right text-[10.5px] leading-tight text-muted-foreground">
+                Dia todo
+              </div>
+              {dias.map((d) => (
+                <div key={d} className="min-w-0 space-y-1 border-r border-border p-1 last:border-r-0">
+                  {(porDia.get(d)?.eventos ?? []).map((e) => <Evento key={e.id} evento={e} />)}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* As horas e as colunas dos dias. */}
+          <div className="relative grid" style={{ ...colunas, height: 24 * HORA_PX }}>
+            <div className="relative border-r border-border" aria-hidden>
+              {Array.from({ length: 23 }, (_, i) => i + 1).map((h) => (
+                <span
+                  key={h}
+                  className="absolute right-2 -translate-y-1/2 text-[11px] tabular-nums text-muted-foreground"
+                  style={{ top: h * HORA_PX }}
+                >
+                  {h}h
                 </span>
-              </div>
-              <div className="flex flex-1 flex-col gap-1 p-1.5">
-                {doDia.eventos.map((e) => <Evento key={e.id} evento={e} />)}
-                {doDia.itens.map((i) => item(i))}
-                {onNovo ? (
-                  // O espaço que sobra no dia é o botão de marcar: um clique no
-                  // vazio abre o compromisso novo às 10h daquele dia.
-                  <button
-                    type="button"
-                    aria-label={`Novo compromisso em ${rotulo}`}
-                    title="Novo compromisso"
-                    onClick={() => onNovo(d, '10:00')}
-                    className="group flex min-h-[36px] w-full flex-1 items-start justify-center rounded-md pt-1 transition-colors hover:bg-muted/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
-                  >
-                    <Plus className="h-4 w-4 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-                  </button>
-                ) : (
-                  <div className="flex-1" />
-                )}
-              </div>
-            </section>
-          );
-        })}
+              ))}
+            </div>
+
+            {dias.map((d) => {
+              const doDia = porDia.get(d) ?? { eventos: [], itens: [] };
+              const posicionados = posicionarDoDia(doDia.itens, d);
+              const ehHoje = d === hoje;
+              const rotulo = rotuloDoDia(d);
+              return (
+                <section
+                  key={d}
+                  aria-label={rotulo}
+                  data-dia={d}
+                  onClick={(e) => marcar(d, e)}
+                  title={onNovo ? 'Clique para marcar um compromisso neste horário' : undefined}
+                  className={cn(
+                    'relative min-w-0 border-r border-border last:border-r-0',
+                    onNovo && 'cursor-pointer',
+                    ehHoje && 'bg-primary/[0.03]',
+                  )}
+                  style={{
+                    // A linha cheia é a hora; a fraca, a meia hora.
+                    backgroundImage:
+                      'linear-gradient(to bottom, hsl(var(--border)) 1px, transparent 1px),'
+                      + 'linear-gradient(to bottom, hsl(var(--border) / 0.45) 1px, transparent 1px)',
+                    backgroundSize: `100% ${HORA_PX}px, 100% ${HORA_PX}px`,
+                    backgroundPosition: `0 0, 0 ${HORA_PX / 2}px`,
+                  }}
+                >
+                  {/* Fora do horário livre: cinza listrado com o cadeado, por
+                      baixo dos compromissos (que continuam abrindo). O clique
+                      aqui não marca nada e o title diz por quê. */}
+                  {(fechadasPorDia.get(d) ?? []).map((f) => (
+                    <div
+                      key={`fechado-${f.inicio}`}
+                      data-fechado={`${horaDosMinutos(f.inicio)}-${horaDosMinutos(Math.min(f.fim, 24 * 60 - 1))}`}
+                      title={tituloFechado}
+                      aria-label={`${tituloFechado}, das ${horaFalada(horaDosMinutos(f.inicio))} às ${f.fim >= 24 * 60 ? '24h' : horaFalada(horaDosMinutos(f.fim))}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute inset-x-0 z-[5] cursor-not-allowed bg-muted/70"
+                      style={{
+                        top: (f.inicio / 60) * HORA_PX,
+                        height: ((f.fim - f.inicio) / 60) * HORA_PX,
+                        backgroundImage:
+                          'repeating-linear-gradient(135deg, hsl(var(--muted-foreground) / 0.09) 0 1px, transparent 1px 8px)',
+                      }}
+                    >
+                      {f.fim - f.inicio >= 30 && (
+                        <Lock aria-hidden className="absolute right-1 top-1 h-3 w-3 text-muted-foreground/50" />
+                      )}
+                    </div>
+                  ))}
+
+                  {posicionados.map((p) => (
+                    <div
+                      key={chaveDoItem(p.item)}
+                      className="absolute z-10 px-px py-px"
+                      style={{
+                        top: (p.inicio / 60) * HORA_PX,
+                        height: ((p.fim - p.inicio) / 60) * HORA_PX,
+                        left: `${(p.raia / p.raias) * 100}%`,
+                        width: `${100 / p.raias}%`,
+                      }}
+                      // O clique no compromisso abre ele, e não marca outro em cima.
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {p.item.tipo === 'compromisso' ? (
+                        <Bloco c={p.item.compromisso} onAbrir={onAbrir} naGrade {...pecas} />
+                      ) : (
+                        <BlocoDaColetiva d={p.item.degustacao} onAbrir={onAbrirDegustacao} naGrade {...pecas} />
+                      )}
+                    </div>
+                  ))}
+
+                  {/* A hora de agora: fraca nos outros dias, com a bolinha em hoje. */}
+                  {temHoje && (
+                    <div
+                      aria-hidden
+                      data-agora={ehHoje || undefined}
+                      className="pointer-events-none absolute inset-x-0 z-[15]"
+                      style={{ top: (minutoAgora / 60) * HORA_PX }}
+                    >
+                      <div className={cn('h-px w-full', ehHoje ? 'h-0.5 bg-terracota' : 'bg-terracota/40')} />
+                      {ehHoje && <div className="absolute -left-1 -top-[3px] h-2 w-2 rounded-full bg-terracota" />}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -272,7 +309,7 @@ export function Evento({ evento }: { evento: EventoDaOperacao }) {
 
 /** Um compromisso no dia: a cor é a do tipo; o jeito da borda e do texto é o status. O Mês usa o mesmo. */
 export function Bloco({
-  c, onAbrir, nomeDoUsuario, meuUsuarioId, largo = false,
+  c, onAbrir, nomeDoUsuario, meuUsuarioId, largo = false, naGrade = false,
 }: {
   c: Compromisso;
   onAbrir: (c: Compromisso) => void;
@@ -280,6 +317,8 @@ export function Bloco({
   meuUsuarioId: string | null;
   /** No celular sobra largura: letra maior e tudo numa linha. */
   largo?: boolean;
+  /** Na grade de horários o bloco ocupa a altura toda da duração. */
+  naGrade?: boolean;
 }) {
   const tipo = tipoDoCompromisso(c.tipo);
   const hora = horaFalada(partesDeBrasilia(c.inicio).hora);
@@ -309,6 +348,7 @@ export function Bloco({
         'relative w-full min-w-0 overflow-hidden rounded-md border bg-card py-1 pl-2.5 pr-1.5 text-left leading-tight transition-colors hover:bg-muted/50',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
         largo ? 'min-h-[44px] py-2 pl-3.5 text-[13.5px]' : 'text-[12px]',
+        naGrade && 'flex h-full flex-col justify-start bg-primary/5 hover:bg-primary/10',
         c.status === 'solicitado' ? 'border-dashed border-foreground/40' : 'border-border',
         c.status === 'realizado' && 'opacity-50',
         c.status === 'nao_compareceu' && 'opacity-70',
@@ -355,7 +395,7 @@ export function Bloco({
  * onde estão os clientes. O Mês usa o mesmo no "+N mais" e no dia do celular.
  */
 export function BlocoDaColetiva({
-  d, onAbrir, nomeDoUsuario, meuUsuarioId, largo = false,
+  d, onAbrir, nomeDoUsuario, meuUsuarioId, largo = false, naGrade = false,
 }: {
   d: Degustacao;
   onAbrir: (d: Degustacao) => void;
@@ -363,6 +403,8 @@ export function BlocoDaColetiva({
   meuUsuarioId: string | null;
   /** No celular sobra largura: letra maior e tudo numa linha. */
   largo?: boolean;
+  /** Na grade de horários o bloco ocupa a altura toda da duração. */
+  naGrade?: boolean;
 }) {
   const tipo = tipoDoCompromisso('degustacao_coletiva');
   const hora = horaFalada(partesDeBrasilia(d.inicio).hora);
@@ -394,6 +436,7 @@ export function BlocoDaColetiva({
         'relative w-full min-w-0 overflow-hidden rounded-md border border-border bg-card py-1 pl-2.5 pr-1.5 text-left leading-tight transition-colors hover:bg-muted/50',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30',
         largo ? 'min-h-[44px] py-2 pl-3.5 text-[13.5px]' : 'text-[12px]',
+        naGrade && 'flex h-full flex-col justify-start bg-primary/5 hover:bg-primary/10',
         encerrada && 'opacity-50',
       )}
     >

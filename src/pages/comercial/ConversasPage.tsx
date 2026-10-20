@@ -26,7 +26,7 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { MessagesSquare, Smartphone } from 'lucide-react';
+import { Bot, MessagesSquare, Smartphone } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAcesso } from '@/hooks/use-acesso';
 import { useSetHeaderActions, useSetTelaLarga } from '@/contexts/HeaderActionsContext';
@@ -40,6 +40,7 @@ import ListaDeConversas from '@/components/conversas/ListaDeConversas';
 import ConversaAberta from '@/components/conversas/ConversaAberta';
 import PainelDoContato from '@/components/conversas/PainelDoContato';
 import DialogoDoNumero from '@/components/conversas/DialogoDoNumero';
+import RoboDoBuffet from '@/components/conversas/RoboDoBuffet';
 import { cn } from '@/lib/utils';
 import {
   abasDaLista, buscarNumero, centralIndisponivel, chavesConversas, contagemDasAbas, filtroDeNumero,
@@ -186,12 +187,20 @@ export default function ConversasPage() {
   // O botão do número mora no cabeçalho do app (desktop). No celular a
   // própria lista e o estado vazio têm o botão.
   const [dialogo, setDialogo] = useState(false);
+  // O robô do buffet (perfil e o que ele sabe): também só para quem administra.
+  const [robo, setRobo] = useState(false);
   useSetHeaderActions(
     administra ? (
-      <Button onClick={() => setDialogo(true)}>
-        <Smartphone className="h-4 w-4" />
-        WhatsApp do buffet
-      </Button>
+      <div className="flex items-center gap-2">
+        <Button variant="outline" onClick={() => setRobo(true)}>
+          <Bot className="h-4 w-4" />
+          Robô do buffet
+        </Button>
+        <Button onClick={() => setDialogo(true)}>
+          <Smartphone className="h-4 w-4" />
+          WhatsApp do buffet
+        </Button>
+      </div>
     ) : null,
     [administra],
   );
@@ -317,6 +326,9 @@ export default function ConversasPage() {
       ehDono={!!acesso?.eh_dono}
     />
   ) : null;
+  const dialogoDoRobo = administra && empresa ? (
+    <RoboDoBuffet aberto={robo} onFechar={() => setRobo(false)} empresa={empresa} />
+  ) : null;
 
   // ── Estados da página inteira ─────────────────────────────────────────────
   // A página inteira vira aviso só quando não há dado nenhum. A nova busca que
@@ -385,6 +397,7 @@ export default function ConversasPage() {
           />
         )}
         {dialogoDoNumero}
+        {dialogoDoRobo}
       </>
     );
   }
@@ -488,6 +501,7 @@ export default function ConversasPage() {
         </aside>
       )}
       {dialogoDoNumero}
+      {dialogoDoRobo}
     </div>
   );
 }

@@ -226,7 +226,7 @@ export default function ConversaAberta({
             <span className="block truncate text-[14px] font-bold leading-snug text-foreground" title={nome}>{nome}</span>
             {(subtitulo || conversa.cliente_id || roboLigado) && (
               <span className="flex min-w-0 items-center gap-1.5 overflow-hidden text-[12px] text-muted-foreground">
-                {subtitulo && <span className="shrink-0 truncate">{subtitulo}</span>}
+                {subtitulo && <span className="shrink-0 truncate tabular-nums">{subtitulo}</span>}
                 {conversa.cliente_id && <SeloCliente className="hidden sm:inline-flex" />}
                 {roboLigado && <SeloDoEstado estado={conversa.estado} className="hidden sm:inline-flex" />}
               </span>
@@ -301,7 +301,7 @@ export default function ConversaAberta({
       {conversa && anterior && (
         <p className="flex min-w-0 shrink-0 items-center gap-1 border-b border-border bg-warning/5 px-3 py-1 text-[11.5px] font-medium text-warning">
           <History className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">
+          <span className="truncate tabular-nums">
             Conversa do número anterior · {telefoneNaTela(conversa.telefone_do_buffet)}
           </span>
           <InfoDica compacto rotulo="Sobre o número anterior">

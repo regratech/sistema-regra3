@@ -29,11 +29,17 @@ const toast = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast }));
 
 // O cliente do banco não entra no teste (o de verdade fala com a rede já no import).
-const cadeia = (): unknown => new Proxy(() => {}, {
-  get: (_a, prop) => (prop === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : cadeia),
-  apply: () => cadeia(),
+// Içado (vi.hoisted): a tela importa a disponibilidade da agenda, que importa
+// o cliente já no carregamento, antes do corpo deste arquivo rodar.
+const { clienteFalso } = vi.hoisted(() => {
+  const cadeia = (): unknown => new Proxy(() => {}, {
+    get: (_a, prop) => (prop === 'then' ? (ok: (v: unknown) => void) => ok({ data: null, error: null }) : cadeia),
+    apply: () => cadeia(),
+  });
+  const c: Record<string, unknown> = { from: () => cadeia(), rpc: () => cadeia(), auth: { getUser: async () => ({ data: { user: null } }) } };
+  c.schema = () => c;
+  return { clienteFalso: c };
 });
-const clienteFalso = { from: () => cadeia(), rpc: () => cadeia(), schema: () => clienteFalso, auth: { getUser: async () => ({ data: { user: null } }) } };
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: clienteFalso, cal: () => clienteFalso, db: () => clienteFalso, urlDaTelaDeSenha: () => '',
 }));
@@ -168,14 +174,14 @@ describe('CompromissoForm', () => {
     abrirNovo();
     // Novo compromisso nasce como follow up por WhatsApp de 15 minutos.
     expect(dropdownCom('WhatsApp')).toBeInTheDocument();
-    expect(screen.getByLabelText('Fim')).toHaveValue('14:15');
+    expect(screen.getByLabelText(/^Fim \*/)).toHaveValue('14:15');
 
     await escolher('Follow up', 'Degustação individual');
 
     expect(dropdownCom('Presencial no buffet')).toBeInTheDocument();
     expect(dropdownCom('2h')).toBeInTheDocument();
-    expect(screen.getByLabelText('Início')).toHaveValue('14:00');
-    expect(screen.getByLabelText('Fim')).toHaveValue('16:00');
+    expect(screen.getByLabelText(/^Início \*/)).toHaveValue('14:00');
+    expect(screen.getByLabelText(/^Fim \*/)).toHaveValue('16:00');
     // Os blocos da degustação aparecem; o do follow up some.
     expect(screen.getByText('Pessoas do cliente')).toBeInTheDocument();
     expect(screen.getByText('Cozinha')).toBeInTheDocument();
@@ -212,15 +218,15 @@ describe('CompromissoForm', () => {
   it('mudar o início leva o fim junto, mantendo a duração', async () => {
     abrirNovo();
     await escolher('Follow up', 'Degustação individual');
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '1530' } });
-    expect(screen.getByLabelText('Fim')).toHaveValue('17:30');
+    fireEvent.change(screen.getByLabelText(/^Início \*/), { target: { value: '1530' } });
+    expect(screen.getByLabelText(/^Fim \*/)).toHaveValue('17:30');
   });
 
   it('fim antes do início é no dia seguinte: a degustação das 23h termina à 1h do outro dia', async () => {
     abrirNovo();
     await escolher('Follow up', 'Degustação individual');
-    fireEvent.change(screen.getByLabelText('Início'), { target: { value: '2300' } });
-    expect(screen.getByLabelText('Fim')).toHaveValue('01:00');
+    fireEvent.change(screen.getByLabelText(/^Início \*/), { target: { value: '2300' } });
+    expect(screen.getByLabelText(/^Fim \*/)).toHaveValue('01:00');
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
 
     await waitFor(() => expect(store.salvarCompromisso).toHaveBeenCalled());
@@ -230,7 +236,7 @@ describe('CompromissoForm', () => {
     });
   });
 
-  it('responsável sem acesso aparece marcado e salvar pede para trocar', async () => {
+  it('responsável sem acesso aparece marcado em vermelho e o Salvar fica travado', async () => {
     comCliente(
       <CompromissoForm
         aberto
@@ -240,10 +246,11 @@ describe('CompromissoForm', () => {
       />,
     );
     expect(dropdownCom('Zé Antigo (sem acesso)')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Escolha um responsável que entre no sistema e seja deste buffet');
+    const salvar = screen.getByRole('button', { name: 'Salvar' });
+    await waitFor(() => expect(salvar).toBeDisabled());
+    expect(salvar).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    expect(dropdownCom('Zé Antigo (sem acesso)').closest('label')).toHaveAttribute('data-falta', 'true');
+    fireEvent.click(salvar);
     expect(store.salvarCompromisso).not.toHaveBeenCalled();
   });
 
@@ -464,7 +471,7 @@ describe('CompromissoForm: degustação coletiva', () => {
 
     expect(dropdownCom('Escolha a degustação coletiva')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Nova degustação coletiva/ })).toBeInTheDocument();
-    for (const campo of ['Dia', 'Início', 'Duração', 'Fim', 'Responsável']) {
+    for (const campo of ['Dia *', 'Início *', 'Duração', 'Fim *', 'Responsável *']) {
       expect(screen.queryByLabelText(campo)).toBeNull();
     }
     expect(screen.getAllByRole('combobox').some((b) => /WhatsApp|Presencial/.test(b.textContent ?? ''))).toBe(false);
@@ -515,13 +522,14 @@ describe('CompromissoForm: degustação coletiva', () => {
     });
   });
 
-  it('salvar sem degustação escolhida avisa e não grava', async () => {
+  it('sem degustação escolhida o campo fica em vermelho e o Salvar travado', async () => {
     abrirNovo();
     await escolher('Follow up', 'Degustação coletiva');
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
-
-    await waitFor(() => expect(toast.error).toHaveBeenCalled());
-    expect(toast.error.mock.calls[0][0]).toBe('Escolha a degustação coletiva deste cliente');
+    const salvar = screen.getByRole('button', { name: 'Salvar' });
+    expect(salvar).toBeDisabled();
+    expect(salvar).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    expect(screen.getByText('Degustação *').parentElement).toHaveAttribute('data-falta', 'true');
+    fireEvent.click(salvar);
     expect(store.salvarCompromisso).not.toHaveBeenCalled();
   });
 
@@ -578,7 +586,7 @@ describe('CompromissoForm: degustação coletiva', () => {
     );
     await escolher('Degustação coletiva', 'Visita ao espaço');
     // O horário volta a ser do compromisso.
-    expect(screen.getByLabelText('Início')).toHaveValue('14:00');
+    expect(screen.getByLabelText(/^Início \*/)).toHaveValue('14:00');
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(store.salvarCompromisso).toHaveBeenCalled());
     expect(store.salvarCompromisso.mock.calls[0][0]).toMatchObject({
@@ -606,7 +614,7 @@ describe('CompromissoForm: degustação coletiva', () => {
     comCliente(
       <CompromissoForm aberto onFechar={vi.fn()} empresaId="emp-1" compromisso={clienteDaColetiva(LOTADA)} />,
     );
-    expect(screen.queryByLabelText('Início')).toBeNull();
+    expect(screen.queryByLabelText(/^Início \*/)).toBeNull();
     const opcoes = await opcoesAbertas('sáb 10/10 · 10h · 8 de 8 vagas');
     const daVez = opcoes.find((o) => o.textContent?.startsWith('sáb 10/10'))!;
     expect(daVez).not.toHaveAttribute('aria-disabled', 'true');
@@ -759,11 +767,13 @@ describe('BaixaRapida: cliente de degustação coletiva', () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Cliente trocado de degustação'));
   });
 
-  it('trocar sem escolher a nova avisa e não grava', async () => {
+  it('trocar sem escolher a nova deixa o Salvar travado e não grava', async () => {
     abrirBaixa(clienteDaColetiva(SABADO));
     fireEvent.click(screen.getByRole('button', { name: 'Trocar de degustação' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Salvar a troca' }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Escolha a nova degustação'));
+    const salvar = screen.getByRole('button', { name: 'Salvar a troca' });
+    expect(salvar).toBeDisabled();
+    expect(salvar).toHaveAttribute('title', 'Preencha os campos com borda vermelha');
+    fireEvent.click(salvar);
     expect(store.salvarCompromisso).not.toHaveBeenCalled();
   });
 

@@ -170,7 +170,9 @@ export default function FiltroDropdown({
               rotuloTodos
             )}
           </span>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
+          {/* No compacto o celular mostra só o ícone (pedido da dona, 14/10/2026):
+              a seta ocupava metade do botão e o ícone já diz que é um filtro. */}
+          <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground', compacto && 'hidden sm:block')} />
         </button>
       </DropdownMenuTrigger>
       {/* A altura teto agora é do próprio DropdownMenuContent: ela acompanha o

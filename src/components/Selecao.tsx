@@ -106,9 +106,23 @@ export default function Selecao({
    * dropdown porque é ali que a pessoa descobre que falta a opção que ela
    * queria; um botão longe, na barra de ferramentas, não se acha na hora.
    */
-  acoes?: { rotulo: string; icone?: React.ComponentType<{ className?: string }>; onSelecionar: () => void }[];
+  acoes?: {
+    rotulo: string;
+    icone?: React.ComponentType<{ className?: string }>;
+    /** Recebe o que a pessoa digitou na busca (vazio sem busca). */
+    onSelecionar: (busca: string) => void;
+    /**
+     * Mostra o texto digitado ao lado do rótulo ("Novo produto "azeite"")
+     * para a pessoa ver que a ação vai levar o nome que ela começou a escrever.
+     */
+    levaBusca?: boolean;
+  }[];
 }) {
   const [aberto, setAberto] = React.useState(false);
+  // O texto da busca: as ações recebem o que a pessoa digitou. Fechou, zera.
+  const [textoBusca, setTextoBusca] = React.useState('');
+  React.useEffect(() => { if (!aberto) setTextoBusca(''); }, [aberto]);
+  const buscando = textoBusca.trim() !== '';
   const escolhida = options.find((o) => o.value === value) ?? null;
   // Busca sempre, a não ser que quem chama desligue (`busca={false}`).
   const comBusca = busca ?? true;
@@ -209,31 +223,27 @@ export default function Selecao({
           {comBusca && (
             <CommandInput
               placeholder="Buscar…"
+              value={textoBusca}
+              onValueChange={setTextoBusca}
               className={cn(denso && 'h-8 py-1.5 text-[12.5px]')}
             />
           )}
           <CommandList className={cn(denso && 'max-h-[280px] p-0.5')}>
-            <CommandEmpty className="px-3 py-6 text-center text-[13px] text-muted-foreground">
-              Nada encontrado.
-            </CommandEmpty>
+            {/* Com ação na lista o vazio não diz "nada encontrado": a ação
+                continua lá, justamente para o que não foi encontrado. */}
+            {!acoes?.length && (
+              <CommandEmpty className="px-3 py-6 text-center text-[13px] text-muted-foreground">
+                Nada encontrado.
+              </CommandEmpty>
+            )}
 
             {/* As ações ANTES das opções: criar/gerenciar é o que se procura
                 quando a opção desejada não existe — no fim de uma lista longa
-                elas ficavam escondidas atrás da rolagem. */}
-            {acoes && acoes.length > 0 && (
-              <CommandGroup className="border-b border-border/70">
-                {acoes.map(({ rotulo, icone: IconeAcao, onSelecionar }) => (
-                  <CommandItem
-                    key={rotulo}
-                    value={rotulo}
-                    onSelect={() => { setAberto(false); onSelecionar(); }}
-                    className="cursor-pointer gap-2 text-[13.5px] font-medium text-primary aria-selected:bg-primary/10"
-                  >
-                    {IconeAcao && <IconeAcao className="h-4 w-4 shrink-0" />}
-                    <span className="truncate">{rotulo}</span>
-                  </CommandItem>
-                ))}
-              </CommandGroup>
+                elas ficavam escondidas atrás da rolagem. Com busca elas vão
+                para o FIM: o Enter escolhe o primeiro item da lista, e ele tem
+                de ser a opção que a pessoa achou, não "criar". */}
+            {!buscando && (
+              <AcoesDaLista acoes={acoes} busca={textoBusca} onFechar={() => setAberto(false)} />
             )}
 
             <CommandGroup>
@@ -261,10 +271,54 @@ export default function Selecao({
                 />
               ))}
             </CommandGroup>
+
+            {buscando && (
+              <AcoesDaLista acoes={acoes} busca={textoBusca} noFim onFechar={() => setAberto(false)} />
+            )}
           </CommandList>
         </Command>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/**
+ * As ações da lista ("+ Novo cargo", "Novo produto"). `forceMount`: a busca
+ * não as esconde, porque é ao digitar e não achar que a pessoa precisa delas.
+ */
+function AcoesDaLista({
+  acoes, busca, noFim = false, onFechar,
+}: {
+  acoes?: {
+    rotulo: string;
+    icone?: React.ComponentType<{ className?: string }>;
+    onSelecionar: (busca: string) => void;
+    levaBusca?: boolean;
+  }[];
+  busca: string;
+  noFim?: boolean;
+  onFechar: () => void;
+}) {
+  if (!acoes || acoes.length === 0) return null;
+  const texto = busca.trim();
+  return (
+    <CommandGroup forceMount className={noFim ? 'border-t border-border/70' : 'border-b border-border/70'}>
+      {acoes.map(({ rotulo, icone: IconeAcao, onSelecionar, levaBusca }) => (
+        <CommandItem
+          key={rotulo}
+          forceMount
+          value={`__acao__ ${rotulo}`}
+          onSelect={() => { onFechar(); onSelecionar(texto); }}
+          className="cursor-pointer gap-2 text-[13.5px] font-medium text-primary aria-selected:bg-primary/10"
+        >
+          {IconeAcao && <IconeAcao className="h-4 w-4 shrink-0" />}
+          <span className="truncate">{rotulo}</span>
+          {levaBusca && texto && (
+            <span className="min-w-0 truncate font-normal text-muted-foreground">"{texto}"</span>
+          )}
+        </CommandItem>
+      ))}
+    </CommandGroup>
   );
 }
 
@@ -319,7 +373,7 @@ function ItemSelecao({
         {rotulo}
       </span>
       {detalhe && (
-        <span className="ml-2 shrink-0 text-[11.5px] text-muted-foreground">{detalhe}</span>
+        <span className="ml-2 shrink-0 text-[11.5px] tabular-nums text-muted-foreground">{detalhe}</span>
       )}
     </CommandItem>
   );

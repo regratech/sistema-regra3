@@ -7,6 +7,7 @@ import {
   ORIGENS, STATUS_CLIENTE, TIPOS_FORNECEDOR, UFS, soDigitos,
 } from './crm';
 import { montarTelefone, partesDoTelefone, telefoneValido } from './telefone';
+import { CATEGORIAS_PRODUTO } from './produtos';
 
 // A biblioteca de planilha pesa ~440 kB. Só quem for importar uma lista paga
 // esse download, então ela entra por import dinâmico na hora do uso.
@@ -171,6 +172,43 @@ export const COLUNAS_FORNECEDOR: Coluna[] = [
   { titulo: 'UF',         campo: 'uf',     exemplo: 'SP', converter: uf },
   { titulo: 'Também é parceiro', campo: 'indica_clientes', exemplo: 'não', converter: simNao },
   { titulo: 'Observações', campo: 'observacoes', exemplo: 'Melhor preço de folhas', converter: soTexto },
+];
+
+/**
+ * Número com casas, maior que zero. Com vírgula é o formato brasileiro
+ * ("1.250,5"); sem vírgula o ponto é decimal ("1.25"), que é como o Excel
+ * entrega a célula numérica. O `numero` de cima trata todo ponto como milhar,
+ * o que serve para dias e não para fator de correção.
+ */
+const decimalPositivo = (bruto: string) => {
+  const v = bruto.trim();
+  if (!v) return { valor: null };
+  const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v);
+  if (Number.isNaN(n) || n <= 0) return { erro: `número inválido: "${v}". Use um valor maior que zero.` };
+  return { valor: n };
+};
+
+const categoriaObrigatoria = (lista: readonly string[]): Conversor => {
+  const daCategoria = daLista(lista.map((c) => ({ value: c, label: c })), 'categoria');
+  const conv: Conversor = (bruto: string) =>
+    (bruto.trim() ? daCategoria(bruto) : { erro: 'categoria é obrigatória' });
+  conv.opcoes = daCategoria.opcoes;
+  return conv;
+};
+
+const MEDIDA_DA_PLANILHA = daLista(
+  [{ value: 'g', label: 'g' }, { value: 'ml', label: 'ml' }, { value: 'un', label: 'un' }], 'medida');
+
+/** Produtos e preços, aba Produtos. Sem preço: o preço se registra na tela, com data e região. */
+export const COLUNAS_PRODUTO: Coluna[] = [
+  { titulo: 'Nome',       campo: 'nome',      obrigatoria: true, exemplo: 'Creme de leite fresco', converter: (v) => (v.trim() ? { valor: v.trim() } : { erro: 'nome é obrigatório' }) },
+  { titulo: 'Categoria',  campo: 'categoria', obrigatoria: true, exemplo: 'Laticínios', converter: categoriaObrigatoria(CATEGORIAS_PRODUTO) },
+  { titulo: 'Marca',      campo: 'marca',     exemplo: 'Fazenda Boa Vista', converter: soTexto },
+  { titulo: 'Medida',     campo: 'medida',    exemplo: 'ml', converter: MEDIDA_DA_PLANILHA },
+  { titulo: 'Embalagem',  campo: 'embalagem', exemplo: '1000', converter: decimalPositivo },
+  { titulo: 'Fator de correção', campo: 'fator_correcao', exemplo: '1', converter: decimalPositivo },
+  { titulo: 'Código de barras',  campo: 'codigo_barras',  exemplo: '7891000100103', converter: digitos },
+  { titulo: 'Observações', campo: 'observacoes', exemplo: 'Comprar na véspera', converter: soTexto },
 ];
 
 // ── Modelo para download ──────────────────────────────────────────────────

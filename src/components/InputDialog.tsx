@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import Selecao from '@/components/Selecao';
+import { cn } from '@/lib/utils';
 
 interface InputDialogProps {
   open: boolean;
@@ -61,6 +62,10 @@ export default function InputDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Pedido da dona, 16/10/2026: o campo obrigatório vazio fica com a borda
+  // vermelha desde a abertura e o Confirmar só libera preenchido.
+  const falta = !permitirVazio && !value.trim();
+
   const handleConfirm = () => {
     if (!permitirVazio && !value.trim()) return;
     onConfirm(value.trim(), desc.trim());
@@ -80,7 +85,7 @@ export default function InputDialog({
             value={value}
             onChange={setValue}
             placeholder="Selecione…"
-            className="px-4 py-2.5 text-sm font-medium"
+            className={cn('px-4 py-2.5 text-sm font-medium', falta && '!border-destructive')}
             options={options.map((opt) => ({ value: opt, label: opt }))}
           />
         ) : (
@@ -89,7 +94,7 @@ export default function InputDialog({
             value={value}
             onChange={e => setValue(e.target.value)}
             placeholder={placeholder}
-            className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            className={cn('glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30', falta && '!border-destructive')}
             onKeyDown={e => { if (e.key === 'Enter') handleConfirm(); }}
             autoFocus
           />
@@ -108,7 +113,13 @@ export default function InputDialog({
         )}
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={handleConfirm}>Confirmar</Button>
+          <Button
+            onClick={handleConfirm}
+            disabled={falta}
+            title={falta ? 'Preencha os campos com borda vermelha' : undefined}
+          >
+            Confirmar
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

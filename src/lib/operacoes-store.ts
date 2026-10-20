@@ -133,6 +133,8 @@ export const CORES_SUGERIDAS = [
 
 export interface Operacao {
   id: string;
+  /** Código da operação no buffet (#48213), dado pelo banco. */
+  codigo?: number | null;
   user_id: string;
   name: string;
   event_date: string;
@@ -536,6 +538,17 @@ export async function donoDaEmpresa(empresaId: string): Promise<string | null> {
   const achado = ((buffets ?? []) as Array<{ dono_user_id: string; empresa_id: string }>)
     .find((b) => b.empresa_id === empresaId);
   return achado?.dono_user_id ?? null;
+}
+
+/**
+ * A operação que nasceu de um negócio (a primeira pela data). Pedido da dona,
+ * 16/10/2026: o orçamento do negócio mostra o que já está na operação.
+ */
+export async function getOperacaoDoNegocio(leadId: string): Promise<Operacao | null> {
+  const { data, error } = await t('operacoes')
+    .select('*').eq('lead_id', leadId).order('event_date', { ascending: true }).limit(1);
+  if (error) throw error;
+  return ((data ?? []) as Operacao[])[0] ?? null;
 }
 
 /** Operações de um cliente — alimenta a aba Operações na ficha do CRM. */

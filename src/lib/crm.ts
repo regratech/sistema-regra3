@@ -26,6 +26,8 @@ export type DonoDocumento = { clienteId: string } | { fornecedorId: string };
 export interface Cliente {
   id: string;
   empresa_id: string;
+  /** Número do cliente no buffet (#12), dado pelo banco. */
+  codigo?: number | null;
   nome: string;
   tipo_pessoa: TipoPessoa;
   razao_social: string | null;
@@ -152,6 +154,8 @@ export interface DocumentoCrm {
 export interface Lead {
   id: string;
   empresa_id: string;
+  /** Número do negócio no buffet (#12), dado pelo banco. */
+  codigo?: number | null;
   cliente_id: string;
   tipo_evento_id: string | null;
   etapa_funil: EtapaFunil;
@@ -325,7 +329,9 @@ export interface Interacao {
 
 /** O que aconteceu. `subtipo` detalha cada um (o canal, o campo, o status). */
 export type TipoEventoNegocio =
-  | 'etapa' | 'campo' | 'nota' | 'contato' | 'proposta' | 'compromisso' | 'interacao' | 'documento';
+  | 'etapa' | 'campo' | 'nota' | 'contato' | 'proposta' | 'compromisso' | 'interacao' | 'documento'
+  // O orçamento salvo na Precificação (simulação ou proposta), com o PDF do resultado.
+  | 'orcamento';
 
 /**
  * De onde veio: 'equipe' é alguém logado; 'automatico', a consequência de outra
@@ -469,8 +475,10 @@ export interface PessoaEquipe {
   telefone: string | null;
   email: string | null;
   funcoes: string[];
-  /** Quanto recebe por evento. */
+  /** Quanto recebe por evento: a diária PADRÃO, para a função sem valor próprio. */
   diaria: number | null;
+  /** A diária em cada função ({ Garçom: 240, Bartender: 300 }), quando muda. */
+  diaria_por_funcao?: Record<string, number> | null;
   observacoes: string | null;
   ativo: boolean;
   criado_em: string;

@@ -1132,6 +1132,13 @@ function BaixaDialog({
     + 'border border-border text-muted-foreground transition-colors hover:bg-muted '
     + 'hover:text-foreground disabled:opacity-40';
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Registrar só libera preenchido.
+  const faltaValor = valor <= 0;
+  const faltaData = !data;
+  const faltaForma = !forma;
+  const faltaCampo = faltaValor || faltaData || faltaForma;
+
   const parcelaId = parcela?.id ?? null;
   useEffect(() => {
     if (!parcelaId) return;
@@ -1160,7 +1167,8 @@ function BaixaDialog({
         {/* ── Mais uma entrada ── */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Campo
-            label="Valor recebido"
+            label="Valor recebido *"
+            falta={faltaValor}
             className="sm:col-span-2"
             dica="Quanto entrou agora, não o total da parcela. Cada entrada vira uma linha no extrato acima, e o que falta se ajusta sozinho."
           >
@@ -1211,10 +1219,13 @@ function BaixaDialog({
           </Campo>
 
           <Campo
-            label="Entrou em"
+            label="Entrou em *"
+            falta={faltaData}
             dica="O dia em que o dinheiro caiu de fato. Começa em hoje, mas troque se a entrada é mais antiga. É essa data que joga o valor no mês certo do caixa."
           >
-            <CampoData valor={data} onChange={setData} compacto={false} title="Data do recebimento" />
+            {/* O botão do dia não é combobox: a borda do Campo não chega nele. */}
+            <CampoData valor={data} onChange={setData} compacto={false} title="Data do recebimento"
+              className={cn(faltaData && '!border-destructive')} />
           </Campo>
 
           {/*
@@ -1228,7 +1239,7 @@ function BaixaDialog({
             A busca fica ligada porque digitar "pi" é mais rápido que percorrer
             a lista, mesmo ela sendo curta.
           */}
-          <Campo label="Forma de pagamento" dica="Como o dinheiro entrou. É o que permite casar esta linha com o extrato do banco depois. Por isso não dá para pular.">
+          <Campo label="Forma de pagamento *" falta={faltaForma} dica="Como o dinheiro entrou. É o que permite casar esta linha com o extrato do banco depois. Por isso não dá para pular.">
             <Selecao
               value={forma}
               onChange={setForma}
@@ -1246,8 +1257,8 @@ function BaixaDialog({
           </Button>
           <Button
             className="w-full sm:w-auto"
-            disabled={!data || !forma || valor <= 0}
-            title={!forma ? 'Escolha a forma de pagamento' : undefined}
+            disabled={faltaCampo}
+            title={faltaCampo ? 'Preencha os campos com borda vermelha' : undefined}
             onClick={() => onRegistrar(data, forma as Parcela['forma'], valor)}
           >
             {/* Sem valor o botão não promete um número: "Registrar R$ 0,00"

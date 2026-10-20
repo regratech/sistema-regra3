@@ -85,6 +85,14 @@ export default function ComunicadoEditorDialog({
   // Num comunicado novo, "dê um nome" logo ao abrir soaria como bronca: os
   // erros aparecem depois da primeira mudança ou da tentativa de salvar.
   const mostrarErros = (mudou || tentouSalvar) && erros.length > 0;
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. A borda é só para o que falta
+  // ou passa do limite; a lista de erros acima continua esperando a primeira
+  // mudança, para não abrir com bronca escrita.
+  const faltaNome = !form.nome.trim() || form.nome.trim().length > LIMITES_DO_COMUNICADO.nome;
+  const faltaAssunto = !form.assunto.trim() || form.assunto.trim().length > LIMITES_DO_COMUNICADO.assunto;
+  const faltaTexto = !form.texto.trim() || form.texto.trim().length > LIMITES_DO_COMUNICADO.texto;
+  const faltaCampo = faltaNome || faltaAssunto || faltaTexto;
 
   const valores = useMemo(() => valoresDoComunicado({ ...EXEMPLO, siteUrl: siteDaPrevia() }), []);
   const html = useMemo(
@@ -176,19 +184,23 @@ export default function ComunicadoEditorDialog({
               <div className="flex min-w-0 flex-col gap-3">
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="comunicado-nome" className="text-xs font-medium text-muted-foreground">Nome</label>
+                    <label htmlFor="comunicado-nome" className="text-xs font-medium text-muted-foreground">Nome *</label>
                     {contador(form.nome.trim().length, LIMITES_DO_COMUNICADO.nome)}
                   </div>
                   <Input id="comunicado-nome" value={form.nome} onChange={(e) => editar({ nome: e.target.value })}
+                    aria-invalid={faltaNome || undefined}
+                    className={cn(faltaNome && 'border-destructive')}
                     placeholder="Ex.: Aviso das aulas de outubro" />
                 </div>
 
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="comunicado-assunto" className="text-xs font-medium text-muted-foreground">Assunto do e-mail</label>
+                    <label htmlFor="comunicado-assunto" className="text-xs font-medium text-muted-foreground">Assunto do e-mail *</label>
                     {contador(form.assunto.trim().length, LIMITES_DO_COMUNICADO.assunto)}
                   </div>
                   <Input id="comunicado-assunto" ref={refAssunto} value={form.assunto}
+                    aria-invalid={faltaAssunto || undefined}
+                    className={cn(faltaAssunto && 'border-destructive')}
                     onFocus={() => setCampoDaVariavel('assunto')}
                     onChange={(e) => editar({ assunto: e.target.value })}
                     placeholder="Ex.: {{ .PrimeiroNome }}, as aulas de outubro já estão no ar" />
@@ -196,13 +208,14 @@ export default function ComunicadoEditorDialog({
 
                 <div>
                   <div className="mb-1 flex items-center justify-between gap-2">
-                    <label htmlFor="comunicado-texto" className="text-xs font-medium text-muted-foreground">Texto</label>
+                    <label htmlFor="comunicado-texto" className="text-xs font-medium text-muted-foreground">Texto *</label>
                     {contador(form.texto.trim().length, LIMITES_DO_COMUNICADO.texto)}
                   </div>
                   <Textarea id="comunicado-texto" ref={refTexto} value={form.texto} rows={12}
                     onFocus={() => setCampoDaVariavel('texto')}
                     onChange={(e) => editar({ texto: e.target.value })}
-                    className="glass-input text-[13.5px] leading-relaxed" />
+                    aria-invalid={faltaTexto || undefined}
+                    className={cn('glass-input text-[13.5px] leading-relaxed', faltaTexto && '!border-destructive')} />
                 </div>
 
                 {/* As variáveis viram botões: digitar `{{ .PrimeiroNome }}` à mão
@@ -280,7 +293,10 @@ export default function ComunicadoEditorDialog({
               Cancelar
             </Button>
             <Button className="flex-1 gap-2 sm:flex-none" onClick={salvar}
-              disabled={salvando || (!!comunicado && !mudou)}>
+              disabled={salvando || (!!comunicado && !mudou) || erros.length > 0}
+              title={salvando ? undefined
+                : faltaCampo ? 'Preencha os campos com borda vermelha'
+                  : erros.length ? erros[0] : undefined}>
               {salvando && <Loader2 className="h-4 w-4 animate-spin" />}
               {salvando ? 'Salvando…' : comunicado ? 'Salvar' : 'Criar comunicado'}
             </Button>

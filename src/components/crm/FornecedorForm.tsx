@@ -61,10 +61,24 @@ export default function FornecedorForm({
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) =>
     setF((atual) => ({ ...atual, [k]: v }));
 
-  const abas: { value: AbaForm; label: string; icone: React.ComponentType<{ className?: string }> }[] = [
-    { value: 'dados',      label: 'Dados',      icone: Building2 },
-    { value: 'comercial',  label: 'Comercial',  icone: Briefcase },
-    { value: 'pagamento',  label: 'Pagamento',  icone: Wallet },
+  // Pedido da dona, 16/10/2026: o obrigatório fica com a borda vermelha desde
+  // a abertura e o Salvar só libera com ele preenchido. CNPJ, CPF e telefones
+  // são opcionais, mas preenchidos errado também ficam vermelhos e seguram o
+  // Salvar: o salvar recusaria do mesmo jeito.
+  const faltaNome = !f.nome.trim();
+  const faltaCnpj = !cnpjValidoOuVazio(f.cnpj);
+  const faltaCpf = !cpfValidoOuVazio(f.cpf);
+  const faltaTelefone = !telefoneValidoOuVazio(f.telefone);
+  const faltaTelVendedor = !telefoneValidoOuVazio(f.contato_telefone);
+  const faltaTelFinanceiro = !telefoneValidoOuVazio(f.financeiro_telefone);
+  const faltaDados = faltaNome || faltaCnpj || faltaCpf || faltaTelefone;
+  const faltaAlgo = faltaDados || faltaTelVendedor || faltaTelFinanceiro;
+
+  // O ponto vermelho na aba diz onde está o que segura o Salvar.
+  const abas: { value: AbaForm; label: string; icone: React.ComponentType<{ className?: string }>; alerta?: boolean }[] = [
+    { value: 'dados',      label: 'Dados',      icone: Building2, alerta: faltaDados },
+    { value: 'comercial',  label: 'Comercial',  icone: Briefcase, alerta: faltaTelVendedor },
+    { value: 'pagamento',  label: 'Pagamento',  icone: Wallet, alerta: faltaTelFinanceiro },
     { value: 'avaliacao',  label: 'Avaliação',  icone: Star },
     { value: 'documentos', label: 'Documentos', icone: FileText },
   ];
@@ -147,7 +161,7 @@ export default function FornecedorForm({
           {aba === 'dados' && (
             <Secao>
               <Grade>
-                <Campo label="Nome / nome fantasia *" className="col-span-2">
+                <Campo label="Nome / nome fantasia *" className="col-span-2" falta={faltaNome}>
                   <Texto value={f.nome} onChange={(e) => set('nome', e.target.value)} autoFocus />
                 </Campo>
                 <Campo label="Tipo">
@@ -173,6 +187,7 @@ export default function FornecedorForm({
                 </Campo>
                 <Campo
                   label="CNPJ"
+                  falta={faltaCnpj}
                   dica="Ao completar os 14 dígitos, razão social, endereço e contato vêm da Receita automaticamente."
                 >
                   <DocumentoInput
@@ -195,10 +210,10 @@ export default function FornecedorForm({
                     }))}
                   />
                 </Campo>
-                <Campo label="CPF (MEI / autônomo)">
+                <Campo label="CPF (MEI / autônomo)" falta={faltaCpf}>
                   <DocumentoInput value={f.cpf ?? ''} onChange={(v) => set('cpf', v)} tipo="pf" />
                 </Campo>
-                <Campo label="Telefone da empresa" className="col-span-2">
+                <Campo label="Telefone da empresa" className="col-span-2" falta={faltaTelefone}>
                   <TelefoneInput value={f.telefone ?? ''} onChange={(v) => set('telefone', v)} />
                 </Campo>
                 <Campo label="E-mail" className="col-span-2">
@@ -296,7 +311,7 @@ export default function FornecedorForm({
                 <Campo label="Vendedor que te atende" dica="É por aqui que o buffet compra de verdade" className="col-span-2">
                   <Texto value={f.contato_nome ?? ''} onChange={(e) => set('contato_nome', e.target.value)} />
                 </Campo>
-                <Campo label="WhatsApp do vendedor" className="col-span-2">
+                <Campo label="WhatsApp do vendedor" className="col-span-2" falta={faltaTelVendedor}>
                   <TelefoneInput value={f.contato_telefone ?? ''} onChange={(v) => set('contato_telefone', v)} />
                 </Campo>
                 <Campo label="E-mail do vendedor" className="col-span-2">
@@ -408,7 +423,7 @@ export default function FornecedorForm({
                 <Campo label="Contato do financeiro" className="col-span-2">
                   <Texto value={f.financeiro_nome ?? ''} onChange={(e) => set('financeiro_nome', e.target.value)} />
                 </Campo>
-                <Campo label="Telefone do financeiro" className="col-span-2">
+                <Campo label="Telefone do financeiro" className="col-span-2" falta={faltaTelFinanceiro}>
                   <TelefoneInput value={f.financeiro_telefone ?? ''} onChange={(v) => set('financeiro_telefone', v)} />
                 </Campo>
                 <Campo label="E-mail do financeiro" className="col-span-2">
@@ -460,7 +475,13 @@ export default function FornecedorForm({
 
         <DialogFooter>
           <Button variant="ghost" onClick={onFechar}>Cancelar</Button>
-          <Button onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</Button>
+          <Button
+            onClick={salvar}
+            disabled={salvando || faltaAlgo}
+            title={!salvando && faltaAlgo ? 'Preencha os campos com borda vermelha' : undefined}
+          >
+            {salvando ? 'Salvando…' : 'Salvar'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

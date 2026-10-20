@@ -21,6 +21,7 @@ import {
   ETAPAS_FUNIL, diasDesde, etapasVizinhas, formatBRL, formatData, sentidoDoPasso, type EtapaFunil, type Lead,
 } from '@/lib/crm';
 import { cn } from '@/lib/utils';
+import CodigoBadge from '@/components/CodigoBadge';
 
 type Campo = 'negocio' | 'etapa' | 'data' | 'valor' | 'agenda';
 
@@ -187,7 +188,10 @@ function LinhaDoNegocio({
             {buffet}
           </span>
         )}
-        <p className="truncate text-[13.5px] font-medium text-foreground" title={nome}>{nome}</p>
+        <p className="flex min-w-0 items-center gap-1.5">
+            <CodigoBadge codigo={lead.codigo} title="Código do negócio" />
+            <span className="truncate text-[13.5px] font-medium text-foreground" title={nome}>{nome}</span>
+          </p>
         {cliente && <p className="truncate text-[12px] text-muted-foreground">{cliente}</p>}
         {/* No celular as outras colunas somem: o essencial desce para cá. */}
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted-foreground md:hidden">

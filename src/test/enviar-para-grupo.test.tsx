@@ -157,7 +157,7 @@ describe('enviar e-mail para o grupo', { timeout: 20_000 }, () => {
     expect(within(dialogo).getByText('Dias previstos')).not.toHaveClass('truncate');
     expect(within(dialogo).getByText('Não recebem')).not.toHaveClass('truncate');
     // "Mensagem" não é label: clicar na palavra não pode abrir a dica do "i".
-    expect(within(dialogo).getByText('Mensagem').closest('label')).toBeNull();
+    expect(within(dialogo).getByText('Mensagem *').closest('label')).toBeNull();
     expect(within(dialogo).getByText(/Disponível agora no limite do Resend: 70 e-mails\./)).toBeInTheDocument();
     expect(within(dialogo).queryByRole('alert')).not.toBeInTheDocument();
 

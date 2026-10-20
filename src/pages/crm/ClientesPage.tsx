@@ -26,6 +26,8 @@ import {
 import CampoBusca from '@/components/CampoBusca';
 import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+import CodigoBadge from '@/components/CodigoBadge';
+import { textoDoCodigo } from '@/lib/codigos';
 
 const normalizar = (s: string) =>
   s.toLocaleLowerCase('pt-BR').normalize('NFD').replace(/\p{Diacritic}/gu, '');
@@ -91,7 +93,7 @@ export default function ClientesPage() {
       if (status && c.status !== status) return false;
       if (!b) return true;
       // Busca única: nome, razão social, telefone, documento, e-mail.
-      return [c.nome, c.razao_social, c.telefone, c.documento, c.email]
+      return [c.nome, c.razao_social, c.telefone, c.documento, c.email, textoDoCodigo(c.codigo)]
         .some((v) => v && normalizar(String(v)).includes(b));
     });
 
@@ -137,7 +139,7 @@ export default function ClientesPage() {
       <CampoBusca
         value={busca}
         onChange={setBusca}
-        placeholder="Buscar por nome, telefone, CPF/CNPJ ou e-mail"
+        placeholder="Buscar por nome, código, telefone, CPF/CNPJ ou e-mail"
         className="w-full"
       />
     ),
@@ -224,7 +226,7 @@ export default function ClientesPage() {
               <tr>
                 {mostrarBuffet && <ThOrd campo="buffet" label="Buffet" cls="hidden sm:table-cell" {...ordProps} />}
                 <ThOrd campo="nome"      label="Cliente"  {...ordProps} />
-                <ThOrd campo="contato"   label="Contato"  {...ordProps} />
+                <ThOrd campo="contato"   label="Contato"  cls="text-center" {...ordProps} />
                 <ThOrd campo="status"    label="Status"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="origem"    label="Origem"   cls="hidden sm:table-cell" {...ordProps} />
                 <ThOrd campo="criado_em" label="Cadastro" cls="hidden sm:table-cell" {...ordProps} />
@@ -258,6 +260,7 @@ export default function ClientesPage() {
                         {c.nome}
                       </Link>
                       <div className="flex items-center gap-1.5 whitespace-nowrap text-[11.5px] text-muted-foreground">
+                        <CodigoBadge codigo={c.codigo} variante="cliente" title="Código do cliente" />
                         {c.tipo_pessoa === 'pj' ? 'PJ' : 'PF'}
                         {(c.restricoes?.length > 0 || c.restricoes_obs) && (
                           <span
@@ -270,9 +273,9 @@ export default function ClientesPage() {
                         )}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-2.5">
+                    <td className="whitespace-nowrap px-4 py-2.5 text-center tabular-nums">
                       {c.telefone ? (
-                        <span className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
                           {mascaraTelefone(c.telefone)}
                           {wa && (
                             <a

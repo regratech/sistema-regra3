@@ -1,0 +1,41 @@
+/*
+ * O resumo do evento para o cliente: um documento A4 com bastante respiro.
+ *
+ * Trazido do gerador de cardápios, 16/10/2026 (src/features/proposta-cliente/resumo-impresso.css). As cores do
+ * documento são fixas de propósito: é o papel que vai para o cliente, não a tela do app, e não pode mudar com o tema.
+ * O tamanho da folha (@page) não mora aqui: ele vai num <style> do próprio resumo, para valer só enquanto o resumo está
+ * na tela; aqui ele valeria para a impressão da proposta também, que tem a folha do modelo.
+ */
+.resumo-folha {
+  font-family: 'Montserrat', sans-serif;
+}
+
+.resumo-folha .resumo-titulo {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.resumo-folha .resumo-secao {
+  font-size: 8.5pt;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #b8791c;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #efebe2;
+}
+
+.resumo-folha .resumo-quebra {
+  break-inside: avoid;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  .resumo-folha {
+    max-width: none !important;
+    padding: 16mm 16mm 18mm !important;
+    box-shadow: none !important;
+  }
+}

@@ -12,7 +12,8 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare } from 'lucide-react';
+import AtalhoAgenda from '@/components/AtalhoAgenda';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -55,9 +56,8 @@ const NAV: Entrada[] = [
   // funcionalidade `crm` dos grupos de acesso, que também libera os dados no
   // banco. A exceção é Conversas (30/09/2026): o WhatsApp do buffet tem a
   // funcionalidade própria `conversas`, porque é conversa de cliente e nem todo
-  // buffet com o funil vai ligar. Produtos e preços vira um grupo próprio
-  // quando o simulador existir: quem mexe nele é a cozinha e as compras, não
-  // só o vendedor.
+  // buffet com o funil vai ligar. Produtos e preços é um grupo próprio (mais
+  // abaixo): quem mexe nele é a cozinha e as compras, não só o vendedor.
   {
     label: 'Comercial',
     icon: Briefcase,
@@ -77,6 +77,20 @@ const NAV: Entrada[] = [
       // A equipe DE EVENTO (garçom, bartender): quase nunca tem login, então
       // não é a mesma lista de 'Minha equipe', que é quem acessa o sistema.
       { label: 'Equipe',       href: '/cadastros/equipe',       icon: Users2,       feature: 'crm' },
+    ],
+  },
+  // O que o buffet COMPRA, o que ele PRODUZ e quanto custa (13/10/2026).
+  // Produtos são as mercadorias (arroz, feijão, filé), com o preço por região;
+  // Receitas são os itens prontos do cardápio, feitos deles. A Precificação
+  // entra aqui quando ficar pronta. Funcionalidade própria (`produtos`): a
+  // cozinha e as compras usam sem precisar do funil nem do financeiro.
+  {
+    label: 'Produtos e preços',
+    icon: ShoppingBasket,
+    filhos: [
+      { label: 'Produtos', href: '/produtos/lista', icon: Package, feature: 'produtos' },
+      { label: 'Receitas', href: '/produtos/receitas', icon: CookingPot, feature: 'produtos' },
+      { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
@@ -363,6 +377,8 @@ export default function Sidebar() {
             {tituloTela}
           </h1>
         )}
+        {/* O atalho da Agenda, como no cabeçalho do computador. */}
+        <AtalhoAgenda className="h-9 w-9 text-[hsl(var(--sidebar-foreground))] hover:text-white aria-[current=page]:text-white" />
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
           <Menu className="h-5 w-5" />
         </button>

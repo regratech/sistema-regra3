@@ -35,7 +35,7 @@ import {
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  ArrowRight, Ban, Bot, CalendarClock, Camera, Check, CircleDollarSign, CirclePlus, CircleX, Clock,
+  ArrowRight, Ban, Bot, Calculator, CalendarClock, Camera, Check, CircleDollarSign, CirclePlus, CircleX, Clock,
   File as IconeArquivo, FilePenLine, FileText, FileUp, Handshake, History, Image as IconeFoto, Mail, MapPin,
   MessageCircle, Paperclip, PencilLine, Phone, Receipt, RotateCcw, Send, StickyNote, Trophy, Undo2, UserX, Users,
   UtensilsCrossed, X,
@@ -185,7 +185,7 @@ function valorDoCampo(subtipo: string | null, v: unknown): string | null {
 
 /** Quem vem primeiro no cartão: o que a pessoa fez vem antes do que o sistema fez por causa disso. */
 const ORDEM_DO_TIPO: Record<TipoEventoNegocio, number> = {
-  compromisso: 0, proposta: 1, documento: 2, contato: 3, nota: 4, interacao: 5, etapa: 6, campo: 7,
+  compromisso: 0, proposta: 1, orcamento: 1, documento: 2, contato: 3, nota: 4, interacao: 5, etapa: 6, campo: 7,
 };
 
 function peso(e: EventoDoNegocio): number {
@@ -304,6 +304,26 @@ function descrever(e: EventoDoNegocio, hoje: string): Descricao {
         titulo: valor != null ? `${base} · ${formatBRL(valor)}` : base,
         texto: e.texto,
         icone: Send,
+        tom: 'primary',
+      };
+    }
+
+    case 'orcamento': {
+      // Salvo na Precificação: simulação ou proposta, com o PDF do resultado.
+      const valor = numeroDe(d.valor);
+      const porConvidado = numeroDe(d.por_convidado);
+      const convidados = numeroDe(d.convidados);
+      const versao = numeroDe(d.versao);
+      const base = e.subtipo === 'proposta' ? 'Proposta de orçamento' : 'Simulação de orçamento';
+      return {
+        titulo: valor != null ? `${base} · ${formatBRL(valor)}` : base,
+        detalhe: [
+          versao != null ? `Versão ${versao}` : null,
+          convidados != null ? `${convidados} convidados` : null,
+          porConvidado != null ? `${formatBRL(porConvidado)} por convidado` : null,
+        ].filter(Boolean).join(' · ') || undefined,
+        texto: e.texto,
+        icone: Calculator,
         tom: 'primary',
       };
     }
@@ -500,7 +520,7 @@ const FILTROS: { value: Filtro; label: string; passa: (e: EventoDoNegocio) => bo
   { value: 'etapas',     label: 'Etapas',               passa: dosTipos('etapa') },
   { value: 'dados',      label: 'Valores e dados',      passa: dosTipos('campo') },
   { value: 'agenda',     label: 'Agenda',               passa: dosTipos('compromisso') },
-  { value: 'propostas',  label: 'Propostas',            passa: dosTipos('proposta') },
+  { value: 'propostas',  label: 'Propostas',            passa: dosTipos('proposta', 'orcamento') },
   // O documento e tudo o que levou arquivo junto: a proposta com o PDF, a
   // anotação com a foto do salão.
   { value: 'documentos', label: 'Documentos',           passa: (e) => e.tipo === 'documento' || anexosDoEvento(e).length > 0 },
@@ -1107,6 +1127,14 @@ function Registro({
         : !textoOk ? (texto.length ? 'O texto passou de 4.000 caracteres' : 'Escreva o que aconteceu')
           : problemaDoQuando;
   const pronto = !falta;
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Registrar só libera preenchido. O que falta de verdade ganha
+  // a borda e o aviso geral; a data fora do prazo e o texto longo demais
+  // continuam dizendo o motivo no próprio botão.
+  const faltaTexto = !textoOk;
+  const faltaDia = r.outraData && !r.data;
+  const faltaHora = r.outraData && (!horaCompleta(r.hora) || (!!ocorrida && !!problemaDoQuando));
+  const faltaCampo = !canalOk || !tipoDocOk || !arquivoOk || (!textoOk && !texto.length) || (r.outraData && !ocorrida);
   const cheio = arquivos.length >= MAXIMO_DE_ANEXOS;
 
   function escolherTipo(v: string) {
@@ -1346,6 +1374,7 @@ function Registro({
               onEscolher={(v) => mudar({ canal: v })}
               iconeDe={(v) => ICONE_DO_CANAL[v] ?? MessageCircle}
               travado={salvando}
+              falta={!canalOk}
             />
             {r.tipo === 'proposta' && (
               <Campo label="Valor da proposta">
@@ -1369,10 +1398,11 @@ function Registro({
               onEscolher={(v) => mudar({ tipoDoc: v })}
               iconeDe={(v) => ICONE_DO_TIPO_DE_DOCUMENTO[v] ?? IconeArquivo}
               travado={salvando}
+              falta={!tipoDocOk}
             />
             <div className="space-y-1.5">
               <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
-                Arquivo
+                Arquivo *
                 <InfoDica rotulo="Sobre os arquivos">
                   PDF ou foto (JPG, PNG, WEBP ou HEIC), até 10 MB cada e até {MAXIMO_DE_ANEXOS} por registro. Depois de
                   registrado, o arquivo não se apaga.
@@ -1397,7 +1427,7 @@ function Registro({
                   className={cn(
                     'flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed px-3 py-2.5 text-center transition-colors sm:min-h-[72px]',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:pointer-events-none disabled:opacity-60',
-                    arrastando ? 'border-primary bg-primary/5' : 'border-border bg-muted/20 hover:border-primary/50 hover:bg-primary/5',
+                    arrastando ? 'border-primary bg-primary/5' : 'border-destructive bg-muted/20 hover:border-primary/50 hover:bg-primary/5',
                   )}
                 >
                   <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-primary">
@@ -1424,7 +1454,8 @@ function Registro({
           // iria no registro e sumiria com a limpeza depois dele. Fica só de
           // leitura (e não desligado) para o foco e a seleção continuarem.
           readOnly={salvando}
-          className={cn('min-h-11 sm:min-h-0', salvando && 'opacity-60')}
+          aria-invalid={faltaTexto || undefined}
+          className={cn('min-h-11 sm:min-h-0', salvando && 'opacity-60', faltaTexto && '!border-destructive')}
         />
 
         {/* Na anotação, no contato e na proposta o arquivo é extra: entra pelo
@@ -1436,23 +1467,24 @@ function Registro({
         {r.outraData && (
           <div className="space-y-1.5">
             <div className="grid grid-cols-2 gap-3">
-              <Campo label="Dia">
+              <Campo label="Dia *" falta={faltaDia}>
                 <CampoData
                   valor={r.data}
                   onChange={(v) => mudar({ data: v })}
                   compacto={false}
                   title="Dia do registro"
                   placeholder="Escolha o dia"
-                  className="w-full"
+                  // O botão do dia não é combobox: a borda do Campo não chega nele.
+                  className={cn('w-full', faltaDia && '!border-destructive')}
                   disabled={salvando}
                 />
               </Campo>
               {/* O "i" fica fora do <label>: dentro dele, o botão da dica é que
                   seria o campo do rótulo (o primeiro controle de um label é o
                   dele), e a hora ficava sem nome para o leitor de tela. */}
-              <div className="flex flex-col gap-1">
+              <div className={cn('flex flex-col gap-1', faltaHora && '[&_input.glass-input]:!border-destructive')}>
                 <span className="flex items-center gap-1 text-[12.5px] font-medium text-muted-foreground">
-                  <label htmlFor={idDaHora}>Hora</label>
+                  <label htmlFor={idDaHora}>Hora *</label>
                   <InfoDica rotulo="Sobre: Hora">Horário de Brasília.</InfoDica>
                 </span>
                 <CampoHora
@@ -1508,7 +1540,7 @@ function Registro({
           className="h-11 w-full shrink-0 sm:h-9 sm:w-auto"
           onClick={() => void registrar()}
           disabled={!pronto || salvando}
-          title={falta ?? undefined}
+          title={salvando || !falta ? undefined : faltaCampo ? 'Preencha os campos com borda vermelha' : falta}
         >
           {rotuloDoBotao}
         </Button>
@@ -1519,7 +1551,7 @@ function Registro({
 
 /** Um grupo de chips de escolha única (o canal, o tipo do documento), com as setas do rádio nativo. */
 function EscolhaEmChips({
-  rotulo, opcoes, valor, onEscolher, iconeDe, travado = false,
+  rotulo, opcoes, valor, onEscolher, iconeDe, travado = false, falta = false,
 }: {
   rotulo: string;
   opcoes: { value: string; label: string }[];
@@ -1528,15 +1560,19 @@ function EscolhaEmChips({
   iconeDe: (v: string) => Icone;
   /** Enquanto o registro é enviado, a escolha fica parada. */
   travado?: boolean;
+  /** Nada escolhido ainda: as opções ganham a borda vermelha do obrigatório. */
+  falta?: boolean;
 }) {
   const escolhido = opcoes.some((o) => o.value === valor);
   return (
     <div className="space-y-1.5">
-      <span className="block text-[12.5px] font-medium text-muted-foreground">{rotulo}</span>
+      {/* Toda escolha em chips daqui é obrigatória (o canal e o tipo do documento). */}
+      <span className="block text-[12.5px] font-medium text-muted-foreground">{rotulo} *</span>
       <div
         role="radiogroup"
         aria-label={rotulo}
         aria-required
+        aria-invalid={falta || undefined}
         onKeyDown={(e) => { if (!travado) andarComSetas(e, opcoes.map((o) => o.value), valor, onEscolher); }}
         className="flex flex-wrap gap-1.5"
       >
@@ -1557,7 +1593,8 @@ function EscolhaEmChips({
               className={cn(
                 'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-medium transition-colors sm:min-h-9',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 disabled:pointer-events-none disabled:opacity-60',
-                ativo ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:bg-muted',
+                ativo ? 'border-primary bg-primary/10 text-primary'
+                  : cn(falta ? 'border-destructive' : 'border-border', 'text-foreground hover:bg-muted'),
               )}
             >
               {ativo

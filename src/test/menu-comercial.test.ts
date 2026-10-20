@@ -49,7 +49,7 @@ describe('o menu', () => {
   });
 
   it('Cadastros leva Clientes, Fornecedores, Parceiros e Equipe, nessa ordem', () => {
-    const bloco = sidebar.slice(sidebar.indexOf("label: 'Cadastros'"), sidebar.indexOf("label: 'Financeiro'"));
+    const bloco = sidebar.slice(sidebar.indexOf("label: 'Cadastros'"), sidebar.indexOf("label: 'Produtos e preços'"));
     const hrefs = [...bloco.matchAll(/href: '([^']+)'/g)].map((m) => m[1]);
     expect(hrefs).toEqual(['/cadastros/clientes', '/cadastros/fornecedores', '/cadastros/parceiros', '/cadastros/equipe']);
   });
@@ -65,13 +65,54 @@ describe('o menu', () => {
   });
 
   it('as telas novas continuam atrás da funcionalidade crm, menos Conversas', () => {
-    const bloco = sidebar.slice(sidebar.indexOf("label: 'Comercial'"), sidebar.indexOf("label: 'Financeiro'"));
+    const bloco = sidebar.slice(sidebar.indexOf("label: 'Comercial'"), sidebar.indexOf("label: 'Produtos e preços'"));
     const itens = [...bloco.matchAll(/\{ label: '([^']+)',\s+href: '[^']+',\s+icon: \w+,\s+feature: '(\w+)' \}/g)];
     expect(itens).toHaveLength(7);
     const porTela = Object.fromEntries(itens.map((m) => [m[1], m[2]]));
     expect(porTela.Conversas).toBe('conversas');
     expect(new Set(itens.filter((m) => m[1] !== 'Conversas').map((m) => m[2]))).toEqual(new Set(['crm']));
     expect(app).toContain('<Route element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>');
+  });
+});
+
+describe('Produtos e preços (13/10/2026)', () => {
+  // Grupo próprio, entre Cadastros e Financeiro, com funcionalidade própria:
+  // quem mexe em produto e preço é a cozinha e as compras.
+  it('fica entre Cadastros e Financeiro e leva a aba Produtos', () => {
+    const cadastros = sidebar.indexOf("label: 'Cadastros'");
+    const produtos = sidebar.indexOf("label: 'Produtos e preços'");
+    const financeiro = sidebar.indexOf("label: 'Financeiro'");
+    expect(produtos).toBeGreaterThan(cadastros);
+    expect(financeiro).toBeGreaterThan(produtos);
+    const bloco = sidebar.slice(produtos, financeiro);
+    expect(bloco).toContain("{ label: 'Produtos', href: '/produtos/lista', icon: Package, feature: 'produtos' }");
+    // Receitas é a segunda aba, atrás da mesma funcionalidade.
+    expect(bloco).toContain("{ label: 'Receitas', href: '/produtos/receitas', icon: CookingPot, feature: 'produtos' }");
+    expect(bloco.indexOf("label: 'Produtos',")).toBeLessThan(bloco.indexOf("label: 'Receitas'"));
+  });
+
+  it('a rota existe, protegida pela funcionalidade produtos e fora da casca do CRM', () => {
+    const rota = '<Route path="/produtos/lista" element={<ProtectedRoute feature="produtos"><ProdutosPage /></ProtectedRoute>} />';
+    const casca = app.indexOf('<Route element={<ProtectedRoute feature="crm"><CrmLayout /></ProtectedRoute>}>');
+    expect(app).toContain(rota);
+    expect(app.indexOf(rota)).toBeGreaterThan(app.indexOf('</Route>', casca));
+    expect(app).toContain('<Route path="/produtos" element={<Navigate to="/produtos/lista" replace />} />');
+    expect(app).toContain('const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));');
+  });
+
+  it('cada aba tem o próprio título e a própria rota', () => {
+    expect(getPageTitle('/produtos/lista')).toBe('Produtos');
+    expect(getPageTitle('/produtos/receitas')).toBe('Receitas');
+    expect(app).toContain('<Route path="/produtos/receitas" element={<ProtectedRoute feature="produtos"><ReceitasPage /></ProtectedRoute>} />');
+  });
+
+  it('a funcionalidade abre a tela e não muda a tela inicial de quem já tem outras', () => {
+    expect(FUNCIONALIDADES.find((f) => f.key === 'produtos')).toMatchObject({
+      label: 'Produtos e preços', rota: '/produtos/lista',
+    });
+    expect(rotaInicial(new Set(['produtos']))).toBe('/produtos/lista');
+    expect(rotaInicial(new Set(['produtos', 'financeiro']))).toBe('/financeiro/painel');
+    expect(rotaInicial(new Set(['produtos', 'crm']))).toBe('/comercial/funil');
   });
 });
 

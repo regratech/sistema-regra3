@@ -36,6 +36,8 @@ import { useEstadoPersistente } from '@/hooks/use-estado-persistente';
 import { BotaoOrdemPadrao, compararPor, type Ordem } from '@/components/ThOrd';
 import OrdenarPorMenu from '@/components/OrdenarPorMenu';
 import { useOrdemTabela } from '@/hooks/use-ordem-tabela';
+import CodigoBadge from '@/components/CodigoBadge';
+import { textoDoCodigo } from '@/lib/codigos';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -174,7 +176,7 @@ export default function OperacoesPage() {
       // Datas em ISO (aaaa-mm-dd): comparar como texto já ordena certo e não
       // passa por fuso horário no caminho.
       (!periodo.de || (o.event_date >= periodo.de && o.event_date <= (periodo.ate || periodo.de))) &&
-      combinaAlgum([o.name, o.cliente_nome, o.local_evento, o.titulo_negocio, o.responsible], q)
+      combinaAlgum([o.name, o.cliente_nome, o.local_evento, o.titulo_negocio, o.responsible, textoDoCodigo(o.codigo)], q)
     ),
     [operacoes, q, tipoFiltro, periodo],
   );
@@ -367,8 +369,9 @@ export default function OperacoesPage() {
                       {format(parseISO(o.event_date), 'dd/MM/yyyy')}
                       {dg && ` · ${horaDaDegustacao(dg)}`}
                     </p>
-                    <h3 className="mt-0.5 truncate text-[15px] font-bold leading-tight text-foreground" title={o.name}>
-                      {o.name}
+                    <h3 className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[15px] font-bold leading-tight text-foreground" title={o.name}>
+                      <CodigoBadge codigo={o.codigo} title="Código da operação" />
+                      <span className="truncate">{o.name}</span>
                     </h3>
                     {!degustacao && o.titulo_negocio && (
                       <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{o.titulo_negocio}</p>

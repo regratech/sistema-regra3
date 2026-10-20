@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { Plus, Trash2, Pencil, ExternalLink, X, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
+import { cn } from '@/lib/utils';
 
 interface Solution {
   id: string;
@@ -173,10 +174,12 @@ export default function NossasSolucoesPage() {
 
           <div>
             <label className="block text-xs font-semibold text-muted-foreground mb-1">Título *</label>
+            {/* Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde
+                a abertura e o Salvar só libera preenchido. */}
             <input
               value={form.title}
               onChange={e => setForm(p => ({ ...p, title: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-background/50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className={cn('w-full rounded-xl border border-border bg-background/50 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30', !form.title.trim() && '!border-destructive')}
               placeholder="Título da solução"
             />
           </div>
@@ -233,7 +236,11 @@ export default function NossasSolucoesPage() {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <Button onClick={handleSubmit}>
+            <Button
+              onClick={handleSubmit}
+              disabled={!form.title.trim()}
+              title={!form.title.trim() ? 'Preencha os campos com borda vermelha' : undefined}
+            >
               {editing ? 'Salvar' : 'Adicionar'}
             </Button>
             <Button variant="outline" onClick={resetForm}>Cancelar</Button>

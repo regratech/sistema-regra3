@@ -632,7 +632,16 @@ export default function ProximasAcoesPage() {
         ponta; os filtros caem na linha de baixo, dois por linha no celular.
       */}
       <div className="flex flex-wrap items-center gap-3">
-        {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
+        {isAdmin && (
+          <AdminUserPicker
+            owners={owners}
+            value={adminUserId}
+            onChange={setAdminUserId}
+            // Abrir o buffet e escolher alguém da equipe já filtra as ações dela.
+            onMembro={(_, nome) => setResponsavelFilter(nome)}
+            membroFiltrado={responsavelFilter || null}
+          />
+        )}
         {isMember && (
           <div className="inline-flex overflow-hidden rounded-lg border border-border">
             <button

@@ -213,7 +213,7 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                 {/* "Contato" e nao "Vendedor / contato": o cabecalho comprido
                     sozinho custava 186px e empurrava a tabela para fora da tela
                     no celular. A coluna mostra o vendedor do mesmo jeito. */}
-                <ThOrd campo="contato"   label="Contato" {...ordProps} />
+                <ThOrd campo="contato"   label="Contato" cls="text-center" {...ordProps} />
                 {/* Condições é texto montado de vários campos: ordenar por ele
                     não diria nada útil. */}
                 <th className="hidden px-4 py-2.5 font-semibold sm:table-cell">Condições</th>
@@ -276,18 +276,18 @@ export default function FornecedoresPage({ modo }: { modo: 'fornecedor' | 'parce
                     <td className="hidden px-4 py-2.5 text-muted-foreground sm:table-cell">
                       <span className="line-clamp-2 min-w-[90px]">{f.categoria || ''}</span>
                     </td>
-                    <td className="px-2 py-2.5 sm:px-4">
+                    <td className="px-2 py-2.5 text-center sm:px-4">
                       {f.contato_nome || telefone ? (
                         // Nome em cima e telefone embaixo: numa linha só, o
                         // contato era a coluna que empurrava a tabela para fora.
                         <div className="min-w-0 leading-tight">
                           {f.contato_nome && (
-                            <span className="block max-w-[120px] truncate sm:max-w-[190px]" title={f.contato_nome}>
+                            <span className="mx-auto block max-w-[120px] truncate sm:max-w-[190px]" title={f.contato_nome}>
                               {f.contato_nome}
                             </span>
                           )}
                           {telefone && (
-                            <span className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap text-[12.5px] text-muted-foreground">
+                            <span className="mt-0.5 flex items-center justify-center gap-1.5 whitespace-nowrap text-[12.5px] tabular-nums text-muted-foreground">
                               {mascaraTelefone(telefone)}
                               {wa && (
                                 <a href={wa} target="_blank" rel="noreferrer" title="Abrir no WhatsApp"

@@ -40,6 +40,13 @@ const ClientesPage = lazy(() => import("./pages/crm/ClientesPage"));
 const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
 const EquipePage = lazy(() => import("./pages/crm/EquipePage"));
+const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));
+const ReceitasPage = lazy(() => import("./pages/produtos/ReceitasPage"));
+const PrecificacaoPage = lazy(() => import("./pages/produtos/PrecificacaoPage"));
+const OrcamentoPage = lazy(() => import("./pages/produtos/OrcamentoPage"));
+const PropostaPage = lazy(() => import("./pages/produtos/PropostaPage"));
+const PropostaImpressaoPage = lazy(() => import("./pages/produtos/PropostaImpressaoPage"));
+const ComEscopoDoAdmin = lazy(() => import("./hooks/use-precificacao-escopo").then((m) => ({ default: m.ComEscopoDoAdmin })));
 const RedefinirSenhaPage = lazy(() => import("./pages/RedefinirSenhaPage"));
 const SemAcessoPage = lazy(() => import("./pages/SemAcessoPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
@@ -136,6 +143,10 @@ function Inicio() {
 // formulário — parecendo que já entrou antes de definir a senha.
 const ROTAS_DE_AUTH = ['/login', '/redefinir-senha'];
 
+// Documentos para imprimir (a proposta do cliente, 16/10/2026): a aba mostra só
+// o documento, sem o menu e o topo do app, que sairiam no PDF.
+const ROTA_DE_IMPRESSAO = /^\/produtos\/precificacao\/[^/]+\/proposta\/imprimir\/?$/;
+
 // Marca gravada no convite (Edge Function `criar-usuario`) e apagada quando a
 // pessoa salva a senha. Enquanto estiver lá, a conta não abre nenhuma tela do
 // sistema — mesmo com a sessão que o link do e-mail cria.
@@ -153,7 +164,7 @@ export function AppRoutes() {
   const { user } = useAuth();
   const location = useLocation();
   const telaDeAuth = ROTAS_DE_AUTH.some((p) => location.pathname.startsWith(p));
-  const comApp = !!user && !telaDeAuth;
+  const comApp = !!user && !telaDeAuth && !ROTA_DE_IMPRESSAO.test(location.pathname);
 
   // Prazo vencido com a página aberta encerra a sessão (decisão do dono de
   // 16/09/2026). Ficam de fora a tela de senha e a conta que ainda não criou a
@@ -226,6 +237,17 @@ export function AppRoutes() {
             <Route path="/cadastros/parceiros" element={<FornecedoresPage modo="parceiro" />} />
             <Route path="/cadastros/equipe" element={<EquipePage />} />
           </Route>
+          {/* Produtos e preços. Fora da casca do CRM: a funcionalidade é a
+              `produtos`, e a tela não tem o seletor de buffet (o admin cuida
+              da base da Regra 3, que é de todos). A raiz cai nos produtos; as
+              receitas são a outra tela do grupo. */}
+          <Route path="/produtos" element={<Navigate to="/produtos/lista" replace />} />
+          <Route path="/produtos/lista" element={<ProtectedRoute feature="produtos"><ProdutosPage /></ProtectedRoute>} />
+          <Route path="/produtos/receitas" element={<ProtectedRoute feature="produtos"><ReceitasPage /></ProtectedRoute>} />
+          <Route path="/produtos/precificacao" element={<ProtectedRoute feature="produtos"><ComEscopoDoAdmin><PrecificacaoPage /></ComEscopoDoAdmin></ProtectedRoute>} />
+          <Route path="/produtos/precificacao/:id" element={<ProtectedRoute feature="produtos"><ComEscopoDoAdmin><OrcamentoPage /></ComEscopoDoAdmin></ProtectedRoute>} />
+          <Route path="/produtos/precificacao/:id/proposta" element={<ProtectedRoute feature="produtos"><ComEscopoDoAdmin><PropostaPage /></ComEscopoDoAdmin></ProtectedRoute>} />
+          <Route path="/produtos/precificacao/:id/proposta/imprimir" element={<ProtectedRoute feature="produtos"><PropostaImpressaoPage /></ProtectedRoute>} />
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />

@@ -116,7 +116,7 @@ export default function GerenciarCustosDialog({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="glass-strong flex max-h-[92vh] flex-col overflow-hidden sm:max-w-2xl">
           <DialogHeader>
-            <TituloComDica dica="Esta é a lista que aparece no dropdown ao lançar um custo. Ela já vem com os itens da planilha do método; o que você criar aqui vale só para o seu buffet. Desative o que não usa: o item some das sugestões sem apagar o que já foi lançado.">
+            <TituloComDica dica="Esta é a lista que aparece no dropdown ao lançar um custo. Ela já vem com uma lista sugerida; o que você criar aqui vale só para o seu buffet. Desative o que não usa: o item some das sugestões sem apagar o que já foi lançado.">
               Gerenciar custos
             </TituloComDica>
           </DialogHeader>
@@ -329,7 +329,14 @@ export default function GerenciarCustosDialog({
                             maxLength={80}
                             className={cn(inputCls, 'h-8 flex-1 py-1')}
                           />
-                          <Button size="sm" variant="outline" disabled={ocupado} onClick={() => adicionarItem(cat.id)}>
+                          {/* Pedido da dona, 16/10/2026: o botão só libera com o
+                              nome digitado, como o "Criar" da categoria. */}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={ocupado || !(novoItem[cat.id] ?? '').trim()}
+                            onClick={() => adicionarItem(cat.id)}
+                          >
                             <Plus className="h-3.5 w-3.5" /> Adicionar
                           </Button>
                         </div>

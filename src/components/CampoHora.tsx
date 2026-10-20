@@ -31,7 +31,7 @@ const HORARIOS = Array.from({ length: 48 }, (_, i) =>
   `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
 
 export default function CampoHora({
-  value, onChange, placeholder = 'Ex.: 19:30', className, id, disabled, sugestao = '19:00',
+  value, onChange, placeholder = 'Ex.: 19:30', className, id, disabled, sugestao = '19:00', 'aria-label': rotulo,
 }: {
   /** 'HH:MM' (ou 'HH:MM:SS', que é aparado). */
   value: string | null | undefined;
@@ -43,6 +43,8 @@ export default function CampoHora({
   disabled?: boolean;
   /** Até onde a lista abre rolada quando o campo está vazio. */
   sugestao?: string;
+  /** O nome do campo para o leitor de tela (quando o rótulo em volta tem mais que o nome). */
+  'aria-label'?: string;
 }) {
   const [aberto, setAberto] = useState(false);
   const ancora = useRef<HTMLDivElement>(null);
@@ -78,6 +80,7 @@ export default function CampoHora({
         <div ref={ancora} className={cn('relative', className)}>
           <input
             id={id}
+            aria-label={rotulo}
             type="text"
             inputMode="numeric"
             autoComplete="off"

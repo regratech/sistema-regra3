@@ -8,13 +8,15 @@ import { invalidarPessoas } from '@/lib/cadastro-sync';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { User, Mail, Lock, CalendarDays, Eye, EyeOff, Camera, KeyRound } from 'lucide-react';
+import { User, Mail, Lock, CalendarDays, CalendarClock, Eye, EyeOff, Camera, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { format, parseISO } from 'date-fns';
 import InfoDica from '@/components/InfoDica';
 import { useAcesso } from '@/hooks/use-acesso';
 import { diasDeCalendarioAte, listarMeuAcesso } from '@/lib/permissoes';
 import { diaEmSP, diaNaTela } from '@/lib/ofertas';
+import DisponibilidadeEditor from '@/components/crm/DisponibilidadeEditor';
+import { useMinhaPessoaDoCrm } from '@/hooks/use-disponibilidade';
 
 /**
  * O prazo de um produto: até quando vale, sem prazo, ou quando venceu. O dia é
@@ -56,6 +58,9 @@ async function copiarParaOLogin(dados: { nome?: string; avatar_url?: string }): 
 export default function MeusDadosPage() {
   const { user } = useAuth();
   const acesso = useAcesso();
+  // Pedido da dona, 19/10/2026: cada pessoa define aqui também os horários
+  // livres dela para reunião. Só aparece para quem já tem cadastro no Comercial.
+  const { data: pessoaDoCrm } = useMinhaPessoaDoCrm(user?.id);
   const qc = useQueryClient();
 
   const [name, setName] = useState('');
@@ -415,6 +420,21 @@ export default function MeusDadosPage() {
           </div>
         </div>
       </section>
+
+      {pessoaDoCrm && (
+        <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm lg:col-span-2" aria-label="Minha agenda">
+          <h2 className="flex items-center gap-2 text-lg font-semibold text-foreground mb-5">
+            <CalendarClock className="h-5 w-5" /> Minha agenda
+            <InfoDica rotulo="Sobre a minha agenda">
+              Os dias e horários em que você aceita reunião. Fora deles a sua agenda fica trancada em cinza no
+              Comercial. O agente do WhatsApp só sugere horário com você se a agenda estiver ligada.
+            </InfoDica>
+          </h2>
+          <div className="max-w-2xl">
+            <DisponibilidadeEditor usuarioId={pessoaDoCrm.id} empresaId={pessoaDoCrm.empresa_id} />
+          </div>
+        </section>
+      )}
       </div>
     </div>
   );

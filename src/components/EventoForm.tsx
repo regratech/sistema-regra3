@@ -11,6 +11,7 @@ import { useEventCategories } from '@/hooks/use-event-categories';
 import InfoDica from '@/components/InfoDica';
 import { toast } from 'sonner';
 import Selecao from '@/components/Selecao';
+import { cn } from '@/lib/utils';
 
 // Formulário de evento reutilizável — usado na página (/eventos/novo, edição)
 // e no modal "Novo evento" do calendário. Não inclui título nem container:
@@ -75,9 +76,15 @@ export default function EventoForm({
   const subcategoriasDaCategoria = categoria
     ? (eventCategories[categoria]?.subcategories ?? [])
     : [];
-  const incompleto =
-    !data || !nome.trim() || !categoria
-    || (subcategoriasDaCategoria.length > 0 && !subcategoria);
+  // Pedido da dona, 16/10/2026: cada obrigatório vazio ganha a borda vermelha
+  // desde a abertura e o Salvar só libera com todos preenchidos.
+  const falta = {
+    data: !data,
+    nome: !nome.trim(),
+    categoria: !categoria,
+    subcategoria: subcategoriasDaCategoria.length > 0 && !subcategoria,
+  };
+  const incompleto = Object.values(falta).some(Boolean);
 
   const validate = () => {
     const e: Record<string, string> = {};
@@ -146,7 +153,7 @@ export default function EventoForm({
             type="date"
             value={data}
             onChange={e => setData(e.target.value)}
-            className="glass-input w-full rounded-lg py-2.5 pl-10 pr-4 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+            className={cn('glass-input w-full rounded-lg py-2.5 pl-10 pr-4 text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30', falta.data && '!border-destructive')}
           />
         </div>
         {errors.data && <p className="mt-1 text-xs font-medium text-destructive">{errors.data}</p>}
@@ -159,7 +166,7 @@ export default function EventoForm({
           value={nome}
           onChange={e => setNome(e.target.value)}
           placeholder="Ex: Dia das Mães"
-          className="glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+          className={cn('glass-input w-full rounded-lg px-4 py-2.5 text-sm font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30', falta.nome && '!border-destructive')}
         />
         {errors.nome && <p className="mt-1 text-xs font-medium text-destructive">{errors.nome}</p>}
       </div>
@@ -196,7 +203,7 @@ export default function EventoForm({
           value={categoria}
           onChange={(v) => { setCategoria(v); setSubcategoria(''); }}
           placeholder="Selecione…"
-          className="w-full px-4 py-2.5 text-sm font-medium"
+          className={cn('w-full px-4 py-2.5 text-sm font-medium', falta.categoria && '!border-destructive')}
           options={Object.entries(eventCategories).map(([key, cat]) => ({
             value: key, label: cat.label, cor: cat.color,
           }))}
@@ -209,7 +216,7 @@ export default function EventoForm({
             value={subcategoria}
             onChange={setSubcategoria}
             placeholder="Selecione…"
-            className="w-full px-4 py-2.5 text-sm font-medium"
+            className={cn('w-full px-4 py-2.5 text-sm font-medium', falta.subcategoria && '!border-destructive')}
             options={(eventCategories[categoria]?.subcategories ?? []).map((sub) => ({
               value: sub, label: sub,
             }))}
@@ -247,14 +254,14 @@ export default function EventoForm({
       </div>
 
       <div className="flex gap-3 pt-2">
-        {/* O Salvar só ARMA com os obrigatórios preenchidos (data e nome):
-            botão vivo que responde com "Data é obrigatória" ensina no erro;
-            botão apagado ensina antes dele. O title diz o que falta. */}
+        {/* O Salvar só ARMA com os obrigatórios preenchidos: botão vivo que
+            responde com "Data é obrigatória" ensina no erro; botão apagado
+            ensina antes dele. O que falta está de borda vermelha. */}
         <button
           type="submit"
           disabled={saving || incompleto}
-          title={incompleto
-            ? 'Preencha data, nome, categoria e subcategoria para salvar'
+          title={incompleto && !saving
+            ? 'Preencha os campos com borda vermelha'
             : undefined}
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-6 py-2.5 text-sm font-semibold text-primary-foreground shadow-md transition-all hover:shadow-lg hover:brightness-110 disabled:opacity-60"
         >

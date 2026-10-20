@@ -607,7 +607,16 @@ export default function ProximasAcoesOperacoesPage() {
         <div className="flex flex-wrap items-center gap-3">
           {/* Padrão único de cabeçalho: seletor e filtros em cima; busca e
               botões de visão juntos na ÚLTIMA linha. */}
-          {isAdmin && <AdminUserPicker owners={owners} value={adminUserId} onChange={setAdminUserId} />}
+          {isAdmin && (
+            <AdminUserPicker
+              owners={owners}
+              value={adminUserId}
+              onChange={setAdminUserId}
+              // Abrir o buffet e escolher alguém da equipe já filtra as ações dela.
+              onMembro={(_, nome) => setResponsavelFilter(nome)}
+              membroFiltrado={responsavelFilter || null}
+            />
+          )}
           {isMember && (
             <div className="inline-flex overflow-hidden rounded-lg border border-border">
               <button type="button" onClick={() => setSoMinhas(true)}

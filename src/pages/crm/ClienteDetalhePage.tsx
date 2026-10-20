@@ -32,6 +32,7 @@ import {
 } from '@/lib/crm';
 import TelefoneInput from '@/components/TelefoneInput';
 import SelecaoComOutro, { ehOutro } from '@/components/SelecaoComOutro';
+import CodigoBadge from '@/components/CodigoBadge';
 
 type AbaFicha = 'dados' | 'contatos' | 'negocios' | 'operacoes' | 'historico';
 
@@ -82,7 +83,10 @@ export default function ClienteDetalhePage() {
           >
             <ArrowLeft className="h-3.5 w-3.5" /> Clientes
           </Link>
-          <h2 className="truncate text-xl font-bold text-foreground">{cliente.nome}</h2>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="truncate text-xl font-bold text-foreground">{cliente.nome}</h2>
+            <CodigoBadge codigo={cliente.codigo} variante="cliente" title="Código do cliente" />
+          </div>
           <p className="text-[12.5px] text-muted-foreground">
             {!ehMeu && <span className="font-medium text-primary">{nomeDoBuffet(cliente.empresa_id)} · </span>}
             {cliente.tipo_pessoa === 'pj' ? 'Pessoa jurídica' : 'Pessoa física'}
@@ -169,7 +173,7 @@ function Linha({ rotulo, valor }: { rotulo: string; valor: string | null | undef
   return (
     <div>
       <p className="text-[11.5px] uppercase tracking-wide text-muted-foreground">{rotulo}</p>
-      <p className="text-[13.5px] text-foreground">{valor || ''}</p>
+      <p className="text-[13.5px] tabular-nums text-foreground">{valor || ''}</p>
     </div>
   );
 }
@@ -263,8 +267,9 @@ function AbaOperacoes({ clienteId }: { clienteId: string }) {
           <li key={o.id} className="rounded-xl border border-border">
             <Link to={`/operacoes/${o.id}`} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/30">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13.5px] font-semibold text-foreground">
-                  {o.name}
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <CodigoBadge codigo={o.codigo} title="Código da operação" />
+                  <span className="block truncate text-[13.5px] font-semibold text-foreground">{o.name}</span>
                 </span>
                 <span className="block truncate text-[12px] text-muted-foreground">
                   {[
@@ -328,8 +333,11 @@ function AbaNegocios({ clienteId }: { clienteId: string }) {
               >
                 <span className={cn('h-2 w-2 shrink-0 rounded-full', etapa?.cor)} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-semibold text-foreground">
-                    {n.titulo || n.tipo_evento?.nome || 'Negócio'}
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <CodigoBadge codigo={n.codigo} title="Código do negócio" />
+                    <span className="block truncate text-[13.5px] font-semibold text-foreground">
+                      {n.titulo || n.tipo_evento?.nome || 'Negócio'}
+                    </span>
                   </span>
                   <span className="block truncate text-[12px] text-muted-foreground">
                     {[
@@ -418,6 +426,13 @@ function AbaContatos({
 
   const recarregar = () => qc.invalidateQueries({ queryKey: ['crm', 'contatos', clienteId] });
 
+  // Pedido da dona, 16/10/2026: o nome fica com a borda vermelha desde a
+  // abertura e o Salvar só libera com ele preenchido. O telefone é opcional,
+  // mas pela metade também fica vermelho e segura: o salvar recusaria.
+  const faltaNome = !form?.nome?.trim();
+  const faltaTelefone = !telefoneValidoOuVazio(form?.telefone);
+  const faltaAlgo = faltaNome || faltaTelefone;
+
   async function salvar() {
     if (!form?.nome?.trim()) { toast.error('Informe o nome do contato.'); return; }
     if (!telefoneValidoOuVazio(form.telefone)) {
@@ -469,7 +484,7 @@ function AbaContatos({
                     <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] text-primary">principal</span>
                   )}
                 </p>
-                <p className="truncate text-[12px] text-muted-foreground">
+                <p className="truncate text-[12px] tabular-nums text-muted-foreground">
                   {[c.papel, c.telefone && mascaraTelefone(c.telefone), c.email].filter(Boolean).join(' · ') || ''}
                 </p>
               </div>
@@ -492,7 +507,7 @@ function AbaContatos({
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{form?.id ? 'Editar contato' : 'Novo contato'}</DialogTitle></DialogHeader>
           <Grade>
-            <Campo label="Nome *" className="col-span-2">
+            <Campo label="Nome *" className="col-span-2" falta={faltaNome}>
               <Texto
                 value={form?.nome ?? ''}
                 onChange={(e) => setForm((f) => ({ ...(f ?? {}), nome: e.target.value }))}
@@ -510,7 +525,7 @@ function AbaContatos({
                 rotuloOutro="Qual é o papel?"
               />
             </Campo>
-            <Campo label="Telefone" className="col-span-2">
+            <Campo label="Telefone" className="col-span-2" falta={faltaTelefone}>
               <TelefoneInput
                 value={form?.telefone ?? ''}
                 onChange={(v) => setForm((f) => ({ ...(f ?? {}), telefone: v }))}
@@ -534,7 +549,13 @@ function AbaContatos({
           </label>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setForm(null)}>Cancelar</Button>
-            <Button onClick={salvar}>Salvar</Button>
+            <Button
+              onClick={salvar}
+              disabled={faltaAlgo}
+              title={faltaAlgo ? 'Preencha os campos com borda vermelha' : undefined}
+            >
+              Salvar
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -611,14 +632,21 @@ function AbaHistorico({
               />
             </Campo>
           </Grade>
-          <Campo label="O que aconteceu *">
+          {/* Pedido da dona, 16/10/2026: o obrigatório fica vermelho até ser
+              preenchido, e o Registrar só libera com ele. */}
+          <Campo label="O que aconteceu *" falta={!descricao.trim()}>
             <AreaTexto value={descricao} onChange={(e) => setDescricao(e.target.value)} />
           </Campo>
           <div className="flex flex-wrap items-end gap-3">
             <Campo label="Fazer até">
               <Texto type="date" value={proximaEm} onChange={(e) => setProximaEm(e.target.value)} />
             </Campo>
-            <Button onClick={registrar} disabled={salvando} className="ml-auto" title="Registrar interação">
+            <Button
+              onClick={registrar}
+              disabled={salvando || !descricao.trim()}
+              className="ml-auto"
+              title={!salvando && !descricao.trim() ? 'Preencha os campos com borda vermelha' : 'Registrar interação'}
+            >
               <Plus className="h-4 w-4" />
               <span className="hidden sm:inline">Registrar</span>
             </Button>

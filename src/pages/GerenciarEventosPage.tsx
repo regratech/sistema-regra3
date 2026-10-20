@@ -48,6 +48,7 @@ import CampoPadrao from '@/components/CampoPadrao';
 import TextoQueCresce from '@/components/TextoQueCresce';
 import FiltroPeriodo, { PERIODO_VAZIO, type Periodo } from '@/components/FiltroPeriodo';
 import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
 import { CalendarPlus, CalendarDays, Layers, Lightbulb, Plus, Tag, TrendingUp, Trash2, Lock, LockOpen, Pencil, Copy, ArrowLeft, Download, ChevronRight, ChevronUp, ChevronDown, ArrowUp, ArrowDown, ArrowUpDown, Search, X, Columns3, Eye, EyeOff } from 'lucide-react';
 
 type Aba = 'sugeridos' | 'pacotes';
@@ -1111,6 +1112,15 @@ export default function GerenciarEventosPage() {
     setDlgNovaCat(true);
   };
 
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Criar só libera preenchido. As checagens abaixo ficam como
+  // rede de segurança.
+  const faltaNovaCat = {
+    categoria: modoCat === 'nova' ? !novaCatLabel.trim() : !catEscolhida,
+    sub: !subNovaNome.trim(),
+  };
+  const novaCatIncompleta = faltaNovaCat.categoria || faltaNovaCat.sub;
+
   const criarCategoriaESub = async () => {
     const sub = subNovaNome.trim();
     if (!sub) { toast.error('Informe o nome da subcategoria.'); return; }
@@ -1935,17 +1945,21 @@ export default function GerenciarEventosPage() {
               {tplDlgEtapaFixa ? `Adicionar ação em “${tplDlgEtapaFixa}”` : 'Nova etapa'}
             </TituloComDica>
           </DialogHeader>
+          {/* Pedido da dona, 16/10/2026: etapa e ação vazias ficam com a borda
+              vermelha desde a abertura; o Adicionar já só liberava preenchido. */}
           {!tplDlgEtapaFixa && (
             <ComboboxBusca
               value={tplDlgEtapa} onChange={setTplDlgEtapa} options={etapasNovaOpcoes} maxLength={80}
               placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
               emptyLabel="Digite o nome da etapa para criar."
+              className={cn(!tplDlgEtapa.trim() && '!border-destructive')}
             />
           )}
           <ComboboxBusca
             value={tplDlgAcao} onChange={setTplDlgAcao} options={acoesTplOpcoes} maxLength={200}
             placeholder="Escolher ou descrever a ação..." searchPlaceholder="Buscar ou digitar a ação..."
             emptyLabel="Digite a ação para criar."
+            className={cn(!tplDlgAcao.trim() && '!border-destructive')}
           />
           <div className="w-36">
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entrega (dias antes)</label>
@@ -1953,7 +1967,8 @@ export default function GerenciarEventosPage() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setTplDlgOpen(false)}>Cancelar</Button>
-            <Button disabled={!tplDlgEtapa.trim() || !tplDlgAcao.trim()} onClick={handleAddTemplate}>
+            <Button disabled={!tplDlgEtapa.trim() || !tplDlgAcao.trim()} onClick={handleAddTemplate}
+              title={!tplDlgEtapa.trim() || !tplDlgAcao.trim() ? 'Preencha os campos com borda vermelha' : undefined}>
               <Plus className="h-4 w-4" /> Adicionar
             </Button>
           </DialogFooter>
@@ -2012,7 +2027,7 @@ export default function GerenciarEventosPage() {
 
           <div className="space-y-4">
             <div>
-              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Categoria</label>
+              <label className="mb-1.5 block text-xs font-medium text-muted-foreground">Categoria *</label>
               <div className="mb-2 flex gap-2">
                 {([
                   ['existente', 'Usar existente'],
@@ -2038,6 +2053,7 @@ export default function GerenciarEventosPage() {
                     value={catEscolhida}
                     onChange={setCatEscolhida}
                     options={catKeys.map((k) => ({ value: k, label: categorias[k].label, cor: categorias[k].color }))}
+                    className={cn(faltaNovaCat.categoria && '!border-destructive')}
                   />
                   {/* Nome e cor da categoria escolhida, editáveis aqui mesmo —
                       é onde o admin já está olhando para ela. Salvar é um botão
@@ -2078,7 +2094,8 @@ export default function GerenciarEventosPage() {
                 <div className="flex items-center gap-2">
                   <Input
                     value={novaCatLabel} onChange={(e) => setNovaCatLabel(e.target.value)}
-                    placeholder="Nome da categoria (ex.: Ações de parcerias)" maxLength={60} className="min-w-0 flex-1"
+                    placeholder="Nome da categoria (ex.: Ações de parcerias)" maxLength={60}
+                    className={cn('min-w-0 flex-1', faltaNovaCat.categoria && '!border-destructive')}
                   />
                   <label
                     title="Cor da categoria"
@@ -2104,14 +2121,16 @@ export default function GerenciarEventosPage() {
               <Input
                 value={subNovaNome} onChange={(e) => setSubNovaNome(e.target.value)}
                 placeholder="Ex.: Principais" maxLength={60}
-                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); criarCategoriaESub(); } }}
+                className={cn(faltaNovaCat.sub && '!border-destructive')}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (!novaCatIncompleta) criarCategoriaESub(); } }}
               />
             </div>
           </div>
 
           <DialogFooter>
             <Button variant="ghost" onClick={() => setDlgNovaCat(false)}>Cancelar</Button>
-            <Button onClick={criarCategoriaESub} disabled={criandoCat}>
+            <Button onClick={criarCategoriaESub} disabled={criandoCat || novaCatIncompleta}
+              title={novaCatIncompleta && !criandoCat ? 'Preencha os campos com borda vermelha' : undefined}>
               {criandoCat ? 'Criando…' : 'Criar'}
             </Button>
           </DialogFooter>
@@ -2932,10 +2951,13 @@ function SuggestionEditor({
               Adicionar ação em “{acaoBlocoLabel}”
             </TituloComDica>
           </DialogHeader>
+          {/* Pedido da dona, 16/10/2026: a ação vazia fica com a borda vermelha
+              desde a abertura; o botão já só liberava preenchido. */}
           <ComboboxBusca
             value={novaAcao} onChange={setNovaAcao} options={acoesOpcoes} maxLength={200}
             placeholder="Escolher ou descrever a ação..." searchPlaceholder="Buscar ou digitar a ação..."
             emptyLabel="Digite a ação para criar."
+            className={cn(!novaAcao.trim() && '!border-destructive')}
           />
           <div className="w-36">
             <label className="mb-1 block text-xs font-medium text-muted-foreground">Entrega (dias antes)</label>
@@ -2943,7 +2965,8 @@ function SuggestionEditor({
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAcaoBloco(null)}>Cancelar</Button>
-            <Button disabled={!novaAcao.trim()} onClick={criarAcao}>
+            <Button disabled={!novaAcao.trim()} onClick={criarAcao}
+              title={!novaAcao.trim() ? 'Preencha os campos com borda vermelha' : undefined}>
               <Plus className="h-4 w-4" /> Adicionar ação
             </Button>
           </DialogFooter>
@@ -2961,11 +2984,13 @@ function SuggestionEditor({
             value={novaEtapa} onChange={setNovaEtapa} options={etapasOpcoes} maxLength={80}
             placeholder="Escolher etapa..." searchPlaceholder="Buscar ou digitar a etapa..."
             emptyLabel="Digite o nome da etapa para criar."
+            className={cn(!novaEtapa.trim() && '!border-destructive')}
           />
           <DialogFooter>
             <Button variant="ghost" onClick={() => setNovaEtapaOpen(false)}>Cancelar</Button>
             <Button
               disabled={!novaEtapa.trim()}
+              title={!novaEtapa.trim() ? 'Preencha os campos com borda vermelha' : undefined}
               onClick={() => { const n = novaEtapa.trim(); setNovaEtapaOpen(false); setNovaEtapa(''); criarEtapa(n); }}
             >
               <Plus className="h-4 w-4" /> Adicionar etapa

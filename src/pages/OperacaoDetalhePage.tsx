@@ -58,10 +58,12 @@ import InputDialog from '@/components/InputDialog';
 import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog';
 import FinanceiroDaOperacao from '@/components/financeiro/FinanceiroDaOperacao';
+import OrcamentosDaOperacao from '@/components/operacoes/OrcamentosDaOperacao';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Switch } from '@/components/ui/switch';
 import Selecao from '@/components/Selecao';
+import CodigoBadge from '@/components/CodigoBadge';
 import {
   ArrowLeft, Pencil, Plus, Trash2, Users, MapPin, UserCircle2, StickyNote, Layers, Lock, Eye, EyeOff,
   Columns3, CalendarClock, CalendarDays, RotateCcw,
@@ -1178,7 +1180,10 @@ export default function OperacaoDetalhePage() {
             )}
           </button>
           <div className="min-w-0 flex-1">
-            <h1 className="truncate text-xl font-bold text-foreground">{operacao.name}</h1>
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-xl font-bold text-foreground">{operacao.name}</h1>
+              <CodigoBadge codigo={operacao.codigo} title="Código da operação" />
+            </div>
             <p className="text-[12.5px] text-muted-foreground">
               {format(parseISO(operacao.event_date), 'dd/MM/yyyy')}
               {dg && ` ${horaDaDegustacao(dg)}`} · {tipoLabel}
@@ -1251,6 +1256,21 @@ export default function OperacaoDetalhePage() {
           A degustação não tem dinheiro nenhum: nem a faixa aparece. */}
       {!ehDegustacao && (
         <FinanceiroDaOperacao operacaoId={operacao.id} eventDate={operacao.event_date} tipoKey={operacao.tipo_key} />
+      )}
+
+      {/* Pedido da dona, 16/10/2026: "na aba de operações pode colocar o
+          orçamento também". Os orçamentos do negócio (ou do cliente) deste
+          evento e o atalho para um novo já ligado a ele. Some para quem não
+          tem Produtos e preços; a degustação não tem venda, então não tem. */}
+      {!ehDegustacao && (
+        <OrcamentosDaOperacao
+          leadId={operacao.lead_id}
+          clienteId={operacao.cliente_id}
+          convidados={operacao.convidados}
+          data={operacao.event_date}
+          nome={operacao.name}
+          podeCriar={isAdmin || !isMember || canEdit}
+        />
       )}
 
       {/* Barra do checklist */}

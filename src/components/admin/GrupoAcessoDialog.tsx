@@ -18,6 +18,7 @@ import InfoDica, { TituloComDica } from '@/components/InfoDica';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader,
 } from '@/components/ui/dialog';
@@ -139,6 +140,11 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
   const entramSemPrazo = features.size === 0 ? [] : catalogo.filter(
     (o) => ofertas.includes(o.oferta_id) && o.duracao_dias == null && o.group_id !== grupo?.id,
   );
+
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Salvar só libera preenchido. A oferta sem prazo continua
+  // avisando no Salvar: o prazo não se preenche aqui, e sim em Ofertas.
+  const faltaNome = !name.trim();
 
   const salvar = async () => {
     if (!name.trim()) { toast.error('Dê um nome ao grupo'); return; }
@@ -287,9 +293,11 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
               oferta, então escolher a oferta já batiza o grupo e este campo só
               precisa de atenção quando o nome for outro. */}
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">Nome *</label>
             <Input value={name}
               onChange={(e) => { setName(e.target.value); setNomeVeioDaOferta(false); }}
+              aria-invalid={faltaNome || undefined}
+              className={cn(faltaNome && 'border-destructive')}
               placeholder="Ex.: Organização 2026" maxLength={60} autoFocus />
             {nomeVeioDaOferta && (
               <p className="mt-1 text-[11.5px] text-muted-foreground">
@@ -359,7 +367,13 @@ export default function GrupoAcessoDialog({ open, onOpenChange, grupo, onSalvo }
 
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={salvar} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar'}</Button>
+          <Button
+            onClick={salvar}
+            disabled={salvando || faltaNome}
+            title={!salvando && faltaNome ? 'Preencha os campos com borda vermelha' : undefined}
+          >
+            {salvando ? 'Salvando...' : 'Salvar'}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

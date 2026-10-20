@@ -21,15 +21,17 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  AlarmClock, Bot, CalendarCheck, CalendarDays, CalendarPlus, ChevronRight, CircleDot, ListFilter,
+  AlarmClock, Bot, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, ChevronDown, ChevronRight, CircleDot, ListFilter,
   MoreVertical, Pencil, Plus, SearchX, Smartphone, Tag, UserRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Abas, Vazio } from '@/components/crm/Campos';
+import { Vazio } from '@/components/crm/Campos';
 import FiltroDropdown, { type OpcaoFiltro } from '@/components/FiltroDropdown';
+import PessoaPicker from '@/components/crm/PessoaPicker';
+import { useMembership } from '@/hooks/use-membership';
 import FiltroPeriodo, { type Periodo } from '@/components/FiltroPeriodo';
 import CampoBusca from '@/components/CampoBusca';
 import InfoDica from '@/components/InfoDica';
@@ -40,9 +42,14 @@ import CompromissoForm from '@/components/crm/CompromissoForm';
 import BaixaRapida from '@/components/crm/BaixaRapida';
 import SemanaDaAgenda from '@/components/crm/SemanaDaAgenda';
 import MesDaAgenda from '@/components/crm/MesDaAgenda';
+import BarraDaAgenda, { SeletorDeVisao, type VisaoDaAgenda } from '@/components/crm/BarraDaAgenda';
+import { diasDoModo, type ModoDaAgenda } from '@/lib/agenda-calendario';
 import LigarCelularDialog from '@/components/crm/LigarCelularDialog';
 import DegustacaoPainel from '@/components/crm/DegustacaoPainel';
 import NovaDegustacaoDialog from '@/components/crm/NovaDegustacaoDialog';
+import DisponibilidadeDialog from '@/components/crm/DisponibilidadeDialog';
+import { useDisponibilidades } from '@/hooks/use-disponibilidade';
+import type { PeriodoLivre } from '@/lib/disponibilidade';
 import {
   useCompromissos, useCompromissosPendentes, useDegustacoes, useEventosOperacao, useMeuUsuarioId, useNomesUsuarios,
   useUsuarios,
@@ -232,10 +239,15 @@ const OPCOES_MEIO: OpcaoFiltro[] = MEIOS_COMPROMISSO.map((m) => ({ value: m.valu
 export default function AgendaPage() {
   const qc = useQueryClient();
   const { podeEditar, empresaAlvo, ehMeu, nomeDoBuffet, isAdmin } = useEscopo();
+  // Quem administra o buffet (o dono, o admin da equipe e o admin da Regra 3)
+  // escolhe a pessoa no cabeçalho, como o buffet (pedido da dona, 19/10/2026);
+  // os outros da equipe seguem com o filtro na barra da tela.
+  const membro = useMembership();
+  const administra = isAdmin || (!membro.loading && (!membro.isMember || membro.isTeamAdmin));
   const agora = useAgora();
   const hoje = hojeEmBrasilia(agora);
 
-  const [visao, setVisao] = useEstadoPersistente<Visao>('crm.agenda.visao', 'hoje');
+  const [visao, setVisao] = useEstadoPersistente<Visao>('crm.agenda.visao', 'semana');
   const [responsavelEscolhido, setResponsavel] = useEstadoPersistente<string[]>('crm.agenda.responsavel', [MEUS]);
   // O admin olhando outro buffet (ou todos) não é da equipe: "Meus" não teria
   // nada e esconderia o que a equipe marcou. Para ele vale "Todos".
@@ -249,8 +261,18 @@ export default function AgendaPage() {
     const d = new URLSearchParams(window.location.search).get('dia');
     return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null;
   }, []);
-  const [segunda, setSegunda] = useState(() => segundaDaSemana(diaPedido ?? hojeEmBrasilia()));
-  const [mes, setMes] = useState(() => primeiroDoMes(diaPedido ?? hojeEmBrasilia()));
+  // A grade no jeito do Teams (14/10/2026): um dia de referência e o modo
+  // (Dia, Semana de trabalho, Semana, Mês). No celular começa no Dia.
+  const [referencia, setReferencia] = useState(() => diaPedido ?? hojeEmBrasilia());
+  const [modo, setModo] = useEstadoPersistente<ModoDaAgenda>(
+    'crm.agenda.modo', typeof window !== 'undefined' && window.innerWidth < 768 ? 'dia' : 'semana_trabalho',
+  );
+  // A aba Mês virou um modo da grade: quem tinha ela guardada cai no Mês dela.
+  useEffect(() => {
+    if (visao !== 'mes') return;
+    setModo('mes');
+    setVisao('semana');
+  }, [visao, setModo, setVisao]);
   useEffect(() => {
     if (!diaPedido) return;
     setVisao('semana');
@@ -321,6 +343,17 @@ export default function AgendaPage() {
     ],
     [nomesDaEquipe, meusNaoVale],
   );
+  // No seletor do cabeçalho o "(sem acesso)" vira a bolinha vermelha (19/10/2026).
+  const pessoasDoSeletor = useMemo(
+    () => [
+      ...(meusNaoVale ? [] : [{ value: MEUS, label: 'Meus' }]),
+      // Quem tem acesso vem primeiro (pedido da dona, 19/10/2026); dentro de cada grupo, a ordem de sempre.
+      ...(nomesDaEquipe ?? [])
+        .map((u) => ({ value: u.id, label: u.nome, acesso: !!u.tem_login }))
+        .sort((x, y) => Number(y.acesso) - Number(x.acesso)),
+    ],
+    [nomesDaEquipe, meusNaoVale],
+  );
   const ehDaEquipeComLogin = useCallback(
     (id: string | null) => !!id && (usuarios ?? []).some((u) => u.id === id),
     [usuarios],
@@ -349,6 +382,30 @@ export default function AgendaPage() {
    */
   const candidato = responsavel[0] && responsavel[0] !== MEUS ? responsavel[0] : eu;
   const responsavelPadrao = ehDaEquipeComLogin(candidato) ? candidato : null;
+
+  // Pedido da dona, 19/10/2026: cada pessoa tem a sua disponibilidade, e na
+  // grade de UMA pessoa (ela mesma em "Meus", ou a escolhida) o que está fora
+  // do horário livre dela fica trancado em cinza, como no Teams. Com a equipe
+  // toda não há cinza: o livre de um é o ocupado do outro.
+  const [disponibilidadeAberta, setDisponibilidadeAberta] = useState<{ usuarioId: string; nome: string | null } | null>(null);
+  const pessoaMostrada = responsavel[0] === MEUS ? eu : responsavel[0] ?? null;
+  const nomePuro = useCallback(
+    (id: string | null) => (id ? (nomesDaEquipe ?? []).find((u) => u.id === id)?.nome ?? '' : ''),
+    [nomesDaEquipe],
+  );
+  const { data: disponibilidades, isSuccess: disponibilidadesLidas } = useDisponibilidades(empresaAlvo);
+  const horariosDaPessoa = useMemo<PeriodoLivre[] | null>(() => {
+    if (!pessoaMostrada || !disponibilidadesLidas) return null;
+    return (disponibilidades ?? []).find((d) => d.usuario_id === pessoaMostrada)?.horarios ?? [];
+  }, [pessoaMostrada, disponibilidades, disponibilidadesLidas]);
+  // A própria pessoa mexe na dela; quem administra o buffet, na de qualquer um.
+  const podeMexerNaDisponibilidade = (id: string | null) => !!id && (id === eu || administra);
+  const abrirDisponibilidade = (id: string | null) => {
+    if (!id) return;
+    setDisponibilidadeAberta({ usuarioId: id, nome: id === eu ? null : nomePuro(id) || null });
+  };
+  const pessoaEscolhidaPeloAdmin = administra && responsavel[0] && responsavel[0] !== MEUS && responsavel[0] !== eu
+    ? responsavel[0] : null;
 
   // Confirmar degustação ou visita pode mover o negócio no funil e abrir a
   // operação da degustação.
@@ -457,21 +514,24 @@ export default function AgendaPage() {
   );
 
   const semBuffet = !empresaAlvo;
+  // O buffet o seletor já troca; aqui só o filtro passa a ser a pessoa.
+  const escolherMembro = useCallback((_empresa: string, usuarioId: string) => setResponsavel([usuarioId]), [setResponsavel]);
 
   useSetCrmFiltros(
     {
       // Fora da Lista o filtro é um só e cabe ao lado do seletor de buffet.
       compacto: visao !== 'lista',
-      // Na Lista tudo divide uma linha com o seletor: o aviso de "Editando o
-      // CRM de..." fica só com o ícone (o nome já está no seletor ao lado).
-      avisoCurto: visao === 'lista',
+      // O admin escolhe alguém da equipe no seletor de buffet: a agenda vai
+      // para aquele buffet já filtrada pela pessoa.
+      onMembro: escolherMembro,
+      membroFiltrado: responsavel[0] && responsavel[0] !== MEUS ? responsavel[0] : null,
       filtros: visao === 'lista' ? (
         // Dois por linha no celular, com a busca sozinha embaixo. No computador,
         // tudo numa fileira só, a busca com o que sobra; se sobrar menos que o
         // mínimo dela (nome de buffet comprido no seletor), ela desce inteira,
         // em vez de passar por cima do seletor.
         <div className="grid w-full grid-cols-2 gap-2 lg:flex lg:flex-wrap lg:items-center">
-          {filtroResponsavel}
+          {!administra && filtroResponsavel}
           <FiltroPeriodo valor={periodo} onChange={setPeriodo} compacto={false} atalhos className="w-full lg:w-auto lg:shrink-0" />
           <FiltroDropdown
             multi tudoEhTodos icone={CircleDot}
@@ -499,23 +559,55 @@ export default function AgendaPage() {
             className="col-span-2 lg:min-w-[160px] lg:flex-1"
           />
         </div>
-      ) : (
+      ) : administra ? null : (
         <div className="flex min-w-0 items-center gap-2">{filtroResponsavel}</div>
       ),
       acao: (
         <>
-          {/* Ligar ao celular não grava nada: aparece também para quem só vê. A
+          {administra && (
+            <PessoaPicker
+              opcoes={pessoasDoSeletor}
+              valor={responsavel[0] ?? null}
+              onChange={(v) => setResponsavel(v ? [v] : [])}
+              titulo="Agenda de"
+            />
+          )}
+          {/* Como o "Nova reunião ⌄" do Teams (14/10/2026): o botão de marcar e,
+              colada nele, a setinha com o resto. Ligar ao celular não grava
+              nada: aparece também para quem só vê, num botão de três pontos. A
               degustação coletiva nova, só para quem edita. */}
+          {podeEditar && (
+            // O title mora no span: botão desligado não recebe o mouse
+            // (pointer-events-none), e a explicação sumiria junto.
+            <span
+              className="inline-flex shrink-0"
+              title={semBuffet ? 'Escolha um buffet no seletor para marcar um compromisso' : undefined}
+            >
+              <Button
+                className="h-11 shrink-0 rounded-r-none px-3 sm:px-4 lg:h-10"
+                disabled={semBuffet}
+                title={semBuffet ? undefined : 'Novo compromisso'}
+                aria-label="Novo compromisso"
+                onClick={() => novo()}
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Novo compromisso</span>
+              </Button>
+            </span>
+          )}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                variant="outline"
+                variant={podeEditar ? 'default' : 'outline'}
                 size="icon"
-                className="h-11 w-11 shrink-0 lg:h-10 lg:w-10"
+                className={cn(
+                  'h-11 w-11 shrink-0 lg:h-10 lg:w-10',
+                  podeEditar && '-ml-2 w-9 rounded-l-none border-l border-primary-foreground/30 lg:w-9',
+                )}
                 title="Mais opções"
                 aria-label="Mais opções da agenda"
               >
-                <MoreVertical className="h-4 w-4" />
+                {podeEditar ? <ChevronDown className="h-4 w-4" /> : <MoreVertical className="h-4 w-4" />}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
@@ -531,53 +623,52 @@ export default function AgendaPage() {
               <DropdownMenuItem onSelect={() => setLigar(true)}>
                 <Smartphone className="mr-2 h-4 w-4" /> Ligar ao meu celular
               </DropdownMenuItem>
+              {/* Os horários livres de cada um (19/10/2026): a pessoa ajusta a
+                  dela; quem administra, também a de quem escolheu no cabeçalho. */}
+              {eu && (
+                <DropdownMenuItem onSelect={() => abrirDisponibilidade(eu)}>
+                  <CalendarClock className="mr-2 h-4 w-4" /> Minha disponibilidade
+                </DropdownMenuItem>
+              )}
+              {pessoaEscolhidaPeloAdmin && (
+                <DropdownMenuItem onSelect={() => abrirDisponibilidade(pessoaEscolhidaPeloAdmin)}>
+                  <CalendarClock className="mr-2 h-4 w-4" /> Disponibilidade de {primeiroNome(nomePuro(pessoaEscolhidaPeloAdmin)) || 'quem está escolhido'}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
-          {podeEditar && (
-            // O title mora no span: botão desligado não recebe o mouse
-            // (pointer-events-none), e a explicação sumiria junto.
-            <span
-              className="inline-flex shrink-0"
-              title={semBuffet ? 'Escolha um buffet no seletor para marcar um compromisso' : undefined}
-            >
-              <Button
-                className="h-11 shrink-0 px-3 sm:px-4 lg:h-10"
-                disabled={semBuffet}
-                title={semBuffet ? undefined : 'Novo compromisso'}
-                aria-label="Novo compromisso"
-                onClick={() => novo()}
-              >
-                <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Novo compromisso</span>
-              </Button>
-            </span>
-          )}
         </>
       ),
     },
-    [visao, responsavel, opcoesResponsavel, periodo, status, tipos, meios, busca, podeEditar, empresaAlvo, responsavelPadrao],
+    [visao, responsavel, opcoesResponsavel, periodo, status, tipos, meios, busca, podeEditar, empresaAlvo, responsavelPadrao, escolherMembro, administra, pessoasDoSeletor, eu, pessoaEscolhidaPeloAdmin, nomePuro],
   );
 
   const qtdPedidos = grupos.pedidos.length;
-  const abas: { value: Visao; label: string }[] = [
-    { value: 'hoje', label: 'Hoje' },
-    { value: 'semana', label: 'Semana' },
-    { value: 'mes', label: 'Mês' },
-    { value: 'pedidos', label: qtdPedidos ? `Pedidos da IA (${qtdPedidos})` : 'Pedidos da IA' },
-    { value: 'lista', label: 'Lista' },
-  ];
-
+  // As abas saíram (pedido do dono, 14/10/2026): tudo se escolhe no seletor da
+  // direita da barra, como no Teams. Os modos da grade levam para o
+  // Calendário; Hoje, Pedidos da IA e Lista, para a lista de cada um.
+  const naGrade = visao === 'semana' || visao === 'mes';
+  const valorDoSeletor: VisaoDaAgenda = naGrade ? modo : visao;
+  const escolherVisao = (v: VisaoDaAgenda) => {
+    if (v === 'hoje' || v === 'pedidos' || v === 'lista') { setVisao(v); return; }
+    setModo(v);
+    setVisao('semana');
+  };
+  const seletor = <SeletorDeVisao valor={valorDoSeletor} onEscolher={escolherVisao} pedidos={qtdPedidos} />;
+  const barra = (
+    <BarraDaAgenda modo={modo} referencia={referencia} onModo={setModo} onReferencia={setReferencia} seletor={seletor} />
+  );
   const verTodos = () => setResponsavel([]);
   const filtroLigado = responsavel.length > 0;
 
   let corpo: ReactNode;
   if (esperandoEu) {
     corpo = <Carregando />;
-  } else if (visao === 'semana') {
+  } else if ((visao === 'semana' || visao === 'mes') && modo !== 'mes') {
     corpo = (
       <VisaoSemana
-        segunda={segunda}
-        onMudarSemana={setSegunda}
+        barra={barra}
+        dias={diasDoModo(modo, referencia)}
         onVerTodos={verTodos}
         filtro={responsavel}
         eu={eu}
@@ -588,13 +679,19 @@ export default function AgendaPage() {
         onNovo={podeEditar && empresaAlvo
           ? (data, hora) => novo({ inicio: instanteDeBrasilia(data, hora) })
           : undefined}
+        disponibilidade={pessoaMostrada && horariosDaPessoa?.length
+          ? { nome: nomePuro(pessoaMostrada), horarios: horariosDaPessoa }
+          : null}
+        semHorarioLivre={!!pessoaMostrada && horariosDaPessoa !== null && horariosDaPessoa.length === 0}
+        onDefinirHorario={podeMexerNaDisponibilidade(pessoaMostrada) ? () => abrirDisponibilidade(pessoaMostrada) : undefined}
       />
     );
-  } else if (visao === 'mes') {
+  } else if (visao === 'semana' || visao === 'mes') {
     corpo = (
       <VisaoMes
-        mes={mes}
-        onMudarMes={setMes}
+        barra={barra}
+        mes={primeiroDoMes(referencia)}
+        onMudarMes={setReferencia}
         onVerTodos={verTodos}
         filtro={responsavel}
         eu={eu}
@@ -671,7 +768,10 @@ export default function AgendaPage() {
 
   return (
     <div className="space-y-4">
-      <Abas abas={abas} ativa={visao} onChange={setVisao} />
+      {/* Nas listas a faixa de cima fica só com o seletor, no mesmo lugar. */}
+      {!naGrade && (
+        <div className="flex min-h-[44px] items-center justify-end border-b border-border pb-1">{seletor}</div>
+      )}
 
       {corpo}
 
@@ -716,6 +816,13 @@ export default function AgendaPage() {
       />
 
       <LigarCelularDialog aberto={ligar} onFechar={() => setLigar(false)} />
+
+      <DisponibilidadeDialog
+        usuarioId={disponibilidadeAberta?.usuarioId ?? null}
+        nome={disponibilidadeAberta?.nome}
+        empresaId={empresaAlvo}
+        onFechar={() => setDisponibilidadeAberta(null)}
+      />
 
       <ConfirmDialog
         open={!!recusar}
@@ -1056,10 +1163,13 @@ function useAgendaDoPeriodo(
 }
 
 function VisaoSemana({
-  segunda, onMudarSemana, onVerTodos, filtro, eu, semLogin, nomeDoUsuario, onAbrir, onAbrirDegustacao, onNovo,
+  barra, dias, onVerTodos, filtro, eu, semLogin, nomeDoUsuario, onAbrir, onAbrirDegustacao, onNovo,
+  disponibilidade = null, semHorarioLivre = false, onDefinirHorario,
 }: {
-  segunda: string;
-  onMudarSemana: (s: string) => void;
+  /** A barra de cima (Hoje, setas, período e modo). */
+  barra: ReactNode;
+  /** As colunas da grade: um dia, cinco ou sete. */
+  dias: string[];
   onVerTodos: () => void;
   filtro: string[];
   eu: string | null;
@@ -1068,43 +1178,75 @@ function VisaoSemana({
   onAbrir: (c: Compromisso) => void;
   onAbrirDegustacao: (d: Degustacao) => void;
   onNovo?: (data: string, hora: string) => void;
+  /** Os horários livres da UMA pessoa mostrada: o resto da grade fica cinza. */
+  disponibilidade?: { nome: string; horarios: PeriodoLivre[] } | null;
+  /** A pessoa mostrada não salvou horário livre: a grade fica toda aberta, com o aviso. */
+  semHorarioLivre?: boolean;
+  /** Abre a disponibilidade da pessoa (só para quem pode mexer nela). */
+  onDefinirHorario?: () => void;
 }) {
-  const domingo = somarDias(segunda, 6);
+  const de = dias[0];
+  const ate = dias[dias.length - 1];
   const { visiveis, escondidos, carregando, error, erroDegustacoes } = useAgendaDoPeriodo(
-    segunda, domingo, filtro, eu, semLogin,
+    de, ate, filtro, eu, semLogin,
   );
-  const { data: eventos } = useEventosOperacao(segunda, domingo);
+  const { data: eventos } = useEventosOperacao(de, ate);
 
-  if (error) return <Erro mensagem={error.message} />;
-
-  // A grade fica de pé enquanto a semana nova carrega: trocar de semana com um
+  // A grade fica de pé enquanto o período novo carrega: trocar de semana com um
   // carregando no lugar dela fazia a tela pular a cada clique.
   return (
     <div className="space-y-2">
-      {carregando && <p className="text-[12px] text-muted-foreground">Carregando a semana…</p>}
+      {barra}
+      {error && <Erro mensagem={error.message} />}
+      {carregando && <p className="text-[12px] text-muted-foreground">Carregando…</p>}
       <ErroDasDegustacoes erro={erroDegustacoes} />
       <AvisoDoFiltro escondidos={escondidos} onVerTodos={onVerTodos} />
+      {semHorarioLivre && <SemHorarioLivre onDefinir={onDefinirHorario} />}
       <SemanaDaAgenda
         compromissos={visiveis.compromissos}
         degustacoes={visiveis.degustacoes}
         eventos={eventos ?? []}
-        segunda={segunda}
-        onMudarSemana={onMudarSemana}
+        dias={dias}
         onAbrir={onAbrir}
         onAbrirDegustacao={onAbrirDegustacao}
         onNovo={onNovo}
         nomeDoUsuario={nomeDoUsuario}
         meuUsuarioId={eu}
+        disponibilidade={disponibilidade}
       />
     </div>
+  );
+}
+
+/**
+ * A pessoa da grade não salvou horário livre: nada fica cinza, e o selo
+ * avisa, com o atalho para definir (19/10/2026).
+ */
+function SemHorarioLivre({ onDefinir }: { onDefinir?: () => void }) {
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground" data-testid="sem-horario-livre">
+        <CalendarClock className="h-3.5 w-3.5" /> Sem horário livre definido
+        <InfoDica compacto rotulo="Sobre o horário livre">
+          Com os horários livres salvos, o que fica fora deles aparece trancado em cinza nesta grade. O agente
+          sugere horário só dentro deles.
+        </InfoDica>
+      </span>
+      {onDefinir && (
+        <button type="button" onClick={onDefinir} className="font-semibold text-primary hover:underline">
+          Definir horários livres
+        </button>
+      )}
+    </p>
   );
 }
 
 // ── Mês ───────────────────────────────────────────────────────────────────
 
 function VisaoMes({
-  mes, onMudarMes, onVerTodos, filtro, eu, semLogin, nomeDoUsuario, onAbrir, onAbrirDegustacao, onNovo,
+  barra, mes, onMudarMes, onVerTodos, filtro, eu, semLogin, nomeDoUsuario, onAbrir, onAbrirDegustacao, onNovo,
 }: {
+  barra: ReactNode;
   mes: string;
   onMudarMes: (m: string) => void;
   onVerTodos: () => void;
@@ -1123,12 +1265,12 @@ function VisaoMes({
   const { visiveis, escondidos, carregando, error, erroDegustacoes } = useAgendaDoPeriodo(de, ate, filtro, eu, semLogin);
   const { data: eventos } = useEventosOperacao(de, ate);
 
-  if (error) return <Erro mensagem={error.message} />;
-
   // Como na Semana: a grade fica de pé enquanto o mês novo carrega. O aviso vai
   // dentro da navegação, para a grade não mudar de lugar (ela mede a altura).
   return (
     <div className="space-y-2">
+      {barra}
+      {error && <Erro mensagem={error.message} />}
       <ErroDasDegustacoes erro={erroDegustacoes} />
       <AvisoDoFiltro escondidos={escondidos} onVerTodos={onVerTodos} />
       <MesDaAgenda
@@ -1138,6 +1280,7 @@ function VisaoMes({
         eventos={eventos ?? []}
         mes={mes}
         onMudarMes={onMudarMes}
+        semNavegacao
         onAbrir={onAbrir}
         onAbrirDegustacao={onAbrirDegustacao}
         onNovo={onNovo}

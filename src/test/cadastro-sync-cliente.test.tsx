@@ -99,7 +99,8 @@ beforeEach(() => {
 });
 
 describe('ClienteForm: salvar avisa as telas que mostram o cliente', () => {
-  it('chama o invalidarCliente com o id; funil, operação e faturamento ficam velhos', async () => {
+  // Mais tempo: é o primeiro da fila (aquece o jsdom) e, com outras suítes rodando junto, passava dos 5 s.
+  it('chama o invalidarCliente com o id; funil, operação e faturamento ficam velhos', { timeout: 20_000 }, async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const quemMostra = [
       ['crm', 'cliente', 'cli-1'],

@@ -4,10 +4,9 @@
 // submenu na barra lateral: aba dentro da página é navegação escondida — quem
 // estava em outro módulo não via que o funil existia.
 import { Outlet } from 'react-router-dom';
-import { Eye } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useCrm } from '@/hooks/use-crm-empresa';
-import { CrmEscopoProvider, useEscopo } from '@/contexts/CrmEscopoContext';
+import { CrmEscopoProvider, PonteDoEscopo, useEscopo } from '@/contexts/CrmEscopoContext';
 import { CrmFiltrosProvider, useCrmFiltros } from '@/contexts/CrmFiltrosContext';
 import { useSetHeaderActions, useTelaLarga } from '@/contexts/HeaderActionsContext';
 import BuffetPicker from '@/components/crm/BuffetPicker';
@@ -25,14 +24,25 @@ export default function CrmLayout() {
 
 function Conteudo() {
   const { loading, error } = useCrm();
-  const { ehMeu, verTodos, isAdmin, nomeEscopo, escopoPronto } = useEscopo();
-  const { filtros, busca, acao, compacto, avisoCurto } = useCrmFiltros();
+  const escopo = useEscopo();
+  const { isAdmin } = escopo;
+  const { filtros, busca, acao, compacto, onMembro, membroFiltrado } = useCrmFiltros();
+  const seletor = <BuffetPicker compacto onMembro={onMembro} membroFiltrado={membroFiltrado} />;
   const larga = useTelaLarga();
 
   // O botão principal do CRM sobe para o cabeçalho do app no desktop, como já
   // acontece em Calendário e Operações — mesmo lugar, mesmo tamanho, mesma cor.
   // No celular não há cabeçalho com ações, então ele fica na barra de filtros.
-  useSetHeaderActions(acao ?? null, [acao]);
+  // O seletor de buffet do admin vai junto, com a foto e o nome do buffet
+  // (14/10/2026). O aviso "Editando o CRM de..." saiu: o seletor já diz de
+  // quem é o CRM aberto. O cabeçalho fica FORA da casca, então o seletor vai
+  // com a ponte do escopo: sem ela, ele não achava o admin e sumia.
+  useSetHeaderActions(
+    isAdmin || acao
+      ? <PonteDoEscopo valor={escopo}>{isAdmin && seletor}{acao}</PonteDoEscopo>
+      : null,
+    [acao, escopo, onMembro, membroFiltrado],
+  );
 
   return (
     // O quadro do funil vai até a borda da tela; o resto para em `max-w-7xl`.
@@ -61,33 +71,11 @@ function Conteudo() {
           {/* Nada de `shrink-0` neste grupo: em tela estreita ele precisa poder
               ceder e truncar, senão empurra o seletor para fora e a página
               passa a rolar de lado. */}
-          <div className="ml-auto flex min-w-0 items-center gap-2">
-            {isAdmin && !ehMeu && escopoPronto && (
-              <span
-                // Some no celular: a linha é uma só e o aviso não é o que se
-                // usa ali. Quem diz de quem é o registro é a coluna "Buffet"
-                // da lista, que aparece exatamente nesta situação.
-                className="hidden min-w-0 items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2 py-1 text-[12.5px] text-foreground sm:inline-flex"
-                title={
-                  verTodos
-                    ? 'Vendo todos os buffets. Escolha um buffet para cadastrar algo novo.'
-                    : `Você está editando o CRM de ${nomeEscopo}`
-                }
-              >
-                <Eye className="h-3.5 w-3.5 shrink-0 text-primary" />
-                {/* Abaixo de `sm` sobra só o ícone: o nome do buffet já está
-                    no seletor ao lado e a linha inteira precisa caber. */}
-                <span className={cn('hidden truncate', !avisoCurto && 'sm:inline')}>
-                  {verTodos
-                    ? 'Todos os buffets · escolha um para cadastrar'
-                    : `Editando o CRM de ${nomeEscopo}`}
-                </span>
-              </span>
-            )}
-            <BuffetPicker />
-            {/* Só no celular: no desktop estes mesmos botões estão no
-                cabeçalho do app, como em Calendário e Operações. */}
-            <span className="flex items-center gap-2 lg:hidden">{acao}</span>
+          {/* Só no celular: no computador o seletor de buffet e os botões
+              estão no cabeçalho do app, como em Calendário e Operações. */}
+          <div className="ml-auto flex min-w-0 items-center gap-2 lg:hidden">
+            {seletor}
+            {acao}
           </div>
         </div>
 

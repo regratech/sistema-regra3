@@ -2,6 +2,7 @@ import { useLocation } from 'react-router-dom';
 import { useHeaderActions, useTelaLarga } from '@/contexts/HeaderActionsContext';
 import { getPageTitle } from '@/lib/page-title';
 import { cn } from '@/lib/utils';
+import AtalhoAgenda from './AtalhoAgenda';
 
 // Header superior (desktop): título da página à esquerda e os botões de ação
 // da página à direita (ex.: "Novo evento"). A conta do usuário fica no rodapé
@@ -25,8 +26,15 @@ export default function TopBar() {
           um botão de 40px enchia a faixa inteira e virava o elemento mais
           pesado do topo — quem manda na hierarquia é o título.
         */}
-        <div className="flex items-center gap-2 [&_button]:h-8 [&_button]:px-3 [&_button]:text-[13px] [&_svg]:h-3.5 [&_svg]:w-3.5">
-          {actions}
+        <div className="flex items-center gap-2">
+          {/* O atalho da Agenda fica fora do bloco das ações: aquele bloco
+              encolhe os botões de cada tela, e o atalho tem tamanho próprio. */}
+          <AtalhoAgenda
+            className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+          />
+          <div className="flex items-center gap-2 [&_button]:h-8 [&_button]:px-3 [&_button]:text-[13px] [&_svg]:h-3.5 [&_svg]:w-3.5">
+            {actions}
+          </div>
         </div>
       </div>
     </header>

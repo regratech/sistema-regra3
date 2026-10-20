@@ -1,0 +1,30 @@
+/*
+ * Impressão da proposta: uma página do modelo por folha, sem margens.
+ *
+ * Trazido do gerador de cardápios em 16/10/2026 (src/features/proposta/proposta.css, a parte da impressão). O tamanho
+ * da folha (@page) depende do modelo e é escrito pelo ImpressaoDaProposta.tsx. Na tela, as páginas aparecem uma embaixo
+ * da outra, com sombra; na impressão, só as páginas, cada uma na sua folha.
+ */
+.pagina-impressa {
+  width: fit-content;
+  margin: 0 auto 16px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+  }
+
+  /* Tudo o que não é a proposta (barra de botões, menu do app) some na impressão. */
+  .barra-da-impressao,
+  .nao-imprimir {
+    display: none !important;
+  }
+
+  .pagina-impressa {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+}

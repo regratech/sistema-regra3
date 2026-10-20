@@ -181,6 +181,9 @@ export default function EnviarParaGrupoDialog({
   const modeloPendente = mensagem === 'acesso' && (modelos.isLoading || modelos.isError);
   const podeCriar = !!pedido && !!dados && !previa.isFetching && !previa.isError && dados.recebem > 0
     && !modeloPendente && !criando;
+  // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+  // abertura e o Criar só libera preenchido.
+  const faltaMensagem = !mensagem;
 
   const fechar = (aberto: boolean) => {
     // Enquanto grava, a caixa fica aberta: fechar no meio deixaria sem saber se
@@ -246,7 +249,7 @@ export default function EnviarParaGrupoDialog({
             {/* span e não label: um label envolvendo o "i" faria o clique na
                 palavra abrir a dica em vez de ir para o seletor. */}
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              Mensagem
+              Mensagem *
               <InfoDica compacto rotulo="De onde vêm as mensagens">
                 Os comunicados são escritos em Configurações, E-mails, Comunicados. A mensagem de acesso manda o
                 convite para criar a senha a quem ainda não tem senha e o aviso de acesso ampliado, com o botão para
@@ -261,6 +264,7 @@ export default function EnviarParaGrupoDialog({
               placeholder={comunicados.isLoading ? 'Carregando mensagens…' : 'Escolha a mensagem'}
               title="Escolher a mensagem"
               disabled={criando}
+              className={cn(faltaMensagem && '!border-destructive')}
             />
             {comunicados.isError && (
               <p className="text-[12px] text-amber-700 dark:text-amber-400">
@@ -365,7 +369,8 @@ export default function EnviarParaGrupoDialog({
           <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => fechar(false)} disabled={criando}>
             Cancelar
           </Button>
-          <Button className="flex-1 gap-1.5 sm:flex-none" onClick={criar} disabled={!podeCriar}>
+          <Button className="flex-1 gap-1.5 sm:flex-none" onClick={criar} disabled={!podeCriar}
+            title={faltaMensagem && !criando ? 'Preencha os campos com borda vermelha' : undefined}>
             {criando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
             {criando ? 'Criando…' : 'Criar envio'}
           </Button>

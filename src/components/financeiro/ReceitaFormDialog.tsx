@@ -151,6 +151,18 @@ export default function ReceitaFormDialog({
   const remover = (i: number) =>
     setParcelas((lista) => lista.filter((_, idx) => idx !== i).map((p, idx) => ({ ...p, num: idx + 1 })));
 
+  /*
+    Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde a
+    abertura e o Salvar só libera preenchido. São as mesmas recusas do
+    `gravar`, que continuam lá como rede de segurança. O valor é do
+    faturamento inteiro (a soma), então enquanto ele é zero o vermelho fica em
+    todos os valores de parcela: qualquer um deles resolve.
+  */
+  const faltaDescricao = !descricao.trim();
+  const faltaVencimento = (p: ParcelaInput) => !p.vencimento;
+  const faltaValor = total <= 0;
+  const faltaCampo = faltaDescricao || parcelas.length === 0 || parcelas.some(faltaVencimento) || faltaValor;
+
   const gravar = async () => {
     if (!empresaId) { toast.error('Escolha o buffet no seletor antes de lançar o faturamento'); return; }
     if (!descricao.trim()) { toast.error('Diga do que é este faturamento'); return; }
@@ -228,7 +240,7 @@ export default function ReceitaFormDialog({
           )}
 
           <Grade>
-            <Campo label="Descrição" className="col-span-2">
+            <Campo label="Descrição *" className="col-span-2" falta={faltaDescricao}>
               <Texto
                 value={descricao}
                 onChange={(e) => setDescricao(e.target.value)}
@@ -349,6 +361,9 @@ export default function ReceitaFormDialog({
                         onChange={(v) => mexer(i, { valor: v })}
                         disabled={!podeEditar}
                         title="Valor da parcela"
+                        // A classe vai no invólucro do CampoDinheiro: o vermelho
+                        // é do input dentro dele.
+                        className={cn(faltaValor && '[&_input.glass-input]:!border-destructive')}
                       />
                     </div>
 
@@ -359,6 +374,8 @@ export default function ReceitaFormDialog({
                         compacto={false}
                         title="Vencimento"
                         placeholder="Vencimento"
+                        // O CampoData é um botão: o vermelho vai direto nele.
+                        className={cn(faltaVencimento(p) && '!border-destructive')}
                       />
                     </div>
 
@@ -421,7 +438,11 @@ export default function ReceitaFormDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={salvando}>
             <X className="h-4 w-4" /> Cancelar
           </Button>
-          <Button onClick={gravar} disabled={salvando || !podeEditar}>
+          <Button
+            onClick={gravar}
+            disabled={salvando || !podeEditar || faltaCampo}
+            title={!salvando && podeEditar && faltaCampo ? 'Preencha os campos com borda vermelha' : undefined}
+          >
             {salvando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             Salvar {total > 0 && `· ${brl(total)}`}
           </Button>

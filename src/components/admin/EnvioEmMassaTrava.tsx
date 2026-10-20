@@ -473,6 +473,10 @@ export default function EnvioEmMassaTrava() {
             spellCheck={false}
             onChange={(e) => setFrase(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); mudarTrava(true); } }}
+            // Pedido da dona, 16/10/2026: obrigatório com borda vermelha desde
+            // a abertura; o Liberar já só acende com a frase certa.
+            aria-invalid={frase.trim() !== FRASE_DE_LIBERAR || undefined}
+            className={cn(frase.trim() !== FRASE_DE_LIBERAR && 'border-destructive')}
           />
         </div>
       </ConfirmDialog>

@@ -17,6 +17,7 @@ import { Input } from '@/components/ui/input';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import InfoDica from '@/components/InfoDica';
 import { getCargos, criarCargo, renomearCargo, excluirCargo, type Cargo } from '@/lib/supabase-store';
+import { cn } from '@/lib/utils';
 
 export default function CargosDialog({
   aberto, onFechar, ownerId,
@@ -124,10 +125,14 @@ export default function CargosDialog({
                         onKeyDown={(e) => { if (e.key === 'Enter') salvarNome(); if (e.key === 'Escape') setEmEdicao(null); }}
                         maxLength={60}
                         autoFocus
-                        className="h-8"
+                        // Pedido da dona, 16/10/2026: obrigatório vazio fica com a
+                        // borda vermelha e o salvar só libera preenchido.
+                        className={cn('h-8', !emEdicao.nome.trim() && '!border-destructive')}
                       />
-                      <button type="button" onClick={salvarNome} title="Salvar"
-                        className="rounded-md p-1.5 text-primary transition-colors hover:bg-primary/10">
+                      <button type="button" onClick={salvarNome}
+                        disabled={!emEdicao.nome.trim()}
+                        title={!emEdicao.nome.trim() ? 'Preencha os campos com borda vermelha' : 'Salvar'}
+                        className="rounded-md p-1.5 text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40">
                         <Check className="h-4 w-4" />
                       </button>
                       <button type="button" onClick={() => setEmEdicao(null)} title="Cancelar"

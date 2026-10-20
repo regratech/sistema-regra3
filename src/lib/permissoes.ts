@@ -18,6 +18,7 @@ export type FuncionalidadeKey =
   | 'operacoes_acoes'
   | 'crm'
   | 'conversas'
+  | 'produtos'
   | 'financeiro'
   | 'solucoes'
   | 'meus_dados'
@@ -103,6 +104,17 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Financeiro',
     descricao: 'Custos fixos, faturamento por parcela e o painel de saúde da empresa.',
     rota: '/financeiro/painel',
+  },
+  {
+    key: 'produtos',
+    // Chave própria, e não dentro de `crm` nem de `financeiro`: quem cadastra
+    // produto e registra preço é a cozinha e as compras. O banco confere esta
+    // chave para liberar as tabelas prod_* (private.empresa_produtos). Fica
+    // depois de `financeiro` no catálogo para não mudar a tela inicial de
+    // quem já tem as outras.
+    label: 'Produtos e preços',
+    descricao: 'Produtos comprados com o preço por região, e as receitas do cardápio com porção e custo.',
+    rota: '/produtos/lista',
   },
   {
     key: 'solucoes',

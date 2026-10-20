@@ -67,7 +67,11 @@ const dados = vi.hoisted(() => ({
     empresaAlvo: 'emp-1', empresaFiltro: 'emp-1', podeEditar: true, podeCriar: true,
     verTodos: false, ehMeu: true, nomeDoBuffet: () => '',
   },
+  // O papel de quem olha: membro editor (o filtro fica na barra da tela); o
+  // dono e o admin da equipe escolhem a pessoa no cabeçalho (19/10/2026).
+  membro: { isMember: true, isTeamAdmin: false, loading: false } as { isMember: boolean; isTeamAdmin: boolean; loading: boolean },
 }));
+vi.mock('@/hooks/use-membership', () => ({ useMembership: () => dados.membro }));
 vi.mock('@/hooks/use-crm', () => ({
   useCrm: () => dados.empresa,
   useCompromissosPendentes: () => ({ data: dados.pendentes, isLoading: false, error: null }),
@@ -206,6 +210,12 @@ async function montar() {
   render(<AgendaPage />, { wrapper: Casca });
 }
 
+/** As abas saíram: os Pedidos da IA se escolhem no seletor da barra. */
+function irParaPedidos() {
+  fireEvent.keyDown(screen.getByRole('button', { name: /Como ver a agenda/ }), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('menuitem', { name: /Pedidos da IA/ }));
+}
+
 const bloco = (nome: string) => screen.getByRole('region', { name: nome });
 const nomesEm = (el: HTMLElement) =>
   Array.from(el.querySelectorAll('[data-compromisso]')).map((li) => li.getAttribute('data-compromisso'));
@@ -213,6 +223,9 @@ const nomesEm = (el: HTMLElement) =>
 beforeEach(() => {
   vi.clearAllMocks();
   sessionStorage.clear();
+  // A Agenda abre no Calendário (14/10/2026); estes testes são das listas,
+  // que hoje se escolhem no seletor da barra. Cada um começa no Hoje.
+  sessionStorage.setItem('crm.agenda.visao', '"hoje"');
   // Só o relógio é de mentira: timers de verdade para o React Query e o waitFor.
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(AGORA);
@@ -305,7 +318,7 @@ describe('Agenda: Pedidos da IA', { timeout: 20_000 }, () => {
     await montar();
     const invalidar = vi.spyOn(qc, 'invalidateQueries');
 
-    fireEvent.click(screen.getByRole('button', { name: /Pedidos da IA/ }));
+    irParaPedidos();
     const cartao = document.querySelector('[data-compromisso="p1"]') as HTMLElement;
     // Chegou há 3 horas: o cronômetro diz isso.
     expect(within(cartao).getByText('3h')).toBeInTheDocument();
@@ -324,7 +337,7 @@ describe('Agenda: Pedidos da IA', { timeout: 20_000 }, () => {
     dados.pendentes = LISTA.map((c) => (c.id === 'p1' ? { ...c, responsavel_usuario_id: null } : c));
     await montar();
 
-    fireEvent.click(screen.getByRole('button', { name: /Pedidos da IA/ }));
+    irParaPedidos();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     await waitFor(() => expect(store.salvarCompromisso).toHaveBeenCalledWith({
@@ -337,7 +350,7 @@ describe('Agenda: Pedidos da IA', { timeout: 20_000 }, () => {
     store.mudarStatusCompromisso.mockRejectedValueOnce(new Error('Carla já tem um compromisso presencial nesse horário'));
     await montar();
 
-    fireEvent.click(screen.getByRole('button', { name: /Pedidos da IA/ }));
+    irParaPedidos();
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }));
 
     await waitFor(() => expect(toast.error).toHaveBeenCalled());
@@ -348,7 +361,7 @@ describe('Agenda: Pedidos da IA', { timeout: 20_000 }, () => {
     dados.escopo = { ...dados.escopo, podeEditar: false, podeCriar: false };
     try {
       await montar();
-      fireEvent.click(screen.getByRole('button', { name: /Pedidos da IA/ }));
+      irParaPedidos();
       expect(screen.getByText('Paula Pedido')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Novo compromisso' })).toBeNull();
@@ -366,10 +379,34 @@ describe('Agenda: o que o filtro de responsável esconde', { timeout: 20_000 }, 
       await montar();
       // O compromisso é da Carla: com "Meus" ele sumiria da tela do admin.
       expect(within(bloco('Hoje')).getByText('Otávio Outro')).toBeInTheDocument();
-      const filtro = within(screen.getByTestId('cabecalho')).getByTitle('Filtrar por responsável');
-      expect(filtro).toHaveTextContent('Todos');
+      // O admin escolhe a pessoa no cabeçalho, no seletor de pessoa.
+      expect(within(screen.getByTestId('cabecalho')).getByRole('button', { name: /^Agenda de: Toda a equipe/ })).toBeInTheDocument();
+      expect(within(screen.getByTestId('cabecalho')).queryByTitle('Filtrar por responsável')).toBeNull();
     } finally {
       dados.escopo = antes;
+    }
+  });
+
+  it('o dono do buffet escolhe a pessoa no cabeçalho, com a bolinha de acesso no lugar do "(sem acesso)"', async () => {
+    const antes = dados.membro;
+    dados.membro = { isMember: false, isTeamAdmin: false, loading: false };
+    try {
+      await montar();
+      const cabecalho = within(screen.getByTestId('cabecalho'));
+      expect(cabecalho.queryByTitle('Filtrar por responsável')).toBeNull();
+      expect(screen.queryByText('Otávio Outro')).toBeNull();
+      fireEvent.click(cabecalho.getByRole('button', { name: /^Agenda de: Meus/ }));
+      const lista = await screen.findByRole('listbox');
+      expect(within(lista).queryByText(/sem acesso/)).toBeNull();
+      expect(within(lista).getAllByRole('img', { name: 'Sem acesso ao sistema' }).length).toBeGreaterThan(0);
+      expect(within(lista).getAllByRole('img', { name: 'Com acesso ao sistema' }).length).toBeGreaterThan(0);
+      // Quem tem acesso vem antes de quem não tem.
+      const acessos = within(lista).getAllByRole('img').map((b) => b.getAttribute('aria-label'));
+      expect(acessos.indexOf('Sem acesso ao sistema')).toBeGreaterThan(acessos.lastIndexOf('Com acesso ao sistema'));
+      fireEvent.click(within(lista).getByRole('option', { name: /Toda a equipe/ }));
+      await waitFor(() => expect(screen.getByText('Otávio Outro')).toBeInTheDocument());
+    } finally {
+      dados.membro = antes;
     }
   });
 

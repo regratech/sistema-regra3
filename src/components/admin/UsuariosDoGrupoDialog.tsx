@@ -63,7 +63,7 @@ function LinhaDoUsuario({ u }: { u: UsuarioDoGrupo }) {
           <Selo tom="ruim"><Ban className="h-3 w-3" /> E-mail bloqueado</Selo>
         )}
       </div>
-      <p className="text-[12px] text-muted-foreground [overflow-wrap:anywhere]">
+      <p className="text-[12px] tabular-nums text-muted-foreground [overflow-wrap:anywhere]">
         {[u.email, formatarTelefone(u.telefone) || null].filter(Boolean).join(' · ')}
       </p>
       <p className="text-[11.5px] text-muted-foreground">
