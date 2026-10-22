@@ -155,10 +155,25 @@ describe('AdicionalForm', () => {
     fireEvent.change(screen.getByLabelText('Nome do item 1'), { target: { value: 'Brie' } });
     fireEvent.change(screen.getByTitle('Custo do item 1'), { target: { value: '100000' } });
     fireEvent.change(screen.getByLabelText('Margem do adicional'), { target: { value: '50' } });
+    fireEvent.change(screen.getByLabelText('Comissão do adicional'), { target: { value: '0' } });
+    fireEvent.change(screen.getByLabelText('Imposto do adicional'), { target: { value: '0' } });
     expect(screen.getByLabelText('Prévia da conta')).toHaveTextContent(dinheiro(20));
     fireEvent.click(salvar);
     const salvo = onSalvar.mock.calls[0][0];
     expect(salvo).toMatchObject({ nome: 'Ilha de queijos', pax: 100, margemPct: 50, itens: [{ nome: 'Brie', custo: 1000 }] });
     expect(salvo.porConvidado).toBeUndefined();
+  });
+
+  it('o adicional novo nasce com margem de 40% e a comissão e o imposto do buffet, não com 0', () => {
+    const { unmount } = render(<AdicionalForm aberto adicional={null} onSalvar={() => {}} onFechar={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Conta do adicional' }));
+    expect(screen.getByLabelText('Margem do adicional')).toHaveValue('40');
+    expect(screen.getByLabelText('Comissão do adicional')).toHaveValue('2');
+    expect(screen.getByLabelText('Imposto do adicional')).toHaveValue('18');
+    unmount();
+    render(<AdicionalForm aberto adicional={null} percentuais={{ comissao: 1, imposto: 6 }} onSalvar={() => {}} onFechar={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Conta do adicional' }));
+    expect(screen.getByLabelText('Comissão do adicional')).toHaveValue('1');
+    expect(screen.getByLabelText('Imposto do adicional')).toHaveValue('6');
   });
 });

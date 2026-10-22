@@ -79,7 +79,7 @@ import { cn } from '@/lib/utils';
 import { semAcento } from '@/lib/robo';
 import { posicaoDaCategoria, type ItemDaFicha, type Receita } from '@/lib/produtos';
 import {
-  EQUIPE_PADRAO, TIPOS_DO_ORCAMENTO, comoPadraoDoOrcamento, aptoParaFuncao, comDiariasDaEquipe, diariaDaPessoa, comoPadrao, diariaDaFuncao, diariasDaEquipe, equipeInicial, avisosDoOrcamento, calcularOrcamento, custoBaseDaReceita, orcamentoNovo,
+  EQUIPE_PADRAO, REFERENCIA_DAS_VERBAS, TIPOS_DO_ORCAMENTO, comoPadraoDoOrcamento, aptoParaFuncao, comDiariasDaEquipe, diariaDaPessoa, comoPadrao, diariaDaFuncao, diariasDaEquipe, equipeInicial, avisosDoOrcamento, calcularOrcamento, custoBaseDaReceita, orcamentoNovo,
   problemaNoOrcamento, quantidadeDaFuncao,
   type FuncaoDaEquipe, type ItemDoOrcamento, type Orcamento, type Resultado, type TipoDoOrcamento,
 } from '@/lib/precificacao';
@@ -995,7 +995,7 @@ export default function OrcamentoPage() {
           {/* ── Cardápio ── */}
           <Bloco
             titulo="Cardápio"
-            dica="Porção por convidado x convidados x fator de correção x o custo da ficha técnica, pelo preço dos produtos na sua região. O custo fica guardado no orçamento; Atualizar custos traz o preço de hoje."
+            dica="Porção por convidado x convidados com a produção a mais x fator de correção x o custo da ficha técnica, pelo preço dos produtos na sua região. O custo fica guardado no orçamento; Atualizar custos traz o preço de hoje."
             resumo={itens.length > 0 ? `${brl(resultado.alimentos)} · ${resultado.gramasPorConvidado.toLocaleString('pt-BR', { maximumFractionDigits: 0 })} g por convidado` : undefined}
             extra={comCardapioPronto && empresaId ? (
               <CardapioProntoMenu
@@ -1074,6 +1074,17 @@ export default function OrcamentoPage() {
                   <Button variant="ghost" size="sm" onClick={atualizarCustos} title="Recalcula o custo de cada prato pelo preço de hoje">
                     <RefreshCw className="mr-1.5 h-4 w-4" /> Atualizar custos
                   </Button>
+                  <div className="ml-auto flex items-center gap-1.5 text-[13px] text-muted-foreground">
+                    <span>Produção a mais</span>
+                    <InfoDica compacto rotulo="Sobre a produção a mais">
+                      Quanto se produz além dos convidados, para não faltar comida. Em buffet o usual é 10%
+                      (1,1 por convidado). Entra na quantidade de cada prato, não nas porções do cardápio.
+                    </InfoDica>
+                    <div className="w-[76px]">
+                      <CampoNumero valor={o.producao_pct} onMudar={(v) => setO('producao_pct', v ?? 0)} sufixo="%"
+                        aria-label="Produção a mais" className={cn('h-7', !(o.producao_pct >= 0 && o.producao_pct <= 100) && '!border-destructive')} />
+                    </div>
+                  </div>
                 </div>
               </div>
             )}
@@ -1203,9 +1214,9 @@ export default function OrcamentoPage() {
               <div>
                 <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Por convidado</p>
                 <Grade cols={3}>
-                  <Campo label="Bebida"><CampoNumero valor={o.verba_bebida} onMudar={(v) => setO('verba_bebida', v ?? 0)} sufixo="R$" /></Campo>
-                  <Campo label="Gelo"><CampoNumero valor={o.verba_gelo} onMudar={(v) => setO('verba_gelo', v ?? 0)} sufixo="R$" /></Campo>
-                  <Campo label="Descartáveis"><CampoNumero valor={o.verba_descartaveis} onMudar={(v) => setO('verba_descartaveis', v ?? 0)} sufixo="R$" /></Campo>
+                  <Campo label="Bebida" dica={`Referência: ${REFERENCIA_DAS_VERBAS.bebida}`}><CampoNumero valor={o.verba_bebida} onMudar={(v) => setO('verba_bebida', v ?? 0)} sufixo="R$" /></Campo>
+                  <Campo label="Gelo" dica={`Referência: ${REFERENCIA_DAS_VERBAS.gelo}`}><CampoNumero valor={o.verba_gelo} onMudar={(v) => setO('verba_gelo', v ?? 0)} sufixo="R$" /></Campo>
+                  <Campo label="Descartáveis" dica={`Referência: ${REFERENCIA_DAS_VERBAS.descartaveis}`}><CampoNumero valor={o.verba_descartaveis} onMudar={(v) => setO('verba_descartaveis', v ?? 0)} sufixo="R$" /></Campo>
                 </Grade>
               </div>
               <div>
@@ -1231,7 +1242,7 @@ export default function OrcamentoPage() {
               <div>
                 <p className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">Referências</p>
                 <Grade cols={4}>
-                  <Campo label="CMV alvo *" falta={!(o.cmv_alvo_pct > 0)} dica="Quanto do preço a comida e as verbas devem ser. É a base das louças e da verba extra.">
+                  <Campo label="CMV alvo *" falta={!(o.cmv_alvo_pct > 0)} dica="Quanto do valor sem imposto a comida e as verbas devem ser. É a base das louças e da verba extra.">
                     <CampoNumero valor={o.cmv_alvo_pct} onMudar={(v) => setO('cmv_alvo_pct', v ?? 0)} sufixo="%" />
                   </Campo>
                   <Campo label="Louças e frete" dica="Para cada CMV alvo, quanto vai para louças, locação e frete. O sugerido é 9 para cada 18.">
@@ -1240,7 +1251,7 @@ export default function OrcamentoPage() {
                   <Campo label="Verba extra" dica="Para cada CMV alvo, a reserva para imprevistos. O sugerido é 2 para cada 18.">
                     <CampoNumero valor={o.extra_pct} onMudar={(v) => setO('extra_pct', v ?? 0)} sufixo="%" />
                   </Campo>
-                  <Campo label="Equipe alvo" dica="Só para comparar: quanto do preço a equipe deve ser.">
+                  <Campo label="Equipe alvo" dica="Só para comparar: quanto do valor sem imposto a equipe deve ser.">
                     <CampoNumero valor={o.equipe_alvo_pct} onMudar={(v) => setO('equipe_alvo_pct', v ?? 0)} sufixo="%" />
                   </Campo>
                   <Campo label="Despesas fixas" dica={despesaQ.data
@@ -1474,6 +1485,27 @@ function Linha({ rotulo, valor, forte, sub, dica }: { rotulo: string; valor: num
   );
 }
 
+/** Um bloco de custo contra o alvo: o % no valor sem imposto e o preço que só ele sugere. */
+function BlocoConferido({ rotulo, pctAtual, alvo, sugerido, convidados, acima }: {
+  rotulo: string; pctAtual: number; alvo: number; sugerido: number | null; convidados: number; acima: boolean;
+}) {
+  return (
+    <div className="py-0.5">
+      <div className="flex justify-between">
+        <span className="text-muted-foreground">{rotulo}</span>
+        <span className={cn('tabular-nums', acima && 'font-semibold text-warning')}>
+          {pct(pctAtual)} <span className="font-normal text-muted-foreground">de {pct(alvo)}</span>
+        </span>
+      </div>
+      {sugerido != null && (
+        <p className="text-right text-[11.5px] tabular-nums text-muted-foreground">
+          preço por este bloco {brl(sugerido)}{convidados > 0 && ` · ${brl(sugerido / convidados)} por convidado`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Resumo({ o, r, avisos, semMoldura = false }: { o: Orcamento; r: Resultado; avisos: string[]; semMoldura?: boolean }) {
   const acimaDoAlvo = (atual: number, alvo: number) => atual > alvo + 0.05;
   return (
@@ -1525,19 +1557,28 @@ function Resumo({ o, r, avisos, semMoldura = false }: { o: Orcamento; r: Resulta
             dica="Os percentuais da margem incidem sobre o custo com a margem, antes da comissão e do imposto." />
         </div>
         <div className="pt-1.5">
-          <p className="pb-1 text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">No preço</p>
-          <div className="flex justify-between py-0.5">
-            <span className="text-muted-foreground">CMV</span>
-            <span className={cn('tabular-nums', acimaDoAlvo(r.cmvPct, o.cmv_alvo_pct) && 'font-semibold text-warning')}>
-              {pct(r.cmvPct)} <span className="text-muted-foreground">de {pct(o.cmv_alvo_pct)}</span>
-            </span>
-          </div>
-          <div className="flex justify-between py-0.5">
-            <span className="text-muted-foreground">Equipe</span>
-            <span className={cn('tabular-nums', acimaDoAlvo(r.maoDeObraPct, o.equipe_alvo_pct) && 'font-semibold text-warning')}>
-              {pct(r.maoDeObraPct)} <span className="text-muted-foreground">de {pct(o.equipe_alvo_pct)}</span>
-            </span>
-          </div>
+          <p className="flex items-center gap-1 pb-1 text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+            Conferência por bloco
+            <InfoDica compacto rotulo="Sobre a conferência por bloco">
+              O percentual de cada bloco é sobre o valor sem imposto ({brl(r.valorSemImposto)}), que é a base dos alvos.
+              O preço sugerido é o custo do bloco dividido pelo alvo, com o imposto por cima. Se um bloco sugere um preço
+              bem maior que o do evento, ele está estourado: revise o custo dele antes de mexer na margem.
+            </InfoDica>
+          </p>
+          <BlocoConferido rotulo="CMV" pctAtual={r.cmvPct} alvo={o.cmv_alvo_pct} sugerido={r.pilares.cmv}
+            convidados={o.convidados} acima={acimaDoAlvo(r.cmvPct, o.cmv_alvo_pct)} />
+          <BlocoConferido rotulo="Equipe" pctAtual={r.maoDeObraPct} alvo={o.equipe_alvo_pct} sugerido={r.pilares.equipe}
+            convidados={o.convidados} acima={acimaDoAlvo(r.maoDeObraPct, o.equipe_alvo_pct)} />
+          {r.verbas.total === 0 && r.itens.length > 0 && (
+            <p className="mt-1 flex items-start gap-1 text-[11.5px] text-muted-foreground">
+              Bebida, gelo e descartáveis estão em zero.
+              <InfoDica compacto rotulo="Sobre bebida, gelo e descartáveis">
+                Ficam em Verbas e margens, por convidado. Referências: bebida {REFERENCIA_DAS_VERBAS.bebida} Gelo{' '}
+                {REFERENCIA_DAS_VERBAS.gelo} Descartáveis {REFERENCIA_DAS_VERBAS.descartaveis} Se o cliente leva a bebida,
+                a de bebida fica em zero, mas o gelo continua.
+              </InfoDica>
+            </p>
+          )}
         </div>
       </div>
     </div>

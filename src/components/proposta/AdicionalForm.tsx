@@ -20,6 +20,7 @@ import {
   contaDoAdicional, formatarDinheiro, GRUPOS_DE_ADICIONAIS, rotuloDoGrupo, temConta, type ServicoAdicional,
 } from '@/proposta/nucleo';
 import { cn } from '@/lib/utils';
+import { PERCENTUAIS_PADRAO } from '@/lib/precificacao';
 
 /**
  * Como o grupo aparece no Regra+: maiúscula só na primeira palavra (regra de
@@ -47,10 +48,23 @@ const itemVazio = (): LinhaItem => ({ base: {}, categoria: '', nome: '', porPax:
 const equipeVazia = (): LinhaEquipe => ({ base: {}, nome: '', quantidade: 1, diarias: 1, valorDiaria: 0 });
 const outroVazio = (): LinhaOutro => ({ base: {}, nome: '', quantidade: 1, unitario: 0, porConvidado: true });
 
-const ADICIONAL_NOVO: ServicoAdicional = {
+/**
+ * A margem com que o adicional novo nasce (22/10/2026, pedido da dona depois
+ * de comparar com o curso): extra leva margem menor que a do cardápio, de 20%
+ * a 40% em material e mobiliário e uns 40% em bebida. Antes nascia com 0, o
+ * que vendia o adicional a preço de custo.
+ */
+export const MARGEM_DO_ADICIONAL_NOVO = 40;
+
+/** Comissão e imposto do buffet para o adicional novo (o imposto vem do Financeiro). */
+export interface PercentuaisDoAdicional { comissao: number; imposto: number }
+
+const adicionalNovo = (p?: PercentuaisDoAdicional | null): ServicoAdicional => ({
   id: 'novo', nome: '', grupo: '', descricao: '', inclui: [], pax: 100, itens: [], equipe: [], outros: [],
-  margemPct: 0, comissaoPct: 0, impostoPct: 0,
-};
+  margemPct: MARGEM_DO_ADICIONAL_NOVO,
+  comissaoPct: p?.comissao ?? PERCENTUAIS_PADRAO.comissao_pct,
+  impostoPct: p?.imposto ?? PERCENTUAIS_PADRAO.imposto_pct,
+});
 
 /** Percentual que a conta aceita: a conta divide por (1 − %), então 100 ou mais não fecha. */
 const pctErrado = (v: number | null) => v === null || v < 0 || v >= 100;
@@ -72,11 +86,13 @@ export interface AdicionalFormProps {
   /** Os grupos que já existem no banco (além dos sugeridos). */
   grupos?: readonly string[];
   salvando?: boolean;
+  /** Comissão e imposto do buffet, para o adicional novo nascer com eles. */
+  percentuais?: PercentuaisDoAdicional | null;
   onSalvar: (adicional: ServicoAdicional) => void;
   onFechar: () => void;
 }
 
-export default function AdicionalForm({ aberto, adicional, grupos = [], salvando = false, onSalvar, onFechar }: AdicionalFormProps) {
+export default function AdicionalForm({ aberto, adicional, grupos = [], salvando = false, percentuais = null, onSalvar, onFechar }: AdicionalFormProps) {
   const [nome, setNome] = useState('');
   const [grupo, setGrupo] = useState('');
   const [descricao, setDescricao] = useState('');
@@ -94,7 +110,7 @@ export default function AdicionalForm({ aberto, adicional, grupos = [], salvando
   // A cada abertura o formulário recomeça do adicional (ou do vazio).
   useEffect(() => {
     if (!aberto) return;
-    const a = adicional ?? ADICIONAL_NOVO;
+    const a = adicional ?? adicionalNovo(percentuais);
     setNome(a.nome);
     setGrupo(adicional ? a.grupo : GRUPOS_DE_ADICIONAIS[0]);
     setDescricao(a.descricao);
@@ -109,11 +125,13 @@ export default function AdicionalForm({ aberto, adicional, grupos = [], salvando
     setMargem(a.margemPct);
     setComissao(a.comissaoPct);
     setImposto(a.impostoPct);
+    // Os percentuais do buffet só valem na abertura: chegar depois não apaga o que se digitou.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [aberto, adicional]);
 
   // O adicional como ficaria salvo, para a prévia da conta e para o Salvar.
   const montado = useMemo((): ServicoAdicional => {
-    const base: ServicoAdicional = JSON.parse(JSON.stringify(adicional ?? ADICIONAL_NOVO));
+    const base: ServicoAdicional = JSON.parse(JSON.stringify(adicional ?? adicionalNovo(percentuais)));
     base.nome = nome.trim();
     base.grupo = grupo.trim();
     base.descricao = descricao.trim();
@@ -143,7 +161,7 @@ export default function AdicionalForm({ aberto, adicional, grupos = [], salvando
       base.impostoPct = imposto ?? 0;
     }
     return base;
-  }, [adicional, nome, grupo, descricao, inclui, modo, valor, pax, itens, equipe, outros, margem, comissao, imposto]);
+  }, [adicional, percentuais, nome, grupo, descricao, inclui, modo, valor, pax, itens, equipe, outros, margem, comissao, imposto]);
 
   // Obrigatórios com a borda vermelha desde a abertura (padrão do sistema).
   const faltaNome = nome.trim() === '';
@@ -242,7 +260,8 @@ export default function AdicionalForm({ aberto, adicional, grupos = [], salvando
                 <Campo label="Convidados da conta *" falta={faltaPax} dica="Para quantos convidados os custos dos itens foram calculados. Cada proposta refaz a conta para os convidados dela.">
                   <CampoNumero valor={pax} onMudar={setPax} aria-label="Convidados da conta" />
                 </Campo>
-                <Campo label="Margem *" falta={faltaPct.margem}>
+                <Campo label="Margem *" falta={faltaPct.margem}
+                  dica="Adicional costuma levar margem menor que a do cardápio: de 20% a 40% em material e mobiliário, uns 40% em bebida e perto da margem do orçamento quando é prato. Com 0 o adicional sai a preço de custo.">
                   <CampoNumero valor={margem} onMudar={setMargem} sufixo="%" aria-label="Margem do adicional" />
                 </Campo>
                 <Campo label="Comissão *" falta={faltaPct.comissao}>

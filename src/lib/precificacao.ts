@@ -23,6 +23,8 @@ export interface Percentuais {
   imposto_pct: number;
   despesas_fixas_pct: number;
   investimento_pct: number;
+  /** Quanto se produz além dos convidados (10 = 1,1 por convidado). Multiplica a quantidade de cada prato. */
+  producao_pct: number;
 }
 
 export type TipoDoOrcamento = 'simulacao' | 'proposta';
@@ -94,7 +96,19 @@ export const PERCENTUAIS_PADRAO: Percentuais = {
   imposto_pct: 18,
   despesas_fixas_pct: 25,
   investimento_pct: 5,
+  // 22/10/2026, pedido da dona depois de comparar com o curso: em buffet se produz 1,1 por convidado.
+  producao_pct: 10,
 };
+
+/**
+ * Referências por convidado para bebida, gelo e descartáveis: só aparecem na
+ * tela como sugestão (as verbas nascem zeradas, pedido da dona de 16/10/2026).
+ */
+export const REFERENCIA_DAS_VERBAS = {
+  bebida: 'R$ 3,00 a R$ 3,50 por convidado (água, suco e refrigerante). Com cerveja sobe bastante.',
+  gelo: 'R$ 1,50 a R$ 2,00 por convidado. Em coffee break, sem bebida alcoólica, bem menos.',
+  descartaveis: 'R$ 1,00 a R$ 1,50 por convidado (embalagens, descartáveis e limpeza).',
+} as const;
 
 /** A equipe da planilha, com as proporções, diárias e valores dela. */
 export const EQUIPE_PADRAO: FuncaoDaEquipe[] = [
@@ -131,12 +145,13 @@ export interface PadraoDoOrcamento {
   equipe_alvo_pct: number;
   despesas_fixas_pct: number;
   investimento_pct: number;
+  producao_pct: number;
 }
 
 export const CAMPOS_DO_PADRAO = [
   'verba_bebida', 'verba_gelo', 'verba_descartaveis', 'alimentacao_equipe', 'degustacao',
   'comissao_pct', 'outros_pct', 'cmv_alvo_pct', 'loucas_pct', 'extra_pct', 'equipe_alvo_pct',
-  'despesas_fixas_pct', 'investimento_pct',
+  'despesas_fixas_pct', 'investimento_pct', 'producao_pct',
 ] as const satisfies readonly (keyof PadraoDoOrcamento)[];
 
 /**
@@ -159,6 +174,7 @@ export const PADRAO_DA_PLANILHA: PadraoDoOrcamento = {
   equipe_alvo_pct: PERCENTUAIS_PADRAO.equipe_alvo_pct,
   despesas_fixas_pct: PERCENTUAIS_PADRAO.despesas_fixas_pct,
   investimento_pct: PERCENTUAIS_PADRAO.investimento_pct,
+  producao_pct: PERCENTUAIS_PADRAO.producao_pct,
 };
 
 /** O padrão gravado por cima do da planilha (coluna nula = o da planilha). */
@@ -395,7 +411,7 @@ export function quantidadeDaFuncao(f: FuncaoDaEquipe, convidados: number): numbe
 
 export interface LinhaDoItem {
   item: ItemDoOrcamento;
-  /** Quanto sai para o evento, na medida da receita. */
+  /** Quanto sai para o evento, na medida da receita (com a produção a mais). */
   totalNaMedida: number;
   custo: number | null;
   custoPorConvidado: number | null;
@@ -435,9 +451,17 @@ export interface Resultado {
   };
   divisao: { despesasFixas: number; investimento: number; lucro: number; lucroPct: number };
   precoPorConvidado: number;
-  /** % do preço: o que a planilha mostra ao lado do alvo. */
+  /** O preço sem o imposto: a base dos percentuais de CMV e equipe. */
+  valorSemImposto: number;
+  /** % do valor sem imposto, para comparar com o alvo (o imposto sai antes da conta). */
   cmvPct: number;
   maoDeObraPct: number;
+  /**
+   * O preço que cada bloco sozinho sugere: o custo dele ÷ o alvo dá o valor
+   * sem imposto, e o imposto entra por cima. Serve para conferir o preço por
+   * pelo menos dois blocos.
+   */
+  pilares: { cmv: number | null; equipe: number | null };
   /** Markup efetivo sobre o custo (preço ÷ custo). */
   markup: number;
 }
@@ -450,9 +474,11 @@ export function calcularOrcamento(
   equipe: FuncaoDaEquipe[],
 ): Resultado {
   const convidados = Math.max(0, o.convidados || 0);
+  // A produção a mais (1,1 por convidado com 10%): o orçamento de antes de 22/10/2026 tem 0.
+  const producao = 1 + Math.max(0, o.producao_pct || 0) / 100;
 
   const linhasItens: LinhaDoItem[] = itens.map((item) => {
-    const totalNaMedida = convidados * item.porcao * item.fator_correcao;
+    const totalNaMedida = convidados * producao * item.porcao * item.fator_correcao;
     const custo = item.custo_unidade == null ? null : totalNaMedida * item.custo_unidade;
     return { item, totalNaMedida, custo, custoPorConvidado: custo == null || !convidados ? null : custo / convidados };
   });
@@ -490,6 +516,11 @@ export function calcularOrcamento(
   // A divisão da margem incide sobre o valor com margem (o C74 da planilha).
   const lucroPct = o.margem_pct - o.despesas_fixas_pct - o.investimento_pct;
 
+  // Os alvos de CMV e equipe valem sobre o valor sem imposto.
+  const valorSemImposto = comOutros;
+  const pilar = (custo: number, alvoPct: number) =>
+    custo > 0 && alvoPct > 0 ? divide(custo / (alvoPct / 100), o.imposto_pct) : null;
+
   return {
     itens: linhasItens,
     equipe: linhasEquipe,
@@ -519,8 +550,10 @@ export function calcularOrcamento(
       lucroPct,
     },
     precoPorConvidado: convidados ? preco / convidados : 0,
-    cmvPct: preco > 0 ? (cmv * 100) / preco : 0,
-    maoDeObraPct: preco > 0 ? (maoDeObra * 100) / preco : 0,
+    valorSemImposto,
+    cmvPct: valorSemImposto > 0 ? (cmv * 100) / valorSemImposto : 0,
+    maoDeObraPct: valorSemImposto > 0 ? (maoDeObra * 100) / valorSemImposto : 0,
+    pilares: { cmv: pilar(cmv, o.cmv_alvo_pct), equipe: pilar(maoDeObra, o.equipe_alvo_pct) },
     markup: custoTotal > 0 ? preco / custoTotal : 0,
   };
 }
@@ -542,6 +575,7 @@ export function problemaNoOrcamento(o: Orcamento, itens: ItemDoOrcamento[]): str
     if (!(o[chave] < 100)) return `${nome} precisa ficar abaixo de 100%.`;
   }
   if (!(o.cmv_alvo_pct > 0)) return 'O CMV alvo precisa ser maior que zero.';
+  if (!(o.producao_pct >= 0 && o.producao_pct <= 100)) return 'A produção a mais precisa ficar entre 0% e 100%.';
   return null;
 }
 

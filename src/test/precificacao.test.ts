@@ -8,8 +8,10 @@ import {
 } from '@/lib/precificacao';
 
 // As verbas da planilha (3 + 1,50 + 1): o orçamento novo nasce com elas zeradas desde 16/10/2026.
+// A planilha não tem produção a mais (o orçamento novo nasce com 10% desde 22/10/2026).
 const base = (o: Partial<Orcamento> = {}): Orcamento => ({
-  ...orcamentoNovo({ empresaId: 'e1' }), verba_bebida: 3, verba_gelo: 1.5, verba_descartaveis: 1, nome: 'Teste', lead_id: 'n1', ...o,
+  ...orcamentoNovo({ empresaId: 'e1' }), verba_bebida: 3, verba_gelo: 1.5, verba_descartaveis: 1, producao_pct: 0,
+  nome: 'Teste', lead_id: 'n1', ...o,
 });
 
 // Um prato que, para 1.200 convidados, custa R$ 7.234 (o "Custo de Alimentos" da
@@ -53,9 +55,39 @@ describe('a planilha, de ponta a ponta (1.200 convidados)', () => {
     expect(r.divisao.lucroPct).toBe(25);
   });
 
-  it('CMV e equipe em % do preço, para comparar com o alvo', () => {
-    expect(r.cmvPct).toBeCloseTo(9.08, 2);
-    expect(r.maoDeObraPct).toBeCloseTo(21.53, 2);
+  it('CMV e equipe em % do valor sem imposto, para comparar com o alvo', () => {
+    // A planilha media sobre o preço com imposto (9,08% e 21,53%); o alvo vale sem o imposto.
+    expect(r.valorSemImposto).toBeCloseTo(124939.03, 2);
+    expect(r.cmvPct).toBeCloseTo((13834 * 100) / 124939.0275, 4);
+    expect(r.maoDeObraPct).toBeCloseTo((32810 * 100) / 124939.0275, 4);
+  });
+
+  it('o preço que cada bloco sozinho sugere: custo ÷ alvo, com o imposto por cima', () => {
+    // CMV 13.834 ÷ 18% = 76.855,56 sem imposto (a "sugestão de venda pelo CMV" da planilha) ÷ 0,82.
+    expect(r.pilares.cmv).toBeCloseTo(76855.5556 / 0.82, 2);
+    expect(r.pilares.equipe).toBeCloseTo(205062.5 / 0.82, 2);
+  });
+});
+
+describe('produção a mais', () => {
+  it('o orçamento novo nasce com 10% e o prato sai 1,1 por convidado', () => {
+    expect(orcamentoNovo({ empresaId: 'e1' }).producao_pct).toBe(10);
+    const penne: ItemDoOrcamento = { ...prato, medida: 'g', porcao: 100, fator_correcao: 1, custo_unidade: 0.02 };
+    const r = calcularOrcamento(base({ convidados: 10, producao_pct: 10 }), [penne], []);
+    expect(r.itens[0].totalNaMedida).toBeCloseTo(1100, 6);
+    expect(r.alimentos).toBeCloseTo(22, 6);
+    // O que se serve por convidado não muda.
+    expect(r.gramasPorConvidado).toBe(100);
+  });
+
+  it('não mexe nas verbas por convidado nem na equipe', () => {
+    const r = calcularOrcamento(base({ convidados: 10, producao_pct: 10 }), [], []);
+    expect(r.verbas.total).toBeCloseTo(55, 6);
+  });
+
+  it('fora de 0 a 100 impede gravar', () => {
+    expect(problemaNoOrcamento(base({ producao_pct: -1 }), [])).toMatch(/produção a mais/);
+    expect(problemaNoOrcamento(base({ producao_pct: 10 }), [])).toBeNull();
   });
 });
 

@@ -464,8 +464,12 @@ describe('cardápio pronto no orçamento', { timeout: 60_000 }, () => {
     await escolher(/Premium.*2 pratos/);
     expect(await screen.findByLabelText('Porção de Risoto de limão', {}, ESPERA)).toHaveValue('120');
     expect(screen.getByLabelText('Porção de Bobó de camarão')).toHaveValue('80');
-    // 120 g x R$ 0,02/g = R$ 2,40 por convidado, pelo custo de hoje da receita.
-    expect(screen.getAllByText(/R\$\s2,40/).length).toBeGreaterThan(0);
+    // 120 g x 1,1 (produção a mais) x R$ 0,02/g = R$ 2,64 por convidado, pelo custo de hoje da receita.
+    expect(screen.getAllByText(/R\$\s2,64/).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Produção a mais')).toHaveValue('10');
+    // A conferência por bloco mostra o preço que o CMV e a equipe sugerem sozinhos.
+    expect(screen.getAllByText('Conferência por bloco').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/preço por este bloco/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('sem custo').length).toBe(1);
     const { toast } = await import('sonner');
     expect(toast.warning).toHaveBeenCalledWith('1 prato sem custo: a receita saiu da lista');

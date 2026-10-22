@@ -105,6 +105,7 @@ export default function PadroesDoOrcamentoDialog({
               <Grade cols={3}>
                 {campo('alimentacao_equipe', 'Refeição da equipe', 'R$', 'Por pessoa da equipe e por diária. Entra no CMV.')}
                 {campo('degustacao', 'Degustação', 'R$', 'O custo da degustação, quando ela entra no preço.')}
+                {campo('producao_pct', 'Produção a mais', '%', 'Quanto se produz além dos convidados, para não faltar comida. Em buffet o usual é 10% (1,1 por convidado).')}
               </Grade>
             </div>
             <div>
@@ -136,10 +137,10 @@ export default function PadroesDoOrcamentoDialog({
             <div>
               <Titulo>Referências</Titulo>
               <Grade cols={4}>
-                {campo('cmv_alvo_pct', 'CMV alvo *', '%', 'Quanto do preço a comida e as verbas devem ser. É a base das louças e da verba extra.')}
+                {campo('cmv_alvo_pct', 'CMV alvo *', '%', 'Quanto do valor sem imposto a comida e as verbas devem ser. É a base das louças e da verba extra.')}
                 {campo('loucas_pct', 'Louças e frete', '%', 'Para cada CMV alvo, quanto vai para louças, locação e frete. O sugerido é 9 para cada 18.')}
                 {campo('extra_pct', 'Verba extra', '%', 'Para cada CMV alvo, a reserva para imprevistos. O sugerido é 2 para cada 18.')}
-                {campo('equipe_alvo_pct', 'Equipe alvo', '%', 'Só para comparar: quanto do preço a equipe deve ser.')}
+                {campo('equipe_alvo_pct', 'Equipe alvo', '%', 'Só para comparar: quanto do valor sem imposto a equipe deve ser.')}
                 {campo('despesas_fixas_pct', 'Despesas fixas', '%', despesa
                   ? `O Financeiro já calcula ${pct(despesa.pct)} (${brl(despesa.despesaAnual)} de custo fixo por ano ÷ ${brl(despesa.faturamentoLiquido)} de faturamento nos últimos 12 meses). O orçamento novo usa a conta do Financeiro; este número só vale se ela faltar.`
                   : 'Parte da margem que paga o custo fixo. Vale enquanto o Financeiro não tiver custo fixo e faturamento dos últimos 12 meses para fazer a conta.')}

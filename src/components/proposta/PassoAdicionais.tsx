@@ -25,6 +25,8 @@ import {
   normalizarAdicional, temConta, valorPorConvidado, type ServicoAdicional,
 } from '@/proposta/nucleo';
 import { excluirAdicional, listarAdicionais, salvarAdicional, type PropostaVisual } from '@/lib/proposta-store';
+import { buscarPadraoDoOrcamento, percentuaisDoFinanceiro } from '@/lib/precificacao-store';
+import { PERCENTUAIS_PADRAO, padraoEfetivo } from '@/lib/precificacao';
 import { cn } from '@/lib/utils';
 
 export interface PassoAdicionaisProps {
@@ -56,6 +58,16 @@ export default function PassoAdicionais({ empresaId, convidados, visual, onMudar
   const qc = useQueryClient();
   const chave = ['prec', 'adicionais', empresaId];
   const bancoQ = useQuery({ queryKey: chave, enabled: !!empresaId, queryFn: () => listarAdicionais(empresaId!) });
+  // O adicional novo nasce com o imposto do Financeiro e a comissão dos padrões do orçamento.
+  const percentuaisQ = useQuery({
+    queryKey: ['prec', 'percentuais-do-adicional', empresaId],
+    enabled: !!empresaId && podeEditar,
+    queryFn: async () => {
+      const [fin, padrao] = await Promise.all([percentuaisDoFinanceiro(empresaId), buscarPadraoDoOrcamento(empresaId!)]);
+      const imposto = fin.imposto && fin.imposto > 0 && fin.imposto < 100 ? fin.imposto : PERCENTUAIS_PADRAO.imposto_pct;
+      return { comissao: padraoEfetivo(padrao).comissao_pct, imposto };
+    },
+  });
   const [vendo, setVendo] = useState<ServicoAdicional | null>(null);
   const [editando, setEditando] = useState<ServicoAdicional | 'novo' | null>(null);
   const [paraExcluir, setParaExcluir] = useState<ServicoAdicional | null>(null);
@@ -265,6 +277,7 @@ export default function PassoAdicionais({ empresaId, convidados, visual, onMudar
         adicional={editando === 'novo' ? null : editando}
         grupos={grupos}
         salvando={salvarM.isPending}
+        percentuais={percentuaisQ.data ?? null}
         onSalvar={(a) => salvarM.mutate(a)}
         onFechar={() => setEditando(null)}
       />

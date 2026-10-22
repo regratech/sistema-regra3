@@ -103,7 +103,7 @@ export async function gerarPdfDoOrcamento(d: DadosDoPdf): Promise<Blob> {
       }
       linha(`${l.item.nome} · ${numero(l.item.porcao)} ${l.item.medida} por convidado`, l.custo != null ? brl(l.custo) : 'sem custo', false, 2);
     });
-    linha(`Comida · ${numero(r.gramasPorConvidado)} g por convidado`, brl(r.alimentos), true);
+    linha(`Comida · ${numero(r.gramasPorConvidado)} g por convidado${o.producao_pct > 0 ? ` · produção ${numero(o.producao_pct)}% a mais` : ''}`, brl(r.alimentos), true);
   }
 
   // ── Equipe ──
@@ -135,7 +135,7 @@ export async function gerarPdfDoOrcamento(d: DadosDoPdf): Promise<Blob> {
   linha(`Despesas fixas (${pct(o.despesas_fixas_pct)})`, brl(r.divisao.despesasFixas));
   linha(`Investimento (${pct(o.investimento_pct)})`, brl(r.divisao.investimento));
   linha(`Lucro (${pct(r.divisao.lucroPct)})`, brl(r.divisao.lucro), true);
-  linha(`CMV no preço: ${pct(r.cmvPct)} (alvo ${pct(o.cmv_alvo_pct)})  ·  Equipe no preço: ${pct(r.maoDeObraPct)} (alvo ${pct(o.equipe_alvo_pct)})`, '');
+  linha(`Sobre o valor sem imposto: CMV ${pct(r.cmvPct)} (alvo ${pct(o.cmv_alvo_pct)})  ·  Equipe ${pct(r.maoDeObraPct)} (alvo ${pct(o.equipe_alvo_pct)})`, '');
 
   if (o.observacoes?.trim()) {
     doc.setFont('helvetica', 'normal').setFontSize(9.5);

@@ -15,13 +15,15 @@ const t = (nome: string) => db().from(nome) as any;
 const NUMEROS: (keyof Orcamento)[] = [
   'versao', 'convidados', 'verba_bebida', 'verba_gelo', 'verba_descartaveis', 'alimentacao_equipe',
   'cmv_alvo_pct', 'equipe_alvo_pct', 'loucas_pct', 'extra_pct', 'degustacao', 'margem_pct', 'comissao_pct',
-  'outros_pct', 'imposto_pct', 'despesas_fixas_pct', 'investimento_pct',
+  'outros_pct', 'imposto_pct', 'despesas_fixas_pct', 'investimento_pct', 'producao_pct',
 ];
 
 /** O numeric do Postgres chega como texto: vira número aqui. */
 function orcamentoComNumeros(o: any): Orcamento {
   const saida: any = { ...o };
   NUMEROS.forEach((c) => { saida[c] = Number(o[c]); });
+  // Sem a coluna (antes da migração de 22/10/2026), sem produção a mais.
+  if (!Number.isFinite(saida.producao_pct)) saida.producao_pct = 0;
   saida.codigo = o.codigo == null ? null : Number(o.codigo);
   saida.custo_total = o.custo_total == null ? null : Number(o.custo_total);
   saida.preco_total = o.preco_total == null ? null : Number(o.preco_total);
