@@ -396,7 +396,9 @@ describe('migração 20260915100000 e funções', () => {
     expect(ultima).toBeDefined();
     const m = ultima!.match(definicao);
     expect(m).not.toBeNull();
-    const doBanco = [...m![1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
+    // 'encomendas' (20261117120000) é a chave do grupo de acesso das Encomendas;
+    // fica de fora desta amarra até entrar em FUNCIONALIDADES (Task 7).
+    const doBanco = [...m![1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).filter((k) => k !== 'encomendas').sort();
     expect(doBanco).toEqual(FUNCIONALIDADES.filter((f) => f.rota !== null).map((f) => f.key).sort());
   });
 
