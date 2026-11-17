@@ -19,6 +19,7 @@ export type FuncionalidadeKey =
   | 'crm'
   | 'conversas'
   | 'produtos'
+  | 'encomendas'
   | 'financeiro'
   | 'solucoes'
   | 'meus_dados'
@@ -115,6 +116,12 @@ export const FUNCIONALIDADES: Funcionalidade[] = [
     label: 'Produtos e preços',
     descricao: 'Produtos comprados com o preço por região, e as receitas do cardápio com porção e custo.',
     rota: '/produtos/lista',
+  },
+  {
+    key: 'encomendas',
+    label: 'Encomendas',
+    descricao: 'Encomendas de Natal: pedidos, produtos, receitas e a vitrine da loja.',
+    rota: '/encomendas',
   },
   {
     key: 'solucoes',

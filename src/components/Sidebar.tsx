@@ -13,7 +13,7 @@ import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -93,6 +93,7 @@ const NAV: Entrada[] = [
       { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
     ],
   },
+  { label: 'Encomendas', href: '/encomendas', icon: ShoppingBag, feature: 'encomendas' },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
   // ("como estou?"), depois as duas telas que o alimentam.
   {

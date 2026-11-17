@@ -20,6 +20,7 @@ const EventosPage = lazy(() => import("./pages/EventosPage"));
 const EventoFormPage = lazy(() => import("./pages/EventoFormPage"));
 const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
 const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
+const EncomendasPage = lazy(() => import("./pages/encomendas/EncomendasPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -251,6 +252,7 @@ export function AppRoutes() {
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />
+          <Route path="/encomendas" element={<ProtectedRoute feature="encomendas"><EncomendasPage /></ProtectedRoute>} />
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />
           <Route path="/configuracoes" element={<ProtectedRoute feature="equipe"><ConfiguracoesPage /></ProtectedRoute>} />
