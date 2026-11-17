@@ -7,6 +7,8 @@ import { supabase } from '@/integrations/supabase/client';
 export const ENDERECO_DAS_ENCOMENDAS: string =
   import.meta.env.VITE_ENCOMENDAS_API || 'https://menu.festasalva.com.br';
 
+export const MENSAGEM_PADRAO = 'Não foi possível carregar as Encomendas.';
+
 export type MotivoDoErro = 'sem-vinculo' | 'bloqueado' | 'sem-aba';
 
 export class ErroDasEncomendas extends Error {
@@ -22,25 +24,23 @@ export class ErroDasEncomendas extends Error {
 
 export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
+  const token = data?.session?.access_token;
+  if (!token) throw new ErroDasEncomendas('Sua sessão do Regra+ terminou. Entre de novo.', 401);
   const resposta = await fetch(ENDERECO_DAS_ENCOMENDAS + caminho, {
     ...init,
     credentials: 'omit',
     headers: {
       ...(init.headers as Record<string, string> | undefined),
-      Authorization: `Bearer ${token ?? ''}`,
-      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(init.body != null ? { 'Content-Type': 'application/json' } : {}),
     },
   });
   if (resposta.status === 204) return undefined as T;
   const corpo = await resposta.json().catch(() => null);
   if (!resposta.ok) {
-    throw new ErroDasEncomendas(
-      corpo?.erro ?? 'Não foi possível falar com as Encomendas.',
-      resposta.status,
-      corpo?.motivo,
-    );
+    throw new ErroDasEncomendas(corpo?.erro ?? MENSAGEM_PADRAO, resposta.status, corpo?.motivo);
   }
+  if (corpo == null) throw new ErroDasEncomendas(MENSAGEM_PADRAO, resposta.status);
   return corpo as T;
 }
 

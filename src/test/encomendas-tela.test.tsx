@@ -1,16 +1,16 @@
 // A aba Encomendas do Regra+: a tela de entrada, o item do menu, o título e a
 // chamada autenticada ao servidor das Encomendas.
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 
-const estado = vi.hoisted(() => ({ pode: true, token: 'token-da-sessao' }));
+const estado = vi.hoisted(() => ({ pode: true, token: 'token-da-sessao' as string | null }));
 const MENSAGEM_REGRAMAIS_SEM_VINCULO = 'Sua conta ainda não está ligada a uma loja das Encomendas.';
 
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: estado.token } } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token } : null } }) } },
   cal: () => ({}),
 }));
 vi.mock('@/contexts/AuthContext', () => ({
@@ -27,22 +27,13 @@ vi.mock('@/hooks/use-acesso', () => ({
   }),
 }));
 
-const buscar = vi.hoisted(() => vi.fn());
-vi.mock('@/encomendas/dados/api', async (importar) => {
-  const real = await importar<typeof import('@/encomendas/dados/api')>();
-  const { useQuery } = await import('@tanstack/react-query');
-  // O hook real chama a busca do próprio módulo (não a trocada); aqui ele usa a falsa.
-  return {
-    ...real,
-    buscarEntrada: buscar,
-    useEntradaNasEncomendas: () => useQuery({ queryKey: ['encomendas', 'entrada'], queryFn: () => buscar(), retry: false }),
-  };
-});
-
 const { default: Sidebar } = await import('@/components/Sidebar');
 const { default: EncomendasPage } = await import('@/pages/encomendas/EncomendasPage');
 const { getPageTitle } = await import('@/lib/page-title');
-const { ErroDasEncomendas, chamarEncomendas } = await import('@/encomendas/dados/api');
+const { chamarEncomendas } = await import('@/encomendas/dados/api');
+
+const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
+const fetchFalso = vi.fn();
 
 function telaDaAba() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -54,13 +45,17 @@ function telaDaAba() {
 }
 
 describe('aba Encomendas', () => {
-  beforeEach(() => { buscar.mockReset(); estado.pode = true; });
+  beforeEach(() => {
+    fetchFalso.mockReset(); estado.pode = true; estado.token = 'token-da-sessao';
+    vi.stubGlobal('fetch', fetchFalso);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
 
   it('com a loja ligada: nome, vitrine, texto da aba e o link para o endereço de sempre', async () => {
-    buscar.mockResolvedValue({
+    fetchFalso.mockResolvedValue(resposta({
       loja: { id: 'l1', nome: 'Festa Salva', endereco: 'menu.festasalva.com.br/festa-salva' },
       papel: 'adm', plataforma: false,
-    });
+    }));
     telaDaAba();
     expect(await screen.findByText('Festa Salva')).toBeInTheDocument();
     expect(screen.getByText('Vitrine: menu.festasalva.com.br/festa-salva')).toBeInTheDocument();
@@ -73,18 +68,18 @@ describe('aba Encomendas', () => {
   });
 
   it('sem vínculo: mostra a mensagem que veio do servidor', async () => {
-    buscar.mockRejectedValue(new ErroDasEncomendas(MENSAGEM_REGRAMAIS_SEM_VINCULO, 404, 'sem-vinculo'));
+    fetchFalso.mockResolvedValue(resposta({ erro: MENSAGEM_REGRAMAIS_SEM_VINCULO, motivo: 'sem-vinculo' }, 404));
     telaDaAba();
     expect(await screen.findByText(MENSAGEM_REGRAMAIS_SEM_VINCULO)).toBeInTheDocument();
   });
 
   it('outro erro: mostra a mensagem e "Tentar de novo" busca outra vez', async () => {
-    buscar.mockRejectedValue(new ErroDasEncomendas('Servidor fora do ar', 503));
+    fetchFalso.mockImplementation(async () => resposta({ erro: 'Servidor fora do ar' }, 503));
     telaDaAba();
     expect(await screen.findByText('Servidor fora do ar')).toBeInTheDocument();
-    const antes = buscar.mock.calls.length;
+    expect(fetchFalso).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
-    await waitFor(() => expect(buscar.mock.calls.length).toBeGreaterThan(antes));
+    await waitFor(() => expect(fetchFalso).toHaveBeenCalledTimes(2));
   });
 
   it('menu: o link só aparece com a liberação', () => {
@@ -109,12 +104,30 @@ describe('chamarEncomendas', () => {
     vi.stubGlobal('fetch', falso);
     try {
       const e = await chamarEncomendas('/api/regramais/entrada').catch((x) => x);
-      expect(e).toBeInstanceOf(ErroDasEncomendas);
-      expect(e).toMatchObject({ message: 'Sem loja', status: 404, motivo: 'sem-vinculo' });
+            expect(e).toMatchObject({ message: 'Sem loja', status: 404, motivo: 'sem-vinculo' });
       const [url, init] = falso.mock.calls[0];
       expect(String(url)).toMatch(/\/api\/regramais\/entrada$/);
       expect(init.credentials).toBe('omit');
       expect(init.headers.Authorization).toBe('Bearer token-da-sessao');
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('sem sessão: rejeita com o aviso e nem chama o servidor', async () => {
+    estado.token = null;
+    const falso = vi.fn();
+    vi.stubGlobal('fetch', falso);
+    try {
+      await expect(chamarEncomendas('/api/regramais/entrada')).rejects.toMatchObject({
+        message: 'Sua sessão do Regra+ terminou. Entre de novo.', status: 401,
+      });
+      expect(falso).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); estado.token = 'token-da-sessao'; }
+  });
+
+  it('resposta ok sem JSON vira o aviso padrão', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 200 })));
+    try {
+      await expect(chamarEncomendas('/x')).rejects.toMatchObject({ message: 'Não foi possível carregar as Encomendas.' });
     } finally { vi.unstubAllGlobals(); }
   });
 

@@ -1,6 +1,6 @@
 import { ExternalLink, Loader2, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useEntradaNasEncomendas } from '@/encomendas/dados/api';
+import { MENSAGEM_PADRAO, useEntradaNasEncomendas } from '@/encomendas/dados/api';
 
 const ENDERECO_DO_ADM = 'https://menu.festasalva.com.br/adm';
 
@@ -19,7 +19,7 @@ export default function EncomendasPage() {
     return (
       <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
         <section className="glass-strong rounded-2xl p-6 md:p-8 shadow-sm space-y-4">
-          <p className="text-sm text-foreground">{(error as Error | null)?.message}</p>
+          <p className="text-sm text-foreground">{(error as Error | null)?.message || MENSAGEM_PADRAO}</p>
           <Button variant="outline" onClick={() => refetch()}>Tentar de novo</Button>
         </section>
       </div>
