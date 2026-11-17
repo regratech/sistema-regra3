@@ -2,12 +2,16 @@
 // sessão do Regra+ (Bearer), sem cookies: o servidor das Encomendas confere o
 // token e devolve a loja ligada à conta.
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/integrations/supabase/client';
 
-export const ENDERECO_DAS_ENCOMENDAS: string =
-  import.meta.env.VITE_ENCOMENDAS_API || 'https://menu.festasalva.com.br';
+// Sem barra no fim: o caminho das chamadas já começa com "/".
+export const ENDERECO_DAS_ENCOMENDAS: string = (
+  import.meta.env.VITE_ENCOMENDAS_API || 'https://menu.festasalva.com.br'
+).replace(/\/+$/, '');
 
 export const MENSAGEM_PADRAO = 'Não foi possível carregar as Encomendas.';
+export const MENSAGEM_SESSAO_TERMINOU = 'Sua sessão do Regra+ terminou. Entre de novo.';
 
 export type MotivoDoErro = 'sem-vinculo' | 'bloqueado' | 'sem-aba';
 
@@ -25,16 +29,22 @@ export class ErroDasEncomendas extends Error {
 export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data?.session?.access_token;
-  if (!token) throw new ErroDasEncomendas('Sua sessão do Regra+ terminou. Entre de novo.', 401);
-  const resposta = await fetch(ENDERECO_DAS_ENCOMENDAS + caminho, {
-    ...init,
-    credentials: 'omit',
-    headers: {
-      ...(init.headers as Record<string, string> | undefined),
-      Authorization: `Bearer ${token}`,
-      ...(init.body != null ? { 'Content-Type': 'application/json' } : {}),
-    },
-  });
+  if (!token) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
+  let resposta: Response;
+  try {
+    resposta = await fetch(ENDERECO_DAS_ENCOMENDAS + caminho, {
+      ...init,
+      credentials: 'omit',
+      headers: {
+        ...(init.headers as Record<string, string> | undefined),
+        Authorization: `Bearer ${token}`,
+        ...(init.body != null ? { 'Content-Type': 'application/json' } : {}),
+      },
+    });
+  } catch {
+    // Rede fora do ar ou bloqueio de CORS: o "Failed to fetch" do navegador não serve para a tela.
+    throw new ErroDasEncomendas(MENSAGEM_PADRAO, 0);
+  }
   if (resposta.status === 204) return undefined as T;
   const corpo = await resposta.json().catch(() => null);
   if (!resposta.ok) {
@@ -66,5 +76,8 @@ export const ligarLoja = (donoId: string, buffetId: string) =>
 export const desligarLoja = (donoId: string) =>
   chamarEncomendas<void>(`/api/regramais/vinculos/${encodeURIComponent(donoId)}`, { method: 'DELETE' });
 
-export const useEntradaNasEncomendas = () =>
-  useQuery({ queryKey: ['encomendas', 'entrada'], queryFn: () => buscarEntrada(), retry: false });
+export const useEntradaNasEncomendas = () => {
+  const { user } = useAuth();
+  // O id do usuário na chave: quem entrar depois do logout não vê a loja do anterior.
+  return useQuery({ queryKey: ['encomendas', 'entrada', user?.id], queryFn: () => buscarEntrada(), retry: false });
+};

@@ -30,7 +30,7 @@ vi.mock('@/hooks/use-acesso', () => ({
 const { default: Sidebar } = await import('@/components/Sidebar');
 const { default: EncomendasPage } = await import('@/pages/encomendas/EncomendasPage');
 const { getPageTitle } = await import('@/lib/page-title');
-const { chamarEncomendas } = await import('@/encomendas/dados/api');
+const { chamarEncomendas, MENSAGEM_PADRAO, MENSAGEM_SESSAO_TERMINOU } = await import('@/encomendas/dados/api');
 
 const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const fetchFalso = vi.fn();
@@ -118,7 +118,7 @@ describe('chamarEncomendas', () => {
     vi.stubGlobal('fetch', falso);
     try {
       await expect(chamarEncomendas('/api/regramais/entrada')).rejects.toMatchObject({
-        message: 'Sua sessão do Regra+ terminou. Entre de novo.', status: 401,
+        message: MENSAGEM_SESSAO_TERMINOU, status: 401,
       });
       expect(falso).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); estado.token = 'token-da-sessao'; }
@@ -128,6 +128,13 @@ describe('chamarEncomendas', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('', { status: 200 })));
     try {
       await expect(chamarEncomendas('/x')).rejects.toMatchObject({ message: 'Não foi possível carregar as Encomendas.' });
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('falha de rede (fetch rejeita) vira o aviso padrão com status 0', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    try {
+      await expect(chamarEncomendas('/x')).rejects.toMatchObject({ message: MENSAGEM_PADRAO, status: 0 });
     } finally { vi.unstubAllGlobals(); }
   });
 

@@ -75,6 +75,8 @@ export default function LojasDasEncomendas() {
                       valores={atual ? [atual] : []}
                       onChange={(v) => trocar.mutate({ donoId: d.user_id, lojaId: v[0] ?? null })}
                       rotuloTodos="Sem loja"
+                      manterEscolha
+                      disabled={trocar.isPending}
                       className="w-full sm:w-64"
                     />
                   </td>

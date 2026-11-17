@@ -20,7 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
-  rotuloOpcaoTodos, tudoEhTodos = false,
+  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -76,6 +76,14 @@ export default function FiltroDropdown({
    * ESCONDE esse registro e não marcar nada o MOSTRA.
    */
   tudoEhTodos?: boolean;
+  /** Desliga o botão (ex.: enquanto uma gravação está em andamento). */
+  disabled?: boolean;
+  /**
+   * Só na escolha única: clicar de novo na opção JÁ marcada não limpa a
+   * escolha; só a primeira opção ("todos") limpa. Sem isto o segundo clique
+   * desmarcava e mandava lista vazia, igual à opção "todos".
+   */
+  manterEscolha?: boolean;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -98,7 +106,10 @@ export default function FiltroDropdown({
   const ligado = selecionadas.length > 0;
 
   const alternar = (value: string, marcado: boolean) => {
-    if (!multi) return onChange(marcado ? [value] : []);
+    if (!multi) {
+      if (!marcado && manterEscolha) return;
+      return onChange(marcado ? [value] : []);
+    }
     // Parte do estado que a tela MOSTRA: com tudo marcado os itens aparecem
     // apagados, e o clique seguinte tem de escolher só aquele.
     const atuais = todasMarcadas ? [] : valores;
@@ -115,11 +126,12 @@ export default function FiltroDropdown({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
+          disabled={disabled}
           title={title ?? (selecionadas.length ? selecionadas.map((o) => o.label).join(', ') : rotuloTodos)}
           className={cn(
             // h-10: mesma altura do campo de busca e dos seletores. A barra do
             // cabeçalho fica desalinhada quando cada controle tem a sua.
-            'glass-input flex h-10 min-w-0 items-center gap-2 rounded-lg transition-colors',
+            'glass-input flex h-10 min-w-0 disabled:cursor-not-allowed disabled:opacity-60items-center gap-2 rounded-lg transition-colors',
             'text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30',
             compacto
               ? 'shrink-0 justify-center px-2.5 sm:justify-between sm:px-3'

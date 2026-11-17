@@ -82,6 +82,26 @@ describe('/admin/encomendas', () => {
     expect(m.ligarLoja).not.toHaveBeenCalled();
   });
 
+  it('clicar de novo na loja atual NÃO desliga o buffet', async () => {
+    abrir();
+    await screen.findByText('Buffet Um');
+    abrirMenu('Buffet Um');
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Loja Alfa' }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(m.desligarLoja).not.toHaveBeenCalled();
+    expect(m.ligarLoja).not.toHaveBeenCalled();
+  });
+
+  it('os seletores ficam desligados enquanto a gravação está em andamento', async () => {
+    m.ligarLoja.mockReturnValue(new Promise(() => {}));
+    abrir();
+    await screen.findByText('Buffet Dois');
+    abrirMenu('Buffet Dois');
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Loja Beta' }));
+    await waitFor(() => expect(within(linha('Buffet Um')).getByRole('button', { name: /Loja/ })).toBeDisabled());
+    expect(within(linha('Buffet Dois')).getByRole('button', { name: /Loja|Sem loja/ })).toBeDisabled();
+  });
+
   it('loja já ligada a outro buffet não aparece nas outras linhas, mas aparece na própria', async () => {
     abrir();
     await screen.findByText('Buffet Dois');
