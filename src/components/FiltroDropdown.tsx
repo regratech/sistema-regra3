@@ -131,7 +131,7 @@ export default function FiltroDropdown({
           className={cn(
             // h-10: mesma altura do campo de busca e dos seletores. A barra do
             // cabeçalho fica desalinhada quando cada controle tem a sua.
-            'glass-input flex h-10 min-w-0 disabled:cursor-not-allowed disabled:opacity-60items-center gap-2 rounded-lg transition-colors',
+            'glass-input flex h-10 min-w-0 disabled:cursor-not-allowed disabled:opacity-60 items-center gap-2 rounded-lg transition-colors',
             'text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30',
             compacto
               ? 'shrink-0 justify-center px-2.5 sm:justify-between sm:px-3'
