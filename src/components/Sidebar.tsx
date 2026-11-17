@@ -188,6 +188,7 @@ export default function Sidebar() {
                 { label: 'Grupos de acesso', href: '/admin/grupos', icon: ShieldCheck, soAdmin: true },
                 { label: 'Clientes', href: '/admin/clientes', icon: Contact, soAdmin: true },
                 { label: 'E-mails', href: '/admin/emails', icon: Mail, soAdmin: true },
+                { label: 'Encomendas', href: '/admin/encomendas', icon: ShoppingBag, soAdmin: true },
               ],
             }
           : { label: 'Configurações', href: '/configuracoes', icon: Settings }]),

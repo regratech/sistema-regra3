@@ -31,6 +31,7 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 import GruposAba from '@/components/admin/GruposAba';
 import ClientesOfertas from '@/components/admin/ClientesOfertas';
 import EmailsAba from '@/components/admin/EmailsAba';
+import LojasDasEncomendas from '@/components/admin/LojasDasEncomendas';
 import { CHAVE_EMAIL_ENVIOS } from '@/lib/email-auditoria';
 import GrupoPicker from '@/components/admin/GrupoPicker';
 import GrupoAcessoDialog from '@/components/admin/GrupoAcessoDialog';
@@ -79,7 +80,7 @@ const DICAS_USUARIOS: Record<ColunaUsuarios, [string, string]> = {
  * (Plataformas) saiu por decisão do dono de 16/09/2026: o acesso de quem compra
  * vem só do grupo e do vencimento da oferta, definidos em Grupos de acesso.
  */
-const ABAS = ['usuarios', 'grupos', 'clientes', 'emails'];
+const ABAS = ['usuarios', 'grupos', 'clientes', 'emails', 'encomendas'];
 
 const TELA_SM = '(min-width: 640px)';
 const TELA_LG = '(min-width: 1024px)';
@@ -481,6 +482,10 @@ export default function AdminPage() {
 
         <TabsContent value="clientes" className="pt-4">
           <ClientesOfertas />
+        </TabsContent>
+
+        <TabsContent value="encomendas" className="pt-4">
+          <LojasDasEncomendas />
         </TabsContent>
 
         <TabsContent value="emails" className="pt-4">

@@ -54,7 +54,7 @@ const linksParaGuru = (container: HTMLElement) =>
 describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
   beforeEach(() => { estado.isAdmin = true; estado.semFuncionalidade = []; });
 
-  it('admin em Configurações: vê Usuários, Grupos de acesso, Clientes e E-mails, e não vê Plataformas', () => {
+  it('admin em Configurações: vê Usuários, Grupos de acesso, Clientes, E-mails e Encomendas, e não vê Plataformas', () => {
     const { container } = abrirEm('/admin/usuarios');
 
     // Configurações nasce aberto porque a tela atual é filha dele.
@@ -63,6 +63,7 @@ describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
     expect(screen.getByRole('link', { name: 'Grupos de acesso' })).toHaveAttribute('href', '/admin/grupos');
     expect(screen.getByRole('link', { name: 'Clientes' })).toHaveAttribute('href', '/admin/clientes');
     expect(screen.getByRole('link', { name: 'E-mails' })).toHaveAttribute('href', '/admin/emails');
+    expect(screen.getAllByRole('link', { name: 'Encomendas' }).map((a) => a.getAttribute('href'))).toContain('/admin/encomendas');
 
     expect(screen.queryByTitle('Plataformas')).not.toBeInTheDocument();
     expect(screen.queryByText('Plataformas')).not.toBeInTheDocument();
@@ -99,6 +100,7 @@ describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
     expect(getPageTitle('/admin/guru/pendencias')).toBe('Configurações');
     expect(getPageTitle('/admin/clientes')).toBe('Clientes');
     expect(getPageTitle('/admin/grupos')).toBe('Grupos de acesso');
+    expect(getPageTitle('/admin/encomendas')).toBe('Encomendas');
   });
 
   // Conversas (30/09/2026) tem funcionalidade própria: o buffet com o funil e

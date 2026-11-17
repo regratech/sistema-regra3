@@ -50,6 +50,7 @@ export function getPageTitle(path: string): string {
     // E-mails tem três subabas (Modelos, Comunicados e Enviados): o título é o
     // da tela, e a faixa de subabas diz qual delas está aberta.
     path.startsWith('/admin/emails') ? 'E-mails' :
+    path.startsWith('/admin/encomendas') ? 'Encomendas' :
     // As telas de /admin/guru/* saíram com a aba Plataformas (decisão do dono
     // de 16/09/2026). O endereço antigo leva para Clientes antes de chegar
     // aqui, então não precisa de título próprio.
