@@ -67,10 +67,11 @@ describe('aba Encomendas', () => {
     expect(document.querySelector('h1')).toBeNull();
   });
 
-  it('sem vínculo: mostra a mensagem que veio do servidor', async () => {
+  it('sem vínculo: mostra a mensagem que veio do servidor, sem "Tentar de novo"', async () => {
     fetchFalso.mockResolvedValue(resposta({ erro: MENSAGEM_REGRAMAIS_SEM_VINCULO, motivo: 'sem-vinculo' }, 404));
     telaDaAba();
     expect(await screen.findByText(MENSAGEM_REGRAMAIS_SEM_VINCULO)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
   });
 
   it('outro erro: mostra a mensagem e "Tentar de novo" busca outra vez', async () => {
