@@ -1,0 +1,152 @@
+// Pedidos, Entregas e Avaliações no Regra+: o grupo Encomendas no menu, as rotas
+// da aba, o estado sem vínculo em qualquer rota e os títulos.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { FuncionalidadeKey } from '@/lib/permissoes';
+
+vi.setConfig({ testTimeout: 20_000 });
+
+const estado = vi.hoisted(() => ({ pode: true }));
+const MENSAGEM_SEM_VINCULO = 'Sua conta ainda não está ligada a uma loja das Encomendas.';
+
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'token' } } }) } },
+  cal: () => ({}),
+}));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', email: 'a@b.com', user_metadata: { nome: 'Fulana' } }, loading: false, signOut: vi.fn() }),
+}));
+vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: false, loading: false }) }));
+vi.mock('@/hooks/use-membership', () => ({ useMembership: () => ({ isMember: false, loading: false }) }));
+vi.mock('@/hooks/use-buffet-name', () => ({ useBuffetName: () => null }));
+vi.mock('@/hooks/use-meu-perfil', () => ({ useMeuPerfil: () => ({ nome: 'Fulana', avatarUrl: null }) }));
+vi.mock('@/hooks/use-acoes-ao-vivo', () => ({ useAcoesAoVivo: () => {} }));
+vi.mock('@/hooks/use-acesso', () => ({
+  useAcesso: () => ({
+    isAdmin: false, loading: false, rotaInicial: '/eventos', semTela: false,
+    pode: (k: FuncionalidadeKey) => (k === 'encomendas' ? estado.pode : true),
+  }),
+  useStatusDaSessao: () => ({ isPending: false, data: undefined }),
+  useVigiaDoAcesso: () => {},
+}));
+// A barra do app e as telas viram marcadores: aqui só importa qual rota abre qual tela.
+vi.mock('@/components/TopBar', () => ({ default: () => <header data-testid="topbar" /> }));
+vi.mock('@/components/AvisoDeVencimento', () => ({ default: () => null }));
+vi.mock('@/pages/encomendas/EncomendasPage', () => ({ default: () => <p>tela Início</p> }));
+vi.mock('@/pages/encomendas/PedidosPage', () => ({ default: () => <p>tela Pedidos</p> }));
+vi.mock('@/pages/encomendas/PedidoPage', () => ({ default: () => <p>tela Pedido</p> }));
+vi.mock('@/pages/encomendas/ComandaPage', () => ({ default: () => <p>tela Comanda</p> }));
+vi.mock('@/pages/encomendas/EntregasPage', () => ({ default: () => <p>tela Entregas</p> }));
+vi.mock('@/pages/encomendas/AvaliacoesPage', () => ({ default: () => <p>tela Avaliações</p> }));
+
+const { default: Sidebar } = await import('@/components/Sidebar');
+const { AppRoutes } = await import('@/App');
+const { getPageTitle } = await import('@/lib/page-title');
+
+const resposta = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
+const ENTRADA = { loja: { id: 'l1', nome: 'Festa Salva', endereco: 'menu.festasalva.com.br/festa-salva' }, papel: 'adm', plataforma: false };
+const fetchFalso = vi.fn();
+
+function abrirApp(caminho: string) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={[caminho]}><AppRoutes /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+describe('Encomendas no menu, nas rotas e nos títulos', () => {
+  beforeEach(() => {
+    estado.pode = true; fetchFalso.mockReset();
+    fetchFalso.mockImplementation(async (url: string) =>
+      String(url).includes('/api/versao') ? resposta({ versao: 1 }) : resposta(ENTRADA));
+    vi.stubGlobal('fetch', fetchFalso);
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('menu: o grupo Encomendas tem Início, Pedidos, Entregas e Avaliações com os endereços certos', () => {
+    render(<MemoryRouter initialEntries={['/encomendas/pedidos']}><Sidebar /></MemoryRouter>);
+    expect(screen.getByTitle('Encomendas')).toBeInTheDocument();
+    const href = (nome: string) => screen.getAllByRole('link', { name: nome }).map((a) => a.getAttribute('href'));
+    expect(href('Início')).toContain('/encomendas');
+    expect(href('Pedidos')).toContain('/encomendas/pedidos');
+    expect(href('Entregas')).toContain('/encomendas/entregas');
+    expect(href('Avaliações')).toContain('/encomendas/avaliacoes');
+  });
+
+  it('menu: em Pedidos só Pedidos fica marcado, Início não', () => {
+    render(<MemoryRouter initialEntries={['/encomendas/pedidos']}><Sidebar /></MemoryRouter>);
+    const inicio = screen.getAllByRole('link', { name: 'Início' }).find((a) => a.getAttribute('href') === '/encomendas')!;
+    const pedidos = screen.getAllByRole('link', { name: 'Pedidos' }).find((a) => a.getAttribute('href') === '/encomendas/pedidos')!;
+    expect(pedidos.className).not.toBe(inicio.className);
+  });
+
+  it('menu: sem a liberação nada de Encomendas aparece', () => {
+    estado.pode = false;
+    render(<MemoryRouter initialEntries={['/eventos']}><Sidebar /></MemoryRouter>);
+    expect(screen.queryByTitle('Encomendas')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Entregas' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Avaliações' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['/encomendas', 'tela Início'],
+    ['/encomendas/pedidos', 'tela Pedidos'],
+    ['/encomendas/pedidos/abc', 'tela Pedido'],
+    ['/encomendas/entregas', 'tela Entregas'],
+    ['/encomendas/avaliacoes', 'tela Avaliações'],
+  ])('rota %s abre %s, com a barra do app em volta', async (caminho, tela) => {
+    abrirApp(caminho);
+    expect(await screen.findByText(tela, {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.getByTestId('topbar')).toBeInTheDocument();
+  });
+
+  it('a comanda abre a tela certa e sem o menu e a barra do app', async () => {
+    abrirApp('/encomendas/pedidos/abc/comanda');
+    expect(await screen.findByText('tela Comanda', {}, { timeout: 8000 })).toBeInTheDocument();
+    expect(screen.queryByTestId('topbar')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Encomendas')).not.toBeInTheDocument();
+  });
+
+  it('o vigia da versão é montado uma vez para a aba inteira', async () => {
+    abrirApp('/encomendas/entregas');
+    await screen.findByText('tela Entregas', {}, { timeout: 8000 });
+    await waitFor(() => expect(fetchFalso.mock.calls.filter(([u]) => String(u).includes('/api/versao'))).toHaveLength(1));
+  });
+
+  it.each(['/encomendas', '/encomendas/pedidos', '/encomendas/entregas', '/encomendas/avaliacoes', '/encomendas/pedidos/abc/comanda'])(
+    'sem vínculo: %s mostra a mensagem do servidor, sem "Tentar de novo" e sem a tela',
+    async (caminho) => {
+      fetchFalso.mockImplementation(async () => resposta({ erro: MENSAGEM_SEM_VINCULO, motivo: 'sem-vinculo' }, 404));
+      abrirApp(caminho);
+      expect(await screen.findByText(MENSAGEM_SEM_VINCULO, {}, { timeout: 8000 })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+      expect(screen.queryByText(/^tela /)).toBeNull();
+    },
+  );
+
+  it('outro erro em qualquer rota: mensagem e "Tentar de novo"; depois de acertar, abre a tela', async () => {
+    let falhar = true;
+    fetchFalso.mockImplementation(async (url: string) =>
+      String(url).includes('/api/versao') ? resposta({ versao: 1 })
+        : falhar ? resposta({ erro: 'Servidor fora do ar' }, 503) : resposta(ENTRADA));
+    abrirApp('/encomendas/pedidos');
+    expect(await screen.findByText('Servidor fora do ar', {}, { timeout: 8000 })).toBeInTheDocument();
+    falhar = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('tela Pedidos', {}, { timeout: 8000 })).toBeInTheDocument();
+  });
+
+  it('títulos: a rota mais específica vence', () => {
+    expect(getPageTitle('/encomendas')).toBe('Encomendas');
+    expect(getPageTitle('/encomendas/pedidos')).toBe('Pedidos');
+    expect(getPageTitle('/encomendas/pedidos/abc')).toBe('Pedido');
+    expect(getPageTitle('/encomendas/pedidos/abc/comanda')).toBe('Comanda');
+    expect(getPageTitle('/encomendas/entregas')).toBe('Entregas');
+    expect(getPageTitle('/encomendas/avaliacoes')).toBe('Avaliações');
+    expect(getPageTitle('/admin/encomendas')).toBe('Encomendas');
+  });
+});

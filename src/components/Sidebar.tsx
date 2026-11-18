@@ -13,14 +13,14 @@ import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
 // Item de menu. `feature` é a funcionalidade que o grupo de acesso do buffet
 // precisa ter liberada (ver src/lib/permissoes.ts); `soAdmin` é para as telas
 // da Regra 3, que nenhum grupo libera. O admin do sistema enxerga tudo.
-type Item = { label: string; href: string; icon: Icone; feature?: FuncionalidadeKey; soAdmin?: boolean };
+type Item = { label: string; href: string; icon: Icone; feature?: FuncionalidadeKey; soAdmin?: boolean; exato?: boolean };
 type Grupo = { label: string; icon: Icone; filhos: Item[] };
 type Entrada = Item | Grupo;
 
@@ -93,7 +93,18 @@ const NAV: Entrada[] = [
       { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
     ],
   },
-  { label: 'Encomendas', href: '/encomendas', icon: ShoppingBag, feature: 'encomendas' },
+  // A loja online do buffet, dentro do Regra+. "Início" é só a própria /encomendas
+  // (`exato`): sem isso ficaria marcado em todas as telas da aba.
+  {
+    label: 'Encomendas',
+    icon: ShoppingBag,
+    filhos: [
+      { label: 'Início',     href: '/encomendas',            icon: ShoppingBag, feature: 'encomendas', exato: true },
+      { label: 'Pedidos',    href: '/encomendas/pedidos',    icon: List,        feature: 'encomendas' },
+      { label: 'Entregas',   href: '/encomendas/entregas',   icon: Truck,       feature: 'encomendas' },
+      { label: 'Avaliações', href: '/encomendas/avaliacoes', icon: Star,        feature: 'encomendas' },
+    ],
+  },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
   // ("como estou?"), depois as duas telas que o alimentam.
   {
@@ -159,8 +170,9 @@ export default function Sidebar() {
     navigate('/login', { replace: true });
   };
 
-  const isActive = (href: string) =>
-    location.pathname === href || location.pathname.startsWith(href + '/');
+  const isActive = (href: string, exato = false) =>
+    location.pathname === href || (!exato && location.pathname.startsWith(href + '/'));
+  const filhoAtivo = (f: Item) => isActive(f.href, f.exato);
 
   const podeVerItem = (i: Item) => (i.soAdmin ? isAdmin : !i.feature || pode(i.feature));
 
@@ -197,7 +209,7 @@ export default function Sidebar() {
   // Um grupo nasce aberto quando a tela atual é de um filho dele; o clique
   // manda por cima disso (e vale até a próxima navegação para fora).
   const [gruposManuais, setGruposManuais] = React.useState<Record<string, boolean>>({});
-  const grupoAberto = (g: Grupo) => gruposManuais[g.label] ?? g.filhos.some((f) => isActive(f.href));
+  const grupoAberto = (g: Grupo) => gruposManuais[g.label] ?? g.filhos.some(filhoAtivo);
   // Ao ABRIR um grupo, a lista rola até ele: o último grupo do menu
   // (Configurações) abria abaixo da borda e parecia que nada tinha acontecido.
   const alternarGrupo = (g: Grupo, bloco?: HTMLElement | null) => {
@@ -245,7 +257,7 @@ export default function Sidebar() {
         const aberto = grupoAberto(entrada);
         // Colapsado o grupo se comporta como um item só: o ícone acende quando
         // qualquer filho está aberto, já que os nomes não cabem.
-        const algumFilhoAtivo = entrada.filhos.some((f) => isActive(f.href));
+        const algumFilhoAtivo = entrada.filhos.some(filhoAtivo);
         return (
           <div key={entrada.label}>
             <button
@@ -270,7 +282,7 @@ export default function Sidebar() {
               <div className="hidden flex-col gap-0.5 group-hover:flex">
                 {entrada.filhos.map((f) => {
                   const FilhoIcon = f.icon;
-                  const ativo = isActive(f.href);
+                  const ativo = filhoAtivo(f);
                   return (
                     <Link
                       key={f.href}
@@ -325,7 +337,7 @@ export default function Sidebar() {
             <button
               type="button"
               onClick={(e) => alternarGrupo(entrada, e.currentTarget.parentElement)}
-              className={drawerItem(entrada.filhos.some((f) => isActive(f.href)), 'w-full')}
+              className={drawerItem(entrada.filhos.some(filhoAtivo), 'w-full')}
             >
               <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={2} />
               {entrada.label}
@@ -338,7 +350,7 @@ export default function Sidebar() {
                   key={f.href}
                   to={f.href}
                   onClick={() => setOpen(false)}
-                  className={drawerItem(isActive(f.href), 'pl-7')}
+                  className={drawerItem(filhoAtivo(f), 'pl-7')}
                 >
                   <FilhoIcon className="h-4 w-4 shrink-0" strokeWidth={2} />
                   <span className="truncate">{f.label}</span>

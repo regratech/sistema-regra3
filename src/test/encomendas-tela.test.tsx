@@ -84,12 +84,15 @@ describe('aba Encomendas', () => {
   });
 
   it('menu: o link só aparece com a liberação', () => {
-    const { unmount } = render(<MemoryRouter initialEntries={['/eventos']}><Sidebar /></MemoryRouter>);
-    expect(screen.getByRole('link', { name: 'Encomendas' })).toHaveAttribute('href', '/encomendas');
+    // o grupo "Encomendas" nasce aberto quando a tela atual é uma das filhas; "Início" é a tela da parte 1
+    const { unmount } = render(<MemoryRouter initialEntries={['/encomendas']}><Sidebar /></MemoryRouter>);
+    expect(screen.getByTitle('Encomendas')).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Início' }).map((a) => a.getAttribute('href'))).toContain('/encomendas');
     unmount();
     estado.pode = false;
     render(<MemoryRouter initialEntries={['/eventos']}><Sidebar /></MemoryRouter>);
-    expect(screen.queryByRole('link', { name: 'Encomendas' })).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Encomendas')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Início' })).not.toBeInTheDocument();
   });
 
   it('título da rota', () => {

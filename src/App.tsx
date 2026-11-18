@@ -21,7 +21,13 @@ const EventosPage = lazy(() => import("./pages/EventosPage"));
 const EventoFormPage = lazy(() => import("./pages/EventoFormPage"));
 const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
 const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
+const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
 const EncomendasPage = lazy(() => import("./pages/encomendas/EncomendasPage"));
+const PedidosPage = lazy(() => import("./pages/encomendas/PedidosPage"));
+const PedidoPage = lazy(() => import("./pages/encomendas/PedidoPage"));
+const ComandaPage = lazy(() => import("./pages/encomendas/ComandaPage"));
+const EntregasPage = lazy(() => import("./pages/encomendas/EntregasPage"));
+const AvaliacoesPage = lazy(() => import("./pages/encomendas/AvaliacoesPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -249,7 +255,17 @@ export function AppRoutes() {
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />
-          <Route path="/encomendas" element={<ProtectedRoute feature="encomendas"><EncomendasPage /></ProtectedRoute>} />
+          {/* A aba Encomendas: o layout monta o vigia da versão uma vez e mostra o
+              estado sem vínculo/bloqueado em qualquer rota. A comanda é de impressão
+              (ROTA_DE_IMPRESSAO): abre sem o menu e a barra do app. */}
+          <Route element={<ProtectedRoute feature="encomendas"><LayoutDasEncomendas /></ProtectedRoute>}>
+            <Route path="/encomendas" element={<EncomendasPage />} />
+            <Route path="/encomendas/pedidos" element={<PedidosPage />} />
+            <Route path="/encomendas/pedidos/:id" element={<PedidoPage />} />
+            <Route path="/encomendas/pedidos/:id/comanda" element={<ComandaPage />} />
+            <Route path="/encomendas/entregas" element={<EntregasPage />} />
+            <Route path="/encomendas/avaliacoes" element={<AvaliacoesPage />} />
+          </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />
           <Route path="/configuracoes" element={<ProtectedRoute feature="equipe"><ConfiguracoesPage /></ProtectedRoute>} />
