@@ -115,12 +115,14 @@ export function QuadroDeEntregas() {
   return (
     <>
       <div className="mb-4 flex flex-wrap justify-end gap-2">
-        <Button asChild variant="outline">
-          <a href={ENDERECO_DOS_ENTREGADORES} target="_blank" rel="noopener noreferrer">
-            <Users aria-hidden />
-            Entregadores
-          </a>
-        </Button>
+        {podeMexer && (
+          <Button asChild variant="outline">
+            <a href={ENDERECO_DOS_ENTREGADORES} target="_blank" rel="noopener noreferrer">
+              <Users aria-hidden />
+              Entregadores
+            </a>
+          </Button>
+        )}
         <Button variant="outline" onClick={() => mudarVeiculos(true)}>
           <Car aria-hidden />
           Veículos

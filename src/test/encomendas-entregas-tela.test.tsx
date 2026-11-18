@@ -674,6 +674,7 @@ describe('Entregas: papel, regras do servidor e quem leva', () => {
     expect(screen.queryByRole('button', { name: /^(Avançar|Voltar) para/ })).toBeNull();
     expect(screen.queryByRole('group', { name: /^Veículo do pedido/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Quem leva o pedido/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Entregadores' })).toBeNull();
     expect(cartao).toHaveAttribute('draggable', 'false');
     expect(await cartaoDe('#5401')).toHaveAttribute('draggable', 'false');
     // arrastar não grava
