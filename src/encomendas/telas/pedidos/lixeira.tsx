@@ -25,6 +25,7 @@ export function Lixeira({ pedidos, marcados, aoMarcar }: { pedidos: Pedido[]; ma
 
   return (
     <>
+      {apagar.isError && <Alerta>Não foi possível salvar.</Alerta>}
       <ul aria-label="Pedidos na lixeira" className="glass-strong divide-y divide-border/70 overflow-hidden rounded-2xl text-sm shadow-sm">
         {pedidos.map((p) => (
           <li key={p.id} className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5', marcados.has(p.id) && 'bg-accent/40')}>

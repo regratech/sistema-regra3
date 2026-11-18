@@ -115,9 +115,9 @@ export const ACOES_EM_LOTE: Record<AcaoEmLote, DadosDaAcao> = {
 };
 
 /**
- * O que a tela mostra quando um pedido do lote não pôde ser gravado. Na origem só a recusa de acesso (sessão ou
- * permissão) traz a mensagem do servidor; qualquer outra falha vira "Não foi possível salvar.".
+ * O que a tela mostra quando um pedido do lote não pôde ser gravado. Como na origem, a recusa de regra traz o texto do
+ * servidor: 400 (regra de negócio), 403 (sem permissão), 409 (outra pessoa mudou antes) e 401 (a sessão terminou; o texto
+ * já é o do Regra+). Falha de rede (0), 5xx e o resto viram "Não foi possível salvar.".
  */
 export const motivoDaFalha = (erro: unknown): string =>
-  erro instanceof ErroDasEncomendas && (erro.status === 401 || erro.status === 403) ? erro.message : 'Não foi possível salvar.';
-
+  erro instanceof ErroDasEncomendas && [400, 401, 403, 409].includes(erro.status) ? erro.message : 'Não foi possível salvar.';

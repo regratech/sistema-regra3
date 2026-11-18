@@ -48,6 +48,8 @@ const servidor = {
   papel: 'adm' as 'adm' | 'leitura',
   chamadas: [] as { metodo: string; args: unknown[] }[],
   falhas: new Set<string>(),
+  statusDaFalha: 500,
+  mensagemDaFalha: 'Sem conexão com o sistema.',
   listaFalha: false,
 };
 
@@ -71,7 +73,7 @@ const guardado = (p: Pedido) => servidor.pedidos.find((x) => x.id === p.id);
 
 function repositorio(metodo: string, args: unknown[]): Response {
   servidor.chamadas.push({ metodo, args });
-  if (servidor.falhas.has(metodo)) return erro('Sem conexão com o sistema.', 500);
+  if (servidor.falhas.has(metodo)) return erro(servidor.mensagemDaFalha, servidor.statusDaFalha);
   const agora = new Date().toISOString();
   const achar = (id: unknown) => servidor.pedidos.find((p) => p.id === id);
   const gravou = (resultado: unknown) => {
@@ -231,6 +233,8 @@ beforeEach(() => {
   servidor.papel = 'adm';
   servidor.chamadas = [];
   servidor.falhas = new Set();
+  servidor.statusDaFalha = 500;
+  servidor.mensagemDaFalha = 'Sem conexão com o sistema.';
   servidor.listaFalha = false;
   estado.token = 'token-da-sessao';
   estado.toastErro.mockReset();
@@ -360,6 +364,8 @@ describe('Pedidos: a lista', () => {
     expect(janela).toHaveTextContent('O pedido e o comprovante serão apagados. Esta ação não pode ser desfeita.');
     await u.click(within(janela).getByRole('button', { name: 'Apagar de vez' }));
     expect(await within(janela).findByText(/Não foi possível apagar/)).toBeInTheDocument();
+    // e o aviso curto também aparece em cima da lista, como na origem
+    expect(screen.getByText('Não foi possível salvar.')).toBeInTheDocument();
     expect(guardado(ana)).toBeDefined();
   });
 
@@ -705,7 +711,7 @@ describe('Todos os pedidos, ações em lote em todo Mostrar', () => {
     await waitFor(() => expect(numerosNaLista()).toEqual(['#5403', '#5402', '#5401']));
   });
 
-  it('um pedido que o servidor recusa não impede os outros: o resultado mostra "Não foi possível salvar." só para ele (como na origem)', async () => {
+  it('um pedido que o servidor recusa (400) não impede os outros: o resultado mostra o texto do servidor só para ele', async () => {
     const { ana, bia } = preparar();
     const u = await abrir();
     await selecionar(u, '#5400', '#5401');
@@ -716,8 +722,26 @@ describe('Todos os pedidos, ações em lote em todo Mostrar', () => {
     await u.click(within(janela).getByRole('button', { name: 'Cancelar pedidos' }));
     const resultado = await screen.findByRole('dialog', { name: 'Resultado' });
     expect(linhaDaJanela(resultado, '#5400')).toHaveTextContent('Cancelado');
-    expect(linhaDaJanela(resultado, '#5401')).toHaveTextContent('Não alterado: Não foi possível salvar.');
+    expect(linhaDaJanela(resultado, '#5401')).toHaveTextContent('Não alterado: O pedido já foi entregue.');
     expect(guardado(ana)?.cancelamento).toBeDefined();
+  });
+
+  it.each([
+    [409, 'Outra pessoa mudou isso agora. Tente novamente.', 'Não alterado: Outra pessoa mudou isso agora. Tente novamente.'],
+    [403, 'Sem permissão para isso.', 'Não alterado: Sem permissão para isso.'],
+    [500, 'Erro interno.', 'Não alterado: Não foi possível salvar.'],
+  ])('falha %i do servidor no lote: o resultado mostra o texto certo', async (status, mensagem, esperado) => {
+    preparar();
+    servidor.falhas.add('cancelar');
+    servidor.statusDaFalha = status;
+    servidor.mensagemDaFalha = mensagem;
+    const u = await abrir();
+    await selecionar(u, '#5400');
+    await u.click(screen.getByRole('button', { name: 'Cancelar os selecionados' }));
+    const janela = await screen.findByRole('dialog', { name: 'Cancelar pedidos' });
+    await u.click(within(janela).getByRole('button', { name: 'Cancelar pedidos' }));
+    const resultado = await screen.findByRole('dialog', { name: 'Resultado' });
+    expect(linhaDaJanela(resultado, '#5400')).toHaveTextContent(esperado);
   });
 
   it('Ativos: "Mover para a lixeira" em lote revisa, confirma e mostra o resultado de cada um', async () => {
