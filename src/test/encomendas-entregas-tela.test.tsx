@@ -329,8 +329,8 @@ describe('Entregas: o quadro', () => {
     await screen.findByRole('link', { name: '#5400' });
     const aPreparar = coluna('A preparar');
     for (const nome of SITUACOES_DA_ENTREGA) expect(coluna(nome).className).toMatch(/(^|\s)min-w-0(\s|$)/);
-    // as colunas dividem o espaço (no mínimo 220 px cada)
-    expect(aPreparar.parentElement!.className).toContain('md:grid-cols-[repeat(5,minmax(220px,1fr))]');
+    // as colunas dividem o espaço (no mínimo 200 px cada)
+    expect(aPreparar.parentElement!.className).toContain('md:grid-cols-[repeat(5,minmax(200px,1fr))]');
     const cartao = (await cartaoDe('#5400'))!;
     expect(cartao.className).toMatch(/(^|\s)w-full(\s|$)/);
     expect(cartao.className).toMatch(/(^|\s)min-w-0(\s|$)/);
