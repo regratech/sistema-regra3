@@ -20,7 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
-  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false,
+  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false, semOpcaoTodos = false,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -84,6 +84,12 @@ export default function FiltroDropdown({
    * desmarcava e mandava lista vazia, igual à opção "todos".
    */
   manterEscolha?: boolean;
+  /**
+   * Esconde a primeira opção ("todos"). Para o campo que sempre tem uma
+   * escolha (a situação de um pedido): ali "todos" não existe e a opção
+   * extra só confundiria.
+   */
+  semOpcaoTodos?: boolean;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -206,13 +212,15 @@ export default function FiltroDropdown({
             className="h-7 w-full bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
           />
         </div>
-        <DropdownMenuCheckboxItem
-          checked={valores.length === 0 || todasMarcadas}
-          onSelect={(e) => multi && e.preventDefault()}
-          onCheckedChange={() => onChange([])}
-        >
-          {rotuloOpcaoTodos ?? rotuloTodos}
-        </DropdownMenuCheckboxItem>
+        {!semOpcaoTodos && (
+          <DropdownMenuCheckboxItem
+            checked={valores.length === 0 || todasMarcadas}
+            onSelect={(e) => multi && e.preventDefault()}
+            onCheckedChange={() => onChange([])}
+          >
+            {rotuloOpcaoTodos ?? rotuloTodos}
+          </DropdownMenuCheckboxItem>
+        )}
         {visiveis.length === 0 && (
           <p className="px-3 py-4 text-center text-[12.5px] text-muted-foreground">Nada encontrado.</p>
         )}

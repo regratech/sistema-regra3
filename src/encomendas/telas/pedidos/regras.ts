@@ -119,5 +119,5 @@ export const ACOES_EM_LOTE: Record<AcaoEmLote, DadosDaAcao> = {
  * servidor: 400 (regra de negócio), 403 (sem permissão), 409 (outra pessoa mudou antes) e 401 (a sessão terminou; o texto
  * já é o do Regra+). Falha de rede (0), 5xx e o resto viram "Não foi possível salvar.".
  */
-export const motivoDaFalha = (erro: unknown): string =>
-  erro instanceof ErroDasEncomendas && [400, 401, 403, 409].includes(erro.status) ? erro.message : 'Não foi possível salvar.';
+export const motivoDaFalha = (erro: unknown, padrao = 'Não foi possível salvar.'): string =>
+  erro instanceof ErroDasEncomendas && [400, 401, 403, 409].includes(erro.status) ? erro.message : padrao;
