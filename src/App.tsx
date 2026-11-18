@@ -11,6 +11,7 @@ import { enderecoNovoDoCrm } from "@/lib/rotas-comercial";
 import { cn } from "@/lib/utils";
 import { lazy, Suspense } from "react";
 import Sidebar from "./components/Sidebar";
+import { ROTA_DE_IMPRESSAO } from "./lib/rota-de-impressao";
 import TopBar from "./components/TopBar";
 import AvisoDeVencimento from "./components/AvisoDeVencimento";
 import { HeaderActionsProvider } from "./contexts/HeaderActionsContext";
@@ -143,10 +144,6 @@ function Inicio() {
 // permite trocar a senha), e sem isto a pessoa veria o menu do sistema atrás do
 // formulário — parecendo que já entrou antes de definir a senha.
 const ROTAS_DE_AUTH = ['/login', '/redefinir-senha'];
-
-// Documentos para imprimir (a proposta do cliente, 16/10/2026): a aba mostra só
-// o documento, sem o menu e o topo do app, que sairiam no PDF.
-const ROTA_DE_IMPRESSAO = /^\/produtos\/precificacao\/[^/]+\/proposta\/imprimir\/?$/;
 
 // Marca gravada no convite (Edge Function `criar-usuario`) e apagada quando a
 // pessoa salva a senha. Enquanto estiver lá, a conta não abre nenhuma tela do
