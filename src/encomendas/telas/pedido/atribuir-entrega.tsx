@@ -118,7 +118,13 @@ function Formulario({ pedido: p, aoFechar }: { pedido: Pedido; aoFechar(): void 
             {cadastro.isError && <p className="text-[13px] text-destructive">Não foi possível carregar os entregadores.</p>}
             {cadastro.data && entregadores.length === 0 && (
               // padrão-dos-textos: manter (nome de tela)
-              <p className="text-[13px] text-muted-foreground">Nenhum entregador cadastrado. Cadastre em Configurações › Acessos da equipe.</p>
+              <p className="text-[13px] text-muted-foreground">
+                Nenhum entregador cadastrado. Cadastre em{' '}
+                <a href="https://menu.festasalva.com.br/adm/configuracoes/acessos" target="_blank" rel="noopener noreferrer" className={LINK}>
+                  Configurações › Acessos da equipe
+                </a>
+                .
+              </p>
             )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">

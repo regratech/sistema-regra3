@@ -467,6 +467,12 @@ describe('Pedido: o detalhe', () => {
     montar(ana.id);
     expect(await screen.findByText('Não foi possível carregar o pedido.')).toBeInTheDocument();
     expect(screen.queryByText('Pedido não encontrado.')).toBeNull();
+    cleanup();
+
+    // 403/404 (não é desta loja): o mesmo texto de pedido que não existe
+    servidor.falhas.set('pedidos.obter', { status: 403, mensagem: 'Sem permissão.' });
+    montar(ana.id);
+    expect(await screen.findByText('Pedido não encontrado.')).toBeInTheDocument();
   });
 
   it('a recusa de regra do servidor ao gravar mostra o texto dele; falha de rede ou do servidor mostra o texto de sempre', async () => {
@@ -581,18 +587,26 @@ describe('Pedido: cancelar e reabrir', () => {
 
 // ================= adm/abrir-comprovante.test.tsx e o "Ver comprovante" do detalhe =================
 
+/** A aba que o clique abre na hora: o comprovante entra nela depois (`location.href`). */
+const abaFalsa = () => ({ opener: {}, close: vi.fn(), location: { href: '' } }) as unknown as Window & { close: ReturnType<typeof vi.fn>; location: { href: string } };
+
 describe('Pedido: o comprovante', () => {
-  it('"Ver comprovante" busca o arquivo com o token da sessão e abre o blob numa nova aba', async () => {
+  it('"Ver comprovante" abre a aba na hora, busca o arquivo com o token da sessão e leva o blob para ela', async () => {
     const ana = criar('Ana');
-    const aberta = { opener: {} } as unknown as Window;
-    const abrir_ = vi.spyOn(window, 'open').mockReturnValue(aberta);
+    const aba = abaFalsa();
+    const abrir_ = vi.spyOn(window, 'open').mockReturnValue(aba);
     URL.createObjectURL = vi.fn(() => 'blob:teste');
     URL.revokeObjectURL = vi.fn();
     await abrir(ana);
     clicar(botao('Ver comprovante'));
-    await waitFor(() => expect(abrir_).toHaveBeenCalledWith('blob:teste', '_blank'));
+    // ainda dentro do clique, antes de qualquer resposta: a aba já está aberta e o arquivo ainda não foi buscado
+    expect(abrir_).toHaveBeenCalledWith('', '_blank');
+    expect(fetchFalso.mock.calls.some(([u]) => String(u).includes('/api/midia/comprovante/'))).toBe(false);
+    expect(aba.location.href).toBe('');
+    await waitFor(() => expect(aba.location.href).toBe('blob:teste'));
     expect(URL.createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
-    expect(aberta.opener).toBeNull();
+    expect(aba.opener).toBeNull();
+    expect(aba.close).not.toHaveBeenCalled();
     const [url, init] = fetchFalso.mock.calls.find(([u]) => String(u).includes('/api/midia/comprovante/'))!;
     expect(String(url)).toMatch(/\/api\/midia\/comprovante\/p-1$/);
     expect((init!.headers as Record<string, string>).Authorization).toBe('Bearer token-da-sessao');
@@ -602,60 +616,63 @@ describe('Pedido: o comprovante', () => {
 
   it('a resposta que veio de um redirecionamento (endereço assinado do armazenamento) abre do mesmo jeito', async () => {
     servidor.arquivo = { tipo: 'application/pdf', status: 200, redirecionado: true, mensagem: '' };
-    const aberta = { opener: {} } as unknown as Window;
-    const abrir_ = vi.spyOn(window, 'open').mockReturnValue(aberta);
+    const aba = abaFalsa();
+    vi.spyOn(window, 'open').mockReturnValue(aba);
     URL.createObjectURL = vi.fn(() => 'blob:assinado');
     URL.revokeObjectURL = vi.fn();
     await abrirComprovante('p-1');
-    expect(abrir_).toHaveBeenCalledWith('blob:assinado', '_blank');
+    expect(aba.location.href).toBe('blob:assinado');
     // o `fetch` segue o redirecionamento sozinho: nada de `redirect: 'manual'`
     const init = fetchFalso.mock.calls[0][1]!;
     expect(init.redirect).toBeUndefined();
     expect(estado.toastErro).not.toHaveBeenCalled();
   });
 
-  it('comprovante de tipo estranho (uma página, por exemplo) não abre e avisa', async () => {
+  it('comprovante de tipo estranho (uma página, por exemplo) não abre: a aba fecha e avisa', async () => {
     servidor.arquivo = { tipo: 'text/html', status: 200, redirecionado: false, mensagem: '' };
-    const abrir_ = vi.spyOn(window, 'open').mockReturnValue(null);
+    const aba = abaFalsa();
+    vi.spyOn(window, 'open').mockReturnValue(aba);
     URL.createObjectURL = vi.fn(() => 'blob:teste');
     await abrirComprovante('p-1');
-    expect(abrir_).not.toHaveBeenCalled();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
+    expect(aba.location.href).toBe('');
+    expect(aba.close).toHaveBeenCalled();
     expect(estado.toastErro).toHaveBeenCalledWith('Arquivo de comprovante inválido.');
   });
 
-  it('janela bloqueada mostra o aviso de pop-ups', async () => {
+  it('janela bloqueada mostra o aviso de pop-ups e nem busca o arquivo', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
     URL.createObjectURL = vi.fn(() => 'blob:teste');
-    URL.revokeObjectURL = vi.fn();
     await abrirComprovante('p-1');
     expect(estado.toastErro).toHaveBeenCalledWith('Permita pop-ups para ver o comprovante.');
+    expect(fetchFalso).not.toHaveBeenCalled();
   });
 
-  it('a recusa do servidor mostra o texto dele; sem sessão, o texto da sessão; falha de rede ou do servidor, o de sempre', async () => {
-    const abrir_ = vi.spyOn(window, 'open').mockReturnValue(null);
+  it('a recusa do servidor mostra o texto dele; sem sessão, o texto da sessão; falha de rede ou do servidor, o de sempre; em toda falha a aba fecha', async () => {
+    const aba = abaFalsa();
+    vi.spyOn(window, 'open').mockReturnValue(aba);
+    const falhou = async (texto: string, fechadas: number) => {
+      await abrirComprovante('p-1');
+      expect(estado.toastErro).toHaveBeenLastCalledWith(texto);
+      expect(aba.close).toHaveBeenCalledTimes(fechadas);
+      expect(aba.location.href).toBe('');
+    };
     servidor.arquivo = { tipo: 'image/png', status: 403, redirecionado: false, mensagem: 'Sem permissão para ver este comprovante.' };
-    await abrirComprovante('p-1');
-    expect(estado.toastErro).toHaveBeenLastCalledWith('Sem permissão para ver este comprovante.');
+    await falhou('Sem permissão para ver este comprovante.', 1);
 
     servidor.arquivo = { tipo: 'image/png', status: 500, redirecionado: false, mensagem: 'Erro interno do servidor.' };
-    await abrirComprovante('p-1');
-    expect(estado.toastErro).toHaveBeenLastCalledWith('Não foi possível abrir o comprovante.');
+    await falhou('Não foi possível abrir o comprovante.', 2);
 
     servidor.arquivo = { tipo: 'image/png', status: 401, redirecionado: false, mensagem: 'Não autorizado.' };
-    await abrirComprovante('p-1');
-    expect(estado.toastErro).toHaveBeenLastCalledWith(SESSAO_TERMINOU);
+    await falhou(SESSAO_TERMINOU, 3);
 
     fetchFalso.mockRejectedValueOnce(new TypeError('Failed to fetch'));
-    await abrirComprovante('p-1');
-    expect(estado.toastErro).toHaveBeenLastCalledWith('Não foi possível abrir o comprovante.');
+    await falhou('Não foi possível abrir o comprovante.', 4);
 
     estado.token = null;
     fetchFalso.mockClear();
-    await abrirComprovante('p-1');
-    expect(estado.toastErro).toHaveBeenLastCalledWith(SESSAO_TERMINOU);
+    await falhou(SESSAO_TERMINOU, 5);
     expect(fetchFalso).not.toHaveBeenCalled();
-    expect(abrir_).not.toHaveBeenCalled();
   });
 });
 
@@ -854,7 +871,11 @@ describe('Pedido: quem leva a entrega', () => {
     clicar(botao('Atribuir entrega'));
     const dialogo = await screen.findByRole('dialog', { name: 'Quem leva a entrega?' });
     escolher('Modalidade', 'Entregador particular', dialogo);
-    expect(await within(dialogo).findByText('Nenhum entregador cadastrado. Cadastre em Configurações › Acessos da equipe.')).toBeInTheDocument();
+    expect(await within(dialogo).findByText(/Nenhum entregador cadastrado. Cadastre em/)).toBeInTheDocument();
+    const acessos = within(dialogo).getByRole('link', { name: 'Configurações › Acessos da equipe' });
+    expect(acessos).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/configuracoes/acessos');
+    expect(acessos).toHaveAttribute('target', '_blank');
+    expect(acessos).toHaveAttribute('rel', 'noopener noreferrer');
     expect(await within(dialogo).findByRole('link', { name: 'Entregas › Veículos' })).toHaveAttribute('href', '/encomendas/entregas?veiculos=1');
   });
 

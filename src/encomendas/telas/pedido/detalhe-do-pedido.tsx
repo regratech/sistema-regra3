@@ -3,6 +3,7 @@ import { Ban, Bike, Car, Loader2, Printer, RotateCcw, Trash2 } from 'lucide-reac
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { ErroDasEncomendas } from '@/encomendas/dados/api';
 import { abrirComprovante } from '@/encomendas/dados/comprovante';
 import { chamarRepositorio, chavesDasEncomendas, usePapelNasEncomendas } from '@/encomendas/dados/repositorio';
 import { rotuloDaEntrega } from '@/encomendas/dominio/agenda';
@@ -113,7 +114,8 @@ export function DetalheDoPedido() {
   }
 
   if (pedido.isLoading) return <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />;
-  if (pedido.isError) return <Alerta>{NAO_CARREGOU}</Alerta>;
+  // 403/404: o pedido não é desta loja ou não existe
+  if (pedido.isError) return <Alerta>{pedido.error instanceof ErroDasEncomendas && [403, 404].includes(pedido.error.status) ? 'Pedido não encontrado.' : NAO_CARREGOU}</Alerta>;
   const p = pedido.data;
   if (!p) return <Alerta>Pedido não encontrado.</Alerta>;
 

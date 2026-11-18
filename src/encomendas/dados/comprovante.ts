@@ -18,31 +18,37 @@ async function textoDaFalha(resposta: Response): Promise<string> {
 }
 
 /**
- * Abre o comprovante do pedido numa nova aba: busca `GET /api/midia/comprovante/:pedidoId` com o token da sessão (o
- * `fetch` segue o redirecionamento para o endereço assinado do armazenamento), vira um blob e abre pelo
- * `URL.createObjectURL`. Só abre os tipos de arquivo de comprovante (imagem ou PDF): qualquer outro é recusado, porque
- * um blob de página abriria dentro do endereço do Regra+. Qualquer falha vira um aviso (toast) e nada abre.
+ * Abre o comprovante do pedido numa nova aba. A aba é aberta na hora, ainda dentro do clique (Safari, iPhone e conexões
+ * lentas bloqueiam uma aba aberta depois da espera); sem ela, avisa do pop-up. Depois busca
+ * `GET /api/midia/comprovante/:pedidoId` com o token da sessão (o `fetch` segue o redirecionamento para o endereço
+ * assinado), vira blob e a aba vai para o `URL.createObjectURL`. Só abre os tipos de comprovante (imagem ou PDF): um
+ * blob de página abriria dentro do endereço do Regra+. Qualquer falha fecha a aba e vira um aviso (toast).
  */
 export async function abrirComprovante(pedidoId: string): Promise<void> {
+  // sem 'noopener' na chamada: com ele o navegador devolve sempre null e não dá para saber se a aba abriu
+  const janela = window.open('', '_blank');
+  if (!janela) return void toast.error(SEM_POPUP);
+  janela.opener = null;
+  const falhar = (texto: string) => {
+    janela.close();
+    toast.error(texto);
+  };
   try {
     const { data } = await supabase.auth.getSession();
     const token = data?.session?.access_token;
-    if (!token) return void toast.error(MENSAGEM_SESSAO_TERMINOU);
+    if (!token) return falhar(MENSAGEM_SESSAO_TERMINOU);
     const resposta = await fetch(`${ENDERECO_DAS_ENCOMENDAS}/api/midia/comprovante/${encodeURIComponent(pedidoId)}`, {
       credentials: 'omit',
       headers: { Authorization: `Bearer ${token}` },
     });
-    if (!resposta.ok) return void toast.error(await textoDaFalha(resposta));
+    if (!resposta.ok) return falhar(await textoDaFalha(resposta));
     const arquivo = await resposta.blob();
     const tipo = arquivo.type.split(';')[0].trim().toLowerCase();
-    if (!TIPOS_DO_COMPROVANTE.includes(tipo)) return void toast.error(ARQUIVO_INVALIDO);
+    if (!TIPOS_DO_COMPROVANTE.includes(tipo)) return falhar(ARQUIVO_INVALIDO);
     const url = URL.createObjectURL(new Blob([arquivo], { type: tipo }));
-    // sem 'noopener' na chamada: com ele o navegador devolve sempre null e não dá para saber se a janela abriu
-    const janela = window.open(url, '_blank');
-    if (janela) janela.opener = null;
+    janela.location.href = url;
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    if (!janela) toast.error(SEM_POPUP);
   } catch {
-    toast.error(NAO_ABRIU);
+    falhar(NAO_ABRIU);
   }
 }
