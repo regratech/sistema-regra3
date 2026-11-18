@@ -53,9 +53,9 @@ export function LinhaDoPedido({ pedido: p, marcado, aoMarcar }: { pedido: Pedido
           {dataCurta(p.criadoEm)}
           {` · ${emFrase(p.entrega ? rotuloDaEntrega(p.entrega) : NOME_DO_TIPO[modalidadeDoPedido(p)])}`}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 lg:col-start-6 lg:row-start-1">
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 lg:col-start-6 lg:row-start-1">
           <SeloDeSituacao situacao={p.situacaoDoPagamento} tipo="pagamento" compacto />
-          <span className="hidden truncate text-[11px] text-muted-foreground xl:inline">{emFrase(nomeDaForma(p.formaDePagamento))}</span>
+          <span className="hidden text-[11px] text-muted-foreground xl:inline">{emFrase(nomeDaForma(p.formaDePagamento))}</span>
         </span>
         <span className="lg:col-start-7 lg:row-start-1">
           <SeloDeSituacao situacao={p.situacaoDaEntrega} tipo="entrega" retirada={ehRetirada(p)} compacto />

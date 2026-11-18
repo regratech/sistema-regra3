@@ -17,7 +17,7 @@ import { emFrase } from '@/encomendas/dominio/titulo';
 export const modalidadeDoPedido = (p: Pedido): TipoDeEntrega => p.entrega?.tipo ?? 'entrega';
 
 /** As colunas da lista no computador (a mesma grade no cabeçalho e em cada linha). */
-export const COLUNAS = 'lg:grid-cols-[auto_4.5rem_minmax(0,1.5fr)_minmax(0,1.1fr)_6.5rem_minmax(0,11.5rem)_minmax(0,8.5rem)_auto]';
+export const COLUNAS = 'lg:grid-cols-[auto_4.5rem_minmax(0,1.5fr)_minmax(0,1.1fr)_6.5rem_minmax(0,13.5rem)_minmax(0,8.5rem)_auto]';
 
 /** O endereço do pedido na aba Encomendas do Regra+. */
 export const enderecoDoPedido = (id: string) => `/encomendas/pedidos/${id}`;

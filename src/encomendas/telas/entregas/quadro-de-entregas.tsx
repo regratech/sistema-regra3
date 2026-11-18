@@ -3,6 +3,7 @@ import { Car, ChevronLeft, ChevronRight, Loader2, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { useSetTelaLarga } from '@/contexts/HeaderActionsContext';
 import { chamarRepositorio, chavesDasEncomendas, usePapelNasEncomendas } from '@/encomendas/dados/repositorio';
 import { perguntaVeiculo } from '@/encomendas/dominio/atribuicao';
 import { ehRetirada, MENSAGEM_AGUARDANDO_CONFIRMACAO, podeMudarEntrega, SITUACOES_DA_ENTREGA, type Pedido, type SituacaoDaEntrega } from '@/encomendas/dominio/pedidos';
@@ -53,6 +54,8 @@ const SETA_DA_COLUNA =
  * ficam em Configurações). O papel de leitura vê o quadro, sem arrastar, sem setas e sem trocar quem leva nem o veículo.
  */
 export function QuadroDeEntregas() {
+  // o quadro de cinco colunas pede a largura toda, como o do funil
+  useSetTelaLarga(true);
   const papel = usePapelNasEncomendas();
   // sem o papel (ainda chegando) ou de leitura: nada que grava
   const podeMexer = papel === 'adm';

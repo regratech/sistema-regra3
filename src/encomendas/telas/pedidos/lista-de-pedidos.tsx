@@ -208,7 +208,7 @@ export function ListaDePedidos() {
                     />
                     <span aria-hidden>Selecionar todos os visíveis</span>
                   </label>
-                  <p role="status" className={cn('text-[13px] tabular-nums', selecionados.length > 0 ? 'font-semibold text-primary' : 'text-muted-foreground')}>
+                  <p role="status" className={cn('text-[13px] tabular-nums', selecionados.length > 0 ? 'font-semibold text-foreground' : 'text-muted-foreground')}>
                     {selecionados.length === 0 ? 'Nenhum selecionado' : selecionados.length === 1 ? '1 selecionado' : `${selecionados.length} selecionados`}
                   </p>
                   {selecionados.length > 0 && (
@@ -236,8 +236,8 @@ export function ListaDePedidos() {
                           {rotulo}
                         </Button>
                       ))}
-                      <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-primary/20 sm:block" />
-                      <Button variant="ghost" size="sm" className="flex-1 text-primary sm:flex-none" onClick={limparSelecao}>
+                      <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-foreground/20 sm:block" />
+                      <Button variant="ghost" size="sm" className="flex-1 text-foreground sm:flex-none" onClick={limparSelecao}>
                         <X aria-hidden />
                         Limpar seleção
                       </Button>
