@@ -47,6 +47,8 @@ export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {
   }
   if (resposta.status === 204) return undefined as T;
   const corpo = await resposta.json().catch(() => null);
+  // Sessão do Regra+ recusada pelo servidor: a mesma mensagem de quando nem há token.
+  if (resposta.status === 401) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
   if (!resposta.ok) {
     throw new ErroDasEncomendas(corpo?.erro ?? MENSAGEM_PADRAO, resposta.status, corpo?.motivo);
   }
