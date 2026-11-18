@@ -185,7 +185,7 @@ export function QuadroDeEntregas() {
               onScroll={medir}
               className="overflow-x-auto pb-3 [scrollbar-width:thin] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar]:h-1.5"
             >
-              <div className="grid gap-3 md:grid-cols-[repeat(5,minmax(220px,1fr))]">
+              <div className="grid gap-3 md:grid-cols-[repeat(5,minmax(200px,1fr))]">
                 {colunas.map(({ situacao, pedidos: daColuna }, indice) => (
                   <section
                     key={situacao}
