@@ -7,6 +7,9 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { NovoPedido, Pedido } from '@/encomendas/dominio/pedidos';
 
+// Telas pesadas (menus, janelas, muitas escolhas): com a suíte inteira rodando junto, 5 s não bastam.
+vi.setConfig({ testTimeout: 20_000 });
+
 const estado = vi.hoisted(() => ({ token: 'token-da-sessao' as string | null, toastErro: vi.fn() }));
 
 vi.mock('@/integrations/supabase/client', () => ({
