@@ -116,7 +116,27 @@ describe('useVigiaDasEncomendas', () => {
     versao = 2;
     await avancar(INTERVALO_VISIVEL);
     expect(invalidar).toHaveBeenCalledTimes(1);
-    expect(invalidar).toHaveBeenCalledWith({ queryKey: ['encomendas'] });
+    expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ['encomendas'] }));
+  });
+
+  it('a invalidação do vigia não relê a entrada, só as outras consultas', async () => {
+    const entrada = vi.fn(async () => ({ loja: 'x' }));
+    const pedidos = vi.fn(async () => []);
+    qc.setQueryDefaults(['encomendas'], { staleTime: 0 });
+    const oE = qc.getQueryCache().build(qc, { queryKey: ['encomendas', 'entrada', 'u1'], queryFn: entrada });
+    const oP = qc.getQueryCache().build(qc, { queryKey: ['encomendas', 'pedidos'], queryFn: pedidos });
+    await oE.fetch();
+    await oP.fetch();
+    entrada.mockClear(); pedidos.mockClear();
+    const invalidar = vi.spyOn(qc, 'invalidateQueries');
+    montar();
+    await avancar(0);
+    versao = 2;
+    await avancar(INTERVALO_VISIVEL);
+    expect(invalidar).toHaveBeenCalledTimes(1);
+    const filtro = invalidar.mock.calls[0][0] as { predicate: (q: unknown) => boolean };
+    expect(filtro.predicate(oE)).toBe(false);
+    expect(filtro.predicate(oP)).toBe(true);
   });
 
   it('não invalida quando a versão é a mesma', async () => {

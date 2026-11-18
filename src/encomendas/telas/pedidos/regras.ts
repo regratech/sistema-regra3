@@ -116,8 +116,8 @@ export const ACOES_EM_LOTE: Record<AcaoEmLote, DadosDaAcao> = {
 
 /**
  * O que a tela mostra quando um pedido do lote não pôde ser gravado. Como na origem, a recusa de regra traz o texto do
- * servidor: 400 (regra de negócio), 403 (sem permissão), 409 (outra pessoa mudou antes) e 401 (a sessão terminou; o texto
+ * servidor: 400 (regra de negócio), 403 (sem permissão), 409 (outra pessoa mudou antes), 404 (o pedido não existe mais) e 401 (a sessão terminou; o texto
  * já é o do Regra+). Falha de rede (0), 5xx e o resto viram "Não foi possível salvar.".
  */
 export const motivoDaFalha = (erro: unknown, padrao = 'Não foi possível salvar.'): string =>
-  erro instanceof ErroDasEncomendas && [400, 401, 403, 409].includes(erro.status) ? erro.message : padrao;
+  erro instanceof ErroDasEncomendas && [400, 401, 403, 404, 409].includes(erro.status) ? erro.message : padrao;

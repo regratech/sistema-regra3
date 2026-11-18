@@ -10,6 +10,6 @@ export default function LayoutDasEncomendas() {
   const { data, error, isLoading, refetch } = useEntradaNasEncomendas();
 
   if (isLoading) return <CarregandoAEntrada />;
-  if (error || !data) return <ErroDaEntrada erro={error} aoTentarDeNovo={() => refetch()} />;
+  if (!data) return <ErroDaEntrada erro={error} aoTentarDeNovo={() => refetch()} />;
   return <Outlet />;
 }

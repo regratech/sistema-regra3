@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ErroDasEncomendas } from '@/encomendas/dados/api';
 import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import type { Pedido, SituacaoDaEntrega } from '@/encomendas/dominio/pedidos';
 import { comVeiculo } from '@/encomendas/dominio/veiculos';
@@ -13,14 +14,14 @@ export function useMudarEntrega() {
   return useMutation({
     mutationFn: async ({ id, situacao, veiculoId }: { id: string; situacao?: SituacaoDaEntrega; veiculoId?: string | null }) => {
       const atual = await chamarRepositorio<Pedido | undefined>('pedidos', 'obter', id);
-      if (!atual) throw new Error('Pedido não encontrado.');
+      if (!atual) throw new ErroDasEncomendas('Pedido não encontrado.', 404);
       const novo = comVeiculo(situacao ? { ...atual, situacaoDaEntrega: situacao } : atual, veiculoId);
       await chamarRepositorio<void>('pedidos', 'salvar', novo);
       return novo;
     },
     onSuccess: (novo) => {
       consultas.setQueryData(chavesDasEncomendas.pedido(novo.id), novo);
-      void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+      void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
     },
   });
 }

@@ -19,7 +19,7 @@ import { emFrase } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
 import { Alerta } from './alerta';
 import { CampoDeFiltro } from './campo-de-filtro';
-import { etapaParaVarios } from './regras';
+import { etapaParaVarios, motivoDaFalha } from './regras';
 import { textoDaSituacaoDaEntrega } from './selos-texto';
 
 const NOME_DO_CAMPO: Record<CampoDeSituacao, string> = { situacaoDoPagamento: 'Situação do pagamento', situacaoDaEntrega: 'Situação da entrega' };
@@ -41,7 +41,7 @@ export function JanelaDoLote({ campo, pedidos: selecionados, aoFechar, aoAplicar
     mutationFn: () =>
       chamarRepositorio<ResultadoDaMudanca[]>('pedidos', 'mudarEmLote', { ids: doLote.map((p) => p.id), campo, valor: valor as SituacaoDoPagamento | SituacaoDaEntrega }),
     onSuccess: () => {
-      void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+      void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
       aoAplicar();
     },
   });
@@ -109,7 +109,7 @@ export function JanelaDoLote({ campo, pedidos: selecionados, aoFechar, aoAplicar
           ))}
         </ul>
 
-        {aplicar.isError && <Alerta className="mb-0">Não foi possível salvar. Nenhum pedido foi alterado.</Alerta>}
+        {aplicar.isError && <Alerta className="mb-0">{textoDaFalha(aplicar.error)}</Alerta>}
         <DialogFooter>
           {resultados ? (
             <Button onClick={aoFechar}>Concluir</Button>
@@ -128,3 +128,10 @@ export function JanelaDoLote({ campo, pedidos: selecionados, aoFechar, aoAplicar
     </Dialog>
   );
 }
+
+/** A recusa do servidor traz o texto dela; o resto mantém a frase de sempre (e diz que nada mudou). */
+const FALHA_PADRAO = 'Não foi possível salvar.';
+const textoDaFalha = (erro: unknown): string => {
+  const motivo = motivoDaFalha(erro, FALHA_PADRAO);
+  return motivo === FALHA_PADRAO ? `${FALHA_PADRAO} Nenhum pedido foi alterado.` : motivo;
+};

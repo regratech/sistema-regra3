@@ -639,6 +639,21 @@ describe('Todos os pedidos, mudança em lote', () => {
     expect(await within(janela).findByText('Não foi possível salvar. Nenhum pedido foi alterado.')).toBeInTheDocument();
     expect(guardado(caio)?.situacaoDaEntrega).toBe('Em preparação');
   });
+
+  it('se o servidor recusar (401), a janela mostra o texto dele, sem a frase de "nenhum alterado" do erro genérico', async () => {
+    const { caio } = preparar();
+    servidor.falhas.add('mudarEmLote');
+    servidor.statusDaFalha = 401;
+    const u = await abrir();
+    await selecionar(u, '#5402');
+    await u.click(screen.getByRole('button', { name: 'Mudar entrega' }));
+    const janela = await screen.findByRole('dialog', { name: 'Mudar situação da entrega' });
+    escolher('Nova situação da entrega', 'Pronto', janela);
+    await u.click(within(janela).getByRole('button', { name: 'Confirmar mudança' }));
+    expect(await within(janela).findByText('Sua sessão do Regra+ terminou. Entre de novo.')).toBeInTheDocument();
+    expect(within(janela).queryByText(/Nenhum pedido foi alterado/)).toBeNull();
+    expect(guardado(caio)?.situacaoDaEntrega).toBe('Em preparação');
+  });
 });
 
 describe('Todos os pedidos, ações em lote em todo Mostrar', () => {
@@ -732,6 +747,7 @@ describe('Todos os pedidos, ações em lote em todo Mostrar', () => {
   it.each([
     [409, 'Outra pessoa mudou isso agora. Tente novamente.', 'Não alterado: Outra pessoa mudou isso agora. Tente novamente.'],
     [403, 'Sem permissão para isso.', 'Não alterado: Sem permissão para isso.'],
+    [404, 'Pedido não encontrado.', 'Não alterado: Pedido não encontrado.'],
     [500, 'Erro interno.', 'Não alterado: Não foi possível salvar.'],
   ])('falha %i do servidor no lote: o resultado mostra o texto certo', async (status, mensagem, esperado) => {
     preparar();

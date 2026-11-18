@@ -91,7 +91,7 @@ export function DetalheDoPedido() {
     mutationFn: async ({ campo, valor, veiculoId }: { campo?: Campo; valor?: string; veiculoId?: string | null }) => {
       // o pedido da lista ou da tela pode estar velho: a base da gravação é o que o servidor tem agora
       const atual = await chamarRepositorio<Pedido | undefined>('pedidos', 'obter', id);
-      if (!atual) throw new Error('Pedido não encontrado.');
+      if (!atual) throw new ErroDasEncomendas('Pedido não encontrado.', 404);
       // Confirmar o pagamento de um pedido ainda "A preparar" já o leva para "Em preparação" (na mesma gravação).
       const comCampo =
         campo === 'situacaoDoPagamento' ? comPagamento(atual, valor as SituacaoDoPagamento) : campo ? ({ ...atual, [campo]: valor } as Pedido) : atual;
@@ -101,7 +101,7 @@ export function DetalheDoPedido() {
     },
     onSuccess: ({ novo, campo }) => {
       consultas.setQueryData(chavesDasEncomendas.pedido(id), novo);
-      void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+      void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
       // a troca só do veículo também mostra o "Salvo" da entrega
       setSalvo(campo ?? 'situacaoDaEntrega');
     },

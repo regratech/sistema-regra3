@@ -31,7 +31,7 @@ export function useAtribuirEntrega() {
   const consultas = useQueryClient();
   return useMutation({
     mutationFn: ({ id, atribuicao }: { id: string; atribuicao: NovaAtribuicao }) => chamarRepositorio<void>('pedidos', 'atribuirEntrega', id, atribuicao),
-    onSuccess: () => consultas.invalidateQueries({ queryKey: ['encomendas'] }),
+    onSuccess: () => consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' }),
   });
 }
 
@@ -40,7 +40,7 @@ export function useAtualizarTudo(id: string) {
   const consultas = useQueryClient();
   return (novo?: Pedido) => {
     if (novo) consultas.setQueryData(chavesDasEncomendas.pedido(id), novo);
-    void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+    void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
   };
 }
 

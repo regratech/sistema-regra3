@@ -111,6 +111,22 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(screen.queryByTitle('Encomendas')).not.toBeInTheDocument();
   });
 
+  it('com a entrada já lida, uma releitura que falha não troca a tela pela mensagem de erro', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={['/encomendas/entregas']}><AppRoutes /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('tela Entregas', {}, { timeout: 8000 });
+    fetchFalso.mockImplementation(async (url: string) =>
+      String(url).includes('/api/versao') ? resposta({ versao: 1 }) : resposta({ erro: 'Servidor fora do ar' }, 503));
+    await qc.refetchQueries({ queryKey: ['encomendas', 'entrada'] });
+    await waitFor(() => expect(qc.getQueryState(['encomendas', 'entrada', 'u1'])?.status).toBe('error'));
+    expect(screen.getByText('tela Entregas')).toBeInTheDocument();
+    expect(screen.queryByText('Servidor fora do ar')).toBeNull();
+  });
+
   it('o vigia da versão é montado uma vez para a aba inteira', async () => {
     abrirApp('/encomendas/entregas');
     await screen.findByText('tela Entregas', {}, { timeout: 8000 });

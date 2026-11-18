@@ -10,7 +10,7 @@ import { numeroDoPedido, type Pedido } from '@/encomendas/dominio/pedidos';
 import { cn } from '@/lib/utils';
 import { Alerta } from './alerta';
 import { dataCurta } from './formato';
-import { enderecoDoPedido } from './regras';
+import { enderecoDoPedido, motivoDaFalha } from './regras';
 import { useLixeira } from './usar-lixeira';
 
 /**
@@ -25,7 +25,7 @@ export function Lixeira({ pedidos, marcados, aoMarcar }: { pedidos: Pedido[]; ma
 
   return (
     <>
-      {apagar.isError && <Alerta>Não foi possível salvar.</Alerta>}
+      {apagar.isError && <Alerta>{motivoDaFalha(apagar.error)}</Alerta>}
       <ul aria-label="Pedidos na lixeira" className="glass-strong divide-y divide-border/70 overflow-hidden rounded-2xl text-sm shadow-sm">
         {pedidos.map((p) => (
           <li key={p.id} className={cn('flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2.5', marcados.has(p.id) && 'bg-accent/40')}>
@@ -47,7 +47,7 @@ export function Lixeira({ pedidos, marcados, aoMarcar }: { pedidos: Pedido[]; ma
                   variant="outline"
                   size="sm"
                   disabled={ocupado}
-                  onClick={() => restaurar.mutate(p, { onError: () => toast.error('Não foi possível salvar.') })}
+                  onClick={() => restaurar.mutate(p, { onError: (erro) => toast.error(motivoDaFalha(erro)) })}
                 >
                   <RotateCcw aria-hidden />
                   Restaurar
@@ -85,7 +85,7 @@ export function Lixeira({ pedidos, marcados, aoMarcar }: { pedidos: Pedido[]; ma
           apagar.mutate(aApagar, { onSuccess: () => setAApagar(null) });
         }}
       >
-        {apagar.isError && <Alerta className="mb-0">Não foi possível apagar. Tente novamente.</Alerta>}
+        {apagar.isError && <Alerta className="mb-0">{motivoDaFalha(apagar.error, 'Não foi possível apagar. Tente novamente.')}</Alerta>}
       </ConfirmDialog>
     </>
   );

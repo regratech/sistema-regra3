@@ -54,7 +54,7 @@ export function JanelaDaAcaoEmLote({ acao, pedidos: selecionados, aoFechar, aoAp
       return resultados;
     },
     onSuccess: () => {
-      void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+      void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
       aoAplicar();
     },
   });
@@ -106,7 +106,7 @@ export function JanelaDaAcaoEmLote({ acao, pedidos: selecionados, aoFechar, aoAp
           ))}
         </ul>
 
-        {aplicar.isError && <Alerta className="mb-0">Não foi possível salvar.</Alerta>}
+        {aplicar.isError && <Alerta className="mb-0">{motivoDaFalha(aplicar.error)}</Alerta>}
         <DialogFooter>
           {resultados ? (
             <Button onClick={aoFechar}>Concluir</Button>

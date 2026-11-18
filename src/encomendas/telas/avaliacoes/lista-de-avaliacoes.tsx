@@ -62,7 +62,7 @@ function CartaoNoAdm({ item }: { item: AvaliacaoNoAdm }) {
   const a = item.avaliacao;
   const [respondendo, setRespondendo] = useState(false);
   const [texto, setTexto] = useState(a.resposta?.texto ?? '');
-  const depois = () => void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+  const depois = () => void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
   const responder = useMutation({
     mutationFn: () => chamarRepositorio<void>('avaliacoes', 'responder', item.pedidoId, texto),
     onSuccess: () => {

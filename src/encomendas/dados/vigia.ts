@@ -34,7 +34,7 @@ export function useVigiaDasEncomendas(): void {
         .then((versao) => {
           if (parado) return;
           // a primeira leitura só guarda o número
-          if (ultima !== undefined && versao !== ultima) void consultas.invalidateQueries({ queryKey: ['encomendas'] });
+          if (ultima !== undefined && versao !== ultima) void consultas.invalidateQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'entrada' });
           ultima = versao;
         })
         .catch(() => undefined) // sem conexão agora: tenta de novo na próxima
