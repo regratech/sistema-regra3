@@ -176,7 +176,7 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
           </div>
           <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`}>
             {/* proposta 12: copiar outros produtos do Festa salva é em Nossos modelos */}
-            {aba === 'do-regra3' && <VerEmNossosModelos aba="produtos" />}
+            {podeGravar && aba === 'do-regra3' && <VerEmNossosModelos aba="produtos" />}
             <div className="mb-4">{campoDeBusca}</div>
             {pilulas}
             {podeGravar && lista.length > 0 && (
@@ -273,8 +273,8 @@ function ListaDaCategoria({
           const preco = precoDeVenda(p, embalagem);
           const aVenda = estaAVenda(p);
           const disponibilidade = disponibilidadeDe(p);
-          // sem preço de venda (Preço Calculado ainda sem fórmula), o produto só fica Fora Da Vitrine; a escolha de agora fica sempre à vista
-          const opcoes = DISPONIBILIDADES.filter((d) => d.id === 'oculto' || d.id === disponibilidade || temPrecoDeVenda(p)).map((d) => ({ value: d.id, label: d.nome }));
+          // sem preço de venda (Preço Calculado ainda sem fórmula), o produto só fica Fora Da Vitrine: as outras ficam apagadas
+          const opcoes = DISPONIBILIDADES.map((d) => ({ value: d.id, label: d.nome, disabled: d.id !== 'oculto' && !temPrecoDeVenda(p) }));
           return (
             <li
               key={p.id}
@@ -334,7 +334,7 @@ function ListaDaCategoria({
                       rotuloTodos={DISPONIBILIDADES.find((d) => d.id === disponibilidade)?.nome ?? disponibilidade}
                       semOpcaoTodos
                       manterEscolha
-                      title={`${p.nome}: disponibilidade`}
+                      ariaLabel={`${p.nome}: disponibilidade`}
                       className={cn('flex-1 font-semibold sm:w-[11.5rem] sm:flex-none', !aVenda && 'text-muted-foreground')}
                     />
                     {/* tirar da vitrine não apaga: o produto fica em "Meus produtos" (09/11/2026); sem preço de venda, o cliente não o vê

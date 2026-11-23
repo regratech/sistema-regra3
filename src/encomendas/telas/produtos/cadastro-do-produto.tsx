@@ -70,7 +70,7 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
 }
 
 /** A escolha única de uma lista (o `Seletor` da origem, no `FiltroDropdown` do Regra+): sempre há uma escolhida. */
-function Escolha({ id, valor, opcoes, aoMudar }: { id: string; valor: string; opcoes: { value: string; label: string }[]; aoMudar(valor: string): void }) {
+function Escolha({ id, valor, opcoes, aoMudar, erroId }: { id: string; valor: string; opcoes: { value: string; label: string }[]; aoMudar(valor: string): void; erroId?: string }) {
   return (
     <FiltroDropdown
       id={id}
@@ -78,6 +78,8 @@ function Escolha({ id, valor, opcoes, aoMudar }: { id: string; valor: string; op
       valores={[valor]}
       onChange={(v) => aoMudar(v[0] ?? valor)}
       rotuloTodos={opcoes.find((o) => o.value === valor)?.label ?? valor}
+      ariaInvalid={!!erroId}
+      ariaDescribedBy={erroId}
       semOpcaoTodos
       manterEscolha
       className="w-full"
@@ -225,8 +227,9 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
             valor={r.disponibilidade}
             opcoes={DISPONIBILIDADES.map((d) => ({ value: d.id, label: d.nome }))}
             aoMudar={(d) => aoMudar({ disponibilidade: d as Disponibilidade })}
+            erroId={erro('disponibilidade') ? `${id}-disponibilidade-erro` : undefined}
           />
-          {erro('disponibilidade') && <p className="text-[13px] text-destructive">{erro('disponibilidade')}</p>}
+          {erro('disponibilidade') && <p id={`${id}-disponibilidade-erro`} className="text-[13px] text-destructive">{erro('disponibilidade')}</p>}
         </div>
         {r.disponibilidade !== 'oculto' && <AvisoDoCusto valor={valorCalculado} temReceita={!!receita} daPlanilha={!criadoNoAdm} />}
         {embalagem && (
@@ -243,8 +246,9 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
               valor={r.receitaId}
               opcoes={[{ value: '', label: 'Sem receita' }, ...(cadastro?.receitas ?? []).map((x) => ({ value: x.id, label: emFrase(x.titulo) }))]}
               aoMudar={(receitaId) => aoMudar({ receitaId })}
+              erroId={erro('receita') ? `${id}-receita-erro` : undefined}
             />
-            {erro('receita') && <p className="text-[13px] text-destructive">{erro('receita')}</p>}
+            {erro('receita') && <p id={`${id}-receita-erro`} className="text-[13px] text-destructive">{erro('receita')}</p>}
           </div>
         )}
       </Grupo>

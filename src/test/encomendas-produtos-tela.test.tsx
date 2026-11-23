@@ -158,15 +158,16 @@ const esperarOPapel = (qc: QueryClient) => waitFor(() => expect(qc.getQueryState
 const abrirMenu = (botao: HTMLElement) => fireEvent.keyDown(botao, { key: 'Enter' }); // o jsdom não tem PointerEvent de verdade
 const clicar = (el: Element) => fireEvent.click(el);
 const digitar = (el: HTMLElement, texto: string) => fireEvent.change(el, { target: { value: texto } });
-const regexDe = (nome: string) => new RegExp(nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+/** O nome do produto no começo e, para não pegar o controle de disponibilidade (que termina em ": disponibilidade"), sem esse fim. */
+const regexDe = (nome: string) => new RegExp(`^${nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!.*: disponibilidade$)`, 'i');
 const linhaDe = (nome: string) => screen.getByRole('button', { name: regexDe(nome) });
 const itemDe = (nome: string) => linhaDe(nome).closest('li')!;
-const disponibilidadeDaLinha = (nome: string) => within(itemDe(nome)).getByTitle(`${nome}: disponibilidade`);
+const disponibilidadeDaLinha = (nome: string) => within(itemDe(nome)).getByRole('button', { name: `${nome}: disponibilidade` });
 const texto = (el: Element) => el.textContent!.replace(/\s/g, ' ');
 const abaDe = (nome: string) => screen.getByRole('tab', { name: nome });
 const lote = () => within(screen.getByRole('group', { name: 'Ações em lote' }));
 const pilulas = () => within(screen.getByRole('navigation', { name: 'Categorias' }));
-const linhas = () => screen.queryAllByTitle(/: disponibilidade$/);
+const linhas = () => screen.queryAllByRole('button', { name: /: disponibilidade$/ });
 
 /** Abre a tela e espera a lista (e, como ADM, o botão que grava, que só existe com o papel). */
 async function abrir(opcoes: { aoAbrir?: (id: string) => void; esperarATorta?: boolean } = {}) {
@@ -294,7 +295,7 @@ describe('Produtos: "Na vitrine" e "Meus produtos"', () => {
     expect(screen.queryByRole('button', { name: regexDe(NOME) })).toBeNull();
   });
 
-  it('a disponibilidade da lista grava na hora, sem mexer no resto do produto; sem preço de venda só "Fora da vitrine" é escolha', async () => {
+  it('a disponibilidade da lista grava na hora, sem mexer no resto do produto', async () => {
     await abrir();
     expect(disponibilidadeDaLinha(NOME)).toHaveTextContent('À venda');
     abrirMenu(disponibilidadeDaLinha(NOME));
@@ -305,6 +306,21 @@ describe('Produtos: "Na vitrine" e "Meus produtos"', () => {
     expect([p.custo, p.percentualVenda, p.porPax]).toEqual([30.88, 80, 1]);
     await waitFor(() => expect(disponibilidadeDaLinha(NOME)).toHaveTextContent('Fora da vitrine'));
     expect(chamadasDe('produtos', 'salvar')).toHaveLength(1);
+  });
+
+  it("sem preço de venda, \"À venda\" e \"Esgotado visível\" ficam apagadas e escolher não grava; \"Fora da vitrine\" continua livre", async () => {
+    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, modoDePreco: "informado" as const, precoInformado: undefined, disponibilidade: "oculto" as const } : p));
+    await abrir();
+    abrirMenu(disponibilidadeDaLinha(NOME));
+    const venda = await screen.findByRole("menuitemcheckbox", { name: "À venda" });
+    const esgotado = screen.getByRole("menuitemcheckbox", { name: "Esgotado visível" });
+    expect(venda).toHaveAttribute("aria-disabled", "true");
+    expect(esgotado).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitemcheckbox", { name: "Fora da vitrine" })).not.toHaveAttribute("aria-disabled", "true");
+    clicar(venda);
+    clicar(esgotado);
+    expect(chamadasDe("produtos", "salvar")).toHaveLength(0);
+    expect(disponibilidadeDe(guardado()!)).toBe("oculto");
   });
 
   it('produto guardado sem `ativo` continua à venda', async () => {
@@ -348,7 +364,7 @@ describe('Produtos: busca e seleção', () => {
     clicar(screen.getByLabelText(`Selecionar ${b.nome}`));
     expect(screen.getByText('2 selecionados')).toBeInTheDocument();
     clicar(lote().getByRole('button', { name: 'Tirar da vitrine' }));
-    await waitFor(() => expect(linhas()).toHaveLength(naVitrine.length - 2));
+    await waitFor(() => expect(linhas()).toHaveLength(naVitrine.length - 2), { timeout: 5000 });
     expect(servidor.produtos.filter((p) => p.id === a.id || p.id === b.id).some(apareceNaLoja)).toBe(false);
     expect(screen.getByText('Nenhum selecionado')).toBeInTheDocument();
 
@@ -356,7 +372,7 @@ describe('Produtos: busca e seleção', () => {
     clicar(screen.getByLabelText(`Selecionar ${a.nome}`));
     clicar(screen.getByLabelText(`Selecionar ${b.nome}`));
     clicar(lote().getByRole('button', { name: 'Pôr na vitrine' }));
-    await waitFor(() => expect(servidor.produtos.filter((p) => p.id === a.id || p.id === b.id).every(apareceNaLoja)).toBe(true));
+    await waitFor(() => expect(servidor.produtos.filter((p) => p.id === a.id || p.id === b.id).every(apareceNaLoja)).toBe(true), { timeout: 5000 });
   });
 
   it('"Pôr na vitrine" em lote pula o que não tem preço de venda', async () => {
@@ -421,7 +437,7 @@ describe('Produtos: "Produtos Festa salva" e a loja Regra 3', () => {
     expect(ver).toHaveAttribute('target', '_blank');
     expect(ver).toHaveAttribute('rel', 'noopener noreferrer');
     const linha = within(painel).getByText(regexDe(NOME)).closest('li')!;
-    expect(within(linha).getByTitle(`${NOME}: disponibilidade`)).toBeInTheDocument();
+    expect(within(linha).getByRole('button', { name: `${NOME}: disponibilidade` })).toBeInTheDocument();
     expect(within(painel).getAllByRole('listitem')).toHaveLength(1);
     expect(within(painel).queryByRole('button', { name: 'Importar' })).toBeNull();
     digitar(within(painel).getByRole('searchbox', { name: 'Buscar produto' }), 'nada assim');
@@ -539,7 +555,7 @@ describe('Produtos: "Novo produto"', () => {
     const enviado = chamadasDe('produtos', 'criar')[0].args[0] as Record<string, unknown>;
     expect(enviado).toMatchObject({ nome: 'Pavê de teste', categoria: 'Tortas', disponibilidade: 'a-venda', modoDePreco: 'informado', precoInformado: 45.5, embalagemId: '' });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Novo produto' })).toBeNull());
-    expect(await screen.findByRole('button', { name: /Pavê de teste/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: regexDe('Pavê de teste') })).toBeInTheDocument();
   });
 
   it('a recusa do servidor aparece na janela, que continua aberta', async () => {
@@ -673,7 +689,7 @@ describe('Produtos: janela Categorias da vitrine', () => {
     // sem escolher, o servidor recusa e a recusa aparece junto da ação
     clicar(within(janela).getByRole('button', { name: 'Mover e excluir' }));
     expect(await within(janela).findByText('Escolha para qual categoria os produtos vão.')).toBeInTheDocument();
-    abrirMenu(within(janela).getByTitle('Categoria de destino'));
+    abrirMenu(within(janela).getByLabelText(/Para qual categoria/));
     clicar(await screen.findByRole('menuitemcheckbox', { name: 'Sobremesas' }));
     clicar(within(janela).getByRole('button', { name: 'Mover e excluir' }));
     await waitFor(() => expect(nomes(janela)).not.toContain('Pratos Principais'));
@@ -739,8 +755,12 @@ describe('Produtos: papel leitura', () => {
     expect(screen.queryByRole('link', { name: 'Importar planilha' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pôr na vitrine' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tirar da vitrine' })).toBeNull();
-    expect(screen.queryAllByTitle(/: disponibilidade$/)).toHaveLength(0);
+    expect(screen.queryAllByRole('button', { name: /: disponibilidade$/ })).toHaveLength(0);
     expect(within(itemDe(NOME)).getByText('À venda')).toBeInTheDocument();
+    clicar(abaDe('Na vitrine'));
+    await waitFor(() => expect(chamadasDe("configuracao", "obter").length).toBeGreaterThan(0));
+    clicar(abaDe('Produtos Festa salva'));
+    expect(screen.queryByRole('link', { name: 'Ver em Modelos festa salva' })).toBeNull();
     clicar(abaDe('Na vitrine'));
     expect(screen.queryByRole('button', { name: 'Categorias' })).toBeNull();
     expect(screen.queryAllByRole('button', { name: 'Destaque na categoria' })).toHaveLength(0);

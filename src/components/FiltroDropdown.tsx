@@ -6,7 +6,7 @@ import {
 import { cn } from '@/lib/utils';
 import { combina } from '@/lib/texto';
 
-export type OpcaoFiltro = { value: string; label: string; color?: string };
+export type OpcaoFiltro = { value: string; label: string; color?: string; disabled?: boolean };
 
 /**
  * Dropdown de filtro no visual do app — o <select> nativo abre a lista do
@@ -20,7 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
-  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false, semOpcaoTodos = false, id,
+  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false, semOpcaoTodos = false, id, ariaLabel, ariaInvalid, ariaDescribedBy,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -92,6 +92,11 @@ export default function FiltroDropdown({
   semOpcaoTodos?: boolean;
   /** O id do botão, para um `<label htmlFor>` de fora achar o controle. */
   id?: string;
+  /** O nome acessível do botão, quando o texto dele sozinho não diz do que se trata. */
+  ariaLabel?: string;
+  /** Marca o botão como inválido e o liga à mensagem de erro (os campos de formulário). */
+  ariaInvalid?: boolean;
+  ariaDescribedBy?: string;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -134,6 +139,9 @@ export default function FiltroDropdown({
       <DropdownMenuTrigger asChild>
         <button
           id={id}
+          aria-label={ariaLabel}
+          aria-invalid={ariaInvalid ? true : undefined}
+          aria-describedby={ariaDescribedBy}
           type="button"
           disabled={disabled}
           title={title ?? (selecionadas.length ? selecionadas.map((o) => o.label).join(', ') : rotuloTodos)}
@@ -230,6 +238,7 @@ export default function FiltroDropdown({
         {visiveis.map((o) => (
           <DropdownMenuCheckboxItem
             key={o.value}
+            disabled={o.disabled}
             // Tudo marcado é "todos": os itens apagam junto com o filtro, e o
             // próximo clique marca só aquele.
             checked={!todasMarcadas && valores.includes(o.value)}

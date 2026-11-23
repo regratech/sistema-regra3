@@ -239,22 +239,21 @@ function PerguntaDeExcluir({
   aoCancelar(): void;
   aoExcluir(): void;
 }) {
+  const id = useId();
   return (
     <div className="space-y-2 border-t border-border/60 px-4 py-3">
       <p className="font-medium">{`Excluir a categoria ${nome}?`}</p>
       {quantos > 0 && (
         <>
-          <p>{`${quantos} produtos estão nela. Para qual categoria eles vão?`}</p>
+          <label htmlFor={id} className="block">{`${quantos} produtos estão nela. Para qual categoria eles vão?`}</label>
           <FiltroDropdown
+            id={id}
             opcoes={outras.map((c) => ({ value: c, label: c }))}
             valores={destino ? [destino] : []}
             onChange={(v) => aoEscolher(v[0] ?? '')}
-            // TEXTO NOVO: na origem era um <select> com a primeira opção em branco; o FiltroDropdown precisa de um rótulo
-            rotuloTodos="Escolha a categoria"
+            rotuloTodos=""
             semOpcaoTodos
             manterEscolha
-            // TEXTO NOVO: o nome do controle para quem usa leitor de tela
-            title="Categoria de destino"
             className="w-full"
           />
         </>
