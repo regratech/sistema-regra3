@@ -1,0 +1,119 @@
+{
+  "fonte": "Meu Buffet",
+  "extraido_em": "2026-11-23",
+  "itens": [
+    {
+      "nome": "Rolo pano multiuso 600 unid.",
+      "subcategoria": "Higiene",
+      "unidade": "und",
+      "preco_embalagem": 79,
+      "quantidade_embalagem": 600,
+      "observacoes": null
+    },
+    {
+      "nome": "Rolo pano multiuso 60unid.",
+      "subcategoria": "Higiene",
+      "unidade": "und",
+      "preco_embalagem": 15.45,
+      "quantidade_embalagem": 60,
+      "observacoes": null
+    },
+    {
+      "nome": "Luva nitrílica preta com 100 unid.",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 21.99,
+      "quantidade_embalagem": 100,
+      "observacoes": null
+    },
+    {
+      "nome": "Luva nitrílica branca com 100 unid.",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 12.99,
+      "quantidade_embalagem": 100,
+      "observacoes": null
+    },
+    {
+      "nome": "Palito de bambu",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 29,
+      "quantidade_embalagem": 100,
+      "observacoes": "Quantidade deduzida do preço por unidade no Meu Buffet."
+    },
+    {
+      "nome": "Esponja de fibra sintética (fibraço)",
+      "subcategoria": "Higiene",
+      "unidade": "und",
+      "preco_embalagem": 2.3,
+      "quantidade_embalagem": 1,
+      "observacoes": null
+    },
+    {
+      "nome": "Esponja de louça",
+      "subcategoria": "Higiene",
+      "unidade": "und",
+      "preco_embalagem": 1.8,
+      "quantidade_embalagem": 1,
+      "observacoes": null
+    },
+    {
+      "nome": "Saco de lixo 100 lts",
+      "subcategoria": "Higiene",
+      "unidade": "und",
+      "preco_embalagem": 43,
+      "quantidade_embalagem": 100,
+      "observacoes": "Quantidade deduzida do preço por unidade no Meu Buffet."
+    },
+    {
+      "nome": "Bobina de Plástico filme 60mX800",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 21.28,
+      "quantidade_embalagem": 1,
+      "observacoes": null
+    },
+    {
+      "nome": "Bobina de saco descartável 25x35 com 500 unid.",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 22.97,
+      "quantidade_embalagem": 500,
+      "observacoes": null
+    },
+    {
+      "nome": "Papel manteiga 28cmX50m",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 20.9,
+      "quantidade_embalagem": 1,
+      "observacoes": null
+    },
+    {
+      "nome": "Papel alumínio 30cmX100m",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 52.79,
+      "quantidade_embalagem": 1,
+      "observacoes": null
+    },
+    {
+      "nome": "Pacote de touca de cabelo com 100 unid.",
+      "subcategoria": "Descartáveis",
+      "unidade": "und",
+      "preco_embalagem": 15.4,
+      "quantidade_embalagem": 100,
+      "observacoes": null
+    }
+  ],
+  "fora_desta_carga": {
+    "motivo": "Sem quantidade na embalagem no Meu Buffet (decisão do usuário, 23/11/2026)",
+    "itens": [
+      "Detergente Neutro",
+      "Alcool gel",
+      "Álcool 70",
+      "Papel Toalha - Interfolha"
+    ]
+  }
+}
