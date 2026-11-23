@@ -3,31 +3,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ErroDasEncomendas } from '@/encomendas/dados/api';
-import { Janela, ListaDeErros, RodapeDaJanela, AvisoDeSucesso, textoDoNumero } from '@/encomendas/telas/producao/janela';
-import {
-  ListaDaBaixa,
-  SeloDaTarefa,
-  TABELA,
-  TabelaDaConferencia,
-  Vazio,
-  Visoes,
-  mensagemDaRegra,
-  quantidadeDaEtapa,
-  quantidadeDoIngrediente,
-  rotuloDasUnidades,
-  rotuloDoPedido,
-} from '@/encomendas/telas/producao/tarefas-comum';
+import { Janela, ListaDeErros, RodapeDaJanela, AvisoDeSucesso } from '@/encomendas/telas/producao/janela.tsx';
+import { textoDoNumero } from '@/encomendas/telas/producao/janela';
+import { ListaDaBaixa, SeloDaTarefa, TabelaDaConferencia, Vazio, Visoes } from '@/encomendas/telas/producao/tarefas-comum.tsx';
+import { TABELA, mensagemDaRegra, quantidadeDaEtapa, quantidadeDoIngrediente, rotuloDasUnidades, rotuloDoPedido } from '@/encomendas/telas/producao/tarefas-comum';
 
 afterEach(cleanup);
 
 describe('mensagemDaRegra', () => {
-  it.each([400, 403, 409])('devolve a mensagem do servidor para o erro %i, escrita como as telas', (status) => {
+  it.each([400, 401, 403, 404, 409])('devolve a mensagem do servidor para o erro %i, escrita como as telas', (status) => {
     expect(mensagemDaRegra(new ErroDasEncomendas('falta no estoque.', status), 'Padrão.')).toBe('Falta no estoque.');
   });
   it('mantém os nomes digitados', () => {
     expect(mensagemDaRegra(new ErroDasEncomendas('falta de LEITE.', 409), 'Padrão.', ['LEITE'])).toBe('Falta de LEITE.');
   });
-  it.each([0, 401, 404, 500])('devolve a padrão para o erro %i e para o que não é do servidor', (status) => {
+  it.each([0, 500])('devolve a padrão para o erro %i e para o que não é do servidor', (status) => {
     expect(mensagemDaRegra(new ErroDasEncomendas('Qualquer.', status), 'Padrão.')).toBe('Padrão.');
   });
   it('devolve a padrão para um erro comum', () => {
