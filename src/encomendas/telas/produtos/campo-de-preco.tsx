@@ -65,17 +65,18 @@ interface SeletorDeEmbalagemProps {
   embalagens: Embalagem[];
   valor: string;
   aoMudar(id: string): void;
-  /** Mantido da origem; o FiltroDropdown não tem `id` (um `<label htmlFor>` de fora não alcança o botão). */
+  /** O id do botão da escolha, para um `<label htmlFor>` de fora (o "Valor embalagem" da página). */
   id?: string;
   compacto?: boolean;
   classeDoContorno?: string;
 }
 
 /** A escolha da embalagem: cada opção "Nome · R$ x" e, por último, "Sem embalagem" (id vazio). */
-export function SeletorDeEmbalagem({ embalagens, valor, aoMudar, compacto, classeDoContorno }: SeletorDeEmbalagemProps) {
+export function SeletorDeEmbalagem({ embalagens, valor, aoMudar, id, compacto, classeDoContorno }: SeletorDeEmbalagemProps) {
   const opcoes = [...embalagens.map((e) => ({ value: e.id, label: `${emFrase(e.nome)} · ${formatarReais(e.custo)}` })), { value: '', label: 'Sem embalagem' }];
   return (
     <FiltroDropdown
+      id={id}
       opcoes={opcoes}
       valores={[valor]}
       onChange={(v) => aoMudar(v[0] ?? '')}

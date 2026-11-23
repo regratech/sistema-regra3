@@ -1,17 +1,28 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
+import type { Endereco } from '@/encomendas/dominio/contas';
+import type { HorarioDeFuncionamento } from '@/encomendas/dominio/retirada';
 import type { ComoMostrarTodas } from '@/encomendas/dominio/todas-na-vitrine';
 
 /**
- * A configuração da loja como as telas de Produtos a usam: só os campos que elas mexem têm tipo; o resto (PIX, retirada,
- * contatos, frete…) passa como está guardado.
+ * A configuração da loja (a `Configuracao` de dados/repositorios.ts da origem). Ficaram de fora os campos de telas que
+ * ainda não vieram para o Regra+ (contatoPublico, modoDaVitrine, vitrineAberta): o servidor os devolve e eles
+ * seguem na gravação (`{ ...guardada, ...parte }`), só não têm tipo aqui.
  */
 export interface Configuracao {
+  chavePix: string;
+  whatsapp: string;
+  nomeDoBuffet?: string;
+  nomeOficial?: string;
+  enderecoRetirada?: string;
+  retirada?: Endereco;
+  horarioDeRetirada?: HorarioDeFuncionamento;
   /** Como "Todas" mostra os produtos (12/11/2026). Sem o campo: com "Ver todas". */
   comoMostrarTodas?: ComoMostrarTodas;
   /** Os destaques de cada categoria em "Todas" (12/11/2026): os ids, na ordem marcada, até 4 por categoria. */
   destaquesNaCategoria?: string[];
-  [campo: string]: unknown;
+  avaliacoesLigadas?: boolean;
+  outroBuffet?: boolean;
 }
 
 /**

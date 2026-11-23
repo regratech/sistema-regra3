@@ -20,7 +20,7 @@ export type OpcaoFiltro = { value: string; label: string; color?: string };
 export default function FiltroDropdown({
   opcoes, valores, onChange, rotuloTodos, rotuloTodosCurto, multi = false, className, title,
   compacto = false, icone: Icone = Filter, classeMenu, envolverTexto = false,
-  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false, semOpcaoTodos = false,
+  rotuloOpcaoTodos, tudoEhTodos = false, disabled = false, manterEscolha = false, semOpcaoTodos = false, id,
 }: {
   opcoes: OpcaoFiltro[];
   valores: string[];
@@ -90,6 +90,8 @@ export default function FiltroDropdown({
    * extra só confundiria.
    */
   semOpcaoTodos?: boolean;
+  /** O id do botão, para um `<label htmlFor>` de fora achar o controle. */
+  id?: string;
 }) {
   // Busca dentro do menu (sem acento). Zera ao fechar: reabrir com um filtro
   // de texto invisível esconderia opções sem explicação.
@@ -131,6 +133,7 @@ export default function FiltroDropdown({
     <DropdownMenu onOpenChange={(aberto) => { if (!aberto) setBuscaTexto(''); }}>
       <DropdownMenuTrigger asChild>
         <button
+          id={id}
           type="button"
           disabled={disabled}
           title={title ?? (selecionadas.length ? selecionadas.map((o) => o.label).join(', ') : rotuloTodos)}

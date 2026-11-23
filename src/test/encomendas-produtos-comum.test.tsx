@@ -3,7 +3,7 @@
 // mentira (POST /api/repositorio) no lugar do repositório local.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Utensils } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -113,8 +113,13 @@ describe('CampoDePreco', () => {
 describe('SeletorDeEmbalagem', () => {
   it('lista "Nome · R$ x" e "Sem embalagem"; escolher devolve o id', async () => {
     const aoMudar = vi.fn();
-    render(<SeletorDeEmbalagem embalagens={[{ id: 'e1', nome: 'caixa grande', custo: 2.5 } as never]} valor="" aoMudar={aoMudar} />);
-    const botao = screen.getByRole('button', { name: /Sem embalagem/ });
+    render(
+      <>
+    <label htmlFor="embalagem-do-produto">Valor embalagem</label>
+    <SeletorDeEmbalagem id="embalagem-do-produto" embalagens={[{ id: 'e1', nome: 'caixa grande', custo: 2.5 } as never]} valor="" aoMudar={aoMudar} />
+      </>,
+    );
+    const botao = screen.getByLabelText('Valor embalagem');
     fireEvent.pointerDown(botao, { button: 0, ctrlKey: false });
     fireEvent.keyDown(botao, { key: 'Enter' });
     const opcao = await screen.findByText(/Caixa grande · R\$/);
@@ -340,7 +345,8 @@ describe('useRascunhoDoProduto', () => {
     const p = servidor.produtos[0];
     const { dados, erros } = lerCadastro(cadastroDe(p), !!p.criadoNoAdm);
     expect(dados.nome).toBe(p.nome);
-    expect(Object.keys(erros).every((k) => k === 'precoInformado' || k === 'receita')).toBe(true);
+    // o produto da planilha de fixture não tem erro nenhum
+    expect(erros).toEqual({});
   });
 });
 
@@ -396,13 +402,20 @@ describe('useAvisoDeSair', () => {
   });
 
   it('segura o clique num link interno com rascunho sujo', () => {
+    function Local() {
+      return <p data-testid="local">{useLocation().pathname}</p>;
+    }
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/encomendas/produtos/x']}>
         <Aviso mudou aoSair={() => {}} />
         <a href="/encomendas/embalagens">Embalagens</a>
+        <Local />
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByText('Embalagens'));
     expect(screen.getByText('Deseja sair sem salvar?')).toBeTruthy();
+    expect(screen.getByTestId('local').textContent).toBe('/encomendas/produtos/x');
+    fireEvent.click(screen.getByRole('button', { name: 'Sair sem salvar' }));
+    expect(screen.getByTestId('local').textContent).toBe('/encomendas/embalagens');
   });
 });
