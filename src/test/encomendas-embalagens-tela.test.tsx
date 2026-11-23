@@ -288,6 +288,8 @@ describe('Embalagens: a lista', () => {
     await fechada();
     expect(servidor.embalagens.find((e) => e.id === 'embalagem-da-planilha')?.custo).toBe(11);
     expect(await screen.findByText(/R\$\s11,00/)).toBeInTheDocument();
+    // o preço dos produtos é refeito com o novo custo da embalagem
+    expect(invalidar).toHaveBeenCalledWith(expect.objectContaining({ queryKey: chavesDasEncomendas.produtos }));
   });
 
   it('sem imagem a lista mostra o ícone de caixa e não há miniatura', async () => {
