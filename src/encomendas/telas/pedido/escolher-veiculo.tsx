@@ -49,7 +49,7 @@ export function EscolherVeiculo(props: { aberta: boolean; atual?: string; aoEsco
                 className={cn(OPCAO, atual === v.id && 'border-primary bg-accent/60')}
                 onClick={() => aoEscolher(v.id)}
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent/70 text-primary">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
                   <Car className="h-4 w-4" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">

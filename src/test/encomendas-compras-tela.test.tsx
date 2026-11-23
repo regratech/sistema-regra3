@@ -228,6 +228,14 @@ describe('Lista de compras', () => {
     expect(await screen.findByTestId('local')).toHaveTextContent('/encomendas/producao');
   });
 
+  it('na impressão sai o título "Lista de compras" (um h2 que só aparece no papel; o da tela fica no cabeçalho do Regra+)', async () => {
+    montar();
+    expect(await screen.findByText('Nenhum ingrediente na lista.')).toBeInTheDocument();
+    const titulo = screen.getByRole('heading', { level: 2, name: 'Lista de compras' });
+    expect(titulo).toHaveClass('hidden', 'print:block');
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
   it('o nome aparece no padrão de escrita (primeira letra maiúscula), sem mudar o dado guardado (pedido da dona de 04/11/2026)', async () => {
     manual('cenoura cubinhos', 'kg', 2);
     await abrir();

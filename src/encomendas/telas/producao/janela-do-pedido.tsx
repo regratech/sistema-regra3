@@ -77,7 +77,9 @@ export function JanelaDoPedido({
     <Dialog open onOpenChange={(aberta) => !aberta && aoFechar()}>
       <DialogContent aria-describedby={undefined} className={ESTILO.janela}>
         <div className={ESTILO.conteudo}>
-          <DialogHeader className="gap-1 pr-10 text-left">
+          {/* as margens do cabeçalho na medida do espaço desta janela (p-5): com as de sempre (-mx-6) ele passava 4px
+              para fora e a janela ganhava uma rolagem para o lado */}
+          <DialogHeader className="gap-1 pr-10 text-left sm:-top-5 sm:-mx-5 sm:-mt-5 sm:px-5 sm:pr-12">
             {quandoSai(p) && <p className={cn(SOBRETITULO, 'tabular-nums')}>{quandoSai(p)}</p>}
             <DialogTitle className="text-2xl leading-tight tabular-nums">Pedido {numeroDoPedido(p.numero)}</DialogTitle>
           </DialogHeader>

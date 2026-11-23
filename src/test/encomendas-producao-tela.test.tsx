@@ -38,6 +38,8 @@ const servidor = {
   papel: 'adm' as 'adm' | 'leitura',
   chamadas: [] as { grupo: string; metodo: string; args: unknown[] }[],
   falhas: new Map<string, { status: number; mensagem: string }>(),
+  /** Quem responde por cada etapa nas comandas (pelo nome da etapa), como o servidor preenche. */
+  responsaveis: {} as Record<string, { id: string; nome: string; funcao: string }>,
   /** `compras.adicionar` só termina quando o teste manda. */
   segurarAdicionar: null as null | { liberar: () => void },
 };
@@ -76,7 +78,10 @@ function comandas(): ComandaDaCozinha[] {
     cliente: 'Ana',
     situacao: 'em-producao',
     situacaoDaEntrega: p.situacaoDaEntrega,
-    itens: itensDaComanda(p, PRODUTOS_DA_PLANILHA, RECEITAS, [], []),
+    itens: itensDaComanda(p, PRODUTOS_DA_PLANILHA, RECEITAS, [], []).map((i) => ({
+      ...i,
+      etapas: i.etapas.map((e) => (servidor.responsaveis[e.nome] ? { ...e, responsavel: servidor.responsaveis[e.nome] } : e)),
+    })),
     pronta: false,
   }));
 }
@@ -135,7 +140,7 @@ function LocalAtual() {
 
 function montar(inicial = '/encomendas/producao') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tela = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[inicial]}>
         <Routes>
@@ -146,6 +151,13 @@ function montar(inicial = '/encomendas/producao') {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...tela, qc };
+}
+
+/** O papel da entrada já aplicado (sem isso, "sem botão" também é verdade enquanto o papel carrega). */
+async function esperarOPapel(qc: QueryClient, papel: 'adm' | 'leitura') {
+  await waitFor(() => expect(qc.getQueryState(['encomendas', 'entrada', 'u1'])?.status).toBe('success'));
+  expect(qc.getQueryData<{ papel: string }>(['encomendas', 'entrada', 'u1'])?.papel).toBe(papel);
 }
 
 beforeEach(() => {
@@ -156,6 +168,7 @@ beforeEach(() => {
   servidor.chamadas = [];
   servidor.falhas = new Map();
   servidor.segurarAdicionar = null;
+  servidor.responsaveis = {};
   estado.token = 'token-da-sessao';
   fetchFalso.mockClear();
   vi.stubGlobal('fetch', fetchFalso);
@@ -422,16 +435,36 @@ describe('Ordem de produção "Por item" (pedido da dona de 16/10/2026)', () => 
   });
 });
 
+// ================= o responsável de cada etapa =================
+
+describe('Produção: o responsável das etapas', () => {
+  // copiado de adm/cozinha.test.tsx das Encomendas (o responsável vem nas comandas do servidor)
+  const BASE = 'Base doce assada 25cm';
+  const MONTAGEM = 'Torta de limão com merengue tostado';
+
+  it('a Ordem de produção mostra, no bloco de cada produto, as etapas com o responsável de cada uma', async () => {
+    servidor.responsaveis = { [BASE]: { id: 'm-bia', nome: 'Bia Lima', funcao: 'Confeiteira' } };
+    const p = criar();
+    montar();
+    await abrirPedido(p.numero);
+    const bloco = within(await screen.findByRole('region', { name: `Produto: ${LIMAO.nome} 1 unidade` }));
+    const etapas = within(bloco.getByRole('list', { name: `Etapas de produção: ${LIMAO.nome}` }));
+    expect(etapas.getAllByRole('listitem').map((l) => l.getAttribute('aria-label'))).toEqual([BASE, 'Creme de limão', 'Merengue', MONTAGEM]);
+    expect(etapas.getByRole('listitem', { name: BASE })).toHaveTextContent('Responsável: Bia Lima');
+    expect(etapas.getByRole('listitem', { name: 'Merengue' })).toHaveTextContent('Sem responsável');
+  });
+});
+
 // ================= o papel "leitura" =================
 
 describe('Produção: leitura', () => {
   it('vê os pedidos, os ingredientes e as etapas, mas não tem caixas de falta nem botões que gravam', async () => {
     servidor.papel = 'leitura';
     const p = criar();
-    montar();
+    const { qc } = montar();
     await abrirPedido(p.numero);
     const janela = within(await screen.findByRole('dialog'));
-    await waitFor(() => expect(fetchFalso.mock.calls.some(([u]) => String(u).includes('/api/regramais/entrada'))).toBe(true));
+    await esperarOPapel(qc, 'leitura');
     expect(janela.getAllByRole('table', { name: /^Ingredientes e materiais: / }).length).toBeGreaterThan(0);
     expect(janela.getByText(/Custo estimado do pedido:/)).toBeInTheDocument();
     expect(janela.getByRole('list', { name: `Etapas de produção: ${LIMAO.nome}` })).toBeInTheDocument();
@@ -447,9 +480,9 @@ describe('Produção: leitura', () => {
   it('"Por item" também sem caixas de falta', async () => {
     servidor.papel = 'leitura';
     criar();
-    montar('/encomendas/producao?visao=item');
+    const { qc } = montar('/encomendas/producao?visao=item');
     const limao = within(await screen.findByRole('listitem', { name: LIMAO.nome }));
-    await waitFor(() => expect(fetchFalso.mock.calls.some(([u]) => String(u).includes('/api/regramais/entrada'))).toBe(true));
+    await esperarOPapel(qc, 'leitura');
     expect(limao.getByRole('table', { name: `Ingredientes e materiais: ${LIMAO.nome}` })).toBeInTheDocument();
     expect(limao.getAllByText('Disponível').length).toBeGreaterThan(0);
     expect(screen.queryByRole('checkbox')).toBeNull();
@@ -459,6 +492,23 @@ describe('Produção: leitura', () => {
 // ================= a impressão =================
 
 describe('Produção: impressão', () => {
+  it('na impressão sai o título "Ordem de produção" (um h2 que só aparece no papel; o da tela fica no cabeçalho do Regra+)', async () => {
+    criar();
+    montar();
+    await screen.findByRole('list', { name: 'Pedidos em produção' });
+    const titulo = screen.getByRole('heading', { level: 2, name: 'Ordem de produção' });
+    expect(titulo).toHaveClass('hidden', 'print:block');
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it('a visão escolhida tem a letra legível: nunca o laranja do texto sobre o laranja do fundo', async () => {
+    criar();
+    montar();
+    const escolhida = await screen.findByRole('button', { name: 'Por pedido', pressed: true });
+    expect(escolhida).toHaveClass('bg-accent', 'text-accent-foreground');
+    expect(escolhida).not.toHaveClass('text-primary');
+  });
+
   it('o botão Imprimir chama a impressão; o que sai tem um bloco por pedido, com os ingredientes de cada produto e o estado de cada um', async () => {
     const imprimir = vi.fn();
     vi.stubGlobal('print', imprimir);

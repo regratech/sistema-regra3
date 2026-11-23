@@ -82,7 +82,7 @@ const rotuloDaSeta = (acao: 'Voltar' | 'Avançar', situacao: SituacaoDaEntrega, 
   `${acao} para ${textoDaSituacaoDaEntrega(situacao, retirada).toLocaleLowerCase('pt-BR')}`;
 
 const BOTAO_SETA =
-  'grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40';
+  'grid h-7 w-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40';
 
 /**
  * A linha "quem leva" do cartão: mostra a atribuição ("Entregador Particular · João · Moto") ou "Atribuir entrega", e um

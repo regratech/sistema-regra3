@@ -6,7 +6,6 @@ import { Alerta } from '../pedidos/alerta';
 
 // As peças das janelas das telas de produção: as mesmas de adm/estoque-comum.tsx da origem, sobre o Dialog do Regra+.
 
-
 /** Janela dos formulários: uma rolagem só (a da janela), com o título sempre à vista. `classe`: classes a mais da janela. */
 export function Janela({ titulo, aoFechar, larga, classe, children }: { titulo: string; aoFechar(): void; larga?: boolean; classe?: string; children: ReactNode }) {
   return (

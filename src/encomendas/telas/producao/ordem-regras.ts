@@ -19,7 +19,7 @@ export const ESTILO = {
   rodape: 'flex-row items-center justify-between gap-2 border-t border-border bg-muted px-4 py-3 sm:justify-between sm:px-5',
   bloco: 'rounded-xl border border-border bg-card p-4 sm:p-5',
   tituloDoBloco: 'mb-3 flex items-center gap-2.5 text-lg font-semibold',
-  icone: 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-primary [&_svg]:h-[18px] [&_svg]:w-[18px]',
+  icone: 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground [&_svg]:h-[18px] [&_svg]:w-[18px]',
 };
 
 /** "2 unidades · 20 pessoas" (o que houver). */

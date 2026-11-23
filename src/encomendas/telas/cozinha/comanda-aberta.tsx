@@ -58,7 +58,7 @@ export function ComandaAberta({
       <button
         type="button"
         onClick={aoVoltar}
-        className="-ml-2 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="-ml-2 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Voltar às comandas
@@ -210,7 +210,7 @@ function EtapaAberta({
   return (
     <li aria-label={e.nome} className={cn('rounded-lg border border-border/80 p-4', apagada ? 'bg-muted/30' : 'bg-card')}>
       <div className="flex items-start gap-3">
-        <span aria-hidden className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold', etapaPronta(e.situacao) ? 'bg-success text-success-foreground' : 'bg-accent text-primary')}>
+        <span aria-hidden className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full text-sm font-semibold', etapaPronta(e.situacao) ? 'bg-success text-success-foreground' : 'bg-accent text-accent-foreground')}>
           {etapaPronta(e.situacao) ? <Check className="h-4 w-4" /> : numero}
         </span>
         <div className="grid min-w-0 flex-1 gap-2">

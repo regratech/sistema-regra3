@@ -64,7 +64,7 @@ export function LinhaDoPedido({ pedido: p, marcado, aoMarcar }: { pedido: Pedido
       <Link
         to={enderecoDoPedido(p.id)}
         aria-label={`Abrir pedido ${numero}`}
-        className="col-start-3 inline-flex h-8 items-center justify-self-end rounded-md px-1.5 text-[13px] font-semibold text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:col-start-8 lg:row-start-1 lg:px-2"
+        className="col-start-3 inline-flex h-8 items-center justify-self-end rounded-md px-1.5 text-[13px] font-semibold text-primary transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:col-start-8 lg:row-start-1 lg:px-2"
       >
         <span className="hidden lg:inline">Abrir</span>
         <ChevronRight className="h-4 w-4" aria-hidden />

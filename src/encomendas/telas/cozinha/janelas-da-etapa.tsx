@@ -10,7 +10,7 @@ import { converter, mesmaGrandeza } from '@/encomendas/dominio/insumos';
 import { linhasBaixadas, MENSAGEM_FALTA_NO_ESTOQUE, temFalta, textoDaFalta, type Devolucao, type TarefaDeProducao } from '@/encomendas/dominio/tarefas';
 import { emFrase } from '@/encomendas/dominio/titulo';
 import { Alerta } from '../pedidos/alerta';
-import { ENDERECO_DOS_INSUMOS } from '../compras/lista-de-compras';
+import { ENDERECO_DOS_INSUMOS } from '../compras/compras-regras';
 import { Janela, ListaDeErros, RodapeDaJanela } from '../producao/janela';
 import { textoDoNumero } from '../producao/janela-texto';
 import { mensagemDaRegra, quantidadeDaEtapa } from '../producao/regras-da-producao';

@@ -43,7 +43,7 @@ export default function AvisoDeVencimento() {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-amber-300/60 bg-amber-50 px-4 py-2 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 print:hidden border-b border-amber-300/60 bg-amber-50 px-4 py-2 text-[13px] text-amber-900 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-100"
     >
       <CalendarClock className="h-4 w-4 shrink-0" />
       <span>

@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import type { TarefaNoQuadro } from '@/encomendas/dominio/cozinha';
 import { MENSAGEM_SEM_CONTA, type ConferenciaDaTarefa, type EstadoDaTarefa, type LinhaDaBaixa, type LinhaDaConferencia, type TarefaDeProducao } from '@/encomendas/dominio/tarefas';
 import { emFrase, rotuloDoValor } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
@@ -125,7 +124,7 @@ export function Visoes<T extends string>({ rotulo, opcoes, valor, aoMudar }: { r
           onClick={() => aoMudar(o.id)}
           className={cn(
             'min-h-10 rounded-md px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            valor === o.id ? 'bg-accent text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+            valor === o.id ? 'bg-accent text-accent-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
           )}
         >
           {o.nome}

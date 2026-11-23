@@ -33,11 +33,8 @@ import { cn } from '@/lib/utils';
 import { CARTAO, LINK } from '../pedido/estilos';
 import { Alerta } from '../pedidos/alerta';
 import { quantidadeDoIngrediente, TABELA } from '../producao/regras-da-producao';
-import { mensagemDoErro, partePendente } from './compras-regras';
+import { ENDERECO_DOS_INSUMOS, mensagemDoErro, partePendente } from './compras-regras';
 import { JanelaDeEntrada, JanelaDeItemManual, QuantidadeNaCelula } from './compras-janelas';
-
-/** As telas que ainda não vieram para o Regra+ abrem no sistema das Encomendas, em outra aba. */
-export const ENDERECO_DOS_INSUMOS = 'https://menu.festasalva.com.br/adm/insumos';
 
 /** As origens como a tela as mostra: a de um pedido, a de um produto e a geral antiga são da Produção. */
 type Grupo = 'estoque' | 'manual' | 'ajuste' | 'receita' | 'evento' | 'pax' | 'producao';
@@ -224,6 +221,8 @@ export function ListaDeCompras() {
 
   return (
     <>
+      {/* o título que a impressão mostra (o da tela fica no cabeçalho do Regra+, que não sai no papel) */}
+      <h2 className="hidden text-xl font-semibold print:mb-3 print:block">Lista de compras</h2>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div role="group" aria-label="Situação" className="w-full sm:w-56">
           <FiltroDropdown

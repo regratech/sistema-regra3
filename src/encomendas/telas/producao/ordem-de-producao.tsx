@@ -59,13 +59,17 @@ export function OrdemDeProducao() {
 
   const consultas = [pedidos, produtos, receitas, precos, compras, faltas];
   const cabecalho = (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-      <Visoes<Visao> rotulo="Ver a produção" opcoes={VISOES} valor={porItem ? 'item' : 'pedido'} aoMudar={mudarVisao} />
-      <Button variant="ghost" onClick={() => window.print()}>
-        <Printer aria-hidden />
-        Imprimir
-      </Button>
-    </div>
+    <>
+      {/* o título que a impressão mostra (o da tela fica no cabeçalho do Regra+, que não sai no papel) */}
+      <h2 className="hidden text-xl font-semibold print:mb-3 print:block">Ordem de produção</h2>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <Visoes<Visao> rotulo="Ver a produção" opcoes={VISOES} valor={porItem ? 'item' : 'pedido'} aoMudar={mudarVisao} />
+        <Button variant="ghost" onClick={() => window.print()}>
+          <Printer aria-hidden />
+          Imprimir
+        </Button>
+      </div>
+    </>
   );
   if (consultas.some((c) => c.isLoading))
     return (

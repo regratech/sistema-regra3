@@ -26,6 +26,8 @@ vi.mock('@/hooks/use-acoes-ao-vivo', () => ({ useAcoesAoVivo: () => {} }));
 vi.mock('@/hooks/use-acesso', () => ({
   useAcesso: () => ({
     isAdmin: false, loading: false, rotaInicial: '/eventos', semTela: false,
+    // um acesso perto de vencer: só o aviso de verdade (teste da impressão) usa
+    expiraEm: '2026-12-01T02:59:59.000Z', diasParaVencer: 3, grupos: [],
     pode: (k: FuncionalidadeKey) => (k === 'encomendas' ? estado.pode : true),
   }),
   useStatusDaSessao: () => ({ isPending: false, data: undefined }),
@@ -119,6 +121,10 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     const { default: TopBarReal } = await vi.importActual<{ default: () => JSX.Element }>('@/components/TopBar');
     const topo = render(<MemoryRouter><TopBarReal /></MemoryRouter>);
     expect(topo.container.querySelector('header')!.className).toContain('print:hidden');
+    // o aviso de vencimento do acesso também não vai para a folha
+    const { default: AvisoReal } = await vi.importActual<{ default: () => JSX.Element }>('@/components/AvisoDeVencimento');
+    const aviso = render(<AvisoReal />);
+    expect(aviso.getByRole('status').className).toContain('print:hidden');
   });
 
   it.each([
