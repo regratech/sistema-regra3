@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prévia v2: Itens do buffet</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Tokens copiados de src/index.css do Regra Mais (modo claro) */
+  :root{
+    --background:hsl(40 25% 98%); --foreground:hsl(220 14% 20%);
+    --card:#fff; --primary:hsl(36 72% 49%); --primary-10:hsl(36 72% 49% / .10); --primary-15:hsl(36 72% 49% / .15);
+    --secondary:hsl(220 14% 96%); --muted:hsl(220 14% 95%); --muted-fg:hsl(220 9% 46%);
+    --border:hsl(220 13% 90%); --input:hsl(220 13% 88%);
+    --petrol:hsl(189 37% 38%); --warning:hsl(20 43% 51%);
+    --sb-bg:hsl(220 9% 17%); --sb-fg:hsl(220 12% 70%); --sb-primary:hsl(36 78% 54%);
+    --sb-accent:hsl(220 8% 24%); --sb-accent-fg:hsl(220 15% 94%); --sb-border:hsl(220 8% 26%);
+    --radius:8px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#eceae5;color:var(--foreground);font:13.5px/1.5 Inter,system-ui,sans-serif}
+  .guia{max-width:1240px;margin:0 auto;padding:26px 16px 80px}
+  .guia h2{font:700 21px Archivo;margin:0}
+  .guia .nota{color:var(--muted-fg);margin:4px 0 20px}
+  .rotulo{font:600 11px Inter;letter-spacing:.08em;text-transform:uppercase;color:var(--muted-fg);margin:34px 0 10px}
+  .legenda{color:var(--muted-fg);font-size:12.5px;margin:10px 2px 0}
+  svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+  svg.i.s{width:16px;height:16px}
+
+  /* Moldura do app */
+  .app{display:flex;min-height:620px;background:var(--background);border-radius:10px;overflow:hidden;box-shadow:0 10px 30px rgba(30,35,45,.12);border:1px solid #d9d7d1}
+  .rail{flex:none;width:48px;background:var(--sb-bg);border-right:1px solid var(--sb-border);display:flex;flex-direction:column;align-items:center;padding:10px 6px;gap:2px}
+  .rail .selo{width:32px;height:32px;border-radius:6px;background:var(--primary);display:grid;place-items:center;color:#fff;font:700 15px Archivo;margin-bottom:14px}
+  .rail a{width:36px;height:36px;border-radius:5px;display:grid;place-items:center;color:var(--sb-fg)}
+  .rail a.on{background:var(--primary-15);color:var(--sb-primary)}
+  .rail .fim{margin-top:auto;width:28px;height:28px;border-radius:50%;background:#555a63;box-shadow:0 0 0 2px hsl(36 72% 49% / .5)}
+  .menu{flex:none;width:248px;background:var(--sb-bg);border-right:1px solid var(--sb-border);display:flex;flex-direction:column;padding:12px 6px;box-shadow:6px 0 24px rgba(0,0,0,.18);position:relative;z-index:2}
+  .menu .logo{height:44px;display:flex;align-items:center;justify-content:center;color:#fff;font:700 18px Archivo;letter-spacing:.06em;margin-bottom:8px}
+  .menu .logo small{display:block;font:500 8.5px Inter;letter-spacing:.14em;color:var(--sb-fg);text-align:center}
+  .menu a{display:flex;align-items:center;gap:12px;height:36px;padding:0 12px;border-radius:5px;color:var(--sb-fg);font-size:13.5px;font-weight:500}
+  .menu a.pai-on{color:var(--sb-accent-fg)}
+  .menu .filhos{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px}
+  .menu .filhos a{height:32px;padding-left:22px;font-size:13px;gap:10px}
+  .menu .filhos a.on{background:var(--primary-15);color:var(--sb-primary)}
+  .menu .filhos a.novo:after{content:"novo";margin-left:auto;font-size:10px;font-weight:600;color:var(--sb-primary);background:var(--primary-15);padding:1px 6px;border-radius:999px}
+  .menu .conta{margin-top:auto;border-top:1px solid var(--sb-border);padding:10px 8px 2px;display:flex;align-items:center;gap:10px}
+  .menu .conta i{width:28px;height:28px;border-radius:50%;background:#555a63;box-shadow:0 0 0 2px hsl(36 72% 49% / .5)}
+  .menu .conta b{display:block;color:var(--sb-accent-fg);font-size:12.5px;font-weight:600}
+  .menu .conta span{font-size:10.5px;color:var(--sb-primary)}
+  .main{flex:1;min-width:0;display:flex;flex-direction:column}
+  .topo{height:44px;border-bottom:1px solid var(--border);background:hsl(40 25% 98% / .85);display:flex;align-items:center;gap:10px;padding:0 32px}
+  .topo h1{font:700 20px Archivo;margin:0;white-space:nowrap}
+  .topo .acoes{margin-left:auto;display:flex;gap:8px;align-items:center}
+  .conteudo{padding:20px 32px 28px;max-width:1280px}
+
+  .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:6px;border:1px solid var(--input);background:var(--card);color:var(--foreground);font:500 13px Inter;white-space:nowrap}
+  .btn.prim{background:var(--primary);border-color:var(--primary);color:#fff}
+  .btn.ghost{border-color:transparent;background:transparent;color:var(--muted-fg)}
+  .tag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;font-size:11px;font-weight:500;white-space:nowrap;vertical-align:middle}
+  .tag.amb{background:var(--primary-10);color:hsl(36 72% 36%)}
+  .tag.cin{background:var(--muted);color:var(--muted-fg)}
+  .tag.pet{background:hsl(189 37% 38% / .1);color:var(--petrol)}
+  .warn{color:var(--warning)}
+
+  /* Início */
+  .aviso{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:var(--radius);background:var(--primary-10);border:1px solid hsl(36 72% 49% / .25);margin-bottom:22px}
+  .aviso .btn{margin-left:auto}
+  .aviso svg{color:var(--primary)}
+  .sec{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}
+  .sec h3{font:600 14px Archivo;margin:0}
+  .sec span{color:var(--muted-fg);font-size:12.5px}
+  .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:22px}
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:14px;display:flex;gap:12px;align-items:flex-start;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .card .ic{flex:none;width:38px;height:38px;border-radius:var(--radius);background:var(--primary-10);color:var(--primary);display:grid;place-items:center}
+  .card h4{margin:0;font:600 14px Archivo}
+  .card p{margin:1px 0 8px;color:var(--muted-fg);font-size:12.5px;line-height:1.4}
+  .card .num{font:600 19px Archivo}
+  .card .num small{font:400 12px Inter;color:var(--muted-fg);margin-left:5px}
+  .card .copiar{font-size:12.5px;font-weight:500;color:var(--primary)}
+  .biblio{display:flex;align-items:center;gap:14px;padding:14px 16px;border-radius:var(--radius);background:var(--card);border:1px solid var(--border)}
+  .biblio .ic{width:38px;height:38px;border-radius:var(--radius);background:var(--secondary);color:var(--foreground);display:grid;place-items:center}
+  .biblio p{margin:1px 0 0;color:var(--muted-fg);font-size:12.5px}
+  .biblio .btn{margin-left:auto}
+
+  /* Lista */
+  .barra{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+  .busca{flex:1;min-width:200px;height:32px;border:1px solid var(--input);border-radius:6px;background:var(--card);display:flex;align-items:center;gap:8px;padding:0 10px;color:var(--muted-fg)}
+  .dd{justify-content:space-between;min-width:150px;color:var(--muted-fg)}
+  .dd:after{content:"";width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translateY(-2px)}
+  .duo{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+  .lista{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+  .grupo{display:flex;gap:8px;padding:7px 16px;background:var(--secondary);border-block:1px solid var(--border);font:600 11px Inter;letter-spacing:.06em;text-transform:uppercase;color:var(--muted-fg)}
+  .grupo:first-child{border-top:0}
+  .linha{display:grid;grid-template-columns:minmax(0,1fr) 44px 62px 128px 130px;gap:10px;align-items:center;padding:9px 16px;border-bottom:1px solid hsl(220 13% 90% / .6);font-size:13px}
+  .linha:last-child{border-bottom:0}
+  .linha.sel{background:var(--primary-10);box-shadow:inset 3px 0 0 var(--primary)}
+  .linha .n b{font-weight:500}
+  .linha .n small{display:block;color:var(--muted-fg);font-size:11px}
+  .r{text-align:right;font-variant-numeric:tabular-nums}
+  .linha .p small{display:block;color:var(--muted-fg);font-size:11px}
+  .linha .f{color:var(--muted-fg);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .painel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+  .painel h3{font:600 16px Archivo;margin:6px 0 0}
+  .painel .sub{color:var(--muted-fg);font-size:12px;margin-bottom:12px}
+  .mudou{border:1px solid hsl(36 72% 49% / .25);background:var(--primary-10);border-radius:var(--radius);padding:11px 12px;margin-bottom:14px;font-size:12.5px}
+  .mudou s{color:var(--muted-fg)}
+  .mudou .bt{display:flex;gap:8px;margin-top:9px}
+  .mudou .bt .btn{flex:1;justify-content:center;height:30px}
+  .campos{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin-bottom:14px}
+  .campos small{display:block;color:var(--muted-fg);font-size:11.5px}
+  .campos span{font-weight:500}
+  .forn{border-top:1px solid var(--border);padding-top:11px;font-size:12.5px}
+  .forn small{color:var(--muted-fg)}
+  .forn .l{display:flex;justify-content:space-between;margin-top:5px}
+  .forn a{color:var(--primary);font-weight:500}
+
+  /* Ficha */
+  .ficha{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:14px;align-items:start}
+  .bloco{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px}
+  .bloco h3{font:600 14.5px Archivo;margin:0 0 10px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{font:500 11px Inter;text-transform:uppercase;letter-spacing:.05em;color:var(--muted-fg);text-align:left;padding:0 0 6px}
+  td{padding:7px 0;border-top:1px solid hsl(220 13% 90% / .6)}
+  .tot{display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:2px;padding-top:10px;font-weight:600}
+  .res .l{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid hsl(220 13% 90% / .6)}
+  .res .l:first-of-type{border-top:0}
+  .res .l span{color:var(--muted-fg)}
+  .res .dest{margin-top:10px;padding:12px;border-radius:var(--radius);background:var(--primary-10);text-align:center}
+  .res .dest small{display:block;color:hsl(36 72% 36%);font-size:12px}
+  .res .dest b{font:700 23px Archivo}
+  ol{margin:0;padding-left:18px} ol li{margin:3px 0}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="home" viewBox="0 0 24 24"><path d="M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="cal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+    <symbol id="ops" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+    <symbol id="kan" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/></symbol>
+    <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="7" r="4"/><path d="M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2M16 3.1a4 4 0 0 1 0 7.8M21 21v-2a4 4 0 0 0-3-3.9"/></symbol>
+    <symbol id="pkg" viewBox="0 0 24 24"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></symbol>
+    <symbol id="bag" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4zM3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+    <symbol id="din" viewBox="0 0 24 24"><path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></symbol>
+    <symbol id="cenoura" viewBox="0 0 24 24"><path d="M2.3 21.7s9.9-3.5 12.7-6.4a4.5 4.5 0 0 0-6.4-6.4C5.7 11.8 2.3 21.7 2.3 21.7zM15 9l6-6M14.5 3.5c1 2 1 4 0 6M20.5 9.5c-2-1-4-1-6 0"/></symbol>
+    <symbol id="taca" viewBox="0 0 24 24"><path d="M8 22h8M12 15v7M7 3h10l-1 7a4 4 0 0 1-8 0z"/></symbol>
+    <symbol id="spray" viewBox="0 0 24 24"><rect x="7" y="9" width="10" height="13" rx="2"/><path d="M10 9V5h4v4M14 5h3l2-2M17 7h2"/></symbol>
+    <symbol id="talher" viewBox="0 0 24 24"><path d="M3 2v7a3 3 0 0 0 6 0V2M6 2v20M21 15V2a5 5 0 0 0-5 5v6a2 2 0 0 0 2 2h3zm0 0v7"/></symbol>
+    <symbol id="panela" viewBox="0 0 24 24"><path d="M2 12h20M20 12v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8M4 8l16-4M9 6.8l-.6-2.5a1 1 0 0 1 .7-1.2l2-.5a1 1 0 0 1 1.2.7l.6 2.5"/></symbol>
+    <symbol id="ficha" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 12h6M9 16h4"/></symbol>
+    <symbol id="calc" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15v3M8 18h.01M12 18h.01"/></symbol>
+    <symbol id="livro" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></symbol>
+    <symbol id="brilho" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"/></symbol>
+    <symbol id="lupa" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+    <symbol id="mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="copia" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  </defs>
+</svg>
+
+<div class="guia">
+  <h2>Prévia v2: os itens do buffet como uma biblioteca</h2>
+  <p class="nota">Cores, fontes, cantos, menu lateral e barra do topo tirados do código do Regra Mais (modo claro). Nomes, preços e fornecedores são exemplos.</p>
+
+  <!-- 1 -->
+  <div class="rotulo">1 · Início do grupo, com o menu lateral aberto (como fica ao passar o mouse)</div>
+  <div class="app">
+    <nav class="menu">
+      <div class="logo"><div>REGRA 3<small>SOLUÇÕES PARA BUFFET</small></div></div>
+      <a><svg class="i"><use href="#cal"/></svg>Ações de vendas</a>
+      <a><svg class="i"><use href="#ops"/></svg>Gerenciar eventos</a>
+      <a><svg class="i"><use href="#kan"/></svg>Comercial</a>
+      <a><svg class="i"><use href="#users"/></svg>Cadastros</a>
+      <a class="pai-on"><svg class="i"><use href="#pkg"/></svg>Itens e preços</a>
+      <div class="filhos">
+        <a class="on"><svg class="i s"><use href="#home"/></svg>Início</a>
+        <a class="novo"><svg class="i s"><use href="#cenoura"/></svg>Alimentos</a>
+        <a class="novo"><svg class="i s"><use href="#taca"/></svg>Bebidas</a>
+        <a class="novo"><svg class="i s"><use href="#spray"/></svg>Suprimentos</a>
+        <a class="novo"><svg class="i s"><use href="#talher"/></svg>Acervo de materiais</a>
+        <a class="novo"><svg class="i s"><use href="#panela"/></svg>Preparos</a>
+        <a><svg class="i s"><use href="#ficha"/></svg>Fichas técnicas</a>
+        <a><svg class="i s"><use href="#calc"/></svg>Precificação</a>
+      </div>
+      <a><svg class="i"><use href="#bag"/></svg>Encomendas</a>
+      <a><svg class="i"><use href="#din"/></svg>Financeiro</a>
+      <div class="conta"><i></i><div><b>Buffet Exemplo</b><span>Dono</span></div></div>
+    </nav>
+    <div class="main">
+      <div class="topo"><h1>Itens do buffet</h1><div class="acoes"><span class="btn"><svg class="i s"><use href="#livro"/></svg>Biblioteca da Regra 3</span></div></div>
+      <div class="conteudo">
+        <div class="aviso"><svg class="i"><use href="#brilho"/></svg><div><b>A Regra 3 atualizou 3 itens que você copiou.</b> <span style="color:var(--muted-fg)">Veja o que mudou e escolha se quer trazer.</span></div><span class="btn">Ver o que mudou</span></div>
+
+        <div class="sec"><h3>O que você compra</h3><span>com preço e fornecedor</span></div>
+        <div class="cards">
+          <div class="card"><div class="ic"><svg class="i"><use href="#cenoura"/></svg></div><div><h4>Alimentos</h4><p>Ingredientes, hortifrúti, carnes, laticínios</p><div class="num">182<small>itens · <span class="warn">6 sem preço</span></small></div></div></div>
+          <div class="card"><div class="ic"><svg class="i"><use href="#taca"/></svg></div><div><h4>Bebidas</h4><p>Com e sem álcool, sucos e águas</p><div class="num">19<small>itens</small></div></div></div>
+          <div class="card"><div class="ic"><svg class="i"><use href="#spray"/></svg></div><div><h4>Suprimentos</h4><p>Descartáveis, limpeza, higiene, escritório</p><div class="copiar">Copiar da biblioteca →</div></div></div>
+        </div>
+        <div class="sec"><h3>O que você tem e o que você prepara</h3><span>acervo, preparos e fichas</span></div>
+        <div class="cards">
+          <div class="card"><div class="ic"><svg class="i"><use href="#talher"/></svg></div><div><h4>Acervo de materiais</h4><p>Pratos, taças, bandejas, equipamentos, tecidos</p><div class="copiar">Copiar da biblioteca →</div></div></div>
+          <div class="card"><div class="ic"><svg class="i"><use href="#panela"/></svg></div><div><h4>Preparos</h4><p>Molhos, massas e bases que entram em vários pratos</p><div class="num">12<small>preparos</small></div></div></div>
+          <div class="card"><div class="ic"><svg class="i"><use href="#ficha"/></svg></div><div><h4>Fichas técnicas</h4><p>Os pratos, com custo por convidado</p><div class="num">342<small>fichas · 4 estimadas</small></div></div></div>
+        </div>
+        <div class="biblio"><div class="ic"><svg class="i"><use href="#livro"/></svg></div><div><b style="font:600 14px Archivo">Biblioteca da Regra 3</b><p>Itens, preparos e fichas prontos para copiar. Depois de copiar, tudo é seu para ajustar.</p></div><span class="btn prim">Abrir a biblioteca</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="legenda">"novo" no menu marca as telas que nascem nesta etapa (some depois de um tempo). Produtos e Receitas de hoje saem do menu.</p>
+
+  <!-- 2 -->
+  <div class="rotulo">2 · Uma lista (Alimentos), com o item aberto ao lado · menu fechado, como fica normalmente</div>
+  <div class="app">
+    <nav class="rail">
+      <div class="selo">R</div>
+      <a><svg class="i"><use href="#cal"/></svg></a><a><svg class="i"><use href="#ops"/></svg></a><a><svg class="i"><use href="#kan"/></svg></a><a><svg class="i"><use href="#users"/></svg></a>
+      <a class="on"><svg class="i"><use href="#pkg"/></svg></a><a><svg class="i"><use href="#bag"/></svg></a><a><svg class="i"><use href="#din"/></svg></a>
+      <span class="fim"></span>
+    </nav>
+    <div class="main">
+      <div class="topo"><h1>Alimentos</h1><div class="acoes"><span class="btn"><svg class="i s"><use href="#copia"/></svg>Copiar da biblioteca</span><span class="btn prim"><svg class="i s"><use href="#mais"/></svg>Novo alimento</span></div></div>
+      <div class="conteudo">
+        <div class="barra">
+          <div class="busca"><svg class="i s"><use href="#lupa"/></svg>Buscar por nome ou código</div>
+          <span class="btn dd">Categoria</span>
+          <span class="btn dd">Preço</span>
+          <span class="tag amb">3 atualizados na Regra 3</span>
+          <span class="tag cin">6 sem preço</span>
+        </div>
+        <div class="duo">
+          <div class="lista">
+            <div class="grupo">Hortifrúti <span style="font-weight:500">55</span></div>
+            <div class="linha"><div class="n"><b>Cebola</b><small>HF001</small></div><div class="r">kg</div><div class="r">FC 1,10</div><div class="r p"><b>R$ 6,90/kg</b><small>saco de 20 kg</small></div><div class="f">Ceasa — Box 12</div></div>
+            <div class="linha sel"><div class="n"><b>Limão siciliano</b> <span class="tag amb">atualizado</span><small>HF002</small></div><div class="r">kg</div><div class="r">FC 1,35</div><div class="r p"><b>R$ 14,50/kg</b><small>preço de base <span class="warn">est.</span></small></div><div class="f">—</div></div>
+            <div class="linha"><div class="n"><b>Salsinha</b><small>HF031</small></div><div class="r">g</div><div class="r">FC 1,25</div><div class="r p"><b>R$ 0,03/g</b><small>maço de 100 g</small></div><div class="f">Ceasa — Box 12</div></div>
+            <div class="grupo">Laticínios <span style="font-weight:500">24</span></div>
+            <div class="linha"><div class="n"><b>Creme de leite fresco</b><small>LAT010</small></div><div class="r">L</div><div class="r">FC 1,00</div><div class="r p"><b>R$ 32,00/L</b><small>caixa de 1 L</small></div><div class="f">Laticínios Bom Gosto</div></div>
+            <div class="linha"><div class="n"><b>Manteiga sem sal</b><small>LAT004</small></div><div class="r">kg</div><div class="r">FC 1,00</div><div class="r p"><b class="warn">sem preço</b></div><div class="f">—</div></div>
+            <div class="grupo">Secos <span style="font-weight:500">86</span></div>
+            <div class="linha"><div class="n"><b>Arroz arbóreo</b><small>MPAV014</small></div><div class="r">kg</div><div class="r">FC 1,00</div><div class="r p"><b>R$ 28,90/kg</b><small>pacote de 1 kg</small></div><div class="f">Atacadão Centro</div></div>
+          </div>
+          <div class="painel">
+            <span class="tag cin">Hortifrúti</span>
+            <h3>Limão siciliano</h3>
+            <div class="sub">HF002 · copiado da biblioteca da Regra 3</div>
+            <div class="mudou"><b>A Regra 3 atualizou este item</b><br>Preço de base: <s>R$ 12,90</s> → <b>R$ 14,50/kg</b><br>Fator de correção: <s>1,30</s> → <b>1,35</b><div class="bt"><span class="btn prim">Trazer a mudança</span><span class="btn">Manter o meu</span></div></div>
+            <div class="campos"><div><small>Unidade</small><span>kg</span></div><div><small>Fator de correção</small><span>1,35</span></div><div><small>Embalagem</small><span>1 kg</span></div><div><small>Preço por kg</small><span>R$ 14,50</span></div></div>
+            <div class="forn"><small>Fornecedores</small><div class="l"><span>Nenhum ainda</span><a>+ Ligar fornecedor</a></div></div>
+            <div style="display:flex;gap:8px;margin-top:14px"><span class="btn" style="flex:1;justify-content:center">Editar</span><span class="btn ghost">Usado em 14 fichas</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="legenda">Bebidas e Suprimentos seguem o mesmo jeito (Suprimentos sem fator de correção). O Acervo troca as colunas por preço de compra, locação e quantidade.</p>
+
+  <!-- 3 -->
+  <div class="rotulo">3 · Uma ficha técnica</div>
+  <div class="app" style="min-height:0">
+    <nav class="rail">
+      <div class="selo">R</div>
+      <a><svg class="i"><use href="#cal"/></svg></a><a><svg class="i"><use href="#ops"/></svg></a><a><svg class="i"><use href="#kan"/></svg></a><a><svg class="i"><use href="#users"/></svg></a>
+      <a class="on"><svg class="i"><use href="#pkg"/></svg></a><a><svg class="i"><use href="#bag"/></svg></a><a><svg class="i"><use href="#din"/></svg></a>
+      <span class="fim"></span>
+    </nav>
+    <div class="main">
+      <div class="topo"><h1>Risoto de limão siciliano</h1><span class="tag pet">Pratos principais</span><div class="acoes"><span class="btn">Duplicar</span><span class="btn prim">Editar ficha</span></div></div>
+      <div class="conteudo">
+        <div class="ficha">
+          <div>
+            <div class="bloco">
+              <h3>O que vai na receita</h3>
+              <table>
+                <thead><tr><th>Item</th><th class="r">Quantidade</th><th class="r">Custo</th></tr></thead>
+                <tbody>
+                  <tr><td>Arroz arbóreo</td><td class="r">1,2 kg</td><td class="r">R$ 34,68</td></tr>
+                  <tr><td>Caldo de legumes <span class="tag pet">preparo</span></td><td class="r">4 L</td><td class="r">R$ 18,40</td></tr>
+                  <tr><td>Creme de leite fresco</td><td class="r">0,4 L</td><td class="r">R$ 12,80</td></tr>
+                  <tr><td>Limão siciliano</td><td class="r">0,3 kg</td><td class="r">R$ 5,87</td></tr>
+                  <tr><td>Manteiga sem sal</td><td class="r">0,2 kg</td><td class="r warn">sem preço</td></tr>
+                </tbody>
+              </table>
+              <div class="tot"><span>Custo da receita</span><span>R$ 71,75 <small style="color:var(--muted-fg);font-weight:400">+ 1 item sem preço</small></span></div>
+            </div>
+            <div class="bloco" style="margin-top:12px"><h3>Modo de preparo</h3><ol><li>Refogue a cebola na manteiga e junte o arroz.</li><li>Acrescente o caldo aos poucos, mexendo sempre.</li><li>Finalize com creme de leite e raspas de limão.</li></ol></div>
+          </div>
+          <div class="bloco res">
+            <h3>Rendimento e custo</h3>
+            <div class="l"><span>Rende</span><b>5 kg</b></div>
+            <div class="l"><span>Porção por convidado</span><b>180 g</b></div>
+            <div class="l"><span>Serve</span><b>≈ 27 convidados</b></div>
+            <div class="l"><span>Custo por kg</span><b>R$ 14,35</b></div>
+            <div class="dest"><small>Custo por convidado</small><b>R$ 2,58</b></div>
+            <p class="legenda">É este custo que a Precificação usa quando o prato entra num orçamento.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
