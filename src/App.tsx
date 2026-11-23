@@ -28,6 +28,9 @@ const PedidoPage = lazy(() => import("./pages/encomendas/PedidoPage"));
 const ComandaPage = lazy(() => import("./pages/encomendas/ComandaPage"));
 const EntregasPage = lazy(() => import("./pages/encomendas/EntregasPage"));
 const AvaliacoesPage = lazy(() => import("./pages/encomendas/AvaliacoesPage"));
+const ProducaoPage = lazy(() => import("./pages/encomendas/ProducaoPage"));
+const ComprasPage = lazy(() => import("./pages/encomendas/ComprasPage"));
+const CozinhaPage = lazy(() => import("./pages/encomendas/CozinhaPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -189,7 +192,7 @@ export function AppRoutes() {
       {comApp && <TopBar />}
       {/* `pt-14` em todos os tamanhos: no desktop reserva o TopBar, no celular
           a barra da marca/menu — as duas são fixas e têm a mesma altura. */}
-      <main className={comApp ? "min-h-screen pt-14 lg:pl-[48px] lg:pt-11" : ""}>
+      <main className={comApp ? "min-h-screen pt-14 lg:pl-[48px] lg:pt-11 print:pl-0 print:pt-0" : ""}>
         {comApp && <AvisoDeVencimento />}
         <Suspense fallback={<PageSpinner naColuna={comApp} />}>
         <Routes>
@@ -265,6 +268,9 @@ export function AppRoutes() {
             <Route path="/encomendas/pedidos/:id/comanda" element={<ComandaPage />} />
             <Route path="/encomendas/entregas" element={<EntregasPage />} />
             <Route path="/encomendas/avaliacoes" element={<AvaliacoesPage />} />
+            <Route path="/encomendas/producao" element={<ProducaoPage />} />
+            <Route path="/encomendas/compras" element={<ComprasPage />} />
+            <Route path="/encomendas/cozinha" element={<CozinhaPage />} />
           </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />
