@@ -1,6 +1,6 @@
 // A Cozinha das Encomendas dentro do Regra+ (/encomendas/cozinha): os mesmos casos das telas de origem
 // (adm/cozinha.test.tsx: as comandas, o passo a passo, começar, concluir, cancelar, "Concluir comanda", o responsável de
-// cada etapa e a equipe; cozinha/imprimir-comanda.test.tsx: a comanda impressa), com um servidor de mentira no lugar do
+// cada etapa e a equipe; o "Imprimir comanda" fica de fora: na origem só existe na tela própria da cozinha), com um servidor de mentira no lugar do
 // repositório local. Só muda a montagem e a escolha nas listas (FiltroDropdown). Ficaram de fora a tela própria da cozinha
 // (/cozinha) e o celular, que continuam no sistema antigo, e o caso da Ordem de produção (outra tela). Casos novos do
 // Regra+: o papel `leitura`, a falta recusada pelo servidor, o endereço (?pedido= e ?aba=) e o que é atualizado depois de
@@ -37,8 +37,6 @@ vi.mock('@/contexts/AuthContext', () => ({
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const { default: CozinhaPage } = await import('@/pages/encomendas/CozinhaPage');
-const { ComandaImpressa } = await import('@/encomendas/telas/cozinha/imprimir-comanda');
-const { CHAVE_DA_LARGURA_DA_COMANDA, larguraGuardada } = await import('@/encomendas/telas/cozinha/largura-da-comanda');
 
 const LIMAO = {
   produtoId: 'torta-de-limao-com-merengue-tostado-20cm',
@@ -714,9 +712,19 @@ describe('Cozinha: as comandas', () => {
     const chaves = invalidadas.mock.calls.map(([f]) => JSON.stringify((f as { queryKey: unknown }).queryKey));
     for (const chave of ['tarefas', 'comandas', 'equipe-da-cozinha', 'pedidos', 'insumos', 'preparos', 'movimentacoes', 'lista-de-compras', 'precos', 'receitas', 'produtos'])
       expect(chaves, chave).toContain(JSON.stringify(['encomendas', chave]));
+
+    // concluir a etapa também refaz tudo isso
+    await waitFor(() => expect(within(etapa(BASE)).getByRole('button', { name: `Concluir: ${BASE}` })).toBeInTheDocument());
+    invalidadas.mockClear();
+    clicar(within(etapa(BASE)).getByRole('button', { name: `Concluir: ${BASE}` }));
+    clicar(within(await screen.findByRole('dialog', { name: `Concluir: ${BASE}` })).getByRole('button', { name: 'Concluir etapa' }));
+    await waitFor(() => expect(within(etapa(BASE)).getByText('Pronta')).toBeInTheDocument());
+    const depois = invalidadas.mock.calls.map(([f]) => JSON.stringify((f as { queryKey: unknown }).queryKey));
+    for (const chave of ['tarefas', 'comandas', 'equipe-da-cozinha', 'pedidos', 'insumos', 'preparos', 'movimentacoes', 'lista-de-compras'])
+      expect(depois, `concluir: ${chave}`).toContain(JSON.stringify(['encomendas', chave]));
   });
 
-  it('o endereço continua o de hoje: ?pedido= abre a comanda e ?aba=equipe abre a equipe; o Voltar do aparelho leva ao quadro', async () => {
+  it('o endereço continua o de hoje: ?pedido= abre a comanda e ?aba=equipe abre a equipe; "Voltar às comandas" tira o pedido do endereço', async () => {
     const p = criar(1);
     const { unmount } = montar(`/encomendas/cozinha?pedido=${p.id}`);
     expect(
@@ -726,6 +734,10 @@ describe('Cozinha: as comandas', () => {
     ).toBeInTheDocument();
     // com a comanda aberta, as abas somem
     expect(screen.queryByRole('button', { name: 'Equipe' })).toBeNull();
+    // "Voltar às comandas" volta ao quadro e o endereço perde o ?pedido=
+    clicar(botao('Voltar às comandas'));
+    expect(await screen.findByRole('list', { name: 'Comandas para fazer' })).toBeInTheDocument();
+    expect(screen.getByTestId('local').textContent).toBe('/encomendas/cozinha');
     unmount();
     montar('/encomendas/cozinha?aba=equipe');
     expect(await screen.findByText('Nenhuma pessoa na equipe.')).toBeInTheDocument();
@@ -873,7 +885,7 @@ describe('Responsável de cada etapa (15/10/2026)', () => {
 // ================= papel `leitura` =================
 
 describe('Cozinha: papel leitura', () => {
-  it('só vê: sem começar, concluir, cancelar, "Concluir comanda", responsável, nova pessoa nem editar; "Imprimir comanda" continua', async () => {
+  it('só vê: sem começar, concluir, cancelar, "Concluir comanda", responsável, nova pessoa nem editar', async () => {
     servidor.papel = 'leitura';
     servidor.equipe = [{ id: 'm-1', nome: 'Bia Lima', funcao: 'Confeiteira', ativo: true }];
     const p = criar(1);
@@ -890,7 +902,6 @@ describe('Cozinha: papel leitura', () => {
     expect(screen.queryByRole('button', { name: /^Cancelar/ })).toBeNull();
     expect(screen.queryByRole('group', { name: /^Responsável:/ })).toBeNull();
     expect(document.querySelector('select')).toBeNull();
-    expect(screen.getByRole('button', { name: `Imprimir comanda ${numeroDe(p)}` })).toBeInTheDocument();
     // o que já está na tela continua à vista
     expect(within(etapa(BASE)).getByText('Em andamento')).toBeInTheDocument();
   });
@@ -904,163 +915,5 @@ describe('Cozinha: papel leitura', () => {
     expect(qc.getQueryData<{ papel: string }>(['encomendas', 'entrada', 'u1'])?.papel).toBe('leitura');
     expect(screen.queryByRole('button', { name: 'Nova pessoa' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Editar/ })).toBeNull();
-  });
-});
-
-// ================= imprimir a comanda =================
-
-describe('imprimir a comanda', () => {
-  const semDadosProibidos = (texto: string) => {
-    for (const proibido of ['R$', '100', '200', 'PIX', 'Pagamento', 'Confirmado', 'ana@ex.com', '98765-4321', '97777-6666', 'Ana', 'Souza', 'Sigilosa', 'Carlos', 'Rua Secreta', 'CEP'])
-      expect(texto, proibido).not.toContain(proibido);
-  };
-  const pedidoDeImpressao = () =>
-    criar(2, {
-      entrega: { tipo: 'entrega' },
-      endereco: {
-        cep: '01234-567',
-        logradouro: 'Rua Secreta',
-        numero: '99',
-        complemento: '',
-        bairro: 'Centro',
-        cidade: 'São Paulo',
-        uf: 'SP',
-      },
-      horarioParaReceber: {
-        periodo: 'personalizado',
-        de: '13:00',
-        ate: '15:00',
-      },
-      responsavelPeloRecebimento: {
-        nome: 'Carlos Porteiro',
-        contato: '(11) 97777-6666',
-      },
-      observacoes: 'Sem castanhas, por favor',
-    });
-
-  it('o botão "Imprimir comanda" está no cartão e na comanda aberta; a prévia não tem preço nem contato e imprime só a comanda', async () => {
-    const imprimir = vi.spyOn(window, 'print').mockImplementation(() => {});
-    const p = pedidoDeImpressao();
-    montar();
-    const n = numeroDe(p);
-    const lista = within(await screen.findByRole('list', { name: 'Comandas para fazer' }));
-    expect(lista.getByRole('button', { name: `Imprimir comanda ${n}` })).toHaveTextContent('Imprimir comanda');
-
-    // na comanda aberta
-    clicar(lista.getByRole('button', { name: `Abrir a comanda do pedido ${n}` }));
-    clicar(await screen.findByRole('button', { name: `Imprimir comanda ${n}` }));
-    const janela = within(await screen.findByRole('dialog', { name: `Imprimir comanda ${n}` }));
-    const previa = janela.getByRole('article', {
-      name: `Comanda impressa do pedido ${n}`,
-    });
-    const texto = previa.textContent ?? '';
-    expect(texto).toContain(`Comanda ${n}`);
-    expect(texto).toContain('Entrega');
-    expect(texto).toContain('Preferência de horário: Das 13:00 às 15:00');
-    expect(texto).toContain(`2 × ${LIMAO.nome}`);
-    // o passo a passo de cada produto, com quanto fazer
-    expect(previa.querySelectorAll('ol li').length).toBeGreaterThan(1);
-    expect(texto).toMatch(/\d g/);
-    expect(texto).toContain('Observação');
-    expect(texto).toContain('Sem castanhas, por favor');
-    semDadosProibidos(texto.replace(/\d+(,\d+)? g/g, ''));
-    // preto no branco, mesmo no modo escuro
-    expect(previa).toHaveStyle({
-      color: 'rgb(0, 0, 0)',
-      background: 'rgb(255, 255, 255)',
-    });
-
-    // enquanto a janela está aberta, a impressão leva só a comanda (o resto da página some: o menu e o topo do Regra+ também)
-    const impressao = document.querySelector('[data-impressao-da-comanda]')!;
-    expect(impressao.parentElement).toBe(document.body);
-    expect(impressao.querySelector('style')!.textContent).toContain('body > *:not([data-impressao-da-comanda]) { display: none !important; }');
-    semDadosProibidos((impressao.querySelector('[data-comanda-impressa]')!.textContent ?? '').replace(/\d+(,\d+)? g/g, ''));
-    clicar(janela.getByRole('button', { name: 'Imprimir' }));
-    expect(imprimir).toHaveBeenCalledTimes(1);
-
-    // fechou: a página volta a imprimir normalmente
-    clicar(janela.getByRole('button', { name: 'Cancelar' }));
-    await waitFor(() => expect(document.querySelector('[data-impressao-da-comanda]')).toBeNull());
-  });
-
-  it('a largura (80 mm, 58 mm ou A4) muda só a largura da impressão e fica guardada neste aparelho', async () => {
-    vi.spyOn(window, 'print').mockImplementation(() => {});
-    const p = pedidoDeImpressao();
-    montar();
-    const n = numeroDe(p);
-    expect(larguraGuardada()).toBe('80');
-    clicar(await screen.findByRole('button', { name: `Imprimir comanda ${n}` }));
-    let janela = within(await screen.findByRole('dialog'));
-    expect(janela.getByRole('article')).toHaveAttribute('data-comanda-impressa', '80');
-    expect(janela.getByRole('article')).toHaveStyle({ width: '72mm' });
-    expect(document.querySelector('select')).toBeNull();
-    escolher('Largura', '58 mm', screen.getByRole('dialog'));
-    expect(janela.getByRole('article')).toHaveStyle({ width: '48mm' });
-    expect(document.querySelector('[data-impressao-da-comanda] [data-comanda-impressa]')).toHaveAttribute('data-comanda-impressa', '58');
-    expect(document.querySelector('[data-impressao-da-comanda] style')!.textContent).toContain('@page { margin: 1mm; }');
-    expect(localStorage.getItem(CHAVE_DA_LARGURA_DA_COMANDA)).toBe('58');
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-
-    // de novo: vem com a largura guardada
-    clicar(screen.getByRole('button', { name: `Imprimir comanda ${n}` }));
-    janela = within(await screen.findByRole('dialog'));
-    expect(botaoDoFiltro('Largura', screen.getByRole('dialog'))).toHaveTextContent('58 mm');
-    escolher('Largura', 'A4', screen.getByRole('dialog'));
-    expect(document.querySelector('[data-impressao-da-comanda] style')!.textContent).toContain('@page { margin: 15mm; }');
-  });
-
-  it('sem acesso ao armazenamento do navegador, vale 80 mm e nada quebra', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('bloqueado');
-    });
-    expect(larguraGuardada()).toBe('80');
-  });
-
-  it('a comanda impressa: nome longo quebra a linha, sem preço nem cliente; pedido antigo por pessoa sem etapas', () => {
-    const nomeLongo = 'Torta de Limão com Merengue Tostado e Calda de Frutas Vermelhas Especial da Casa Tamanho Família';
-    render(
-      <ComandaImpressa
-        largura="58"
-        comanda={{
-          pedidoId: 'p',
-          numero: 7,
-          cliente: 'Ana',
-          situacao: 'em-producao',
-          situacaoDaEntrega: 'Em preparação',
-          tipo: 'retirada',
-          horarioDaRetirada: 'Quinta-feira, 24/12 às 10:30',
-          itens: [
-            {
-              produtoId: 'a',
-              nome: nomeLongo,
-              unidades: 1,
-              pessoas: 0,
-              situacao: 'A Fazer',
-              etapas: [],
-            },
-            {
-              produtoId: 'b',
-              nome: 'Beef Wellington',
-              unidades: 0,
-              pessoas: 8,
-              situacao: 'A Fazer',
-              etapas: [],
-            },
-          ],
-          pronta: false,
-        }}
-      />,
-    );
-    const comanda = screen.getByRole('article', {
-      name: 'Comanda impressa do pedido #0007',
-    });
-    expect(comanda).toHaveStyle({ width: '48mm', overflowWrap: 'anywhere' });
-    expect(comanda).toHaveTextContent('Retirada');
-    expect(comanda).toHaveTextContent('Horário da retirada: Quinta-feira, 24/12 às 10:30');
-    expect(comanda).toHaveTextContent(`1 × ${nomeLongo}`);
-    expect(comanda).toHaveTextContent('8 pessoas · Beef Wellington');
-    // o nome do cliente não vai para a comanda impressa
-    expect(comanda.textContent).not.toContain('Ana');
   });
 });

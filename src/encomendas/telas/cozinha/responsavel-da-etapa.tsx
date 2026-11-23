@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { UserRound } from 'lucide-react';
-import { useId } from 'react';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import { invalidarTarefas, useEquipeDaCozinha } from '@/encomendas/dados/consultas-da-producao';
 import { chamarRepositorio } from '@/encomendas/dados/repositorio';
@@ -20,7 +19,6 @@ const SEM_RESPONSAVEL = '';
 export function ResponsavelDaEtapa({ pedidoId, etapa: e, item, podeMexer }: { pedidoId: string; etapa: EtapaDaComanda<TarefaNoQuadro>; item: ItemDaComanda<TarefaNoQuadro>; podeMexer: boolean }) {
   const consultas = useQueryClient();
   const equipe = useEquipeDaCozinha();
-  const id = useId();
   const atribuir = useMutation({
     mutationFn: (membroId: string | null) => chamarRepositorio('tarefas', 'atribuirEtapa', { pedidoId, produtoId: item.produtoId, bloco: e.bloco, membroId }),
     onSettled: () => invalidarTarefas(consultas),
@@ -39,7 +37,7 @@ export function ResponsavelDaEtapa({ pedidoId, etapa: e, item, podeMexer }: { pe
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm">
-        <span id={id} className="flex items-center gap-1.5 font-medium text-muted-foreground">
+        <span className="flex items-center gap-1.5 font-medium text-muted-foreground">
           <UserRound className="h-4 w-4 shrink-0" aria-hidden />
           Responsável
         </span>

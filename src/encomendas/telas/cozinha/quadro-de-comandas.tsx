@@ -15,7 +15,6 @@ import { SeloDeTeste } from '../pedidos/selos';
 import { ComandaAberta } from './comanda-aberta';
 import { Selo } from './cozinha-comum';
 import { progresso, quandoSaiDaComanda, situacaoDaComanda } from './cozinha-regras';
-import { BotaoImprimirComanda } from './imprimir-comanda';
 
 /**
  * O quadro das comandas da cozinha (pedido da dona de 14/10/2026). Cada pedido com pagamento confirmado chega inteiro,
@@ -98,14 +97,13 @@ export function QuadroDeComandas() {
 function CartaoDaComanda({ comanda: c, aoAbrir }: { comanda: ComandaDaCozinha; aoAbrir(): void }) {
   const numero = numeroDoPedido(c.numero);
   const { prontas, total } = progresso(c);
-  // o cartão tem embaixo o "Imprimir comanda" (26/10/2026)
   return (
-    <li className={cn(CARTAO, 'flex flex-col overflow-hidden')}>
+    <li>
       <button
         type="button"
         onClick={aoAbrir}
         aria-label={`Abrir a comanda do pedido ${numero}`}
-        className="flex w-full flex-1 items-start gap-3 p-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        className={cn(CARTAO, 'flex h-full w-full items-start gap-3 p-4 text-left transition-colors hover:border-primary/40 hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring')}
       >
         <span className="grid min-w-0 flex-1 gap-1.5">
           <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -149,9 +147,6 @@ function CartaoDaComanda({ comanda: c, aoAbrir }: { comanda: ComandaDaCozinha; a
         </span>
         <ChevronRight className="mt-1 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
       </button>
-      <div className="border-t border-border/70 px-4 py-3">
-        <BotaoImprimirComanda comanda={c} className="w-full sm:w-auto" />
-      </div>
     </li>
   );
 }

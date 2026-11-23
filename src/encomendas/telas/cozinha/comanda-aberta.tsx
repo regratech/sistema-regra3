@@ -17,7 +17,6 @@ import { ListaDaBaixa, TabelaDaConferencia } from '../producao/tarefas-comum';
 import { Selo } from './cozinha-comum';
 import { etapaPronta, MENSAGEM_PREPARO_DESCONTADO, quandoSaiDaComanda, situacaoDaComanda } from './cozinha-regras';
 import { JanelaDeCancelar, JanelaDeComecar, JanelaDeConcluir, JanelaDeConcluirComanda } from './janelas-da-etapa';
-import { BotaoImprimirComanda } from './imprimir-comanda';
 import { ResponsavelDaEtapa } from './responsavel-da-etapa';
 
 type Janela =
@@ -96,9 +95,6 @@ export function ComandaAberta({
               </div>
             )}
           </dl>
-          <div className="pt-1">
-            <BotaoImprimirComanda comanda={c} />
-          </div>
           {c.observacoes && (
             <p className="rounded-md border border-border bg-muted/70 px-3 py-2 text-sm">
               <span className={cn(SOBRETITULO, 'block')}>Observação</span>
