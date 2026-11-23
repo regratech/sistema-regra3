@@ -24,7 +24,11 @@ export function caminhoDaLojaDe(endereco: string): string {
  * reescrever uma resposta com mídia.
  */
 export function enderecoDaMidia(caminho: string): string {
-  const endereco = enderecoDaLojaDaEntrada();
+  return enderecoDaMidiaNaLoja(caminho, enderecoDaLojaDaEntrada());
+}
+
+/** O mesmo, com o `loja.endereco` dado (o `chamarRepositorio` passa o da entrada do usuário da sessão). */
+export function enderecoDaMidiaNaLoja(caminho: string, endereco: string | undefined): string {
   if (endereco === undefined) return caminho;
   const loja = caminhoDaLojaDe(endereco);
   return `${ENDERECO_DAS_ENCOMENDAS}${loja ? `/${loja}` : ''}${caminho}`;

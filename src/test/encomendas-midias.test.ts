@@ -5,10 +5,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 
-const estado = vi.hoisted(() => ({ token: 'token-da-sessao' as string | null }));
+const estado = vi.hoisted(() => ({ token: 'token-da-sessao' as string | null, usuario: 'u1' }));
 
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token } : null } }) } },
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token, user: { id: estado.usuario } } : null } }),
+    },
+  },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 
@@ -33,6 +37,7 @@ const falhou = async (p: Promise<unknown>) => (await p.then(() => null, (e: unkn
 
 beforeEach(() => {
   estado.token = 'token-da-sessao';
+  estado.usuario = 'u1';
   endereco = 'menu.festasalva.com.br/festa-salva';
   respostaDoRepositorio = { resultado: null };
   respostaDoPut = async () => new Response(null, { status: 200 });
@@ -40,6 +45,7 @@ beforeEach(() => {
   fetchFalso.mockReset();
   fetchFalso.mockImplementation(async (url: string, init: RequestInit = {}) => {
     if (url.endsWith('/api/regramais/entrada')) return json({ loja: { id: 'l1', nome: 'Festa Salva', endereco }, papel: 'adm', plataforma: false });
+    if (url.includes('/api/regramais/vinculos/')) return new Response(null, { status: 204 });
     if (url.endsWith('/api/envios') && init.method === 'POST') return json(destinoDoEnvio);
     if (init.method === 'PUT') return respostaDoPut();
     if (url.endsWith('/api/repositorio')) return json(respostaDoRepositorio);
@@ -134,6 +140,24 @@ describe('chamarRepositorio: os arquivos novos sobem antes', () => {
     expect(chamadasA('/api/repositorio')).toHaveLength(0);
   });
 
+  it('o pedido do endereço de envio: rede fora ou 5xx dão MENSAGEM_ENVIO_FALHOU; 401, a sessão terminada', async () => {
+    const m = await carregar();
+    const pedirEnvio = (resposta: () => Promise<Response>) =>
+      fetchFalso.mockImplementationOnce(async (url: string) => {
+        expect(url).toBe(`${m.ENDERECO_DAS_ENCOMENDAS}/api/envios`);
+        return resposta();
+      });
+    pedirEnvio(async () => { throw new TypeError('Failed to fetch'); });
+    expect((await falhou(m.chamarRepositorio('produtos', 'salvar', { foto: FOTO }))).message).toBe(m.MENSAGEM_ENVIO_FALHOU);
+    pedirEnvio(async () => json({ erro: 'Erro interno.' }, 503));
+    expect((await falhou(m.chamarRepositorio('produtos', 'salvar', { foto: FOTO }))).message).toBe(m.MENSAGEM_ENVIO_FALHOU);
+    pedirEnvio(async () => json({}, 403));
+    expect((await falhou(m.chamarRepositorio('produtos', 'salvar', { foto: FOTO }))).message).toBe(m.MENSAGEM_ENVIO_FALHOU);
+    pedirEnvio(async () => json({ erro: 'Sessão expirada.', sessao: true }, 401));
+    expect((await falhou(m.chamarRepositorio('produtos', 'salvar', { foto: FOTO }))).message).toBe(m.MENSAGEM_SESSAO_TERMINOU);
+    expect(chamadasA('/api/repositorio')).toHaveLength(0);
+  });
+
   it('sem o armazenamento (servidor local): o PUT vai à própria API, pela ponte, com o token', async () => {
     const m = await carregar();
     const id = '0f0f0f0f-0f0f-0f0f-0f0f-0f0f0f0f0f0f';
@@ -185,6 +209,39 @@ describe('chamarRepositorio: os endereços das mídias na resposta', () => {
     expect(r[0].fotos[0].url).toBe('https://menu.festasalva.com.br/festa-salva/api/midia/abc');
   });
 
+  it('depois de ligar a conta a outra loja: a resposta com mídia relê a entrada e leva o caminho da loja nova', async () => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    await m.ligarLoja('dono-1', 'buffet-2');
+    expect(m.enderecoDaLojaDaEntrada()).toBeUndefined();
+    endereco = 'menu.festasalva.com.br/outra-loja';
+    respostaDoRepositorio = RESPOSTA;
+    const r = await m.chamarRepositorio<{ fotos: { url: string }[] }[]>('produtos', 'listar');
+    expect(chamadasA('/api/regramais/entrada')).toHaveLength(2);
+    expect(r[0].fotos[0].url).toBe('https://menu.festasalva.com.br/outra-loja/api/midia/abc');
+  });
+
+  it('desligar a loja também esquece o endereço dela', async () => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    await m.desligarLoja('dono-1');
+    expect(m.enderecoDaLojaDaEntrada()).toBeUndefined();
+  });
+
+  it('outro usuário na sessão: a loja do anterior não vale, a entrada é lida de novo', async () => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    estado.usuario = 'u2';
+    endereco = 'menu.festasalva.com.br/loja-da-u2';
+    respostaDoRepositorio = RESPOSTA;
+    const r = await m.chamarRepositorio<{ fotos: { url: string }[] }[]>('produtos', 'listar');
+    expect(chamadasA('/api/regramais/entrada')).toHaveLength(2);
+    expect(r[0].fotos[0].url).toBe('https://menu.festasalva.com.br/loja-da-u2/api/midia/abc');
+    // a mesma usuária de novo: não relê
+    await m.chamarRepositorio('produtos', 'listar');
+    expect(chamadasA('/api/regramais/entrada')).toHaveLength(2);
+  });
+
   it('a resposta sem mídia não pede a entrada', async () => {
     const m = await carregar();
     respostaDoRepositorio = { resultado: [{ id: 'p1', nome: 'Torta' }] };
@@ -196,13 +253,21 @@ describe('chamarRepositorio: os endereços das mídias na resposta', () => {
 describe('useImagemProtegida', () => {
   let criados: Blob[];
   let liberados: string[];
+  // o jsdom não tem createObjectURL/revokeObjectURL: se faltarem, entram vazios só para o spyOn e saem no fim
+  const faltavam = { criar: !('createObjectURL' in URL), liberar: !('revokeObjectURL' in URL) };
   beforeEach(() => {
     criados = [];
     liberados = [];
-    vi.stubGlobal('URL', Object.assign(URL, {
-      createObjectURL: (b: Blob) => { criados.push(b); return `blob:regramais/${criados.length}`; },
-      revokeObjectURL: (u: string) => void liberados.push(u),
-    }));
+    if (faltavam.criar) URL.createObjectURL = () => '';
+    if (faltavam.liberar) URL.revokeObjectURL = () => undefined;
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((b) => { criados.push(b as Blob); return `blob:regramais/${criados.length}`; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation((u) => void liberados.push(u));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    const semTipo = URL as unknown as Record<string, unknown>;
+    if (faltavam.criar) delete semTipo.createObjectURL;
+    if (faltavam.liberar) delete semTipo.revokeObjectURL;
   });
 
   it('busca com o token pela ponte, devolve um blob: e o libera ao desmontar', async () => {

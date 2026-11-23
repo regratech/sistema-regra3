@@ -6,12 +6,13 @@ import {
   buscarEntrada,
   chamarEncomendas,
   ENDERECO_DAS_ENCOMENDAS,
-  enderecoDaLojaDaEntrada,
+  enderecoDaLojaDaSessao,
   ErroDasEncomendas,
+  MENSAGEM_PADRAO,
   MENSAGEM_SESSAO_TERMINOU,
   useEntradaNasEncomendas,
 } from './api';
-import { enderecoDaMidia } from './midias';
+import { enderecoDaMidiaNaLoja } from './midias';
 
 interface RespostaDoRepositorio<T> {
   resultado?: T;
@@ -55,10 +56,19 @@ async function enviarArquivos(valor: unknown): Promise<unknown> {
     if (!achado) return valor;
     const binario = atob(valor.slice(achado[0].length));
     const bytes = Uint8Array.from(binario, (c) => c.charCodeAt(0));
-    const destino = await chamarEncomendas<{ referencia?: string; url?: string; cabecalhos?: Record<string, string> }>('/api/envios', {
-      method: 'POST',
-      body: JSON.stringify({ tipo: achado[1], tamanho: bytes.length }),
-    });
+    let destino: { referencia?: string; url?: string; cabecalhos?: Record<string, string> } | undefined;
+    try {
+      destino = await chamarEncomendas('/api/envios', {
+        method: 'POST',
+        body: JSON.stringify({ tipo: achado[1], tamanho: bytes.length }),
+      });
+    } catch (erro) {
+      // a recusa do servidor (tipo ou tamanho) e a sessão terminada seguem com o texto delas; rede fora, 5xx e a
+      // resposta sem texto viram a mensagem do envio
+      const generico = erro instanceof ErroDasEncomendas && (erro.status === 0 || erro.status >= 500 || erro.message === MENSAGEM_PADRAO);
+      if (generico) throw new ErroDasEncomendas(MENSAGEM_ENVIO_FALHOU, erro.status);
+      throw erro;
+    }
     if (!destino?.referencia || !destino.url) throw new ErroDasEncomendas(MENSAGEM_ENVIO_FALHOU, 0);
     if (destino.url.startsWith('/')) {
       // sem o armazenamento (o servidor no computador): o endereço é da própria API
@@ -94,10 +104,10 @@ function temMidiaDaLoja(valor: unknown): boolean {
 }
 
 /** O `comAbaNasMidias` das Encomendas: os endereços `/api/midia/...` da resposta passam a ser os da loja da entrada. */
-function comEnderecoDasMidias(valor: unknown): unknown {
-  if (typeof valor === 'string') return ehMidiaDaLoja(valor) ? enderecoDaMidia(valor) : valor;
-  if (Array.isArray(valor)) return valor.map(comEnderecoDasMidias);
-  if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, comEnderecoDasMidias(v)]));
+function comEnderecoDasMidias(valor: unknown, loja: string | undefined): unknown {
+  if (typeof valor === 'string') return ehMidiaDaLoja(valor) ? enderecoDaMidiaNaLoja(valor, loja) : valor;
+  if (Array.isArray(valor)) return valor.map((v) => comEnderecoDasMidias(v, loja));
+  if (valor && typeof valor === 'object') return Object.fromEntries(Object.entries(valor).map(([k, v]) => [k, comEnderecoDasMidias(v, loja)]));
   return valor;
 }
 
@@ -112,9 +122,10 @@ export async function chamarRepositorio<T>(grupo: string, metodo: string, ...arg
   });
   const resultado = corpo.vazio ? undefined : corpo.resultado;
   if (!temMidiaDaLoja(resultado)) return resultado as T;
-  // a loja ainda não é conhecida: lê a entrada antes (sem ela, os endereços ficam como vieram, nunca os de outra loja)
-  if (enderecoDaLojaDaEntrada() === undefined) await buscarEntrada().catch(() => undefined);
-  return comEnderecoDasMidias(resultado) as T;
+  // a loja ainda não é conhecida para o usuário da sessão (ou o vínculo mudou): lê a entrada antes (sem ela, os
+  // endereços ficam como vieram, nunca os de outra loja)
+  const loja = (await enderecoDaLojaDaSessao()) ?? (await buscarEntrada().then((e) => e?.loja?.endereco, () => undefined));
+  return comEnderecoDasMidias(resultado, loja) as T;
 }
 
 /** As chaves de consulta das telas de pedidos. Todas começam por 'encomendas' (o vigia da versão invalida por aí). */

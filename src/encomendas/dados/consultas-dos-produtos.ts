@@ -28,9 +28,10 @@ export function useIconesDasCategorias() {
 }
 
 /** Depois de mudar um preço de ingrediente ou uma receita: refaz receitas, preços e o custo dos produtos. */
-export function invalidarCustos(consultas: QueryClient) {
+export function invalidarCustos(consultas: QueryClient): void {
+  // como na origem: não devolve a promessa (quem chama no onSuccess não espera a releitura)
   const c = chavesDasEncomendas;
-  return Promise.all([c.precos, c.receitas, c.produtos].map((chave) => consultas.invalidateQueries({ queryKey: chave })));
+  for (const chave of [c.precos, c.receitas, c.produtos]) void consultas.invalidateQueries({ queryKey: chave });
 }
 
 /** Depois de criar, renomear, excluir ou mover uma categoria: refaz a lista e os produtos e receitas (renomear e excluir trocam o nome neles). */

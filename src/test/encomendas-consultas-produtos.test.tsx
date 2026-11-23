@@ -78,6 +78,8 @@ describe('invalidar*', () => {
 
   it('invalidarCustos refaz preços, receitas e produtos', async () => {
     expect(await chavesInvalidadas(c.invalidarCustos)).toEqual(em(k.precos, k.receitas, k.produtos));
+    // como na origem: não devolve a promessa (o onSuccess de quem chama não espera)
+    expect(c.invalidarCustos(cliente().qc)).toBeUndefined();
   });
   it('invalidarCategorias refaz as categorias (e os ícones, pela chave), os produtos e as receitas', async () => {
     expect(await chavesInvalidadas(c.invalidarCategorias)).toEqual(em(k.categorias, k.produtos, k.receitas));
