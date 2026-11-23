@@ -1,11 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
+import { ErroDasEncomendas } from '@/encomendas/dados/api';
+import { chamarRepositorio, chavesDasEncomendas, MENSAGEM_ENVIO_FALHOU } from '@/encomendas/dados/repositorio';
 import { comDisponibilidade, type Produto } from '@/encomendas/dominio/produtos';
 import { mensagemDaRegra } from '../producao/regras-da-producao';
 
 /** A mensagem de quando o produto não foi gravado: a da regra (limite de foto, preço…) ou a geral. */
 export function mensagemDoErroAoSalvarProduto(erro: unknown): string {
+  // a foto ou o vídeo que não subiu (rede fora, armazenamento): a mensagem do envio, não a geral (nada foi gravado)
+  if (erro instanceof ErroDasEncomendas && erro.message === MENSAGEM_ENVIO_FALHOU) return MENSAGEM_ENVIO_FALHOU;
   return mensagemDaRegra(erro, 'Não foi possível salvar.');
 }
 

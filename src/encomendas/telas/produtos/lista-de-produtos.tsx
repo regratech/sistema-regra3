@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 import { Alerta } from '../pedidos/alerta';
 import { AbasDasSecoes } from './abas-das-secoes';
 import { JanelaDasCategorias } from './janela-das-categorias';
+import { JanelaDoProduto } from './janela-do-produto';
 import { JanelaDoProdutoNovo } from './novo-produto';
 import {
   ehLojaRegra3,
@@ -71,8 +72,8 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
   const produtos = useProdutos();
   const embalagens = useEmbalagens();
   const categorias = useCategorias();
-  // o produto aberto: a janela do produto (tarefa 6) liga aqui; `aoAbrir` é o ponto único por onde a linha abre
-  const [, setAberto] = useState<string | null>(null);
+  // o produto aberto (a janela dele); `aoAbrir` é o ponto único por onde a linha abre
+  const [aberto, setAberto] = useState<string | null>(null);
   const [novo, setNovo] = useState(false);
   const [categoriasAbertas, setCategoriasAbertas] = useState(false);
   const [aba, setAba] = useState<AbaDosProdutos>('meus-produtos');
@@ -80,6 +81,7 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
   const ehRegra3 = ehLojaRegra3(useEntradaNasEncomendas().data?.loja.id);
   const abas = ehRegra3 ? ABAS_DOS_PRODUTOS.filter((a) => a.id !== 'do-regra3') : ABAS_DOS_PRODUTOS;
   const pronto = !!produtos.data && !!embalagens.data && !!categorias.data;
+  const produtoAberto = aberto ? produtos.data?.find((p) => p.id === aberto) : undefined;
   const erro = produtos.isError || embalagens.isError || categorias.isError;
   // na ordem da lista do buffet (04/11/2026); o produto antigo de uma categoria fora da lista fica numa com o nome gravado
   const [busca, setBusca] = useState('');
@@ -227,6 +229,8 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
         </>
       )}
       {podeGravar && categoriasAbertas && pronto && <JanelaDasCategorias produtos={produtos.data!} aoFechar={() => setCategoriasAbertas(false)} />}
+      {/* o produto aberto: a janela relê o produto da lista e fecha sozinha se ele saiu dela */}
+      {pronto && produtoAberto && <JanelaDoProduto key={produtoAberto.id} produto={produtoAberto} embalagens={embalagens.data!} aoFechar={() => setAberto(null)} />}
       {podeGravar && novo && pronto && <JanelaDoProdutoNovo embalagens={embalagens.data!} aoFechar={() => setNovo(false)} />}
     </>
   );

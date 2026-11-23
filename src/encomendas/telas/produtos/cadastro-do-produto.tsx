@@ -101,13 +101,15 @@ interface Props {
   precoDaPlanilha?: number;
   /** Avisa enquanto um arquivo está sendo lido (para o Salvar esperar). */
   aoLer?(lendo: boolean): void;
+  /** Papel `leitura`: os valores aparecem, mas nada se edita (campos desligados, sem enviar foto nem vídeo, sem trocar a embalagem). */
+  somenteLeitura?: boolean;
 }
 
 /**
  * Os campos do cadastro de um produto, iguais em "Novo Produto" e na janela do produto: nome, descrição, categoria,
  * peso ou quantidade, pessoas que serve, disponibilidade, fotos, vídeo, embalagem, receita e o preço de venda.
  */
-export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, criadoNoAdm, embalagem, precoDaPlanilha, aoLer }: Props) {
+export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, criadoNoAdm, embalagem, precoDaPlanilha, aoLer, somenteLeitura = false }: Props) {
   const id = useId();
   const { cadastro } = useCadastro();
   // as categorias da lista do buffet (04/11/2026); a que o produto tinha ao abrir, fora da lista (dado antigo), continua como opção
@@ -122,7 +124,8 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
   const valorCalculado = criadoNoAdm ? contaDoPreco(custo, r.percentualVenda, embalagemEscolhida).preco : (precoDaPlanilha ?? null);
 
   return (
-    <div className="grid gap-6">
+    // o <fieldset disabled> desliga todos os campos de uma vez (papel leitura)
+    <fieldset disabled={somenteLeitura} className="grid min-w-0 gap-6 border-0 p-0">
       <Grupo titulo="Dados do produto">
         <Campo rotulo="Nome" value={r.nome} onChange={(e) => aoMudar({ nome: e.target.value })} erro={erro('nome')} maxLength={120} />
         <div className="space-y-1.5">
@@ -153,7 +156,7 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
       </Grupo>
 
       <Grupo titulo="Fotos e vídeos">
-        <Fotos fotos={r.fotos} nome={r.nome} aoMudar={(fotos) => aoMudar({ fotos })} aoLer={aoLer} />
+        <Fotos fotos={r.fotos} nome={r.nome} aoMudar={(fotos) => aoMudar({ fotos })} aoLer={aoLer} somenteLeitura={somenteLeitura} />
         <Video
           videos={r.videos}
           link={r.linkDoVideo}
@@ -162,6 +165,7 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
           aoMudarVideos={(videos) => aoMudar({ videos })}
           aoMudarLink={(linkDoVideo) => aoMudar({ linkDoVideo })}
           aoLer={aoLer}
+          somenteLeitura={somenteLeitura}
         />
       </Grupo>
 
@@ -235,7 +239,7 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
         {embalagem && (
           <div role="group" aria-labelledby={`${id}-embalagem-rotulo`} className="space-y-1.5">
             <Label id={`${id}-embalagem-rotulo`}>Embalagem</Label>
-            <EscolhaDaEmbalagem embalagens={embalagem.embalagens} valor={embalagem.valor} aoMudar={embalagem.aoMudar} />
+            <EscolhaDaEmbalagem embalagens={embalagem.embalagens} valor={embalagem.valor} aoMudar={embalagem.aoMudar} somenteLeitura={somenteLeitura} />
           </div>
         )}
         {criadoNoAdm && (
@@ -252,7 +256,7 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
           </div>
         )}
       </Grupo>
-    </div>
+    </fieldset>
   );
 }
 
@@ -364,7 +368,7 @@ function AvisoDoQueSobra({ children }: { children: ReactNode }) {
  * antigo com mais fotos: todas continuam aqui, as que passam do limite marcadas "Fora da vitrine", com o aviso. A foto já
  * guardada chega com o endereço completo da loja (o `chamarRepositorio` reescreve), a recém-escolhida vem do próprio conteúdo.
  */
-function Fotos({ fotos, nome, aoMudar, aoLer }: { fotos: Midia[]; nome: string; aoMudar(fotos: Midia[]): void; aoLer?(lendo: boolean): void }) {
+function Fotos({ fotos, nome, aoMudar, aoLer, somenteLeitura }: { fotos: Midia[]; nome: string; aoMudar(fotos: Midia[]): void; aoLer?(lendo: boolean): void; somenteLeitura: boolean }) {
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const cheio = fotos.length >= MAXIMO_DE_FOTOS;
@@ -426,6 +430,7 @@ function Fotos({ fotos, nome, aoMudar, aoLer }: { fotos: Midia[]; nome: string; 
                 {fora && (
                   <span className="absolute inset-x-0 bottom-0 bg-black/65 px-1 py-0.5 text-center text-[10.5px] font-medium leading-tight text-white">Fora da vitrine</span>
                 )}
+                {!somenteLeitura && (
                 <button
                   type="button"
                   aria-label={`Remover foto ${i + 1}`}
@@ -434,12 +439,14 @@ function Fotos({ fotos, nome, aoMudar, aoLer }: { fotos: Midia[]; nome: string; 
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden />
                 </button>
+                )}
               </li>
             );
           })}
         </ul>
       )}
-      {fotos.length === 0 && <QuadroEnviarFoto htmlFor={idDoArquivo} className={cn('h-20 w-20', lendo && BOTAO_DE_ARQUIVO_DESLIGADO)} />}
+      {!somenteLeitura && fotos.length === 0 && <QuadroEnviarFoto htmlFor={idDoArquivo} className={cn('h-20 w-20', lendo && BOTAO_DE_ARQUIVO_DESLIGADO)} />}
+      {!somenteLeitura && (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label className={cn(BOTAO_DE_ARQUIVO, (cheio || lendo) && BOTAO_DE_ARQUIVO_DESLIGADO)}>
           <ImagePlus aria-hidden />
@@ -452,6 +459,7 @@ function Fotos({ fotos, nome, aoMudar, aoLer }: { fotos: Midia[]; nome: string; 
           {`${ORIENTACAO_DAS_FOTOS_DO_PRODUTO} No máximo ${MAXIMO_DE_FOTOS} fotos. As fotos grandes são reduzidas antes de enviar.`}
         </span>
       </div>
+      )}
       {erro && (
         <p role="alert" className="text-[13px] text-destructive">
           {erro}
@@ -474,8 +482,9 @@ function Video(props: {
   aoMudarVideos(videos: Midia[]): void;
   aoMudarLink(link: string): void;
   aoLer?(lendo: boolean): void;
+  somenteLeitura: boolean;
 }) {
-  const { videos, link, erroDoLink, mostrarErro, aoMudarVideos, aoMudarLink, aoLer } = props;
+  const { videos, link, erroDoLink, mostrarErro, aoMudarVideos, aoMudarLink, aoLer, somenteLeitura } = props;
   const [erro, setErro] = useState('');
   const [lendo, setLendo] = useState(false);
   const [saiuDoLink, setSaiuDoLink] = useState(false);
@@ -520,6 +529,7 @@ function Video(props: {
                 <Film className={cn('h-4 w-4 shrink-0', fora ? 'text-muted-foreground' : 'text-primary')} aria-hidden />
                 <span className="font-medium">Vídeo {i + 1}</span>
                 <span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">{fora ? 'Fora da vitrine' : v.conteudo?.startsWith('data:') ? 'Novo, pronto para salvar' : 'Guardado'}</span>
+                {!somenteLeitura && (
                 <button
                   type="button"
                   aria-label={`Remover vídeo ${i + 1}`}
@@ -528,11 +538,13 @@ function Video(props: {
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden />
                 </button>
+                )}
               </li>
             );
           })}
         </ul>
       )}
+      {!somenteLeitura && (
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <label className={cn(BOTAO_DE_ARQUIVO, semArquivo && BOTAO_DE_ARQUIVO_DESLIGADO)}>
           <Film aria-hidden />
@@ -541,6 +553,7 @@ function Video(props: {
         </label>
         <span className="text-[12px] text-muted-foreground">MP4 ou WEBM, até {Math.round(TAMANHO_MAXIMO_DO_VIDEO / 1024 / 1024)} MB</span>
       </div>
+      )}
       <div className="grid gap-1">
         <Campo
           rotulo="Ou o link do vídeo (YouTube ou Vimeo)"

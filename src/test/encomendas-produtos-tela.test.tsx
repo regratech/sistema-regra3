@@ -244,10 +244,10 @@ describe('Produtos: a lista', () => {
   it('um clique na linha chama o ponto único aoAbrir(id); também pelo teclado (a linha é um botão)', async () => {
     const aoAbrir = vi.fn();
     await abrir({ aoAbrir });
-    clicar(linhaDe(NOME));
+    const botao = linhaDe(NOME);
+    clicar(botao); // abre também a janela do produto, que esconde o resto da tela
     expect(aoAbrir).toHaveBeenCalledTimes(1);
     expect(aoAbrir).toHaveBeenCalledWith(TORTA);
-    const botao = linhaDe(NOME);
     expect(botao.tagName).toBe('BUTTON');
     expect(botao).toHaveAttribute('type', 'button');
   });

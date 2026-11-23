@@ -20,10 +20,12 @@ interface CampoDePrecoProps {
   id?: string;
   /** Versão baixa e estreita, para a janela do produto. */
   compacto?: boolean;
+  /** Papel `leitura`: o valor aparece, sem editar. */
+  desligado?: boolean;
 }
 
 /** Campo de número de um rascunho: quem usa guarda o texto, valida (`lerCampoDePreco`) e grava ao Salvar. */
-export function CampoDePreco({ campo, texto, aoMudar, erro, mostrarErro, id: idDeFora, compacto }: CampoDePrecoProps) {
+export function CampoDePreco({ campo, texto, aoMudar, erro, mostrarErro, id: idDeFora, compacto, desligado }: CampoDePrecoProps) {
   const regra = CAMPOS_DE_PRECO[campo];
   const proprio = useId();
   const id = idDeFora ?? proprio;
@@ -42,6 +44,7 @@ export function CampoDePreco({ campo, texto, aoMudar, erro, mostrarErro, id: idD
           min={0}
           max={regra.maximo}
           value={texto}
+          disabled={desligado}
           onChange={(e) => aoMudar(e.target.value)}
           onBlur={() => setSaiu(true)}
           aria-invalid={visivel ? true : undefined}

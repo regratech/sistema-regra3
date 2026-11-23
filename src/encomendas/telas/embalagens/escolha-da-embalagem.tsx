@@ -21,6 +21,8 @@ interface Props {
   id?: string;
   /** Na tabela da planilha: a escolhida numa linha só, à direita. */
   compacto?: boolean;
+  /** Papel `leitura`: mostra a escolhida, sem Escolher/Trocar/Remover nem o cadastro de uma nova. */
+  somenteLeitura?: boolean;
 }
 
 /**
@@ -28,7 +30,7 @@ interface Props {
  * abre a lista das embalagens (com a imagem, as medidas, o preço e a busca; um clique escolhe). Na lista, também o
  * cadastro de uma embalagem nova, que já fica escolhida ao salvar.
  */
-export function EscolhaDaEmbalagem({ embalagens, valor, aoMudar, id, compacto = false }: Props) {
+export function EscolhaDaEmbalagem({ embalagens, valor, aoMudar, id, compacto = false, somenteLeitura = false }: Props) {
   const [aberta, setAberta] = useState(false);
   const [nova, setNova] = useState(false);
   const [busca, setBusca] = useState('');
@@ -58,6 +60,7 @@ export function EscolhaDaEmbalagem({ embalagens, valor, aoMudar, id, compacto = 
         ) : (
           compacto && <span className="text-sm text-muted-foreground">Sem embalagem</span>
         )}
+        {!somenteLeitura && (
         <span className="flex shrink-0 gap-1">
           <Button type="button" id={id} variant="outline" size="sm" aria-label={textoDoBotao} onClick={() => (setBusca(''), setAberta(true))}>
             {textoDoBotao}
@@ -68,6 +71,7 @@ export function EscolhaDaEmbalagem({ embalagens, valor, aoMudar, id, compacto = 
             </Button>
           )}
         </span>
+        )}
       </div>
 
       <Dialog open={aberta} onOpenChange={setAberta}>
