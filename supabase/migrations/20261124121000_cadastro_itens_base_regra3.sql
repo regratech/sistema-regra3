@@ -24,7 +24,8 @@
 --    item é preço x (embalagem do produto / embalagem do preço), com 2 casas.
 --    Resultado que não passa de zero, ou produto sem preço, fica sem preço
 --    (nulo). A fonte guarda de onde veio: 'Regra 3 (estimativa)',
---    'Regra 3 (planilha)' ou 'Regra 3'; a data é a do preço.
+--    'Regra 3 (planilha)' ou 'Regra 3'; a data é a do preço. Preço que arredonda para
+--    zero deixa preço, fonte e data nulos.
 --
 -- 5. `fc` leva o fator de correção real do produto (nunca nulo na origem).
 --    `codigo`, `subcategoria` e `tipo_embalagem` ficam nulos.
@@ -46,7 +47,7 @@ with ultimo_preco as (
          produto_id, preco, embalagem, data, origem
     from public.prod_preco
    where empresa_id is null
-   order by produto_id, data desc, criado_em desc
+   order by produto_id, data desc, criado_em desc, id
 )
 insert into public.cad_item (
   empresa_id, tipo, nome, categoria, unidade, fc, quantidade_embalagem,
@@ -60,17 +61,17 @@ select
   p.categoria,
   case p.medida when 'g' then 'kg' when 'ml' then 'L' else 'und' end,
   p.fator_correcao,
-  case when p.medida in ('g', 'ml') then p.embalagem / 1000 else p.embalagem end,
-  case when round(pr.preco * (p.embalagem / pr.embalagem), 2) > 0
-       then round(pr.preco * (p.embalagem / pr.embalagem), 2) end,
-  case when pr.produto_id is null then null
-       else case pr.origem
+  case when p.medida in ('g', 'ml') then trim_scale(p.embalagem / 1000) else trim_scale(p.embalagem) end,
+  case when round(pr.preco * p.embalagem / pr.embalagem, 2) > 0
+       then round(pr.preco * p.embalagem / pr.embalagem, 2) end,
+  case when round(pr.preco * p.embalagem / pr.embalagem, 2) > 0
+       then case pr.origem
               when 'estimativa' then 'Regra 3 (estimativa)'
               when 'importacao' then 'Regra 3 (planilha)'
               else 'Regra 3'
             end
   end,
-  pr.data,
+  case when round(pr.preco * p.embalagem / pr.embalagem, 2) > 0 then pr.data end,
   p.marca,
   p.codigo_barras,
   p.observacoes,
@@ -96,5 +97,9 @@ on conflict (legado_produto_id) do nothing;
 --   join public.prod_produto p on p.id = i.legado_produto_id
 --   left join lateral (select * from public.prod_preco x
 --                       where x.produto_id = p.id and x.empresa_id is null
---                       order by x.data desc, x.criado_em desc limit 1) pr on true
+--                       order by x.data desc, x.criado_em desc, x.id limit 1) pr on true
 --  order by random() limit 5;                              -- 5 lado a lado
+-- select categoria, count(*) from public.cad_item
+--  where legado_produto_id is not null
+--    and categoria in ('Embalagens e descartáveis','Limpeza','Decoração') group by 1;
+--   -- esperado 0 (conferido em 23/11: a base não tem essas categorias)

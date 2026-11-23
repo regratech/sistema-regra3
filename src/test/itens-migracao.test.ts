@@ -159,8 +159,9 @@ describe('a base da Regra 3', () => {
 
   it('traz o último preço da base, em preço de embalagem do item', () => {
     expect(baseN).toContain('distinct on (produto_id)');
-    expect(baseN).toContain('order by produto_id, data desc, criado_em desc');
-    expect(baseN).toContain('round(pr.preco * (p.embalagem / pr.embalagem), 2)');
+    expect(baseN).toContain('order by produto_id, data desc, criado_em desc, id');
+    expect(baseN).toContain('round(pr.preco * p.embalagem / pr.embalagem, 2)');
+    expect(baseN).toContain('left join ultimo_preco pr on pr.produto_id = p.id');
     expect(base).toContain("'Regra 3 (estimativa)'");
     expect(base).toContain("'Regra 3 (planilha)'");
     expect(base).toContain("'Regra 3'");
@@ -173,7 +174,8 @@ describe('a base da Regra 3', () => {
     expect(baseN).toContain("p.embalagem / 1000");
     expect(baseN).toContain("in ('Bebidas sem álcool', 'Bebidas com álcool') then 'bebida'");
     expect(baseN).toContain('p.fator_correcao');
-    expect(baseN).toContain('p.id');
+    expect(baseN).toContain('p.ativo, p.id from public.prod_produto p');
+    expect(baseN).toContain('trim_scale(p.embalagem / 1000)');
   });
 
   it('fecha com a conferência para rodar à mão', () => {
