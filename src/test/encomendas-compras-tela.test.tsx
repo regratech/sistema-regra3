@@ -150,7 +150,7 @@ function LocalAtual() {
 
 function montar() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
+  const tela = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/encomendas/compras']}>
         <Routes>
@@ -160,7 +160,11 @@ function montar() {
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...tela, qc };
 }
+
+/** Espera a resposta da entrada (o papel) ser aplicada: "sem botão" também vale enquanto o papel ainda carrega. */
+const esperarOPapel = (qc: QueryClient) => waitFor(() => expect(qc.getQueryState(['encomendas', 'entrada', 'u1'])?.status).toBe('success'));
 
 beforeEach(() => {
   servidor.pedidos = [];
@@ -202,10 +206,11 @@ function escolher(rotulo: string, nome: string, dentro?: HTMLElement) {
 
 /** Abre a tela e espera a lista; para o ADM, espera também o papel chegar (os botões que gravam só existem com ele). */
 async function abrir() {
-  montar();
+  const { qc } = montar();
   await screen.findByRole('table', { name: 'Lista de compras' }).catch(() => undefined);
+  await esperarOPapel(qc);
   if (servidor.papel === 'adm') await waitFor(() => expect(screen.getByRole('button', { name: 'Adicionar item' })).toBeInTheDocument());
-  else await waitFor(() => expect(fetchFalso.mock.calls.some(([u]) => String(u).includes('/api/regramais/entrada'))).toBe(true));
+  return qc;
 }
 
 // ================= a lista =================
@@ -573,7 +578,7 @@ describe('Lista de compras: situação e origens', () => {
   it('um item, várias origens: a quantidade soma na unidade do insumo e cada origem aparece; a situação separa pendentes e comprados', async () => {
     insumo('Chocolate do teste');
     servidor.planos = [{ id: 'e-1', nome: 'Festa da Ana' }];
-    daOrigem('Chocolate do teste', 'kg', 0.2, 'receita:brigadeiro');
+    daOrigem('Chocolate do teste', 'kg', 0.2, 'receita:torta-de-limao-e-merengue');
     daOrigem('Chocolate do teste', 'g', 300, ORIGEM_LIMAO);
     manual('Chocolate do teste', 'kg', 1);
     daOrigem('Chocolate do teste', 'kg', 0.5, 'evento:e-1');
@@ -589,6 +594,7 @@ describe('Lista de compras: situação e origens', () => {
     expect(within(item).getByText('Receita')).toBeInTheDocument();
     expect(within(item).getByText('Produção')).toBeInTheDocument();
     expect(within(item).getByText('Evento')).toBeInTheDocument();
+    expect(await within(item).findByText('Torta de limão com merengue tostado')).toBeInTheDocument(); // o nome da receita
     expect(await within(item).findByText('Festa da Ana')).toBeInTheDocument();
     expect(await within(item).findByText(LIMAO.nome)).toBeInTheDocument();
 
@@ -678,14 +684,12 @@ describe('Lista de compras: leitura', () => {
     manual('Laço', 'und', 2);
     comprar('laco');
     manual('Fita de cetim aberta', 'und', 1);
-    await abrir();
-    // espera o papel chegar e a lista aparecer: "sem botão" também vale enquanto o papel carrega
-    await waitFor(() => expect(fetchFalso.mock.calls.some(([u]) => String(u).includes('/api/regramais/entrada'))).toBe(true));
+    const qc = await abrir(); // já espera a resposta da entrada (o papel) ser aplicada
+    expect(qc.getQueryData<{ papel: string }>(['encomendas', 'entrada', 'u1'])?.papel).toBe('leitura');
     await screen.findByRole('table', { name: 'Lista de compras' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Detalhe: Fita de cetim' })).toBeInTheDocument());
     clicar(screen.getByRole('button', { name: /Comprados/ }));
     await waitFor(() => expect(screen.getByRole('table', { name: 'Comprados' })).toBeInTheDocument());
-    await new Promise((ok) => setTimeout(ok, 50)); // o papel já chegou: a tela refez a leitura
 
     expect(linha(/^Fita de cetim(?! aberta)/)).toHaveTextContent('5 und');
     expect(comprado(/Laço/)).toHaveTextContent('2 und');
