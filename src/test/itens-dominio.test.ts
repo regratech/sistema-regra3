@@ -107,6 +107,9 @@ describe('ler número digitado', () => {
     expect(lerNumero('1,35')).toBe(1.35);
     expect(lerNumero('R$ 14,50')).toBe(14.5);
     expect(lerNumero('R$ 1.234,50')).toBe(1234.5);
+    expect(lerNumero('0.250')).toBe(0.25);
+    expect(lerNumero('0,250')).toBe(0.25);
+    expect(lerNumero('1.234')).toBe(1234);
     expect(lerNumero('')).toBeNull();
     expect(lerNumero('abc')).toBeNull();
   });

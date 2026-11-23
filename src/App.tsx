@@ -255,9 +255,9 @@ export function AppRoutes() {
           <Route path="/produtos/precificacao/:id/proposta/imprimir" element={<ProtectedRoute feature="produtos"><PropostaImpressaoPage /></ProtectedRoute>} />
           {/* Cadastro novo dos itens comprados (24/11/2026): mesma permissão de
               Produtos e, por enquanto, fora do menu (só pelo endereço). */}
-          <Route path="/itens/alimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage tipo="alimento" /></ProtectedRoute>} />
-          <Route path="/itens/bebidas" element={<ProtectedRoute feature="produtos"><ItensCompradosPage tipo="bebida" /></ProtectedRoute>} />
-          <Route path="/itens/suprimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage tipo="suprimento" /></ProtectedRoute>} />
+          <Route path="/itens/alimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="alimento" tipo="alimento" /></ProtectedRoute>} />
+          <Route path="/itens/bebidas" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="bebida" tipo="bebida" /></ProtectedRoute>} />
+          <Route path="/itens/suprimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="suprimento" tipo="suprimento" /></ProtectedRoute>} />
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />

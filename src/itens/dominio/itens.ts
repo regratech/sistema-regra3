@@ -145,7 +145,8 @@ export function lerNumero(texto: string): number | null {
   let t = texto.replace(/R\$/gi, '').replace(/\s/g, '');
   if (!t) return null;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+  // Ponto de milhar só quando a parte inteira não começa em zero: "0.250" é 0,25, nunca 250.
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;

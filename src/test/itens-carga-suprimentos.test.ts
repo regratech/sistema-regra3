@@ -17,8 +17,8 @@ const carga = JSON.parse(ler('supabase/cargas/suprimentos-meubuffet.json')) as {
 };
 const sql = ler(`supabase/migrations/${NOME}`);
 const rollback = ler(`supabase/migrations/ROLLBACK-${NOME}`);
-const gerado = () =>
-  execFileSync('node', ['scripts/gerar-carga-suprimentos.mjs', '--stdout'], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
+const gerado = (flag = '--stdout') =>
+  execFileSync('node', ['scripts/gerar-carga-suprimentos.mjs', flag], { encoding: 'utf8' }).replace(/\r\n/g, '\n');
 
 describe('o JSON dos suprimentos do Meu Buffet', () => {
   it('tem itens com subcategoria válida, quantidade maior que zero e sem nome repetido', () => {
@@ -48,7 +48,9 @@ describe('a migração dos suprimentos', () => {
     expect(sql).toContain("set local lock_timeout = '5s';");
     expect(sql).toContain("to_regclass('public.cad_item')");
     expect(sql).toContain("'suprimento'");
-    expect(sql).toContain('select count(*) from public.cad_item');
+    // A conferência é comentário: não roda sozinha.
+    expect(sql).toMatch(/^-- select count\(\*\) from public\.cad_item/m);
+    expect(sql).not.toMatch(/^select count/m);
   });
 
   it('não leva os itens que ficaram de fora (só os cita no cabeçalho)', () => {
@@ -63,9 +65,18 @@ describe('a migração dos suprimentos', () => {
 });
 
 describe('o ROLLBACK dos suprimentos', () => {
-  it('apaga só os suprimentos da biblioteca vindos do Meu Buffet, com o aviso', () => {
+  it('é exatamente o que o gerador produz', () => {
+    expect(gerado('--stdout-rollback')).toBe(rollback);
+  });
+
+  it('apaga os suprimentos da biblioteca pelos nomes da carga, mesmo com a fonte trocada, com o aviso', () => {
     expect(rollback).toContain('APAGA DADO');
-    expect(rollback).toContain("where empresa_id is null and tipo = 'suprimento' and preco_base_fonte = 'Meu Buffet'");
     expect(rollback).toContain("set local lock_timeout = '5s';");
+    expect(rollback).toContain("empresa_id is null and tipo = 'suprimento'");
+    expect(rollback).toContain('lower(btrim(');
+    const semComentarios = rollback.split('\n').filter((l) => !l.startsWith('--')).join('\n');
+    expect(semComentarios).not.toContain('preco_base_fonte');
+    for (const i of carga.itens) expect(semComentarios).toContain(`'${i.nome.replace(/'/g, "''")}'`);
+    expect(semComentarios).not.toMatch(/^select /m);
   });
 });

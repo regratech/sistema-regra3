@@ -1,7 +1,10 @@
 // Gera a migração dos suprimentos do Meu Buffet a partir do JSON revisado.
 //
 // Uso:  node scripts/gerar-carga-suprimentos.mjs            grava a migração
-//       node scripts/gerar-carga-suprimentos.mjs --stdout   só imprime
+//       node scripts/gerar-carga-suprimentos.mjs --stdout            só imprime a migração
+//       node scripts/gerar-carga-suprimentos.mjs --stdout-rollback   só imprime o ROLLBACK
+//
+// Grava a migração e o ROLLBACK juntos, para os nomes dos dois nunca divergirem.
 //
 // Determinístico: a mesma entrada dá sempre o mesmo arquivo, byte a byte.
 // A chave de busca repete a de src/itens/dominio/itens.ts (chaveDeBusca).
@@ -13,6 +16,7 @@ const raiz = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ENTRADA = join(raiz, 'supabase/cargas/suprimentos-meubuffet.json');
 const NOME = '20261124122000_cadastro_suprimentos_meubuffet.sql';
 const SAIDA = join(raiz, 'supabase/migrations', NOME);
+const SAIDA_ROLLBACK = join(raiz, 'supabase/migrations', `ROLLBACK-${NOME}`);
 
 const SUBCATEGORIAS = ['Descartáveis', 'Escritório', 'Higiene', 'Limpeza'];
 const UNIDADES = ['g', 'kg', 'ml', 'L', 'und'];
@@ -91,14 +95,50 @@ select null, 'suprimento', d.nome::text, d.categoria::text, null, d.unidade::tex
  );
 
 -- Conferência (rodar à mão)
-select count(*) from public.cad_item where empresa_id is null and tipo = 'suprimento' and preco_base_fonte = ${fonte}; -- ${n}
+-- select count(*) from public.cad_item where empresa_id is null and tipo = 'suprimento' and preco_base_fonte = ${fonte}; -- ${n}
+`;
+}
+
+/**
+ * O desfazer apaga pelo NOME (os mesmos da carga), não pela fonte: depois que o
+ * admin corrige o preço de um item, preco_base_fonte vira 'Regra 3' e a fonte
+ * deixaria o item para trás.
+ */
+export function gerarRollback(carga) {
+  conferir(carga);
+  const nomes = carga.itens.map((i) => `(${texto(i.nome)})`).join(',\n');
+  return `-- Desfaz ${NOME}: saem de cad_item os
+-- suprimentos da biblioteca da Regra 3 que vieram do ${carga.fonte} (${carga.itens.length} itens).
+-- As tabelas, os itens da base e os itens criados à mão com outro nome ficam.
+--
+-- GERADO por scripts/gerar-carga-suprimentos.mjs junto com a migração: os nomes
+-- vêm do mesmo JSON. Não edite à mão.
+--
+-- APAGA DADO: todo suprimento da biblioteca com um destes nomes, inclusive o
+-- que o admin corrigiu depois da carga (preço ou embalagem mudados, fonte do
+-- preço já trocada) e um item criado à mão com o mesmo nome. Se já houve
+-- correção, exporte antes (select na cad_item com os mesmos filtros do delete).
+-- Cópias de buffet que apontam para esses itens (origem_id) ficam, com origem_id nulo.
+-- Vínculos de fornecedor desses itens caem junto (on delete cascade).
+set local lock_timeout = '5s';
+
+delete from public.cad_item
+ where empresa_id is null and tipo = 'suprimento'
+   and lower(btrim(nome)) in (
+     select lower(btrim(n.nome)) from (values
+${nomes}
+     ) as n(nome)
+   );
 `;
 }
 
 const carga = JSON.parse(readFileSync(ENTRADA, 'utf8'));
 const sql = gerar(carga);
+const desfazer = gerarRollback(carga);
 if (process.argv.includes('--stdout')) process.stdout.write(sql);
+else if (process.argv.includes('--stdout-rollback')) process.stdout.write(desfazer);
 else {
   writeFileSync(SAIDA, sql);
-  console.log(`Gerado: ${SAIDA} (${carga.itens.length} itens)`);
+  writeFileSync(SAIDA_ROLLBACK, desfazer);
+  console.log(`Gerado: ${SAIDA} e ${SAIDA_ROLLBACK} (${carga.itens.length} itens)`);
 }

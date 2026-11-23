@@ -8,7 +8,7 @@ import { Plus, Star, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import FiltroDropdown from '@/components/FiltroDropdown';
-import { useFornecedores } from '@/hooks/use-crm';
+import { useCrm, useFornecedores } from '@/hooks/use-crm';
 import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { brl } from '@/lib/financeiro';
 import { cn } from '@/lib/utils';
@@ -22,8 +22,13 @@ const ESPACO_FIXO = String.fromCharCode(160);
 
 export function FornecedoresDoItem({ item, podeEditar }: { item: ItemComprado; podeEditar: boolean }) {
   const escopo = useProdutosEscopo();
-  const { data: todasLigacoes = [] } = useLigacoes(escopo);
-  const { data: fornecedores = [] } = useFornecedores();
+  const { data: todasLigacoes = [], error: erroLigacoes } = useLigacoes(escopo);
+  const { data: fornecedores = [], error: erroFornecedores } = useFornecedores();
+  // Fornecedor mora no cadastro de fornecedores (CRM): sem esse acesso não há empresa
+  // lá e a lista de fornecedores vem vazia, sem erro. Então não dá para ligar nenhum.
+  const crm = useCrm();
+  const semCrm = !crm.loading && !crm.error && !crm.empresaId;
+  const deuErro = !!(erroLigacoes || erroFornecedores || crm.error);
   const ligar = useLigarFornecedor(escopo);
   const desligar = useDesligarFornecedor(escopo);
   const preferir = useTornarPreferencial(escopo);
@@ -97,7 +102,11 @@ export function FornecedoresDoItem({ item, podeEditar }: { item: ItemComprado; p
     <section>
       <span className="block text-[11.5px] text-muted-foreground">Fornecedores{/* TEXTO NOVO */}</span>
 
-      {ligacoes.length === 0 ? (
+      {deuErro ? (
+        <p className="mt-1 text-[12.5px] text-destructive">
+          Não foi possível carregar os fornecedores.{/* TEXTO NOVO */}
+        </p>
+      ) : ligacoes.length === 0 ? (
         <p className="mt-1 text-[12.5px] text-muted-foreground">Nenhum ainda{/* TEXTO NOVO */}</p>
       ) : (
         <ul className="mt-1 space-y-0.5">
@@ -146,7 +155,13 @@ export function FornecedoresDoItem({ item, podeEditar }: { item: ItemComprado; p
         </ul>
       )}
 
-      {podeEditar && !ligando && (
+      {podeEditar && semCrm && (
+        <p className="mt-1.5 text-[12px] text-muted-foreground">
+          Para ligar fornecedores, libere o cadastro de fornecedores no seu acesso.{/* TEXTO NOVO */}
+        </p>
+      )}
+
+      {podeEditar && !semCrm && !ligando && (
         <button
           type="button"
           onClick={() => setLigando(true)}
@@ -157,7 +172,7 @@ export function FornecedoresDoItem({ item, podeEditar }: { item: ItemComprado; p
         </button>
       )}
 
-      {podeEditar && ligando && (
+      {podeEditar && !semCrm && ligando && (
         <div className="mt-2 space-y-2">
           <FiltroDropdown
             opcoes={opcoes}

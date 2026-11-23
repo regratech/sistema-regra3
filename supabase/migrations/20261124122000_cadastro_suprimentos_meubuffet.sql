@@ -53,4 +53,4 @@ select null, 'suprimento', d.nome::text, d.categoria::text, null, d.unidade::tex
  );
 
 -- Conferência (rodar à mão)
-select count(*) from public.cad_item where empresa_id is null and tipo = 'suprimento' and preco_base_fonte = 'Meu Buffet'; -- 13
+-- select count(*) from public.cad_item where empresa_id is null and tipo = 'suprimento' and preco_base_fonte = 'Meu Buffet'; -- 13

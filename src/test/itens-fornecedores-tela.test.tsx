@@ -18,6 +18,8 @@ const m = vi.hoisted(() => ({
   desligarFornecedor: vi.fn(),
   tornarPreferencial: vi.fn(),
   toastErro: vi.fn(),
+  getMinhaEmpresa: vi.fn(),
+  listarFornecedores: vi.fn(),
 }));
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}), db: () => ({}) }));
@@ -51,11 +53,8 @@ vi.mock('@/itens/dados/store', () => ({
   tornarPreferencial: (...a: unknown[]) => m.tornarPreferencial(...a),
 }));
 vi.mock('@/lib/crm-store', () => ({
-  getMinhaEmpresa: vi.fn(async () => 'emp1'),
-  listarFornecedores: vi.fn(async () => [
-    { id: 'f1', nome: 'Ceasa — Box 12' },
-    { id: 'f2', nome: 'Hortifruti do Zé' },
-  ]),
+  getMinhaEmpresa: (...a: unknown[]) => m.getMinhaEmpresa(...a),
+  listarFornecedores: (...a: unknown[]) => m.listarFornecedores(...a),
 }));
 
 const { default: ItensCompradosPage } = await import('@/pages/itens/ItensCompradosPage');
@@ -107,6 +106,13 @@ describe('fornecedores do item', () => {
     m.ligacoes = [];
     [m.listarLigacoes, m.ligarFornecedor, m.desligarFornecedor, m.tornarPreferencial, m.toastErro].forEach((f) => f.mockReset());
     m.listarLigacoes.mockImplementation(async () => m.ligacoes);
+    m.getMinhaEmpresa.mockReset();
+    m.listarFornecedores.mockReset();
+    m.getMinhaEmpresa.mockResolvedValue('emp1');
+    m.listarFornecedores.mockResolvedValue([
+      { id: 'f1', nome: 'Ceasa — Box 12' },
+      { id: 'f2', nome: 'Hortifruti do Zé' },
+    ]);
     m.ligarFornecedor.mockResolvedValue(undefined);
     m.desligarFornecedor.mockResolvedValue(undefined);
     m.tornarPreferencial.mockResolvedValue(undefined);
@@ -210,6 +216,35 @@ describe('fornecedores do item', () => {
     fireEvent.click(await screen.findByText('Cebola', {}, ESPERA));
     await screen.findByRole('button', { name: 'Editar' }, ESPERA);
     expect(screen.queryByText('Fornecedores')).not.toBeInTheDocument();
+    // O admin nem consulta fornecedores: isso poderia criar uma empresa de CRM para ele.
+    expect(m.listarFornecedores).not.toHaveBeenCalled();
+  });
+
+  it('sem o cadastro de fornecedores liberado, esconde "Ligar fornecedor" e explica', async () => {
+    m.getMinhaEmpresa.mockResolvedValue(null);
+    await abrirPainel();
+    expect(await screen.findByText(/libere o cadastro de fornecedores/, {}, ESPERA)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ligar fornecedor/ })).not.toBeInTheDocument();
+  });
+
+  it('com o cadastro liberado não mostra o aviso de acesso', async () => {
+    await abrirPainel();
+    await screen.findByText('Nenhum ainda');
+    expect(screen.queryByText(/libere o cadastro de fornecedores/)).not.toBeInTheDocument();
+  });
+
+  it('erro ao carregar as ligações: avisa em vez de "Nenhum ainda"', async () => {
+    m.listarLigacoes.mockRejectedValue(new Error('falhou'));
+    await abrirPainel();
+    expect(await screen.findByText('Não foi possível carregar os fornecedores.', {}, ESPERA)).toBeInTheDocument();
+    expect(screen.queryByText('Nenhum ainda')).not.toBeInTheDocument();
+  });
+
+  it('erro ao carregar os fornecedores: avisa em vez de "Nenhum ainda"', async () => {
+    m.listarFornecedores.mockRejectedValue(new Error('falhou'));
+    await abrirPainel();
+    expect(await screen.findByText('Não foi possível carregar os fornecedores.', {}, ESPERA)).toBeInTheDocument();
+    expect(screen.queryByText('Nenhum ainda')).not.toBeInTheDocument();
   });
 
   it('na lista, a coluna mostra o nome do fornecedor preferido', async () => {

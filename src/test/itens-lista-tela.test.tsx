@@ -3,6 +3,9 @@
 // os filtros de busca, categoria e preço.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { MemoryRouter, Link, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
@@ -121,7 +124,7 @@ describe('lista de itens comprados', () => {
     const cebola = within(await linhaDe('Cebola'));
     expect(cebola.getByText('R$ 6,90/kg')).toBeInTheDocument();
     expect(cebola.getByText('saco de 20 kg')).toBeInTheDocument();
-    expect(cebola.getByText('Ceasa — Box 12')).toBeInTheDocument();
+    expect(await cebola.findByText('Ceasa — Box 12', {}, ESPERA)).toBeInTheDocument();
 
     const limao = within(await linhaDe('Limão siciliano'));
     expect(limao.getByText('R$ 14,50/kg')).toBeInTheDocument();
@@ -205,5 +208,34 @@ describe('lista de itens comprados', () => {
   it('lista vazia: "Nenhum item cadastrado."', async () => {
     abrir('bebida');
     expect(await screen.findByText('Nenhum item cadastrado.', {}, ESPERA)).toBeInTheDocument();
+  });
+
+  it('trocar de tipo pela rota não leva a busca junto (cada rota tem a sua key)', async () => {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <HeaderActionsProvider>
+          <MemoryRouter initialEntries={['/itens/alimentos']}>
+            <Link to="/itens/bebidas">ir para bebidas</Link>
+            <Routes>
+              <Route path="/itens/alimentos" element={<ItensCompradosPage key="alimento" tipo="alimento" />} />
+              <Route path="/itens/bebidas" element={<ItensCompradosPage key="bebida" tipo="bebida" />} />
+            </Routes>
+          </MemoryRouter>
+        </HeaderActionsProvider>
+      </QueryClientProvider>,
+    );
+    await linhaDe('Manteiga sem sal');
+    fireEvent.change(screen.getByPlaceholderText('Buscar por nome ou código'), { target: { value: 'manteiga' } });
+    expect(screen.getByPlaceholderText('Buscar por nome ou código')).toHaveValue('manteiga');
+    fireEvent.click(screen.getByText('ir para bebidas'));
+    await waitFor(() => expect(screen.getByPlaceholderText('Buscar por nome ou código')).toHaveValue(''));
+  });
+
+  it('o App dá uma key a cada rota de itens, senão o estado de uma sobra na outra', () => {
+    const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
+    for (const tipo of ['alimento', 'bebida', 'suprimento']) {
+      expect(app).toContain(`<ItensCompradosPage key="${tipo}" tipo="${tipo}" />`);
+    }
   });
 });

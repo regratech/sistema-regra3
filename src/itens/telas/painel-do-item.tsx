@@ -74,7 +74,7 @@ export function PainelDoItem({
         <Dado rotulo="Unidade">{item.unidade}</Dado>
         {item.tipo !== 'suprimento' && (
           <Dado rotulo="Fator de correção">
-            {item.fc != null ? numero(item.fc) : 'sem FC' /* TEXTO NOVO */}
+            {item.fc != null ? numero(item.fc, 2) : 'sem FC' /* TEXTO NOVO */}
           </Dado>
         )}
         <Dado rotulo="Embalagem">{rotuloDaEmbalagem(item)}</Dado>

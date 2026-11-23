@@ -4,7 +4,7 @@
 // O escopo é o do módulo Produtos: o admin vê a biblioteca da Regra 3, o
 // buffet vê os próprios itens. A coluna do fornecedor mostra o preferido do
 // item (a ligação marcada como preferencial), ou o traço.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CircleDollarSign, Plus, Tag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BarraFixa from '@/components/BarraFixa';
@@ -15,6 +15,7 @@ import { useFornecedores } from '@/hooks/use-crm';
 import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { cn } from '@/lib/utils';
 import { useItens, useLigacoes } from '@/itens/dados/consultas';
+import type { LigacaoComFornecedor } from '@/itens/dados/store';
 import {
   categoriasDoTipo, filtrarItens, situacaoDoPreco, type ItemComprado, type SituacaoDoPreco, type TipoDeItem,
 } from '@/itens/dominio/itens';
@@ -37,22 +38,19 @@ const OPCOES_DE_PRECO: { value: SituacaoDoPreco; label: string }[] = [
 
 const comparar = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
 
-export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
-  const escopo = useProdutosEscopo();
-  const { podeEditar, pronto, carregando, isAdmin } = escopo;
+type NomeDoPreferido = (itemId: string) => string | null;
+const SEM_PREFERIDO: NomeDoPreferido = () => null;
 
-  const { data: itens = [], isLoading, error } = useItens(escopo, tipo);
-  const { data: ligacoes = [] } = useLigacoes(escopo);
+/**
+ * Descobre o nome do fornecedor preferido de cada item. Só o buffet monta isto:
+ * consultar fornecedores pode criar a empresa de CRM de quem consulta, e o admin
+ * (biblioteca) não usa fornecedor.
+ */
+function ComNomesDosPreferidos({ ligacoes, children }: {
+  ligacoes: LigacaoComFornecedor[];
+  children: (nomeDoPreferido: NomeDoPreferido) => ReactNode;
+}) {
   const { data: fornecedores = [] } = useFornecedores();
-
-  const [busca, setBusca] = useState('');
-  const [categorias, setCategorias] = useState<string[]>([]);
-  const [precos, setPrecos] = useState<SituacaoDoPreco[]>([]);
-  const [selecionado, setSelecionado] = useState<string | null>(null);
-  // O formulário: fechado (null), ou aberto para um item novo (item null) ou para o item editado.
-  const [formulario, setFormulario] = useState<{ item: ItemComprado | null } | null>(null);
-
-  /** Nome do fornecedor preferido de cada item. */
   const preferidos = useMemo(() => {
     const nomes = new Map(fornecedores.map((f) => [f.id, f.nome]));
     const porItem = new Map<string, string>();
@@ -62,6 +60,22 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
     }
     return porItem;
   }, [ligacoes, fornecedores]);
+  return <>{children((id) => preferidos.get(id) ?? null)}</>;
+}
+
+export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
+  const escopo = useProdutosEscopo();
+  const { podeEditar, pronto, carregando, isAdmin } = escopo;
+
+  const { data: itens = [], isLoading, error } = useItens(escopo, tipo);
+  const { data: ligacoes = [] } = useLigacoes(escopo);
+
+  const [busca, setBusca] = useState('');
+  const [categorias, setCategorias] = useState<string[]>([]);
+  const [precos, setPrecos] = useState<SituacaoDoPreco[]>([]);
+  const [selecionado, setSelecionado] = useState<string | null>(null);
+  // O formulário: fechado (null), ou aberto para um item novo (item null) ou para o item editado.
+  const [formulario, setFormulario] = useState<{ item: ItemComprado | null } | null>(null);
 
   const lista = useMemo(() => filtrarItens(itens, { busca, categorias, precos }), [itens, busca, categorias, precos]);
 
@@ -81,6 +95,28 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   const filtrando = !!busca.trim() || categorias.length > 0 || precos.length > 0;
   // Item da biblioteca (sem empresa) só é editável para o admin, nunca para o buffet.
   const podeEditarMarcado = !!marcado && podeEditar && (marcado.empresa_id != null || isAdmin);
+
+  const corpo = (nomeDoPreferido: NomeDoPreferido) => (
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <ListaDeItens
+        tipo={tipo}
+        itens={lista}
+        nomeDoPreferido={nomeDoPreferido}
+        selecionado={selecionado}
+        onSelecionar={setSelecionado}
+      />
+      {marcado && (
+        <PainelDoItem
+          item={marcado}
+          podeEditar={podeEditarMarcado}
+          onEditar={() => setFormulario({ item: marcado })}
+          onFechar={() => setSelecionado(null)}
+        >
+          {!isAdmin && <FornecedoresDoItem item={marcado} podeEditar={podeEditarMarcado} />}
+        </PainelDoItem>
+      )}
+    </div>
+  );
 
   const acoes = podeEditar && pronto ? (
     <Button
@@ -172,26 +208,10 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
               : 'Nenhum item cadastrado.' /* TEXTO NOVO */}
           </p>
         ) : (
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-            <ListaDeItens
-              tipo={tipo}
-              itens={lista}
-              nomeDoPreferido={(id) => preferidos.get(id) ?? null}
-              selecionado={selecionado}
-              onSelecionar={setSelecionado}
-            />
-            {marcado && (
-              <PainelDoItem
-                item={marcado}
-                podeEditar={podeEditarMarcado}
-                onEditar={() => setFormulario({ item: marcado })}
-                onFechar={() => setSelecionado(null)}
-              >
-                {/* Fornecedor é do buffet: o admin, na biblioteca, não vê a seção. */}
-                {!isAdmin && <FornecedoresDoItem item={marcado} podeEditar={podeEditarMarcado} />}
-              </PainelDoItem>
-            )}
-          </div>
+          // Fornecedor é do buffet: o admin, na biblioteca, não consulta nem vê a seção.
+          isAdmin ? corpo(SEM_PREFERIDO) : (
+            <ComNomesDosPreferidos ligacoes={ligacoes}>{corpo}</ComNomesDosPreferidos>
+          )
         )}
       </div>
 
