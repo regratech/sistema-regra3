@@ -9,7 +9,6 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PRODUTOS_DA_PLANILHA, RECEITAS } from '@/test/fixtures-encomendas/semente';
-import { MENSAGEM_ENVIO_FALHOU } from '@/encomendas/dados/repositorio';
 import { TAMANHO_MAXIMO_DO_VIDEO, type Embalagem, type Fornecedor, type Produto } from '@/encomendas/dominio/produtos';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -37,6 +36,7 @@ const servidor = {
   produtos: [] as Produto[],
   embalagens: [] as Embalagem[],
   fornecedores: [] as Fornecedor[],
+  categorias: [] as string[],
   papel: 'adm' as 'adm' | 'leitura',
   chamadas: [] as { grupo: string; metodo: string; args: unknown[] }[],
   envios: [] as { tipo: string; tamanho: number }[],
@@ -57,9 +57,16 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
   if (quem === 'produtos.salvar') {
     const p = args[0] as Produto;
     // a foto nova chega como referência de envio; o servidor a guarda como arquivo com id próprio
-    const fotos = p.fotos?.map((f) => (f.conteudo?.startsWith('envio:') ? { id: f.id, tipo: f.tipo, conteudo: `/api/midia/${f.id}` } : f));
-    servidor.produtos = servidor.produtos.map((x) => (x.id === p.id ? { ...p, ...(fotos && { fotos }) } : x));
+    const guardar = (lista?: Produto['fotos']) => lista?.map((f) => (f.conteudo?.startsWith('envio:') ? { id: f.id, tipo: f.tipo, conteudo: `/api/midia/${f.id}` } : f));
+    const fotos = guardar(p.fotos);
+    const videos = guardar(p.videos);
+    servidor.produtos = servidor.produtos.map((x) => (x.id === p.id ? { ...p, ...(fotos && { fotos }), ...(videos && { videos }) } : x));
     return resposta(undefined);
+  }
+  if (quem === 'produtos.criar') {
+    const novo = { ...(args[0] as Partial<Produto>), id: `novo-${servidor.produtos.length + 1}`, criadoNoAdm: true } as Produto;
+    servidor.produtos = [...servidor.produtos, novo];
+    return resposta(novo);
   }
   if (quem === 'embalagens.listar') return resposta(servidor.embalagens);
   if (quem === 'embalagens.salvar') {
@@ -72,7 +79,7 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
   if (quem === 'precos.obter') return resposta({});
   if (quem === 'insumos.listar' || quem === 'preparos.listar') return resposta([]);
   if (quem === 'configuracao.obter') return resposta({});
-  if (quem === 'categorias.listar') return resposta(CATEGORIAS);
+  if (quem === 'categorias.listar') return resposta(servidor.categorias);
   if (quem === 'categorias.icones') return resposta({});
   return erro(`Método desconhecido: ${quem}`, 404);
 }
@@ -169,6 +176,7 @@ beforeEach(() => {
   servidor.produtos = PRODUTOS_DA_PLANILHA.map((p) => ({ ...p }));
   servidor.embalagens = [{ ...PLANILHA }];
   servidor.fornecedores = [];
+  servidor.categorias = [...CATEGORIAS];
   servidor.papel = 'adm';
   servidor.chamadas = [];
   servidor.envios = [];
@@ -438,6 +446,9 @@ describe('Produto: o cadastro na janela', () => {
     await waitFor(() => expect(guardado()).toMatchObject({ descricao: 'Massa amanteigada', pesoOuQuantidade: '1,2 kg', servePessoas: 10, unidadeDeVenda: 'bandeja' }));
     const p = guardado()!;
     expect([p.custo, p.percentualVenda, p.porPax, p.modoDePreco, p.criadoNoAdm]).toEqual([30.88, 80, 1, undefined, undefined]);
+    clicar(fecharDoRodape(janela));
+    const linha = await screen.findByRole('button', { name: new RegExp(`^${NOME}(?!.*: disponibilidade$)`) });
+    await waitFor(() => expect(linha).toHaveTextContent(/R\$\s164,40/));
   });
 
   it('trocar para Preço informado vende pelo valor digitado', async () => {
@@ -519,6 +530,140 @@ describe('Produto: o cadastro na janela', () => {
   });
 });
 
+// ================= os casos que faltavam de adm/produtos-cadastro.test.tsx =================
+
+/** Abre a lista e a janela "Novo produto" (só o ADM a tem). */
+async function abrirNovo() {
+  const t = montar('/encomendas/produtos');
+  await esperarOPapel(t.qc);
+  clicar(await screen.findByRole('button', { name: 'Novo produto' }));
+  const janela = await screen.findByRole('dialog', { name: 'Novo produto' });
+  return { ...t, janela };
+}
+
+/** Escolhe `nome` numa lista suspensa (FiltroDropdown) pelo rótulo do campo. */
+async function escolherNaLista(janela: HTMLElement, rotulo: string, nome: string | RegExp) {
+  abrirMenu(within(janela).getByLabelText(rotulo));
+  clicar(await screen.findByRole('menuitemcheckbox', { name: nome }));
+}
+
+const SEM_RECEITA = 'Este produto não tem receita, então o custo não foi calculado. Ele pode ir para a vitrine mesmo assim.';
+
+describe('Produto: o cadastro, os casos que faltavam', () => {
+  it('sem foto, o espaço das fotos mostra "Enviar foto", que é a mesma escolha de arquivo de "Adicionar fotos"; com foto, some', async () => {
+    const { janela } = await abrirJanela();
+    const quadro = within(janela).getByText('Enviar foto');
+    expect(quadro.closest('[data-enviar-foto]')).not.toBeNull();
+    expect(within(janela).getByLabelText('Enviar foto')).toBe(within(janela).getByLabelText('Adicionar fotos'));
+    enviar(within(janela).getByLabelText('Enviar foto'), foto('rabanada.png'));
+    expect(await within(janela).findByRole('img', { name: `Foto 1 de ${NOME}` })).toBeInTheDocument();
+    expect(within(janela).queryByText('Enviar foto')).toBeNull();
+  });
+
+  it('as categorias são as da lista do buffet: a nova é oferecida, vem primeiro e é a escolhida de começo', async () => {
+    servidor.categorias = ['Bebidas', ...CATEGORIAS];
+    const { janela } = await abrirNovo();
+    const categoria = within(janela).getByLabelText('Categoria');
+    expect(categoria).toHaveTextContent('Bebidas');
+    abrirMenu(categoria);
+    await screen.findByRole('menuitemcheckbox', { name: 'Bebidas' });
+    expect(screen.getAllByRole('menuitemcheckbox').map((o) => o.textContent)).toEqual(['Bebidas', 'Tortas', 'Saladas', 'Pratos Principais', 'Acompanhamentos', 'Sobremesas']);
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    digitar(within(janela).getByLabelText('Nome'), 'Suco de uva');
+    digitar(within(janela).getByLabelText('Preço de venda (R$)'), '12');
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(servidor.produtos.find((p) => p.nome === 'Suco de uva')).toMatchObject({ categoria: 'Bebidas' }));
+  });
+
+  it('o produto antigo com uma categoria fora da lista mantém a categoria dele na janela, oferecida por último', async () => {
+    servidor.categorias = ['Saladas', 'Pratos Principais', 'Acompanhamentos', 'Sobremesas'];
+    const { janela } = await abrirJanela();
+    const categoria = within(janela).getByLabelText('Categoria');
+    expect(categoria).toHaveTextContent('Tortas');
+    abrirMenu(categoria);
+    await screen.findByRole('menuitemcheckbox', { name: 'Tortas' });
+    expect(screen.getAllByRole('menuitemcheckbox').map((o) => o.textContent)).toEqual(['Saladas', 'Pratos Principais', 'Acompanhamentos', 'Sobremesas', 'Tortas']);
+  });
+
+  it('os produtos de hoje, sem foto, não mostram pendência de foto e salvam os outros campos', async () => {
+    const { janela } = await abrirJanela();
+    expect(screen.queryAllByText('Sem Foto')).toHaveLength(0);
+    expect(within(janela).queryByText(/Ainda Não Tem Foto/i)).toBeNull();
+    expect(within(janela).queryByText(/Obrigatória/)).toBeNull();
+    digitar(within(janela).getByLabelText('Descrição'), 'Massa amanteigada');
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(guardado()).toMatchObject({ descricao: 'Massa amanteigada' }));
+  });
+
+  it('aviso de custo na vitrine: sem receita só informa (e deixa salvar); com Fora da vitrine não mostra', async () => {
+    const { janela } = await abrirNovo();
+    expect(within(janela).getByText(SEM_RECEITA)).toBeInTheDocument();
+    await escolherNaLista(janela, 'Disponibilidade', 'Fora da vitrine');
+    expect(within(janela).queryByText(SEM_RECEITA)).toBeNull();
+    await escolherNaLista(janela, 'Disponibilidade', 'À venda');
+    expect(within(janela).getByText(SEM_RECEITA)).toBeInTheDocument();
+    // o aviso não bloqueia: o produto sem receita, com preço informado, vai à venda
+    digitar(within(janela).getByLabelText('Nome'), 'Pavê Sem Receita');
+    digitar(within(janela).getByLabelText('Preço de venda (R$)'), '60');
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(servidor.produtos.find((p) => p.nome === 'Pavê Sem Receita')).toMatchObject({ disponibilidade: 'a-venda', precoInformado: 60 }));
+  });
+
+  it('aviso de custo na vitrine: com receita mostra "Valor calculado" igual ao Preço de venda da conta aberta; Fora da vitrine não mostra', async () => {
+    const { janela } = await abrirNovo();
+    clicar(within(janela).getByRole('radio', { name: /Preço calculado/ }));
+    await escolherNaLista(janela, 'Receita', /torta mousse/i);
+    digitar(within(janela).getByLabelText('% de venda'), '40');
+    const conta = await within(janela).findByRole('region', { name: 'Conta do preço de venda' });
+    expect(within(conta).getByText('Custo da receita').nextSibling).toHaveTextContent(/R\$\s78,75/);
+    expect(within(conta).getByText('Preço sem embalagem').nextSibling).toHaveTextContent(/R\$\s131,26/);
+    expect(within(conta).getByText('Embalagem').nextSibling).toHaveTextContent('Sem embalagem');
+    expect(within(conta).getByText('Preço de venda').nextSibling).toHaveTextContent(/R\$\s131,26/);
+    expect(within(janela).getByText(/Valor calculado:/)).toHaveTextContent(/Valor calculado:\s*R\$\s131,26/);
+    expect(within(janela).queryByText(/não tem receita/)).toBeNull();
+    await escolherNaLista(janela, 'Disponibilidade', 'Fora da vitrine');
+    expect(within(janela).queryByText(/Valor calculado:/)).toBeNull();
+  });
+
+  it('Preço calculado: a % de venda vai de 0 a 99,9', async () => {
+    const { janela } = await abrirNovo();
+    digitar(within(janela).getByLabelText('Nome'), 'Torta Cara');
+    clicar(within(janela).getByRole('radio', { name: /Preço calculado/ }));
+    await escolherNaLista(janela, 'Receita', /torta mousse/i);
+    digitar(within(janela).getByLabelText('% de venda'), '100');
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    expect(await within(janela).findByText('Use uma % de venda de 0 a 99,9.')).toBeInTheDocument();
+    expect(servidor.produtos.some((p) => p.nome === 'Torta Cara')).toBe(false);
+  });
+
+  it('duas fotos e um vídeo: gravados cada um à parte, com "Novo, pronto para salvar" antes e "Guardado" depois; remover e salvar de novo tira os arquivos', async () => {
+    const { janela } = await abrirJanela();
+    enviar(within(janela).getByLabelText('Adicionar fotos'), foto('a.png'), foto('b.jpg', 'image/jpeg'));
+    expect(await within(janela).findAllByRole('img', { name: /^Foto \d de / })).toHaveLength(2);
+    enviar(within(janela).getByLabelText('Adicionar vídeo'), new File(['video'], 'torta.mp4', { type: 'video/mp4' }));
+    expect(await within(janela).findAllByText('Novo, pronto para salvar')).toHaveLength(1);
+    expect(within(janela).getByText('MP4 ou WEBM, até 20 MB')).toBeInTheDocument();
+    // um vídeo só: com o arquivo, o botão e o link ficam desligados
+    expect(within(janela).getByLabelText('Adicionar vídeo')).toBeDisabled();
+    expect(within(janela).getByLabelText('Ou o link do vídeo (YouTube ou Vimeo)')).toBeDisabled();
+    expect(servidor.envios).toHaveLength(0); // nada sobe antes de Salvar
+
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(guardado()?.fotos).toHaveLength(2));
+    expect(servidor.envios).toHaveLength(3);
+    expect(guardado()?.fotos?.map((f) => f.tipo)).toEqual(['image/png', 'image/jpeg']);
+    expect(guardado()?.videos?.map((v) => v.tipo)).toEqual(['video/mp4']);
+    expect(await within(janela).findAllByText('Guardado')).toHaveLength(1);
+    const segunda = guardado()!.fotos![1];
+
+    clicar(within(janela).getByRole('button', { name: 'Remover foto 1' }));
+    clicar(within(janela).getByRole('button', { name: 'Remover vídeo 1' }));
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(guardado()?.fotos?.map((f) => f.id)).toEqual([segunda.id]));
+    expect(guardado()?.videos ?? []).toHaveLength(0);
+  });
+});
+
 // ================= foto nova pelo envio (Review Focus 1) =================
 
 describe('Produto: a foto nova', () => {
@@ -538,13 +683,14 @@ describe('Produto: a foto nova', () => {
     expect(await within(janela).findByText('Salvo')).toBeInTheDocument();
   });
 
-  it('se a subida falha, aparece a mensagem do envio e nada é gravado', async () => {
+  it('se a subida falha, aparece a mensagem geral de salvar e nada é gravado', async () => {
     servidor.falhaNoEnvio = true;
     const { janela } = await abrirJanela();
     enviar(within(janela).getByLabelText('Adicionar fotos'), foto('torta.png'));
     await within(janela).findByRole('img', { name: `Foto 1 de ${NOME}` });
     clicar(within(janela).getByRole('button', { name: 'Salvar' }));
-    expect(await within(janela).findByText(MENSAGEM_ENVIO_FALHOU)).toBeInTheDocument();
+    // como na origem: o envio que falha cai na mensagem geral de salvar
+    expect(await within(janela).findByText('Não foi possível salvar.')).toBeInTheDocument();
     expect(chamadasDe('produtos', 'salvar')).toHaveLength(0);
     expect(guardado()?.fotos).toBeUndefined();
   });
