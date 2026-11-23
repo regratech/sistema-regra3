@@ -29,7 +29,7 @@ const item = (p: Partial<ItemComprado>): ItemComprado => ({
 });
 
 const ITENS: ItemComprado[] = [
-  item({ id: 'manteiga', nome: 'Manteiga sem sal', codigo: 'LAT004', categoria: 'Laticínios' }),
+  item({ id: 'manteiga', nome: 'Manteiga sem sal', codigo: 'LAT004', categoria: 'Laticínios', fc: 1.256 }),
   item({
     id: 'limao', nome: 'Limão siciliano', codigo: 'HF002', categoria: 'Hortifrúti', fc: 1.35,
     preco_embalagem: 14.5, quantidade_embalagem: 1, preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-01',
@@ -41,6 +41,10 @@ const ITENS: ItemComprado[] = [
   item({
     id: 'guardanapo', tipo: 'suprimento', nome: 'Guardanapo', codigo: 'DESC01', categoria: 'Descartáveis',
     unidade: 'und', fc: null, tipo_embalagem: 'pacote', preco_embalagem: 5, quantidade_embalagem: 50,
+  }),
+  item({
+    id: 'copo', tipo: 'suprimento', nome: 'Copo de papel', codigo: 'DESC02', categoria: 'Descartáveis',
+    unidade: 'und', fc: null, preco_embalagem: 10, quantidade_embalagem: 100, ativo: false,
   }),
 ];
 
@@ -108,6 +112,8 @@ describe('lista de itens comprados', () => {
     expect(cebola.getByText('HF001')).toBeInTheDocument();
     expect(cebola.getByText('kg')).toBeInTheDocument();
     expect(cebola.getByText('FC 1,10')).toBeInTheDocument();
+    // O FC tem no máximo duas casas: 1,256 aparece arredondado.
+    expect(within(await linhaDe('Manteiga sem sal')).getByText('FC 1,26')).toBeInTheDocument();
   });
 
   it('mostra o preço por unidade com o detalhe, "preço de base", "sem preço" e o fornecedor preferido', async () => {
@@ -153,15 +159,16 @@ describe('lista de itens comprados', () => {
     expect(screen.getByRole('button', { name: '1 sem preço' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('clicar numa linha marca a linha e mostra o item ao lado', async () => {
+  it('clicar numa linha marca a linha e abre o painel do item', async () => {
     abrir();
     const cebola = await linhaDe('Cebola');
     expect(cebola).toHaveAttribute('aria-pressed', 'false');
     fireEvent.click(cebola);
     expect(cebola).toHaveAttribute('aria-pressed', 'true');
     expect(cebola).toHaveClass('bg-primary/10');
-    // O nome aparece duas vezes: na linha e no lugar do painel.
+    // O nome aparece duas vezes: na linha e no título do painel.
     expect(screen.getAllByText('Cebola')).toHaveLength(2);
+    expect(screen.getByRole('heading', { level: 2, name: 'Cebola' })).toBeInTheDocument();
     expect(document.querySelectorAll('[data-linha][aria-pressed="true"]')).toHaveLength(1);
   });
 
@@ -185,6 +192,14 @@ describe('lista de itens comprados', () => {
     expect(screen.queryByText(/^FC\b/)).not.toBeInTheDocument();
     expect(screen.queryByText('sem FC')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Novo suprimento/ }).length).toBeGreaterThan(0);
+  });
+
+  it('item inativo leva a etiqueta "Inativo", além de ficar apagado', async () => {
+    abrir('suprimento');
+    const copo = await linhaDe('Copo de papel');
+    expect(within(copo).getByText('Inativo')).toBeInTheDocument();
+    expect(copo).toHaveClass('opacity-50');
+    expect(within(await linhaDe('Guardanapo')).queryByText('Inativo')).not.toBeInTheDocument();
   });
 
   it('lista vazia: "Nenhum item cadastrado."', async () => {

@@ -11,9 +11,9 @@ import {
   agruparPorCategoria, rotuloDoPreco, situacaoDoPreco, type ItemComprado, type TipoDeItem,
 } from '@/itens/dominio/itens';
 
-/** "FC 1,35": sempre com duas casas, como na prévia ("FC 1,00"). */
+/** "FC 1,35": sempre com duas casas, nem mais nem menos, como na prévia ("FC 1,00"). */
 const rotuloDoFc = (fc: number) =>
-  `FC ${fc.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 })}`;
+  `FC ${fc.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // No celular ficam o nome e o preço; unidade, FC e fornecedor só a partir do `sm`.
 // Suprimento não tem FC: a coluna sai do grid.
@@ -63,7 +63,14 @@ export function ListaDeItens({
                   )}
                 >
                   <span className="min-w-0">
-                    <span className="block truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                      {!i.ativo && (
+                        <span className="inline-flex h-4 shrink-0 items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground">
+                          Inativo{/* TEXTO NOVO */}
+                        </span>
+                      )}
+                    </span>
                     {i.codigo && <span className="block truncate text-[11px] text-muted-foreground">{i.codigo}</span>}
                   </span>
                   <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{i.unidade}</span>

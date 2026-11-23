@@ -7,7 +7,6 @@
 import { useMemo, useState } from 'react';
 import { CircleDollarSign, Plus, Tag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import BarraFixa from '@/components/BarraFixa';
 import CampoBusca from '@/components/CampoBusca';
 import FiltroDropdown from '@/components/FiltroDropdown';
@@ -17,9 +16,11 @@ import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { cn } from '@/lib/utils';
 import { useItens, useLigacoes } from '@/itens/dados/consultas';
 import {
-  categoriasDoTipo, filtrarItens, situacaoDoPreco, type SituacaoDoPreco, type TipoDeItem,
+  categoriasDoTipo, filtrarItens, situacaoDoPreco, type ItemComprado, type SituacaoDoPreco, type TipoDeItem,
 } from '@/itens/dominio/itens';
+import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
+import { PainelDoItem } from '@/itens/telas/painel-do-item';
 
 const ROTULO_DO_NOVO: Record<TipoDeItem, string> = {
   alimento: 'Novo alimento', // TEXTO NOVO
@@ -37,7 +38,7 @@ const comparar = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
 
 export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   const escopo = useProdutosEscopo();
-  const { podeEditar, pronto, carregando } = escopo;
+  const { podeEditar, pronto, carregando, isAdmin } = escopo;
 
   const { data: itens = [], isLoading, error } = useItens(escopo, tipo);
   const { data: ligacoes = [] } = useLigacoes(escopo);
@@ -47,6 +48,8 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   const [categorias, setCategorias] = useState<string[]>([]);
   const [precos, setPrecos] = useState<SituacaoDoPreco[]>([]);
   const [selecionado, setSelecionado] = useState<string | null>(null);
+  // O formulário: fechado (null), ou aberto para um item novo (item null) ou para o item editado.
+  const [formulario, setFormulario] = useState<{ item: ItemComprado | null } | null>(null);
 
   /** Nome do fornecedor preferido de cada item. */
   const preferidos = useMemo(() => {
@@ -75,14 +78,15 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
 
   const marcado = selecionado ? itens.find((i) => i.id === selecionado) ?? null : null;
   const filtrando = !!busca.trim() || categorias.length > 0 || precos.length > 0;
+  // Item da biblioteca (sem empresa) só é editável para o admin, nunca para o buffet.
+  const podeEditarMarcado = !!marcado && podeEditar && (marcado.empresa_id != null || isAdmin);
 
   const acoes = podeEditar && pronto ? (
     <Button
       className="shrink-0 px-2.5 sm:px-4"
       title={ROTULO_DO_NOVO[tipo]}
       aria-label={ROTULO_DO_NOVO[tipo]}
-      // O formulário do item entra no próximo passo (Task 6).
-      onClick={() => setSelecionado(null)}
+      onClick={() => setFormulario({ item: null })}
     >
       <Plus className="h-4 w-4" />
       <span className="hidden sm:inline">{ROTULO_DO_NOVO[tipo]}</span>
@@ -95,7 +99,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa className="mb-4">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
           <CampoBusca
             value={busca}
             onChange={setBusca}
@@ -175,19 +179,24 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
               selecionado={selecionado}
               onSelecionar={setSelecionado}
             />
-            {/* Lugar do painel do item (Task 6): por ora, só o resumo do marcado. */}
             {marcado && (
-              <Card className="hidden p-4 shadow-none lg:block">
-                <span className="inline-flex h-5 items-center rounded-md bg-secondary px-2 text-[11px] font-medium text-muted-foreground">
-                  {marcado.categoria.trim() || 'Sem categoria'}
-                </span>
-                <p className="mt-1.5 text-[15px] font-semibold text-foreground">{marcado.nome}</p>
-                {marcado.codigo && <p className="text-[12px] text-muted-foreground">{marcado.codigo}</p>}
-              </Card>
+              <PainelDoItem
+                item={marcado}
+                podeEditar={podeEditarMarcado}
+                onEditar={() => setFormulario({ item: marcado })}
+                onFechar={() => setSelecionado(null)}
+              />
             )}
           </div>
         )}
       </div>
+
+      <FormularioDoItem
+        tipo={tipo}
+        item={formulario?.item ?? null}
+        aberto={formulario != null}
+        onFechar={() => setFormulario(null)}
+      />
     </div>
   );
 }
