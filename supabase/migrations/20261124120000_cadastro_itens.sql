@@ -15,7 +15,7 @@
 --    onde veio (`origem_id`) e em que versão (`origem_versao`). Quando a
 --    Regra 3 corrige um campo copiável, a `versao` do item da biblioteca
 --    sobe sozinha (trigger abaixo) e a tela avisa o buffet que há novidade.
---    Não sobem a versão: `ativo`, `observacoes`, `atualizado_em`, `criado_em`
+--    Não sobem a versão: `ativo`, `observacoes`, `atualizado_em`, `criado_em`, `origem_*`, `legado_produto_id`
 --    e `versao`, que não são do cadastro do item.
 --
 -- 3. O preço guardado é o da embalagem (`preco_embalagem` para
@@ -108,7 +108,9 @@ create table if not exists public.cad_item (
   constraint cad_item_quantidade_check   check (quantidade_embalagem > 0),
   constraint cad_item_preco_check        check (preco_embalagem is null or preco_embalagem > 0),
   constraint cad_item_fc_check           check (fc is null or fc > 0),
-  constraint cad_item_suprimento_sem_fc  check (tipo <> 'suprimento' or fc is null)
+  constraint cad_item_suprimento_sem_fc  check (tipo <> 'suprimento' or fc is null),
+  -- O elo com o produto antigo só existe na biblioteca; a cópia do buffet não o leva.
+  constraint cad_item_legado_so_na_biblioteca check (legado_produto_id is null or empresa_id is null)
 );
 
 comment on table public.cad_item is
@@ -149,9 +151,6 @@ begin
     or new.preco_base_data      is distinct from old.preco_base_data
     or new.marca                is distinct from old.marca
     or new.codigo_barras        is distinct from old.codigo_barras
-    or new.origem_id            is distinct from old.origem_id
-    or new.origem_versao        is distinct from old.origem_versao
-    or new.legado_produto_id    is distinct from old.legado_produto_id
   ) then
     new.versao := old.versao + 1;
   end if;

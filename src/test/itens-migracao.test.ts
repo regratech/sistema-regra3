@@ -49,6 +49,7 @@ describe('a migração dos itens', () => {
       'preco_embalagem is null or preco_embalagem > 0',
       'fc is null or fc > 0',
       "tipo <> 'suprimento' or fc is null",
+      'legado_produto_id is null or empresa_id is null',
     ]) expect(tudo, c).toContain(c);
   });
 
@@ -74,9 +75,9 @@ describe('a migração dos itens', () => {
     for (const c of [
       'tipo', 'codigo', 'nome', 'categoria', 'subcategoria', 'unidade', 'fc', 'tipo_embalagem',
       'preco_embalagem', 'quantidade_embalagem', 'preco_base_fonte', 'preco_base_data', 'marca',
-      'codigo_barras', 'origem_id', 'origem_versao', 'legado_produto_id',
+      'codigo_barras',
     ]) expect(fn, c).toContain(`new.${c} is distinct from old.${c}`);
-    for (const c of ['ativo', 'observacoes', 'atualizado_em', 'criado_em']) {
+    for (const c of ['ativo', 'observacoes', 'atualizado_em', 'criado_em', 'origem_id', 'origem_versao', 'legado_produto_id']) {
       expect(fn, c).not.toContain(`new.${c} is distinct`);
     }
     expect(sql).toContain('trg_cad_item_touch before update on public.cad_item');
