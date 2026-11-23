@@ -4,9 +4,9 @@ import { MENSAGEM_SEM_CONTA, type ConferenciaDaTarefa, type EstadoDaTarefa, type
 import { emFrase, rotuloDoValor } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
 import { CARTAO, SOBRETITULO } from '../pedido/estilos';
-import { quantidadeDaEtapa } from './tarefas-comum';
+import { quantidadeDaEtapa } from './regras-da-producao';
 
-// Os componentes comuns das telas de produção; os textos e as regras sem componente estão em tarefas-comum.ts.
+// Os componentes comuns das telas de produção; os textos e as regras sem componente estão em regras-da-producao.ts.
 
 /** Cada estado com a sua cor, para ninguém confundir o que está só planejado com o que a cozinha já pode fazer. */
 const TOM_DO_ESTADO: Record<EstadoDaTarefa, string> = {

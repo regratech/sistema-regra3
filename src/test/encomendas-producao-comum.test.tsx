@@ -3,10 +3,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ErroDasEncomendas } from '@/encomendas/dados/api';
-import { Janela, ListaDeErros, RodapeDaJanela, AvisoDeSucesso } from '@/encomendas/telas/producao/janela.tsx';
-import { textoDoNumero } from '@/encomendas/telas/producao/janela';
-import { ListaDaBaixa, SeloDaTarefa, TabelaDaConferencia, Vazio, Visoes } from '@/encomendas/telas/producao/tarefas-comum.tsx';
-import { TABELA, mensagemDaRegra, quantidadeDaEtapa, quantidadeDoIngrediente, rotuloDasUnidades, rotuloDoPedido } from '@/encomendas/telas/producao/tarefas-comum';
+import { Janela, ListaDeErros, RodapeDaJanela, AvisoDeSucesso } from '@/encomendas/telas/producao/janela';
+import { textoDoNumero } from '@/encomendas/telas/producao/janela-texto';
+import { ListaDaBaixa, SeloDaTarefa, TabelaDaConferencia, Vazio, Visoes } from '@/encomendas/telas/producao/tarefas-comum';
+import { TABELA, mensagemDaRegra, quantidadeDaEtapa, quantidadeDoIngrediente, rotuloDasUnidades, rotuloDoPedido } from '@/encomendas/telas/producao/regras-da-producao';
 
 afterEach(cleanup);
 
