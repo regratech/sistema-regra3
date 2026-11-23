@@ -65,7 +65,23 @@ export interface EntradaNasEncomendas {
 export interface VinculoDaLoja { donoId: string; buffetId: string }
 export interface VinculosDasEncomendas { vinculos: VinculoDaLoja[]; lojas: LojaDasEncomendas[] }
 
-export const buscarEntrada = () => chamarEncomendas<EntradaNasEncomendas>('/api/regramais/entrada');
+// O endereço da loja da última entrada lida: os endereços das fotos e dos vídeos dos produtos levam o caminho dela
+// (`midias.ts`). Esquecido quando a entrada é recusada (sessão terminada, sem vínculo): nunca fica o de outra loja.
+let enderecoDaLoja: string | undefined;
+
+/** O `loja.endereco` da última entrada lida; `undefined` antes dela ou depois de uma recusa. */
+export const enderecoDaLojaDaEntrada = (): string | undefined => enderecoDaLoja;
+
+export async function buscarEntrada(): Promise<EntradaNasEncomendas> {
+  try {
+    const entrada = await chamarEncomendas<EntradaNasEncomendas>('/api/regramais/entrada');
+    enderecoDaLoja = typeof entrada?.loja?.endereco === 'string' ? entrada.loja.endereco : undefined;
+    return entrada;
+  } catch (erro) {
+    enderecoDaLoja = undefined;
+    throw erro;
+  }
+}
 
 export const listarVinculos = () => chamarEncomendas<VinculosDasEncomendas>('/api/regramais/vinculos');
 
