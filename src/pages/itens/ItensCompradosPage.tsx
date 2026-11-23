@@ -18,6 +18,7 @@ import { useItens, useLigacoes } from '@/itens/dados/consultas';
 import {
   categoriasDoTipo, filtrarItens, situacaoDoPreco, type ItemComprado, type SituacaoDoPreco, type TipoDeItem,
 } from '@/itens/dominio/itens';
+import { FornecedoresDoItem } from '@/itens/telas/fornecedores-do-item';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
 import { PainelDoItem } from '@/itens/telas/painel-do-item';
@@ -185,7 +186,10 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
                 podeEditar={podeEditarMarcado}
                 onEditar={() => setFormulario({ item: marcado })}
                 onFechar={() => setSelecionado(null)}
-              />
+              >
+                {/* Fornecedor é do buffet: o admin, na biblioteca, não vê a seção. */}
+                {!isAdmin && <FornecedoresDoItem item={marcado} podeEditar={podeEditarMarcado} />}
+              </PainelDoItem>
             )}
           </div>
         )}

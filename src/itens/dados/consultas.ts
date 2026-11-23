@@ -3,7 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProdutosEscopo } from '@/hooks/use-produtos';
 import type { DadosDoItem, ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
-import { listarItens, listarLigacoes, salvarItem, type LigacaoComFornecedor } from './store';
+import {
+  desligarFornecedor, ligarFornecedor, listarItens, listarLigacoes, salvarItem, tornarPreferencial,
+  type LigacaoComFornecedor,
+} from './store';
 
 export const chavesDosItens = {
   itens: (tipo: TipoDeItem, dono: string) => ['itens', tipo, dono] as const,
@@ -38,3 +41,27 @@ export function useSalvarItem(escopo: ProdutosEscopo, tipo: TipoDeItem) {
     onSuccess: () => qc.invalidateQueries({ queryKey: chavesDosItens.itens(tipo, donoDe(escopo)) }),
   });
 }
+
+type NovaLigacao = Parameters<typeof ligarFornecedor>[0];
+
+/**
+ * As três mudanças de fornecedor refazem a busca das ligações SEMPRE, também
+ * no erro: `tornarPreferencial` faz dois updates, e se o segundo falha o banco
+ * fica diferente do que a tela mostra.
+ */
+function useMudarLigacao<V>(escopo: ProdutosEscopo, mudar: (v: V) => Promise<void>) {
+  const qc = useQueryClient();
+  return useMutation<void, Error, V>({
+    mutationFn: mudar,
+    onSettled: () => qc.invalidateQueries({ queryKey: chavesDosItens.ligacoes(donoDe(escopo)) }),
+  });
+}
+
+export const useLigarFornecedor = (escopo: ProdutosEscopo) =>
+  useMudarLigacao<NovaLigacao>(escopo, ligarFornecedor);
+
+export const useDesligarFornecedor = (escopo: ProdutosEscopo) =>
+  useMudarLigacao<string>(escopo, desligarFornecedor);
+
+export const useTornarPreferencial = (escopo: ProdutosEscopo) =>
+  useMudarLigacao<{ itemId: string; ligacaoId: string }>(escopo, (v) => tornarPreferencial(v.itemId, v.ligacaoId));
