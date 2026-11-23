@@ -76,7 +76,7 @@ export function ListaDeEmbalagens() {
         <ul className="grid gap-3 md:grid-cols-2">
           {(lista.data ?? []).map((e) => (
             <li key={e.id} className={`${CARTAO} flex items-start gap-4 p-5`}>
-              <ImagemDaEmbalagem embalagem={e} alt={e.nome} className="h-16 w-16" />
+              <ImagemDaEmbalagem embalagem={e} alt={e.nome} className="h-16 w-16" classeDoIcone="h-6 w-6" />
               <div className="min-w-0 flex-1 text-sm">
                 <p className="font-semibold">{emFrase(e.nome)}</p>
                 {nomeDoFornecedor(e.fornecedorId) && <p className="text-muted-foreground">Fornecedor: {nomeDoFornecedor(e.fornecedorId)}</p>}

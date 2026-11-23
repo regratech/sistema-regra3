@@ -9,7 +9,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PRODUTOS_DA_PLANILHA, RECEITAS } from '@/test/fixtures-encomendas/semente';
 import { ORIENTACAO_DA_IMAGEM_DA_EMBALAGEM } from '@/encomendas/dominio/orientacao-do-envio';
-import { MENSAGEM_ENVIO_FALHOU } from '@/encomendas/dados/repositorio';
+import { chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import type { Embalagem, Fornecedor, Produto } from '@/encomendas/dominio/produtos';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -177,10 +177,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+let clienteAtual: QueryClient;
+
 /** Abre a tela como ADM e espera o botão que grava (ele só existe com o papel). */
 async function abrir() {
   const u = usuario();
   const { qc } = montar();
+  clienteAtual = qc;
   await screen.findByRole('list').catch(() => undefined);
   await esperarOPapel(qc);
   await screen.findByRole('button', { name: '+ Cadastrar nova embalagem' });
@@ -275,6 +278,7 @@ describe('Embalagens: a lista', () => {
 
   it('editar o custo da embalagem da planilha para 11 grava o novo custo e atualiza a lista', async () => {
     const u = await abrir();
+    const invalidar = vi.spyOn(clienteAtual, 'invalidateQueries');
     await u.click(screen.getByRole('button', { name: 'Editar Embalagem da planilha' }));
     const janela = await screen.findByRole('dialog');
     const custo = within(janela).getByLabelText('Custo (R$)');
@@ -352,7 +356,7 @@ describe('Embalagens: a imagem', () => {
     expect(await screen.findByRole('img', { name: 'Caixa kraft' })).toBeInTheDocument();
   });
 
-  it('se a subida da imagem falha, aparece a mensagem do envio e nada é gravado', async () => {
+  it('se a subida da imagem falha, aparece o aviso geral do salvamento (como na origem) e nada é gravado', async () => {
     servidor.falhaNoEnvio = true;
     const u = await abrir();
     const janela = await novaJanela(u);
@@ -361,7 +365,7 @@ describe('Embalagens: a imagem', () => {
     await u.upload(within(janela).getByLabelText('Enviar imagem'), new File(['x'], 'caixa.png', { type: 'image/png' }));
     await within(janela).findByRole('img', { name: 'Prévia da imagem' });
     await u.click(within(janela).getByRole('button', { name: 'Salvar' }));
-    expect(await within(janela).findByRole('alert')).toHaveTextContent(MENSAGEM_ENVIO_FALHOU);
+    expect(await within(janela).findByRole('alert')).toHaveTextContent('Não foi possível salvar a embalagem.');
     expect(chamadasDe('embalagens', 'salvar')).toHaveLength(0);
     expect(embalagemGravada('Caixa kraft')).toBeUndefined();
   });

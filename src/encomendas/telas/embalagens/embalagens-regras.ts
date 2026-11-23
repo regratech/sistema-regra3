@@ -1,14 +1,10 @@
-import { ErroDasEncomendas } from '@/encomendas/dados/api';
-import { MENSAGEM_ENVIO_FALHOU } from '@/encomendas/dados/repositorio';
 import { mensagemDaRegra } from '../producao/regras-da-producao';
 
 // As regras e os textos das telas de Embalagens que não são componentes (os de adm/embalagens.tsx e
 // adm/formulario-embalagem.tsx da origem).
 
-/** Mensagem em português para quando o salvamento da embalagem falha: a do envio da imagem, a da regra recusada ou o aviso geral. */
+/** Mensagem em português para quando o salvamento da embalagem falha: a da regra recusada ou o aviso geral. */
 export function mensagemDoErro(erro: unknown): string {
-  // a subida da imagem que falhou (rede fora, 5xx): o texto do envio, não o aviso geral
-  if (erro instanceof ErroDasEncomendas && erro.message === MENSAGEM_ENVIO_FALHOU) return MENSAGEM_ENVIO_FALHOU;
   return mensagemDaRegra(erro, 'Não foi possível salvar a embalagem.');
 }
 
