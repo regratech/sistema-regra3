@@ -41,13 +41,22 @@ const ITENS: ItemComprado[] = [
   }),
 ];
 
+/** A biblioteca da Regra 3 (sem empresa): o que o admin vê. */
+const BIBLIOTECA: ItemComprado[] = [
+  item({
+    id: 'arroz', empresa_id: null, nome: 'Arroz arbóreo', codigo: 'MPAV014', categoria: 'Secos',
+    preco_embalagem: 28.9, quantidade_embalagem: 1, preco_base_fonte: 'Regra 3', preco_base_data: '2026-10-01',
+  }),
+];
+
 const m = vi.hoisted(() => ({
   salvarItem: vi.fn(),
   excluirItem: vi.fn(),
 }));
 
 vi.mock('@/itens/dados/store', () => ({
-  listarItens: vi.fn(async (tipo: TipoDeItem) => ITENS.filter((i) => i.tipo === tipo)),
+  listarItens: vi.fn(async (tipo: TipoDeItem, empresaId: string | null) =>
+    (empresaId ? ITENS : BIBLIOTECA).filter((i) => i.tipo === tipo)),
   listarLigacoes: vi.fn(async () => []),
   salvarItem: m.salvarItem,
   excluirItem: m.excluirItem,
@@ -240,6 +249,100 @@ describe('formulário do item', () => {
     expect(m.excluirItem).not.toHaveBeenCalled();
     fireEvent.click(within(confirma).getByRole('button', { name: 'Excluir' }));
     await waitFor(() => expect(m.excluirItem).toHaveBeenCalledWith('cebola'), ESPERA);
+  });
+
+  it('no buffet, item novo com preço não ganha fonte nem data de preço de base', async () => {
+    abrir();
+    await linhaDe('Cebola');
+    await abrirNovo('Novo alimento');
+    digitar('Nome *', 'Alho');
+    escolher('Escolher a categoria', 'Hortifrúti');
+    escolher('Escolher a unidade', 'kg');
+    digitar('Quantidade na embalagem *', '1');
+    digitar('Preço da embalagem', '30');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({ empresa_id: 'emp1', preco_embalagem: 30, preco_base_fonte: null, preco_base_data: null });
+  });
+});
+
+describe('formulário do item na biblioteca (admin)', () => {
+  beforeEach(() => {
+    estado.isAdmin = true;
+    estado.isMember = false;
+    estado.canEdit = false;
+    m.salvarItem.mockReset();
+    m.salvarItem.mockImplementation(async (d) => item({ ...d, id: d.id ?? 'novo' }));
+    telaDeComputador(false);
+    // Só a data é falsa: os temporizadores de verdade seguem para o waitFor.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 10, 24, 10, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    estado.isAdmin = false;
+  });
+
+  async function editarArroz() {
+    abrir();
+    fireEvent.click(await linhaDe('Arroz arbóreo'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }, ESPERA));
+    await screen.findByRole('dialog', { name: /^Editar alimento/ }, ESPERA);
+  }
+
+  it('item novo com preço nasce na biblioteca com o preço de base da Regra 3 e a data de hoje', async () => {
+    abrir();
+    await linhaDe('Arroz arbóreo');
+    await abrirNovo('Novo alimento');
+    digitar('Nome *', 'Feijão preto');
+    escolher('Escolher a categoria', 'Secos');
+    escolher('Escolher a unidade', 'kg');
+    digitar('Quantidade na embalagem *', '1');
+    digitar('Preço da embalagem', '9,90');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({
+      empresa_id: null, preco_embalagem: 9.9, preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-24',
+    });
+  });
+
+  it('item novo sem preço: fonte e data nulas', async () => {
+    abrir();
+    await linhaDe('Arroz arbóreo');
+    await abrirNovo('Novo alimento');
+    digitar('Nome *', 'Lentilha');
+    escolher('Escolher a categoria', 'Secos');
+    escolher('Escolher a unidade', 'kg');
+    digitar('Quantidade na embalagem *', '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({ preco_embalagem: null, preco_base_fonte: null, preco_base_data: null });
+  });
+
+  it('trocar o preço de um item da biblioteca renova a fonte e a data', async () => {
+    await editarArroz();
+    digitar('Preço da embalagem', '31,50');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({
+      id: 'arroz', empresa_id: null, preco_embalagem: 31.5, preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-24',
+    });
+  });
+
+  it('sem mexer no preço, a fonte e a data ficam como estavam', async () => {
+    await editarArroz();
+    digitar('Marca', 'Ferrarini');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({ preco_embalagem: 28.9, preco_base_fonte: 'Regra 3', preco_base_data: '2026-10-01' });
+  });
+
+  it('apagar o preço deixa preço, fonte e data nulos', async () => {
+    await editarArroz();
+    digitar('Preço da embalagem', '');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({ preco_embalagem: null, preco_base_fonte: null, preco_base_data: null });
   });
 });
 

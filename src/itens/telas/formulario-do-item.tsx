@@ -1,8 +1,10 @@
 // Cadastro e edição de um item comprado (alimento, bebida ou suprimento).
 //
 // O preço guardado é o da EMBALAGEM; o preço por unidade sai da conta com a
-// quantidade. Digitar outro preço num item com preço de base apaga a fonte e a
-// data: o preço passa a ser do buffet. Campo de texto vazio grava null, nunca ''.
+// quantidade. No buffet, digitar outro preço num item com preço de base apaga a
+// fonte e a data: o preço passa a ser do buffet. Na biblioteca (admin), preço
+// novo ou mudado é o preço de base da Regra 3, com a data de hoje. Campo de
+// texto vazio grava null, nunca ''.
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -81,6 +83,31 @@ function doItem(i: ItemComprado): Rascunho {
 const lerCampo = (texto: string): number | null => (texto.trim() ? lerNumero(texto) ?? NaN : null);
 const textoOuNulo = (texto: string): string | null => texto.trim() || null;
 
+/** A data de hoje no fuso de quem usa (AAAA-MM-DD), não a do UTC. */
+function hojeLocal(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * De onde vem o preço gravado.
+ *   sem preço                     → fonte e data nulas;
+ *   preço igual ao que estava     → fonte e data como estavam;
+ *   novo ou mudou, na biblioteca  → é o preço de base da Regra 3, com a data de hoje;
+ *   novo ou mudou, no buffet      → é preço do buffet: fonte e data nulas.
+ */
+function origemDoPreco({ preco, mudou, daBiblioteca, atual }: {
+  preco: number | null;
+  mudou: boolean;
+  daBiblioteca: boolean;
+  atual: ItemComprado | null;
+}): Pick<DadosDoItem, 'preco_base_fonte' | 'preco_base_data'> {
+  if (preco == null) return { preco_base_fonte: null, preco_base_data: null };
+  if (!mudou && atual) return { preco_base_fonte: atual.preco_base_fonte, preco_base_data: atual.preco_base_data };
+  if (daBiblioteca) return { preco_base_fonte: 'Regra 3', preco_base_data: hojeLocal() };
+  return { preco_base_fonte: null, preco_base_data: null };
+}
+
 type CampoComErro = 'nome' | 'categoria' | 'unidade' | 'fc' | 'quantidade' | 'preco' | 'geral';
 
 /** As mensagens de `validarItem`, cada uma no campo dela. A que não estiver aqui vai para o rodapé. */
@@ -140,7 +167,8 @@ export function FormularioDoItem({
   const nomes = NOME_DO_TIPO[tipo];
   const titulo = item ? nomes.editar : nomes.novo;
   const naBiblioteca = !item && escopo.isAdmin;
-  const comPrecoDeBase = !!item?.preco_base_fonte;
+  // O aviso de que o preço deixa de ser o de base só vale no buffet.
+  const comPrecoDeBase = !!item?.preco_base_fonte && item.empresa_id != null;
 
   const opcoesDeCategoria = [
     ...categoriasDoTipo(tipo).map((c) => ({ value: c, label: c })),
@@ -151,12 +179,17 @@ export function FormularioDoItem({
   async function salvar() {
     const categoria = (f.categoria === OUTRA ? f.categoriaOutra : f.categoria).trim();
     const preco = lerCampo(f.preco);
-    // Preço digitado e diferente do que estava: deixa de ser o preço de base.
-    const precoMudou = !item || (precoTocado && preco !== item.preco_embalagem);
+    // Ao editar, grava no dono DO REGISTRO; o novo nasce no escopo (null = biblioteca).
+    const empresaId = item ? item.empresa_id : escopo.empresaId;
+    const base = origemDoPreco({
+      preco,
+      mudou: !item || (precoTocado && preco !== item.preco_embalagem),
+      daBiblioteca: empresaId == null,
+      atual: item,
+    });
     const dados: DadosDoItem = {
       ...(item ? { id: item.id } : {}),
-      // Ao editar, grava no dono DO REGISTRO; o novo nasce no escopo (null = biblioteca).
-      empresa_id: item ? item.empresa_id : escopo.empresaId,
+      empresa_id: empresaId,
       tipo,
       nome: f.nome.trim(),
       codigo: textoOuNulo(f.codigo),
@@ -167,8 +200,7 @@ export function FormularioDoItem({
       tipo_embalagem: textoOuNulo(f.tipo_embalagem),
       quantidade_embalagem: lerCampo(f.quantidade) ?? NaN,
       preco_embalagem: preco,
-      preco_base_fonte: precoMudou || !item ? null : item.preco_base_fonte,
-      preco_base_data: precoMudou || !item ? null : item.preco_base_data,
+      ...base,
       marca: textoOuNulo(f.marca),
       codigo_barras: f.codigo_barras.replace(/\D/g, '') || null,
       observacoes: textoOuNulo(f.observacoes),
