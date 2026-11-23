@@ -135,3 +135,57 @@ describe('o ROLLBACK dos itens', () => {
     expect(rollback).not.toMatch(/drop table[^\n]*prod_/i);
   });
 });
+
+describe('a base da Regra 3', () => {
+  const NOME_BASE = '20261124121000_cadastro_itens_base_regra3.sql';
+  const base = ler(`supabase/migrations/${NOME_BASE}`);
+  const baseN = normal(base);
+  const rollbackBase = ler(`supabase/migrations/ROLLBACK-${NOME_BASE}`);
+
+  it('exige as tabelas novas e só copia a base (empresa_id nulo)', () => {
+    expect(base).toContain("set local lock_timeout = '5s';");
+    expect(base).toContain('do $pre$');
+    expect(base).toContain("to_regclass('public.cad_item')");
+    expect(baseN).toContain('insert into public.cad_item');
+    expect(baseN).toContain('p.empresa_id is null');
+  });
+
+  it('só acrescenta: pode rodar de novo e nunca altera nem apaga', () => {
+    expect(baseN).toContain('on conflict (legado_produto_id) do nothing');
+    expect(base).not.toMatch(/update\s+public\.cad_item/i);
+    expect(base).not.toMatch(/^\s*delete\b/im);
+    expect(base).not.toMatch(/\b(update|alter table|drop table|truncate)\s+(public\.)?prod_/i);
+  });
+
+  it('traz o último preço da base, em preço de embalagem do item', () => {
+    expect(baseN).toContain('distinct on (produto_id)');
+    expect(baseN).toContain('order by produto_id, data desc, criado_em desc');
+    expect(baseN).toContain('round(pr.preco * (p.embalagem / pr.embalagem), 2)');
+    expect(base).toContain("'Regra 3 (estimativa)'");
+    expect(base).toContain("'Regra 3 (planilha)'");
+    expect(base).toContain("'Regra 3'");
+  });
+
+  it('converte a medida e o tipo', () => {
+    expect(baseN).toContain("when 'g' then 'kg'");
+    expect(baseN).toContain("when 'ml' then 'L'");
+    expect(baseN).toContain("else 'und'");
+    expect(baseN).toContain("p.embalagem / 1000");
+    expect(baseN).toContain("in ('Bebidas sem álcool', 'Bebidas com álcool') then 'bebida'");
+    expect(baseN).toContain('p.fator_correcao');
+    expect(baseN).toContain('p.id');
+  });
+
+  it('fecha com a conferência para rodar à mão', () => {
+    expect(base).toContain('-- Conferência (rodar à mão):');
+    expect(base).toContain('legado_produto_id is not null');
+  });
+
+  it('o ROLLBACK apaga só o que veio da base e avisa', () => {
+    expect(rollbackBase).toContain('APAGA DADO');
+    expect(rollbackBase).toContain("set local lock_timeout = '5s';");
+    expect(normal(rollbackBase)).toContain('where legado_produto_id is not null and empresa_id is null');
+    expect(rollbackBase).not.toMatch(/drop\s/i);
+    expect(rollbackBase).not.toMatch(/prod_/);
+  });
+});
