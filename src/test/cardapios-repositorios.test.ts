@@ -359,6 +359,18 @@ describe('cardápios no Supabase', () => {
     expect(await janela2.obter('c1')).toBeNull();
   });
 
+  it('obter que não acha (arquivado em outra janela) não esquece a versão lida: o gravar seguinte dá 409 e não insere', async () => {
+    const janela1 = repositoriosNoSupabase('emp1').cardapios;
+    const janela2 = repositoriosNoSupabase('emp1').cardapios;
+    await janela1.gravar(cardapio('c1'));
+    const lido = (await janela1.obter('c1'))!;
+    await janela2.arquivar('c1');
+    expect(await janela1.obter('c1')).toBeNull();
+    await expect(janela1.gravar({ ...lido, nome: 'Ressuscitado' })).rejects.toMatchObject({ status: 409 });
+    expect(documentos()).toHaveLength(1);
+    expect(documentos()[0].na_lixeira_em).not.toBeNull();
+  });
+
   it('arquivar marca na_lixeira_em; a lixeira lista, restaura e apaga de vez', async () => {
     const { cardapios } = repositoriosNoSupabase('emp1');
     await cardapios.gravar(cardapio('c1'));

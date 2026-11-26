@@ -129,7 +129,9 @@ export function repositoriosNoSupabase(dono: string | null): Omit<DependenciasAp
 
     async obter(id) {
       if (!idValido(id)) return null;
-      versaoLida.delete(id);
+      // Só lembra a versão quando leu com sucesso. Cardápio não achado ou inválido NÃO apaga a versão lembrada: a
+      // entrada velha falha seguro (409 no gravar); apagá-la deixaria um gravar posterior seguir o caminho
+      // incondicional e ressuscitar um cardápio arquivado por outra janela.
       const { data, error } = await naLista(t('cardapio_documento').select('cardapio_id, doc'), id).maybeSingle();
       if (error) throw error;
       if (!data) return null;

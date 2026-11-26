@@ -185,20 +185,82 @@ describe('arquivos ruins não derrubam a carga', () => {
   });
 });
 
+describe('proteções do carregador', () => {
+  function falha(dados: string, saida: string): string {
+    try {
+      execFileSync(process.execPath, [SCRIPT, dados, saida], { stdio: 'pipe' });
+    } catch (e) {
+      const erro = e as { status: number; stderr: Buffer };
+      expect(erro.status).not.toBe(0);
+      return erro.stderr.toString();
+    }
+    throw new Error('o script deveria ter falhado');
+  }
+
+  function dadosComFoto(nome: string) {
+    const dados = join(tmp, nome, 'dados');
+    cpSync(FIXTURE, dados, { recursive: true });
+    return dados;
+  }
+
+  it.each([
+    ['a pasta de saída é a própria pasta de dados', (d: string) => d],
+    ['a pasta de saída está dentro da de dados', (d: string) => join(d, 'saida')],
+    ['a pasta de saída é a de dados escrita com ..', (d: string) => join(d, 'cardapios', '..')],
+    ['a pasta fotos/ da saída é a de dados ou a contém (saída = pai de dados, dados = fotos)', null],
+  ])('recusa e não apaga nada quando %s', (_titulo, saidaDe) => {
+    const raiz = join(tmp, `recusa-${_titulo.length}`);
+    const dados = saidaDe ? dadosComFoto(`recusa-${_titulo.length}`) : join(raiz, 'fotos');
+    if (!saidaDe) cpSync(FIXTURE, dados, { recursive: true });
+    const saida = saidaDe ? saidaDe(dados) : raiz;
+    const antes = readdirSync(dados, { recursive: true }).sort();
+    expect(falha(dados, saida)).toContain('não pode ser a pasta de dados do gerador');
+    expect(readdirSync(dados, { recursive: true }).sort()).toEqual(antes);
+    expect(existsSync(join(saida, 'carga.sql'))).toBe(false);
+  });
+
+  it('um id repetido entre cardápios vivos vai para PROBLEMAS (fica o primeiro por nome de arquivo, aqui 0-antes.json) e a contagem só tem o emitido', () => {
+    const dados = dadosComFoto('repetido');
+    const vivo = readdirSync(join(dados, 'cardapios')).find((n) => n.endsWith('.json'))!;
+    const id = JSON.parse(readFileSync(join(dados, 'cardapios', vivo), 'utf8')).id as string;
+    const texto = readFileSync(join(dados, 'cardapios', vivo), 'utf8');
+    writeFileSync(join(dados, 'cardapios', '0-antes.json'), texto);
+    writeFileSync(join(dados, 'cardapios', 'zz-depois.json'), texto);
+    const sql = gerar(dados, join(tmp, 'repetido', 'saida'));
+    expect(sql).toContain('-- PROBLEMAS (não carregados): 2');
+    expect(sql).toContain(`-- cardapios/${vivo}: id repetido: ${id}`);
+    expect(sql).toContain(`-- cardapios/zz-depois.json: id repetido: ${id}`);
+    expect(sql).not.toContain('-- cardapios/0-antes.json:');
+    const lido = lerSql(sql);
+    expect(lido.documentos.filter((d) => d.lixeira === 'null' && d.cardapioId === id)).toHaveLength(1);
+    expect(lido.documentos).toHaveLength(3);
+    expect(sql).toContain('3 linhas (2 vivas, 1 na lixeira)');
+  });
+});
+
 describe.skipIf(!existsSync(REAL))('dados reais do gerador (só leitura)', () => {
-  it('4 cardápios, 3 na lixeira, 7 configurações e 5 fotos, todos válidos', () => {
+  // O gerador segue em uso até a parte 4: as contagens esperadas saem da listagem da pasta na hora do teste, com os
+  // mesmos filtros do script (só leitura; nada é escrito na pasta do gerador).
+  const arquivos = (pasta: string) =>
+    existsSync(pasta) ? readdirSync(pasta, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name) : [];
+  const vivos = arquivos(join(REAL, 'cardapios')).filter((n) => n.endsWith('.json'));
+  const lixeira = arquivos(join(REAL, 'cardapios', '.arquivados'))
+    .filter((n) => n.endsWith('.json'))
+    .filter((n) => /^[A-Za-z0-9_-]{1,120}$/.test(n.slice(0, -'.json'.length)));
+  const configs = Object.keys(ESQUEMAS).filter((k) => existsSync(join(REAL, `${k}.json`)));
+  const fotos = arquivos(join(REAL, 'uploads')).filter((n) => !n.startsWith('.') && /^[A-Za-z0-9_-]+(.[A-Za-z0-9_-]+)*$/.test(n));
+
+  it('todos os cardápios, a lixeira, as configurações e as fotos da pasta saem, todos válidos', () => {
     const saida = mkdtempSync(join(tmp, 'real-'));
     const sql = gerar(REAL, saida);
     expect(sql).toContain('-- PROBLEMAS (não carregados): 0');
     const lido = lerSql(sql);
-    expect(lido.documentos).toHaveLength(7);
-    expect(lido.documentos.filter((d) => d.lixeira !== 'null')).toHaveLength(3);
+    expect(lido.documentos).toHaveLength(vivos.length + lixeira.length);
+    expect(lido.documentos.filter((d) => d.lixeira !== 'null')).toHaveLength(lixeira.length);
     for (const d of lido.documentos) expect(cardapioSchema.safeParse(d.doc).success).toBe(true);
-    expect(lido.configs.map((c) => c.chave).sort()).toEqual([
-      'adicionais', 'buffet', 'formatos', 'itens', 'paletas', 'pastas', 'servicos',
-    ]);
+    expect(lido.configs.map((c) => c.chave).sort()).toEqual([...configs].sort());
     for (const c of lido.configs) expect(ESQUEMAS[c.chave]!.safeParse(c.doc).success).toBe(true);
-    expect(lido.fotos).toHaveLength(5);
-    expect(readdirSync(join(saida, 'fotos'))).toHaveLength(5);
+    expect(lido.fotos).toHaveLength(fotos.length);
+    expect(readdirSync(join(saida, 'fotos')).sort()).toEqual([...fotos].sort());
   });
 });

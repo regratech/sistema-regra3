@@ -21,6 +21,8 @@ describe('a migração dos cardápios', () => {
     }
     expect(sql).toContain("set local lock_timeout = '5s';");
     expect(sql).toContain('do $pre$');
+    expect(sql).toContain("current_setting('server_version_num')::int < 150000");
+    expect(sql).toContain('exige Postgres 15 ou mais novo (unique nulls not distinct)');
     for (const p of [
       'private.empresa_produtos()', 'private.pode_editar_crm()', 'private.e_admin()',
       'public.crm_touch()', 'calendario.tem_funcionalidade(text)',

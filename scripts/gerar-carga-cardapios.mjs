@@ -12,7 +12,7 @@
 // entram em ordem alfabética e as chaves das linhas saem de um hash dos nomes).
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 
 const [, , DADOS, SAIDA] = process.argv;
 if (!DADOS || !SAIDA) {
@@ -21,6 +21,20 @@ if (!DADOS || !SAIDA) {
 }
 if (!existsSync(DADOS)) {
   console.error(`A pasta ${DADOS} não existe`);
+  process.exit(1);
+}
+
+// A saída apaga a própria pasta fotos/ antes de copiar: nunca pode ser a pasta do gerador, nem conter ela, nem ficar
+// dentro dela (apagaria os dados de verdade).
+const estaDentro = (pai, filho) => {
+  const rel = relative(pai, filho);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+};
+if (estaDentro(resolve(SAIDA, 'fotos'), resolve(DADOS)) || estaDentro(resolve(DADOS), resolve(SAIDA))) {
+  console.error(
+    `A pasta de saída (${SAIDA}) não pode ser a pasta de dados do gerador (${DADOS}), conter ela nem ficar dentro dela: ` +
+      'o script apaga <saída>/fotos antes de copiar as fotos. Escolha outra pasta de saída.',
+  );
   process.exit(1);
 }
 
@@ -90,10 +104,17 @@ function linhaDeDocumento(chave, cardapioId, conteudo, lixeira) {
 // ---------------------------------------------------------------- Cardápios (vivos e da lixeira)
 
 const documentos = [];
+const idsVivos = new Set();
 const pastaCardapios = join(DADOS, 'cardapios');
 for (const nome of arquivosDe(pastaCardapios).filter((n) => n.endsWith('.json'))) {
   const lido = lerJsonLiteral(join(pastaCardapios, nome), `cardapios/${nome}`, true);
   if (!lido) continue;
+  if (idsVivos.has(lido.dados.id)) {
+    // Dois arquivos vivos com o mesmo id: fica o primeiro (ordem alfabética do nome), o resto vira problema.
+    problemas.push({ arquivo: `cardapios/${nome}`, motivo: `id repetido: ${lido.dados.id}` });
+    continue;
+  }
+  idsVivos.add(lido.dados.id);
   documentos.push({
     viva: true,
     sql: linhaDeDocumento(uuidDoTexto(`documento:${lido.dados.id}`), lido.dados.id, lido.texto, 'null'),

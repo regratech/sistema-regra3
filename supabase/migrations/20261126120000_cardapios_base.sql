@@ -60,6 +60,9 @@ begin
   if to_regclass('public.empresa') is null then
     _falta := _falta || 'schema base (public.empresa)'::text;
   end if;
+  if current_setting('server_version_num')::int < 150000 then
+    raise exception 'A migração cardapios_base exige Postgres 15 ou mais novo (unique nulls not distinct); este servidor é %', current_setting('server_version');
+  end if;
   if cardinality(_falta) > 0 then
     raise exception 'Aplique antes: %', array_to_string(_falta, '; ');
   end if;
