@@ -31,6 +31,9 @@ const AvaliacoesPage = lazy(() => import("./pages/encomendas/AvaliacoesPage"));
 const ProducaoPage = lazy(() => import("./pages/encomendas/ProducaoPage"));
 const ComprasPage = lazy(() => import("./pages/encomendas/ComprasPage"));
 const CozinhaPage = lazy(() => import("./pages/encomendas/CozinhaPage"));
+const ProdutosDaLojaPage = lazy(() => import("./pages/encomendas/ProdutosPage"));
+const ProdutoDaLojaPage = lazy(() => import("./pages/encomendas/ProdutoPage"));
+const EmbalagensDaLojaPage = lazy(() => import("./pages/encomendas/EmbalagensPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -277,6 +280,9 @@ export function AppRoutes() {
             <Route path="/encomendas/producao" element={<ProducaoPage />} />
             <Route path="/encomendas/compras" element={<ComprasPage />} />
             <Route path="/encomendas/cozinha" element={<CozinhaPage />} />
+            <Route path="/encomendas/produtos" element={<ProdutosDaLojaPage />} />
+            <Route path="/encomendas/produtos/:id" element={<ProdutoDaLojaPage />} />
+            <Route path="/encomendas/embalagens" element={<EmbalagensDaLojaPage />} />
           </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />

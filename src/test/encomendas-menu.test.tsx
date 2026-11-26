@@ -45,6 +45,9 @@ vi.mock('@/pages/encomendas/AvaliacoesPage', () => ({ default: () => <p>tela Ava
 vi.mock('@/pages/encomendas/ProducaoPage', () => ({ default: () => <p>tela Ordem de produção</p> }));
 vi.mock('@/pages/encomendas/ComprasPage', () => ({ default: () => <p>tela Lista de compras</p> }));
 vi.mock('@/pages/encomendas/CozinhaPage', () => ({ default: () => <p>tela Cozinha</p> }));
+vi.mock('@/pages/encomendas/ProdutosPage', () => ({ default: () => <p>tela Produtos</p> }));
+vi.mock('@/pages/encomendas/ProdutoPage', () => ({ default: () => <p>tela Produto</p> }));
+vi.mock('@/pages/encomendas/EmbalagensPage', () => ({ default: () => <p>tela Embalagens</p> }));
 
 const { default: Sidebar } = await import('@/components/Sidebar');
 const { AppRoutes } = await import('@/App');
@@ -83,9 +86,11 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(href('Ordem de produção')).toContain('/encomendas/producao');
     expect(href('Lista de compras')).toContain('/encomendas/compras');
     expect(href('Cozinha')).toContain('/encomendas/cozinha');
+    expect(href('Produtos')).toContain('/encomendas/produtos');
+    expect(href('Embalagens')).toContain('/encomendas/embalagens');
   });
 
-  it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha'])(
+  it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha', '/encomendas/produtos', '/encomendas/embalagens'])(
     'menu: em %s o grupo Encomendas já nasce aberto e só o item da tela fica marcado',
     (caminho) => {
       render(<MemoryRouter initialEntries={[caminho]}><Sidebar /></MemoryRouter>);
@@ -112,6 +117,17 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(screen.queryByRole('link', { name: 'Ordem de produção' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Lista de compras' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Cozinha' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Embalagens' })).not.toBeInTheDocument();
+    const produtos = screen.queryAllByRole('link', { name: 'Produtos' }).map((a) => a.getAttribute('href'));
+    expect(produtos).not.toContain('/encomendas/produtos');
+  });
+
+  it('menu: o grupo Encomendas nasce aberto em /encomendas/produtos/:id e fechado em /eventos', () => {
+    const aberto = render(<MemoryRouter initialEntries={['/encomendas/produtos/p1']}><Sidebar /></MemoryRouter>);
+    expect(aberto.getAllByRole('link').filter((a) => a.getAttribute('href') === '/encomendas/produtos').length).toBeGreaterThan(0);
+    aberto.unmount();
+    render(<MemoryRouter initialEntries={['/eventos']}><Sidebar /></MemoryRouter>);
+    expect(screen.queryAllByRole('link').filter((a) => a.getAttribute('href') === '/encomendas/embalagens')).toHaveLength(0);
   });
 
   it('impressão: o menu (lateral e do celular) e o topo saem da folha', async () => {
@@ -136,6 +152,9 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     ['/encomendas/producao', 'tela Ordem de produção'],
     ['/encomendas/compras', 'tela Lista de compras'],
     ['/encomendas/cozinha', 'tela Cozinha'],
+    ['/encomendas/produtos', 'tela Produtos'],
+    ['/encomendas/produtos/p-123', 'tela Produto'],
+    ['/encomendas/embalagens', 'tela Embalagens'],
   ])('rota %s abre %s, com a barra do app em volta', async (caminho, tela) => {
     const { container } = abrirApp(caminho);
     expect(await screen.findByText(tela, {}, { timeout: 8000 })).toBeInTheDocument();
@@ -207,6 +226,9 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(getPageTitle('/encomendas/producao')).toBe('Ordem de produção');
     expect(getPageTitle('/encomendas/compras')).toBe('Lista de compras');
     expect(getPageTitle('/encomendas/cozinha')).toBe('Cozinha');
+    expect(getPageTitle('/encomendas/produtos')).toBe('Produtos');
+    expect(getPageTitle('/encomendas/produtos/abc')).toBe('Produtos');
+    expect(getPageTitle('/encomendas/embalagens')).toBe('Embalagens');
     expect(getPageTitle('/admin/encomendas')).toBe('Encomendas');
   });
 });
