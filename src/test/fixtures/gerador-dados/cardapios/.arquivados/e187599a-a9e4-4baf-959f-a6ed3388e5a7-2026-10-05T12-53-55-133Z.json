@@ -1,0 +1,379 @@
+{
+  "id": "e187599a-a9e4-4baf-959f-a6ed3388e5a7",
+  "nome": "Cardápio Modelo - 03",
+  "criadoEm": "2026-09-30T13:58:02.078Z",
+  "atualizadoEm": "2026-10-02T13:03:54.691Z",
+  "etapa": 6,
+  "fluxo": 3,
+  "status": "pronto",
+  "uso": "base",
+  "baseId": null,
+  "baseNome": "",
+  "servicoId": "coffee-break",
+  "tipoId": "proprio-7668e77b-7d48-4024-98e1-1b5d4e0b64be",
+  "formatoProprio": {
+    "id": "proprio-7668e77b-7d48-4024-98e1-1b5d4e0b64be",
+    "servicoId": "coffee-break",
+    "nome": "Modelo 02",
+    "partes": [
+      {
+        "id": "parte-91090e60-8ba9-4fa5-bdb9-4cf08890e1cf",
+        "nome": "Coquetel volante",
+        "quantidade": 4,
+        "blocosIds": [
+          "aj-finger-food",
+          "cb-toppings-acompanhamentos"
+        ]
+      },
+      {
+        "id": "parte-4dd75208-a929-433b-9f24-1a4c8b989060",
+        "nome": "Ilha Gastronômica",
+        "quantidade": 3,
+        "blocosIds": [
+          "cb-sanduiches-frios",
+          "cb-salgados-quentes"
+        ]
+      },
+      {
+        "id": "parte-c40e334a-342d-4a55-9ace-3caf75b9230d",
+        "nome": "Jantar",
+        "quantidade": 5,
+        "blocosIds": [
+          "aj-saladas-verdes",
+          "aj-carnes",
+          "cb-toppings-acompanhamentos"
+        ]
+      },
+      {
+        "id": "parte-2670429f-ce73-4db0-80be-453030a552da",
+        "nome": "Sobremesas",
+        "quantidade": 4,
+        "blocosIds": [
+          "aj-sobremesas-volante",
+          "aj-doces-finos",
+          "aj-bolos"
+        ]
+      },
+      {
+        "id": "parte-57434d54-239d-445c-a9ce-1e7c7e6ca15d",
+        "nome": "Bebidas",
+        "quantidade": 8,
+        "blocosIds": [
+          "aj-welcome-drink",
+          "aj-bebidas-s-alcool",
+          "aj-bebidas-com-alcool"
+        ]
+      }
+    ]
+  },
+  "servicos": [],
+  "convidados": null,
+  "evento": {},
+  "secoes": [
+    {
+      "id": "e60c9ab2-0391-4f89-9513-b149b2bf4ae9",
+      "origem": {
+        "tipo": "grupo",
+        "grupoId": "parte-91090e60-8ba9-4fa5-bdb9-4cf08890e1cf"
+      },
+      "titulo": "Coquetel volante",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "85748476-8d7c-4769-9e14-ef7f83bd2639",
+          "produtoId": "aj-109",
+          "ajustes": {}
+        },
+        {
+          "id": "74671e71-2519-48dd-a1aa-1c0788369998",
+          "produtoId": "aj-114",
+          "ajustes": {}
+        },
+        {
+          "id": "343885ba-c28d-43a2-9b9d-56ab0856f13c",
+          "produtoId": "aj-127",
+          "ajustes": {}
+        },
+        {
+          "id": "a7d8478a-5992-4233-9156-5d886547b257",
+          "produtoId": "aj-135",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "9e2b64b7-be29-43b4-8ed7-d41e7227885b",
+      "origem": {
+        "tipo": "grupo",
+        "grupoId": "parte-4dd75208-a929-433b-9f24-1a4c8b989060"
+      },
+      "titulo": "Ilha Gastronômica",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "919e17e0-5a8f-4530-9fd7-536d8f732ffa",
+          "produtoId": "cb-26",
+          "ajustes": {}
+        },
+        {
+          "id": "fe6aacd0-4f2e-4ba8-a6de-e2fde8e9f761",
+          "produtoId": "cb-28",
+          "ajustes": {}
+        },
+        {
+          "id": "1ca6b8ad-0d36-44ca-b5af-3a7290563270",
+          "produtoId": "cb-34",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "57c185a9-0c86-4633-bf0e-1afe2991f968",
+      "origem": {
+        "tipo": "grupo",
+        "grupoId": "parte-c40e334a-342d-4a55-9ace-3caf75b9230d"
+      },
+      "titulo": "Jantar",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "2a0ced67-634f-4bac-a94f-bbcc229a9dd1",
+          "produtoId": "aj-145",
+          "ajustes": {}
+        },
+        {
+          "id": "21aa55a0-05b1-4e5c-9e09-991f2bb59ac2",
+          "produtoId": "aj-142",
+          "ajustes": {}
+        },
+        {
+          "id": "b5fc31f5-a7b6-4527-8817-5b23c13a3409",
+          "produtoId": "aj-141",
+          "ajustes": {}
+        },
+        {
+          "id": "9781e378-bba2-45e6-84b3-69ba9dff0b29",
+          "produtoId": "aj-143",
+          "ajustes": {}
+        },
+        {
+          "id": "d7d8ac72-112d-44d2-a268-0ced18211ba1",
+          "produtoId": "aj-144",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "216395de-02f7-4869-bc5a-44978e92db61",
+      "origem": {
+        "tipo": "grupo",
+        "grupoId": "parte-2670429f-ce73-4db0-80be-453030a552da"
+      },
+      "titulo": "Sobremesas",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "bd3865df-1b8b-4f0a-83fb-f7ba734ace09",
+          "produtoId": "aj-269",
+          "ajustes": {}
+        },
+        {
+          "id": "73f35842-e24c-42e3-8dd1-3324b620db09",
+          "produtoId": "aj-267",
+          "ajustes": {}
+        },
+        {
+          "id": "419dd0ae-0bb4-4347-8469-126580da0f4f",
+          "produtoId": "aj-265",
+          "ajustes": {}
+        },
+        {
+          "id": "2de6236e-af0e-4bb8-ad3e-138d352beae5",
+          "produtoId": "aj-266",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "655dd440-c9e9-4247-bee3-5348faf7a136",
+      "origem": {
+        "tipo": "grupo",
+        "grupoId": "parte-57434d54-239d-445c-a9ce-1e7c7e6ca15d"
+      },
+      "titulo": "Bebidas",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "3625811d-dc4d-4f90-a93c-1f1812cb4f5a",
+          "produtoId": "aj-12",
+          "ajustes": {}
+        },
+        {
+          "id": "7a1ad931-ab5f-49b6-b0f4-dc19f6a458b6",
+          "produtoId": "aj-6",
+          "ajustes": {}
+        },
+        {
+          "id": "e252c758-f61f-4f5b-b774-4f16d2da73af",
+          "produtoId": "aj-21",
+          "ajustes": {}
+        },
+        {
+          "id": "e140d464-a17a-4c63-9ad8-66cd62f82e81",
+          "produtoId": "aj-25",
+          "ajustes": {}
+        },
+        {
+          "id": "d836df50-20d3-4e9c-9869-918cc65292cd",
+          "produtoId": "aj-27",
+          "ajustes": {}
+        },
+        {
+          "id": "e83c4e1e-e0f7-45a2-a242-1491259be8e9",
+          "produtoId": "aj-20",
+          "ajustes": {}
+        },
+        {
+          "id": "96f75bb7-5231-46b7-b47d-327e15b45087",
+          "produtoId": "aj-26",
+          "ajustes": {}
+        },
+        {
+          "id": "8272f2e7-596e-4b82-ba49-a3f82eecf01b",
+          "produtoId": "aj-19",
+          "ajustes": {}
+        }
+      ]
+    }
+  ],
+  "equipe": [
+    {
+      "id": "coordenacao",
+      "nome": "Coordenação",
+      "quantidade": 1,
+      "regraId": "coordenacao",
+      "diarias": 1,
+      "valorDiaria": 300
+    },
+    {
+      "id": "ilha",
+      "nome": "Ilha",
+      "quantidade": 0,
+      "regraId": "ilha",
+      "diarias": 1,
+      "valorDiaria": 180
+    },
+    {
+      "id": "garcom",
+      "nome": "Garçom",
+      "quantidade": null,
+      "regraId": "garcom",
+      "diarias": 1,
+      "valorDiaria": 180
+    },
+    {
+      "id": "recepcionista",
+      "nome": "Recepcionista",
+      "quantidade": 1,
+      "regraId": "recepcionista",
+      "diarias": 1,
+      "valorDiaria": 120
+    },
+    {
+      "id": "cozinheiro",
+      "nome": "Cozinheiro",
+      "quantidade": 1,
+      "regraId": "cozinheiro",
+      "diarias": 1,
+      "valorDiaria": 300
+    },
+    {
+      "id": "auxiliar",
+      "nome": "Auxiliar",
+      "quantidade": 1,
+      "regraId": "auxiliar",
+      "diarias": 1,
+      "valorDiaria": 150
+    }
+  ],
+  "outrosCustos": [
+    {
+      "id": "frete",
+      "nome": "Frete",
+      "valor": 150,
+      "porConvidado": false,
+      "grupoResumo": "frete"
+    },
+    {
+      "id": "loucas-e-materiais",
+      "nome": "Louças e materiais",
+      "valor": 10,
+      "porConvidado": true,
+      "grupoResumo": "loucasQuebras"
+    },
+    {
+      "id": "quebras",
+      "nome": "Quebras",
+      "valor": 2,
+      "porConvidado": true,
+      "grupoResumo": "loucasQuebras"
+    },
+    {
+      "id": "gelo",
+      "nome": "Gelo",
+      "valor": 1.5,
+      "porConvidado": true,
+      "grupoResumo": "cmv"
+    },
+    {
+      "id": "descartaveis-e-limpeza",
+      "nome": "Descartaveis e limpeza",
+      "valor": 1.5,
+      "porConvidado": true,
+      "grupoResumo": "cmv"
+    },
+    {
+      "id": "decoracao",
+      "nome": "Decoração",
+      "valor": 2,
+      "porConvidado": true,
+      "grupoResumo": "decoracao"
+    }
+  ],
+  "percentuais": {
+    "margemPct": 40,
+    "comissaoPct": 0,
+    "impostoPct": 0
+  },
+  "proposta": {
+    "templateId": "modelo-02",
+    "paginasDesligadas": [],
+    "momentos": [],
+    "textos": {
+      "buffet.nome": "Regra 3",
+      "buffet.instagram": "regra3",
+      "buffet.telefone": "(11) 9999-9999",
+      "capa.frase": "Muito mais que comida, são pequenos sonhos em pedaços",
+      "saudacao": "Olá, {cliente}!\n\nAgradecemos a oportunidade, será um grande prazer fazer parte do seu evento.\n\nPreparamos um cardápio com muito carinho para atender às expectativas dos mais diversos gostos.\n\nCaso tenha qualquer dúvida, estou à sua disposição para esclarecimentos.",
+      "investimento.formaPagamento": "debito\ncredito",
+      "investimento.validade": "Proposta válida por 10 dias a contar da data de envio.",
+      "adicionais.abertura": "Eleve a sua festa com a ilha gastronômica e o bar de coquetéis. Ofereça uma experiência única aos convidados, promovendo momentos memoráveis de sabor e interação.",
+      "sobreNos.texto": "Para que conheça um pouco mais sobre a entrega do nosso serviço e condições da contratação, selecionamos pontos importantes para melhorar a nossa comunicação e relacionamento.",
+      "sobreNos.condicoes": "Estamos à disposição para qualquer tipo de esclarecimento e negociação.\nGarantimos a melhor qualidade de nossos produtos.\nO Buffet calcula os garçons para comidas, cerveja, água, suco e refrigerante, tendo outras bebidas aconselhamos acréscimo de mais garçons.\nCrianças acima de 8 anos pagam o valor integral.\nSerá de responsabilidade do contratante: quebras e danos materiais, assim como o pagamento se exceder o número total de convidados.\nO número menor de convidados presentes em relação ao contratado não resulta em reembolso do valor.\nSerão cobradas horas extras para o pessoal em serviço, a partir de 7 horas de festa.\nA data somente será reservada com a assinatura do contrato.",
+      "investimento.convidados": "200"
+    },
+    "fotos": {
+      "logo": "29d99e40-9c05-46d2-8684-4fba46510519.png"
+    },
+    "cores": {},
+    "adicionais": {},
+    "selos": {}
+  },
+  "ultimoCalculo": {
+    "convidados": 0,
+    "subtotal": 1173.25,
+    "total": 1955.4166666666667,
+    "porConvidado": 0,
+    "calculadoEm": "2026-10-02T13:03:54.691Z"
+  }
+}

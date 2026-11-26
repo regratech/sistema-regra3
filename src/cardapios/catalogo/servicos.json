@@ -1,0 +1,194 @@
+[
+  {
+    "id": "coffee-break",
+    "nome": "Coffee break / Welcome coffee",
+    "disponivel": true,
+    "tiposIds": [
+      "coffee-break-tipo-1",
+      "coffee-break-tipo-2",
+      "coffee-break-tipo-3",
+      "coffee-break-tipo-4"
+    ],
+    "blocosComplementares": [
+      "cb-saudavel-verrines",
+      "cb-toppings-acompanhamentos"
+    ],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 3
+    }
+  },
+  {
+    "id": "cafe-da-manha",
+    "nome": "Café da manhã",
+    "disponivel": false,
+    "tiposIds": [
+      "cafe-da-manha-tipo-1",
+      "cafe-da-manha-tipo-2",
+      "cafe-da-manha-tipo-3",
+      "cafe-da-manha-tipo-4"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 4
+    }
+  },
+  {
+    "id": "brunch",
+    "nome": "Brunch",
+    "disponivel": false,
+    "tiposIds": [
+      "brunch-tipo-1",
+      "brunch-tipo-2",
+      "brunch-tipo-3"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 5
+    }
+  },
+  {
+    "id": "coquetel",
+    "nome": "Coquetel",
+    "disponivel": false,
+    "tiposIds": [
+      "coquetel-tipo-1",
+      "coquetel-tipo-2",
+      "coquetel-tipo-3",
+      "coquetel-tipo-4-finger-food"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [
+      "Os coquetéis também servem como complemento para os serviços: prato quente volante, franco-americano, empratado e ilha gastronômica."
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 6
+    }
+  },
+  {
+    "id": "ilha-gastronomica",
+    "nome": "Ilha gastronômica",
+    "disponivel": false,
+    "tiposIds": [
+      "ilha-gastronomica-tipo-1",
+      "ilha-gastronomica-tipo-2",
+      "ilha-gastronomica-tipo-3",
+      "ilha-gastronomica-tipo-4"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 7
+    }
+  },
+  {
+    "id": "prato-quente-volante",
+    "nome": "Prato quente volante",
+    "disponivel": false,
+    "tiposIds": [
+      "prato-quente-volante-prato-volante-1",
+      "prato-quente-volante-prato-volante-2",
+      "prato-quente-volante-prato-volante-3",
+      "prato-quente-volante-prato-volante-4"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [
+      "Esse formato combina muito bem com ilhas gastronômicas e em eventos informais ou com pouco espaço."
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 8
+    }
+  },
+  {
+    "id": "almoco-jantar",
+    "nome": "Almoço/Jantar",
+    "disponivel": true,
+    "tiposIds": [
+      "almoco-jantar-tipo-1",
+      "almoco-jantar-tipo-2",
+      "almoco-jantar-tipo-3",
+      "almoco-jantar-tipo-4"
+    ],
+    "blocosComplementares": [
+      "aj-welcome-drink",
+      "aj-bebidas-s-alcool",
+      "aj-bebidas-com-alcool",
+      "aj-ilha-gastronomica",
+      "aj-canapes",
+      "aj-finger-food",
+      "aj-sobremesas-volante",
+      "aj-doces-finos",
+      "aj-bolos",
+      "aj-mesa-de-cafe"
+    ],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 9
+    }
+  },
+  {
+    "id": "empratado",
+    "nome": "Empratado",
+    "disponivel": false,
+    "tiposIds": [
+      "empratado-tipo-1",
+      "empratado-tipo-2",
+      "empratado-tipo-3"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [
+      "Coquetel 1: 6 variedades, 3 frios, 3 quentes, 1 mini doce",
+      "Coquetel 2: 8 variedades, 4 frios, 4 quentes, 2 mini doces",
+      "Couvert (caso a caso): Pães, crostatas, 2 a 3 pastas"
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 10
+    }
+  },
+  {
+    "id": "sobremesas",
+    "nome": "Sobremesas",
+    "disponivel": false,
+    "tiposIds": [
+      "sobremesas-tipo-1",
+      "sobremesas-tipo-2",
+      "sobremesas-tipo-3",
+      "sobremesas-tipo-4"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [
+      "Os tipos de sobremesas podem ser alterados por cada estrutura."
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 11
+    }
+  },
+  {
+    "id": "lanche-da-madrugada",
+    "nome": "Lanche da madrugada",
+    "disponivel": false,
+    "tiposIds": [
+      "lanche-da-madrugada-tipo-1",
+      "lanche-da-madrugada-tipo-2",
+      "lanche-da-madrugada-tipo-3",
+      "lanche-da-madrugada-padoca"
+    ],
+    "blocosComplementares": [],
+    "observacoes": [],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 12
+    }
+  }
+]

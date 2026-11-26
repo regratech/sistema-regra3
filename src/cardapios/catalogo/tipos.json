@@ -1,0 +1,2231 @@
+[
+  {
+    "id": "coffee-break-tipo-1",
+    "servicoId": "coffee-break",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "2 itens frios",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-frios"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-sanduiches-frios"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "2 itens quentes",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-salgados-quentes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-bolos-e-doces"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "cafe-leite-cha",
+        "rotulo": "Café, leite, chá",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-307"
+            ]
+          }
+        ],
+        "faltantes": [
+          "leite",
+          "chá"
+        ]
+      },
+      {
+        "id": "agua",
+        "rotulo": "Água",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-14",
+              "aj-15"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "suco",
+        "rotulo": "1 tipo de suco",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-bebidas-s-alcool",
+            "subgrupoId": "aj-bebidas-s-alcool--sucos"
+          }
+        ],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 3
+    }
+  },
+  {
+    "id": "coffee-break-tipo-2",
+    "servicoId": "coffee-break",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "2 itens frios",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-frios"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-sanduiches-frios"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "2 itens quentes",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-salgados-quentes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-bolos-e-doces"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "petit-four",
+        "rotulo": "1 petit four",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-309"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "cafe-leite-cha",
+        "rotulo": "Café, leite, chá",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-307"
+            ]
+          }
+        ],
+        "faltantes": [
+          "leite",
+          "chá"
+        ]
+      },
+      {
+        "id": "agua",
+        "rotulo": "Água",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-14",
+              "aj-15"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "suco",
+        "rotulo": "2 tipos de suco",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-bebidas-s-alcool",
+            "subgrupoId": "aj-bebidas-s-alcool--sucos"
+          }
+        ],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 3
+    }
+  },
+  {
+    "id": "coffee-break-tipo-3",
+    "servicoId": "coffee-break",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "3 itens frios",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-frios"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-sanduiches-frios"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "3 itens quentes",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-salgados-quentes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-bolos-e-doces"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "petit-four",
+        "rotulo": "1 petit four",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-309"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "cafe-leite-cha",
+        "rotulo": "Café, leite, chá",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-307"
+            ]
+          }
+        ],
+        "faltantes": [
+          "leite",
+          "chá"
+        ]
+      },
+      {
+        "id": "agua",
+        "rotulo": "Água",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-14",
+              "aj-15"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "suco",
+        "rotulo": "2 tipos de suco",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-bebidas-s-alcool",
+            "subgrupoId": "aj-bebidas-s-alcool--sucos"
+          }
+        ],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 3
+    }
+  },
+  {
+    "id": "coffee-break-tipo-4",
+    "servicoId": "coffee-break",
+    "nome": "Tipo 4",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "3 itens frios",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-frios"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-sanduiches-frios"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "3 itens quentes",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-salgados-quentes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "3 doces",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "cb-bolos-e-doces"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "petit-four",
+        "rotulo": "1 petit four",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-309"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "cafe-leite-cha",
+        "rotulo": "Café, leite, chá",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-307"
+            ]
+          }
+        ],
+        "faltantes": [
+          "leite",
+          "chá"
+        ]
+      },
+      {
+        "id": "agua",
+        "rotulo": "Água",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-14",
+              "aj-15"
+            ]
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "suco",
+        "rotulo": "3 tipos de suco",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-bebidas-s-alcool",
+            "subgrupoId": "aj-bebidas-s-alcool--sucos"
+          }
+        ],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 3
+    }
+  },
+  {
+    "id": "cafe-da-manha-tipo-1",
+    "servicoId": "cafe-da-manha",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "paes",
+        "rotulo": "Pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-queijos",
+        "rotulo": "2 tipos de queijos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-embutidos",
+        "rotulo": "2 tipos de embutidos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "geleia",
+        "rotulo": "1 geleia",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "manteiga",
+        "rotulo": "Manteiga",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "2 quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce",
+        "rotulo": "1 doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "frutas",
+        "rotulo": "Frutas",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 4
+    }
+  },
+  {
+    "id": "cafe-da-manha-tipo-2",
+    "servicoId": "cafe-da-manha",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "paes",
+        "rotulo": "Pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-queijos",
+        "rotulo": "3 tipos de queijos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-embutidos",
+        "rotulo": "2 tipos de embutidos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "geleias",
+        "rotulo": "2 geleias",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "manteiga-e-requeijao",
+        "rotulo": "Manteiga e requeijão",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "2 quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "frutas",
+        "rotulo": "Frutas",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 4
+    }
+  },
+  {
+    "id": "cafe-da-manha-tipo-3",
+    "servicoId": "cafe-da-manha",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "paes",
+        "rotulo": "Pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-queijos",
+        "rotulo": "3 tipos de queijos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-embutidos",
+        "rotulo": "3 tipos de embutidos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "geleias",
+        "rotulo": "2 geleias",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-de-leite-e-nutella",
+        "rotulo": "Doce de leite e nutella",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "manteiga-requeijao-e-cream-cheese",
+        "rotulo": "Manteiga, requeijão e cream cheese",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "4 quentes",
+        "quantidade": 4,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "frutas",
+        "rotulo": "Frutas",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 4
+    }
+  },
+  {
+    "id": "cafe-da-manha-tipo-4",
+    "servicoId": "cafe-da-manha",
+    "nome": "Tipo 4",
+    "grupos": [
+      {
+        "id": "paes",
+        "rotulo": "Pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-queijos",
+        "rotulo": "3 tipos de queijos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tipos-de-embutidos",
+        "rotulo": "3 tipos de embutidos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "geleias",
+        "rotulo": "2 geleias",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-de-leite-e-nutella",
+        "rotulo": "Doce de leite e nutella",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "manteiga-requeijao-e-cream-cheese",
+        "rotulo": "Manteiga, requeijão e cream cheese",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "4 quentes",
+        "quantidade": 4,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doces",
+        "rotulo": "2 doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "frutas",
+        "rotulo": "Frutas",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "estacao",
+        "rotulo": "1 estação",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 4
+    }
+  },
+  {
+    "id": "brunch-tipo-1",
+    "servicoId": "brunch",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "item-1-cafe-da-manha",
+        "rotulo": "Item 1 café da manhã",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "salada",
+        "rotulo": "1 salada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "prato-quente",
+        "rotulo": "1 prato quente",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 5
+    }
+  },
+  {
+    "id": "brunch-tipo-2",
+    "servicoId": "brunch",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "item-2-cafe-da-manha",
+        "rotulo": "Item 2 café da manhã",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "saladas",
+        "rotulo": "2 saladas",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "pratos-quentes",
+        "rotulo": "2 pratos quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesas",
+        "rotulo": "2 sobremesas",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 5
+    }
+  },
+  {
+    "id": "brunch-tipo-3",
+    "servicoId": "brunch",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "item-3-ou-4-cafe-da-manha",
+        "rotulo": "Item 3 ou 4 café da manhã",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "saladas",
+        "rotulo": "2 saladas",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "pratos-quentes",
+        "rotulo": "3 pratos quentes",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesas",
+        "rotulo": "3 sobremesas",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 5
+    }
+  },
+  {
+    "id": "coquetel-tipo-1",
+    "servicoId": "coquetel",
+    "nome": "Tipo 1",
+    "resumo": "6 variedades",
+    "grupos": [
+      {
+        "id": "frios",
+        "rotulo": "3 frios",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "3 quentes",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doce",
+        "rotulo": "1 mini doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 6
+    }
+  },
+  {
+    "id": "coquetel-tipo-2",
+    "servicoId": "coquetel",
+    "nome": "Tipo 2",
+    "resumo": "8 variedades",
+    "grupos": [
+      {
+        "id": "frios",
+        "rotulo": "4 frios",
+        "quantidade": 4,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "4 quentes",
+        "quantidade": 4,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doces",
+        "rotulo": "2 mini doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 6
+    }
+  },
+  {
+    "id": "coquetel-tipo-3",
+    "servicoId": "coquetel",
+    "nome": "Tipo 3",
+    "resumo": "10 variedades",
+    "grupos": [
+      {
+        "id": "frios",
+        "rotulo": "5 frios",
+        "quantidade": 5,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "5 quentes",
+        "quantidade": 5,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doces",
+        "rotulo": "2 mini doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 6
+    }
+  },
+  {
+    "id": "coquetel-tipo-4-finger-food",
+    "servicoId": "coquetel",
+    "nome": "Tipo 4 – finger food",
+    "grupos": [
+      {
+        "id": "tipos-1-2-ou-3",
+        "rotulo": "Tipos 1, 2 ou 3",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "finger-food-entre-80-e-100-gramas",
+        "rotulo": "+ 1 finger food (entre 80 e 100 gramas)",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 6
+    }
+  },
+  {
+    "id": "ilha-gastronomica-tipo-1",
+    "servicoId": "ilha-gastronomica",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "selecao-de-paes",
+        "rotulo": "Seleção de pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "queijos-e-charcuterie",
+        "rotulo": "Queijos e charcuterie",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "antepastos",
+        "rotulo": "2 antepastos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "terrine",
+        "rotulo": "1 terrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 7
+    }
+  },
+  {
+    "id": "ilha-gastronomica-tipo-2",
+    "servicoId": "ilha-gastronomica",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "selecao-de-paes",
+        "rotulo": "Seleção de pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "queijos-e-charcuterie",
+        "rotulo": "Queijos e charcuterie",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "antepastos",
+        "rotulo": "2 antepastos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "terrine",
+        "rotulo": "1 terrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "crudo",
+        "rotulo": "1 crudo",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quente",
+        "rotulo": "1 quente",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 7
+    }
+  },
+  {
+    "id": "ilha-gastronomica-tipo-3",
+    "servicoId": "ilha-gastronomica",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "selecao-de-paes",
+        "rotulo": "Seleção de pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "queijos-e-charcuterie",
+        "rotulo": "Queijos e charcuterie",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "especial",
+        "rotulo": "1 especial",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "antepastos",
+        "rotulo": "3 antepastos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "terrine",
+        "rotulo": "1 terrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "verrine",
+        "rotulo": "1 verrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "crudo",
+        "rotulo": "1 crudo",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "2 quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 7
+    }
+  },
+  {
+    "id": "ilha-gastronomica-tipo-4",
+    "servicoId": "ilha-gastronomica",
+    "nome": "Tipo 4",
+    "grupos": [
+      {
+        "id": "selecao-de-paes",
+        "rotulo": "Seleção de pães",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "queijos-e-charcuterie",
+        "rotulo": "Queijos e charcuterie",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "especial",
+        "rotulo": "1 especial",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "antepastos",
+        "rotulo": "3 antepastos",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "terrines",
+        "rotulo": "2 terrines",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "verrine",
+        "rotulo": "1 verrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "crudo",
+        "rotulo": "1 crudo",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "quentes",
+        "rotulo": "3 quentes",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 7
+    }
+  },
+  {
+    "id": "prato-quente-volante-prato-volante-1",
+    "servicoId": "prato-quente-volante",
+    "nome": "Prato volante 1",
+    "grupos": [
+      {
+        "id": "entrada-volante",
+        "rotulo": "1 entrada volante",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "prato-quente",
+        "rotulo": "1 prato quente",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doce",
+        "rotulo": "1 mini doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 8
+    }
+  },
+  {
+    "id": "prato-quente-volante-prato-volante-2",
+    "servicoId": "prato-quente-volante",
+    "nome": "Prato volante 2",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "pratos-quentes",
+        "rotulo": "2 pratos quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 8
+    }
+  },
+  {
+    "id": "prato-quente-volante-prato-volante-3",
+    "servicoId": "prato-quente-volante",
+    "nome": "Prato volante 3",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "pratos-quentes",
+        "rotulo": "2 pratos quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doce",
+        "rotulo": "1 mini doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 8
+    }
+  },
+  {
+    "id": "prato-quente-volante-prato-volante-4",
+    "servicoId": "prato-quente-volante",
+    "nome": "Prato volante 4",
+    "grupos": [
+      {
+        "id": "entradas",
+        "rotulo": "2 entradas",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "pratos-quentes",
+        "rotulo": "2 pratos quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesas",
+        "rotulo": "2 sobremesas",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 8
+    }
+  },
+  {
+    "id": "almoco-jantar-tipo-1",
+    "servicoId": "almoco-jantar",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-saladas-verdes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "acompanhamento",
+        "rotulo": "1 acompanhamento",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-guarnicao"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-risotos"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "massa",
+        "rotulo": "1 massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-massas"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "molho-da-massa",
+        "rotulo": "molho da massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molhos"
+          }
+        ],
+        "faltantes": [],
+        "derivadoDe": "massa"
+      },
+      {
+        "id": "proteina",
+        "rotulo": "1 proteína",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-carnes"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-aves"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-peixes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "+ toppings (molho de salada, parmesão, farofa)",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molho-de-salada"
+          },
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-188",
+              "aj-189"
+            ]
+          }
+        ],
+        "faltantes": [
+          "parmesão"
+        ]
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 9
+    }
+  },
+  {
+    "id": "almoco-jantar-tipo-2",
+    "servicoId": "almoco-jantar",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "2 entradas",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-saladas-verdes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "acompanhamento",
+        "rotulo": "2 acompanhamentos",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-guarnicao"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-risotos"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "massa",
+        "rotulo": "1 massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-massas"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "molho-da-massa",
+        "rotulo": "molho da massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molhos"
+          }
+        ],
+        "faltantes": [],
+        "derivadoDe": "massa"
+      },
+      {
+        "id": "proteina",
+        "rotulo": "1 proteína",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-carnes"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-aves"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-peixes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "+ toppings (molho de salada, parmesão, farofa)",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molho-de-salada"
+          },
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-188",
+              "aj-189"
+            ]
+          }
+        ],
+        "faltantes": [
+          "parmesão"
+        ]
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 9
+    }
+  },
+  {
+    "id": "almoco-jantar-tipo-3",
+    "servicoId": "almoco-jantar",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "2 entradas",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-saladas-verdes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "acompanhamento",
+        "rotulo": "2 acompanhamentos",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-guarnicao"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-risotos"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "massa",
+        "rotulo": "1 massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-massas"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "molho-da-massa",
+        "rotulo": "molho da massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molhos"
+          }
+        ],
+        "faltantes": [],
+        "derivadoDe": "massa"
+      },
+      {
+        "id": "proteina",
+        "rotulo": "2 proteínas",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-carnes"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-aves"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-peixes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "+ toppings (molho de salada, parmesão, farofa)",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molho-de-salada"
+          },
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-188",
+              "aj-189"
+            ]
+          }
+        ],
+        "faltantes": [
+          "parmesão"
+        ]
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 9
+    }
+  },
+  {
+    "id": "almoco-jantar-tipo-4",
+    "servicoId": "almoco-jantar",
+    "nome": "Tipo 4",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "2 entradas",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-saladas-verdes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "acompanhamento",
+        "rotulo": "3 acompanhamentos",
+        "quantidade": 3,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-guarnicao"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-risotos"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "massa",
+        "rotulo": "1 massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-massas"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "molho-da-massa",
+        "rotulo": "molho da massa",
+        "quantidade": 1,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molhos"
+          }
+        ],
+        "faltantes": [],
+        "derivadoDe": "massa"
+      },
+      {
+        "id": "proteina",
+        "rotulo": "2 proteínas",
+        "quantidade": 2,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-carnes"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-aves"
+          },
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-peixes"
+          }
+        ],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "+ toppings (molho de salada, parmesão, farofa)",
+        "quantidade": null,
+        "fontes": [
+          {
+            "tipo": "bloco",
+            "blocoId": "aj-molho-de-salada"
+          },
+          {
+            "tipo": "produtos",
+            "produtosIds": [
+              "aj-188",
+              "aj-189"
+            ]
+          }
+        ],
+        "faltantes": [
+          "parmesão"
+        ]
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 9
+    }
+  },
+  {
+    "id": "empratado-tipo-1",
+    "servicoId": "empratado",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "principal",
+        "rotulo": "1 principal",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 10
+    }
+  },
+  {
+    "id": "empratado-tipo-2",
+    "servicoId": "empratado",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "intermediario",
+        "rotulo": "1 intermediário",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "principal",
+        "rotulo": "1 principal",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 10
+    }
+  },
+  {
+    "id": "empratado-tipo-3",
+    "servicoId": "empratado",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "entrada",
+        "rotulo": "1 entrada",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "intermediario",
+        "rotulo": "1 intermediário",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "peixe",
+        "rotulo": "1 peixe",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "carne",
+        "rotulo": "1 carne",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sobremesa",
+        "rotulo": "1 sobremesa",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 10
+    }
+  },
+  {
+    "id": "sobremesas-tipo-1",
+    "servicoId": "sobremesas",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "fruta-calda",
+        "rotulo": "1 fruta + calda",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-cremoso",
+        "rotulo": "1 doce cremoso",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-de-corte",
+        "rotulo": "1 doce de corte",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sorvete",
+        "rotulo": "1 sorvete",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "Toppings",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 11
+    }
+  },
+  {
+    "id": "sobremesas-tipo-2",
+    "servicoId": "sobremesas",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "fruta-calda",
+        "rotulo": "1 fruta + calda",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "verrine",
+        "rotulo": "1 verrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-cremoso",
+        "rotulo": "1 doce cremoso",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-de-corte",
+        "rotulo": "1 doce de corte",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sorvete",
+        "rotulo": "1 sorvete",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "Toppings",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 11
+    }
+  },
+  {
+    "id": "sobremesas-tipo-3",
+    "servicoId": "sobremesas",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "fruta-calda",
+        "rotulo": "1 fruta + calda",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "verrine",
+        "rotulo": "1 verrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-cremoso",
+        "rotulo": "1 doce cremoso",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doce-de-corte",
+        "rotulo": "1 doce de corte",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "item-quente",
+        "rotulo": "1 item quente",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sorvetes",
+        "rotulo": "2 sorvetes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "Toppings",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 11
+    }
+  },
+  {
+    "id": "sobremesas-tipo-4",
+    "servicoId": "sobremesas",
+    "nome": "Tipo 4",
+    "grupos": [
+      {
+        "id": "fruta-calda",
+        "rotulo": "1 fruta + calda",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "verrine",
+        "rotulo": "1 verrine",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "mini-doce",
+        "rotulo": "1 mini doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doces-cremosos",
+        "rotulo": "2 doces cremosos",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "doces-de-corte",
+        "rotulo": "2 doces de corte",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "item-quente",
+        "rotulo": "1 item quente",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sorvetes",
+        "rotulo": "2 sorvetes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "toppings",
+        "rotulo": "Toppings",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 11
+    }
+  },
+  {
+    "id": "lanche-da-madrugada-tipo-1",
+    "servicoId": "lanche-da-madrugada",
+    "nome": "Tipo 1",
+    "grupos": [
+      {
+        "id": "item-frio",
+        "rotulo": "1 item frio",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "2 itens quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "item-doce",
+        "rotulo": "1 item doce",
+        "quantidade": 1,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 12
+    }
+  },
+  {
+    "id": "lanche-da-madrugada-tipo-2",
+    "servicoId": "lanche-da-madrugada",
+    "nome": "Tipo 2",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "2 itens frios",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "2 itens quentes",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "itens-doces",
+        "rotulo": "2 itens doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 12
+    }
+  },
+  {
+    "id": "lanche-da-madrugada-tipo-3",
+    "servicoId": "lanche-da-madrugada",
+    "nome": "Tipo 3",
+    "grupos": [
+      {
+        "id": "itens-frios",
+        "rotulo": "2 itens frios",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "itens-quentes",
+        "rotulo": "3 itens quentes",
+        "quantidade": 3,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "itens-doces",
+        "rotulo": "2 itens doces",
+        "quantidade": 2,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 12
+    }
+  },
+  {
+    "id": "lanche-da-madrugada-padoca",
+    "servicoId": "lanche-da-madrugada",
+    "nome": "Padoca",
+    "grupos": [
+      {
+        "id": "pao-na-chapa",
+        "rotulo": "Pão na chapa",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "tostex",
+        "rotulo": "Tostex",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "croissant",
+        "rotulo": "Croissant",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "bagel",
+        "rotulo": "Bagel",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "paes-doces",
+        "rotulo": "Pães doces",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      },
+      {
+        "id": "sonhos",
+        "rotulo": "Sonhos",
+        "quantidade": null,
+        "fontes": [],
+        "faltantes": []
+      }
+    ],
+    "origem": {
+      "arquivo": "Regra-3-Criacao-de-cardapio-Modulo-4.pdf",
+      "pagina": 12
+    }
+  }
+]

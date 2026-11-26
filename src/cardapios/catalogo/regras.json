@@ -1,0 +1,184 @@
+{
+  "id": "padrao-r3",
+  "equipe": [
+    {
+      "id": "coordenacao",
+      "nome": "Coordenação",
+      "quantidade": {
+        "tipo": "fixa",
+        "valor": 1
+      },
+      "diarias": 1,
+      "valorDiaria": 300,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 314
+      }
+    },
+    {
+      "id": "ilha",
+      "nome": "Ilha",
+      "quantidade": {
+        "tipo": "fixa",
+        "valor": 0
+      },
+      "diarias": 1,
+      "valorDiaria": 180,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 315
+      }
+    },
+    {
+      "id": "garcom",
+      "nome": "Garçom",
+      "quantidade": {
+        "tipo": "porConvidados",
+        "convidadosPorPessoa": 20
+      },
+      "diarias": 1,
+      "valorDiaria": 180,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 316
+      }
+    },
+    {
+      "id": "recepcionista",
+      "nome": "Recepcionista",
+      "quantidade": {
+        "tipo": "fixa",
+        "valor": 1
+      },
+      "diarias": 1,
+      "valorDiaria": 120,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 317
+      }
+    },
+    {
+      "id": "cozinheiro",
+      "nome": "Cozinheiro",
+      "quantidade": {
+        "tipo": "fixa",
+        "valor": 1
+      },
+      "diarias": 1,
+      "valorDiaria": 300,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 318
+      }
+    },
+    {
+      "id": "auxiliar",
+      "nome": "Auxiliar",
+      "quantidade": {
+        "tipo": "fixa",
+        "valor": 1
+      },
+      "diarias": 1,
+      "valorDiaria": 150,
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 319
+      }
+    }
+  ],
+  "outrosValores": [
+    {
+      "id": "frete",
+      "nome": "Frete",
+      "calculo": "fixo",
+      "quantidade": 1,
+      "valor": 150,
+      "grupoResumo": "frete",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 323
+      }
+    },
+    {
+      "id": "loucas-e-materiais",
+      "nome": "Louças e materiais",
+      "calculo": "porConvidado",
+      "quantidade": 1,
+      "valor": 10,
+      "grupoResumo": "loucasQuebras",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 324
+      }
+    },
+    {
+      "id": "quebras",
+      "nome": "Quebras",
+      "calculo": "porConvidado",
+      "quantidade": 1,
+      "valor": 2,
+      "grupoResumo": "loucasQuebras",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 325
+      }
+    },
+    {
+      "id": "gelo",
+      "nome": "Gelo",
+      "calculo": "porConvidado",
+      "quantidade": 1,
+      "valor": 1.5,
+      "grupoResumo": "cmv",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 326
+      }
+    },
+    {
+      "id": "descartaveis-e-limpeza",
+      "nome": "Descartaveis e limpeza",
+      "calculo": "porConvidado",
+      "quantidade": 1,
+      "valor": 1.5,
+      "grupoResumo": "cmv",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 327
+      }
+    },
+    {
+      "id": "decoracao",
+      "nome": "Decoração",
+      "calculo": "porConvidado",
+      "quantidade": 1,
+      "valor": 2,
+      "grupoResumo": "decoracao",
+      "origem": {
+        "arquivo": "R3 - Almoço - Jantar.xlsx",
+        "aba": "Almoço - Jantar",
+        "linha": 328
+      }
+    }
+  ],
+  "margemPct": 40,
+  "comissaoPct": 0,
+  "impostoPct": 0,
+  "origem": {
+    "arquivo": "R3 - Almoço - Jantar.xlsx",
+    "aba": "Almoço - Jantar",
+    "linha": 313,
+    "nota": "Quadros Staff, Outros valores e Total de custos"
+  }
+}

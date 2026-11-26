@@ -1,0 +1,481 @@
+{
+  "id": "c045fcf6-ff45-40ac-8a63-0b7d54a1e587",
+  "nome": "Modelo 01 — novo cliente",
+  "criadoEm": "2026-11-19T13:24:14.588Z",
+  "atualizadoEm": "2026-11-19T13:24:34.435Z",
+  "etapa": 1,
+  "fluxo": 3,
+  "status": "rascunho",
+  "uso": "cliente",
+  "baseId": "9988e911-7d44-4a45-a4f7-bc7aefc8b5ea",
+  "baseNome": "Modelo 01",
+  "servicoId": null,
+  "tipoId": null,
+  "formatoProprio": null,
+  "servicos": [
+    {
+      "id": "servico-bebidas",
+      "nome": "Bebidas",
+      "familia": null,
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    },
+    {
+      "id": "coquetel",
+      "nome": "Coquetel",
+      "familia": "coquetel",
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    },
+    {
+      "id": "almoco-jantar",
+      "nome": "Almoço/Jantar",
+      "familia": "almoco-jantar",
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    },
+    {
+      "id": "sobremesas",
+      "nome": "Sobremesas",
+      "familia": "sobremesas",
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    },
+    {
+      "id": "lanche-da-madrugada",
+      "nome": "Lanche da madrugada",
+      "familia": "lanche-da-madrugada",
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    },
+    {
+      "id": "servico-mesa-de-saida",
+      "nome": "Mesa de saída",
+      "familia": null,
+      "formatoId": null,
+      "formatoNome": "",
+      "grupos": []
+    }
+  ],
+  "adicionaisEscolhidos": [],
+  "convidados": 22,
+  "evento": {
+    "horario": "12:25",
+    "horarioFim": "10:00"
+  },
+  "secoes": [
+    {
+      "id": "954c5de5-0c04-4817-83cb-013944ec5fb7",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-bebidas-s-alcool"
+      },
+      "titulo": "Bebidas s/ álcool",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "c49ecc73-be86-486e-a0ef-9a79194c6f8c",
+          "produtoId": "aj-11",
+          "ajustes": {}
+        },
+        {
+          "id": "441a57ff-299e-48df-a8d0-f11426a928a3",
+          "produtoId": "aj-13",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "ab9b7bc4-d5c4-451d-9fd1-5df8f157ab7f",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-bebidas-com-alcool"
+      },
+      "titulo": "Bebidas com álcool",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "9104d763-cb8f-4f8c-91fc-00ee75a95530",
+          "produtoId": "aj-26",
+          "ajustes": {}
+        },
+        {
+          "id": "3c72c7a9-cbc7-4ff7-a46e-9533cedb430a",
+          "produtoId": "aj-27",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "cf81e345-f6aa-48d7-97a5-b098013d6a82",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-finger-food"
+      },
+      "titulo": "Finger food",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "7002958b-4f72-47af-8f4d-297cef5bdb88",
+          "produtoId": "aj-110",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "3c4d05d7-7fb2-45ad-bca9-4329c3a2a2f6",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "cb-salgados-quentes"
+      },
+      "titulo": "Salgados quentes",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "b1348f77-8f2c-49f4-8518-144fc15afe7d",
+          "produtoId": "cb-35",
+          "ajustes": {}
+        },
+        {
+          "id": "0319b898-c78d-4854-9c86-9e2ddc03e532",
+          "produtoId": "cb-33",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "e41b04e7-7227-447a-8762-3daccdf79611",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-carnes"
+      },
+      "titulo": "Carnes",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "d71e0996-b682-4702-9f2a-d575a329e8e1",
+          "produtoId": "aj-228",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "57a1831e-1773-4cf8-bb42-6ad5c1c3db37",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-peixes"
+      },
+      "titulo": "Peixes",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "9afba360-c9ad-452b-b40f-c2d6d4f3508e",
+          "produtoId": "aj-256",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "b5aea23a-dd7a-48ad-896e-07b736d18bb5",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-massas"
+      },
+      "titulo": "Massas",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "9e187833-d36c-4e73-abc5-3bed3b6d8782",
+          "produtoId": "aj-199",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "1178944f-0b66-411b-959d-093c87c2cb99",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-sobremesas-volante"
+      },
+      "titulo": "Sobremesas volante",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "fcb3df57-02ba-4cd2-8774-c076929b3b80",
+          "produtoId": "aj-266",
+          "ajustes": {}
+        },
+        {
+          "id": "989ce55a-2b66-4134-972f-f667d4718f60",
+          "produtoId": "aj-265",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "81e0d377-9d48-4ee1-a069-37ae3c7189de",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "cb-sanduiches-frios"
+      },
+      "titulo": "Sanduíches / frios",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "859d7044-3656-4635-a8de-e9a0b8705d0a",
+          "produtoId": "cb-22",
+          "ajustes": {}
+        },
+        {
+          "id": "2144e9a2-2878-42c2-9b83-4655d150808a",
+          "produtoId": "cb-25",
+          "ajustes": {}
+        }
+      ]
+    },
+    {
+      "id": "d2854631-2083-4f22-851b-f112bf3a85e1",
+      "origem": {
+        "tipo": "bloco",
+        "blocoId": "aj-ilha-gastronomica"
+      },
+      "titulo": "Ilha gastronômica",
+      "adicional": false,
+      "itens": [
+        {
+          "id": "d593559b-29f6-4b2f-b746-8ac9d75d5732",
+          "produtoId": "aj-38",
+          "ajustes": {}
+        },
+        {
+          "id": "c527ee8f-4817-41ed-8079-750c3e04fa3b",
+          "produtoId": "aj-34",
+          "ajustes": {}
+        },
+        {
+          "id": "f8b2b65e-6388-4897-88f5-8b235d640542",
+          "produtoId": "aj-35",
+          "ajustes": {}
+        }
+      ]
+    }
+  ],
+  "equipe": [
+    {
+      "id": "coordenacao",
+      "nome": "Coordenação",
+      "quantidade": 1,
+      "regraId": "coordenacao",
+      "diarias": 1,
+      "valorDiaria": 300
+    },
+    {
+      "id": "ilha",
+      "nome": "Ilha",
+      "quantidade": 0,
+      "regraId": "ilha",
+      "diarias": 1,
+      "valorDiaria": 180
+    },
+    {
+      "id": "garcom",
+      "nome": "Garçom",
+      "quantidade": null,
+      "regraId": "garcom",
+      "diarias": 1,
+      "valorDiaria": 180
+    },
+    {
+      "id": "recepcionista",
+      "nome": "Recepcionista",
+      "quantidade": 1,
+      "regraId": "recepcionista",
+      "diarias": 1,
+      "valorDiaria": 120
+    },
+    {
+      "id": "cozinheiro",
+      "nome": "Cozinheiro",
+      "quantidade": 1,
+      "regraId": "cozinheiro",
+      "diarias": 1,
+      "valorDiaria": 300
+    },
+    {
+      "id": "auxiliar",
+      "nome": "Auxiliar",
+      "quantidade": 1,
+      "regraId": "auxiliar",
+      "diarias": 1,
+      "valorDiaria": 150
+    }
+  ],
+  "outrosCustos": [
+    {
+      "id": "frete",
+      "nome": "Frete",
+      "valor": 150,
+      "porConvidado": false,
+      "grupoResumo": "frete"
+    },
+    {
+      "id": "loucas-e-materiais",
+      "nome": "Louças e materiais",
+      "valor": 10,
+      "porConvidado": true,
+      "grupoResumo": "loucasQuebras"
+    },
+    {
+      "id": "quebras",
+      "nome": "Quebras",
+      "valor": 2,
+      "porConvidado": true,
+      "grupoResumo": "loucasQuebras"
+    },
+    {
+      "id": "gelo",
+      "nome": "Gelo",
+      "valor": 1.5,
+      "porConvidado": true,
+      "grupoResumo": "cmv"
+    },
+    {
+      "id": "descartaveis-e-limpeza",
+      "nome": "Descartaveis e limpeza",
+      "valor": 1.5,
+      "porConvidado": true,
+      "grupoResumo": "cmv"
+    },
+    {
+      "id": "decoracao",
+      "nome": "Decoração",
+      "valor": 2,
+      "porConvidado": true,
+      "grupoResumo": "decoracao"
+    }
+  ],
+  "percentuais": {
+    "margemPct": 40,
+    "comissaoPct": 0,
+    "impostoPct": 0
+  },
+  "proposta": {
+    "templateId": "modelo-02",
+    "paginasDesligadas": [],
+    "momentos": [
+      {
+        "id": "servico-bebidas",
+        "titulo": "Bebidas",
+        "horario": "",
+        "chamada": "",
+        "descricao": "",
+        "observacao": "",
+        "secoesIds": [
+          "954c5de5-0c04-4817-83cb-013944ec5fb7",
+          "ab9b7bc4-d5c4-451d-9fd1-5df8f157ab7f"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      },
+      {
+        "id": "coquetel",
+        "titulo": "Coquetel",
+        "horario": "",
+        "chamada": "",
+        "descricao": "O coquetel volante, servido em bandejas personalizadas pelos nossos atendentes, leva comodidade e sofisticação à festa, garantindo uma experiência gastronômica única, sem interromper a diversão de seus convidados.",
+        "observacao": "",
+        "secoesIds": [
+          "cf81e345-f6aa-48d7-97a5-b098013d6a82",
+          "3c4d05d7-7fb2-45ad-bca9-4329c3a2a2f6"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      },
+      {
+        "id": "almoco-jantar",
+        "titulo": "Almoço/Jantar",
+        "horario": "",
+        "chamada": "",
+        "descricao": "",
+        "observacao": "",
+        "secoesIds": [
+          "e41b04e7-7227-447a-8762-3daccdf79611",
+          "57a1831e-1773-4cf8-bb42-6ad5c1c3db37",
+          "b5aea23a-dd7a-48ad-896e-07b736d18bb5"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      },
+      {
+        "id": "sobremesas",
+        "titulo": "Sobremesas",
+        "horario": "",
+        "chamada": "",
+        "descricao": "",
+        "observacao": "",
+        "secoesIds": [
+          "1178944f-0b66-411b-959d-093c87c2cb99"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      },
+      {
+        "id": "lanche-da-madrugada",
+        "titulo": "Lanche da madrugada",
+        "horario": "",
+        "chamada": "",
+        "descricao": "",
+        "observacao": "",
+        "secoesIds": [
+          "81e0d377-9d48-4ee1-a069-37ae3c7189de"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      },
+      {
+        "id": "servico-mesa-de-saida",
+        "titulo": "Mesa de saída",
+        "horario": "",
+        "chamada": "",
+        "descricao": "",
+        "observacao": "",
+        "secoesIds": [
+          "d2854631-2083-4f22-851b-f112bf3a85e1"
+        ],
+        "fotos": [],
+        "legendas": [],
+        "paginaPropria": true
+      }
+    ],
+    "textos": {
+      "capa.frase": "Muito mais que comida, são pequenos sonhos em pedaços",
+      "saudacao": "Olá, {cliente}!\n\nAgradecemos a oportunidade, será um grande prazer fazer parte do seu evento.\n\nPreparamos um cardápio com muito carinho para atender às expectativas dos mais diversos gostos.\n\nCaso tenha qualquer dúvida, estou à sua disposição para esclarecimentos.",
+      "investimento.formaPagamento": "",
+      "investimento.validade": "Proposta válida por 10 dias a contar da data de envio.",
+      "adicionais.abertura": "Eleve a sua festa com a ilha gastronômica e o bar de coquetéis. Ofereça uma experiência única aos convidados, promovendo momentos memoráveis de sabor e interação.",
+      "sobreNos.texto": "Para que conheça um pouco mais sobre a entrega do nosso serviço e condições da contratação, selecionamos pontos importantes para melhorar a nossa comunicação e relacionamento.",
+      "sobreNos.condicoes": "Estamos à disposição para qualquer tipo de esclarecimento e negociação.\nGarantimos a melhor qualidade de nossos produtos.\nO Buffet calcula os garçons para comidas, cerveja, água, suco e refrigerante, tendo outras bebidas aconselhamos acréscimo de mais garçons.\nCrianças acima de 8 anos pagam o valor integral.\nSerá de responsabilidade do contratante: quebras e danos materiais, assim como o pagamento se exceder o número total de convidados.\nO número menor de convidados presentes em relação ao contratado não resulta em reembolso do valor.\nSerão cobradas horas extras para o pessoal em serviço, a partir de 7 horas de festa.\nA data somente será reservada com a assinatura do contrato."
+    },
+    "fotos": {},
+    "cores": {},
+    "adicionais": {},
+    "selos": {}
+  },
+  "ultimoCalculo": {
+    "convidados": 22,
+    "subtotal": 2734.396956,
+    "total": 4557.32826,
+    "porConvidado": 207.15128454545456,
+    "calculadoEm": "2026-11-19T13:24:34.435Z"
+  }
+}

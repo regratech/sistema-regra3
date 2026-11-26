@@ -1,0 +1,179 @@
+import { atualizarFluxo } from '@/cardapios/nucleo/fluxo';
+import type { BibliotecaDeFormatos } from '@/cardapios/nucleo/formatos';
+import type { BibliotecaDeItens } from '@/cardapios/nucleo/itens-proprios';
+import type { Cardapio, Catalogo } from '@/cardapios/nucleo/modelo';
+import type { PerfilDoBuffet } from '@/cardapios/nucleo/meu-buffet';
+import type { BibliotecaDeServicos } from '@/cardapios/nucleo/servicos-proprios';
+import type { BibliotecaDeAdicionais } from '@/cardapios/nucleo/adicionais';
+import type { BibliotecaDePaletas } from '@/cardapios/nucleo/paletas-salvas';
+import type { BibliotecaDePastas } from '@/cardapios/nucleo/pastas';
+import type { ResumoCardapio } from '@/cardapios/nucleo/resumo-cardapio';
+import type { Hono } from 'hono';
+
+/** Erro da API local, com a mensagem em português que o servidor mandou. */
+export class ErroApi extends Error {
+  constructor(
+    mensagem: string,
+    readonly status: number,
+  ) {
+    super(mensagem);
+    this.name = 'ErroApi';
+  }
+}
+
+/** Versão desta compilação da tela (a do `npm run build`; ver vite.config.ts). */
+declare const __VERSAO_DO_APP__: string | undefined;
+
+/**
+ * Versão da tela, mandada em todo pedido (`X-Versao-Do-App`): o servidor só grava pedidos da tela que ele serve, e uma
+ * aba aberta antes de uma atualização recebe "recarregue a página" em vez de gravar. Fora da compilação
+ * (desenvolvimento e testes), é fixa.
+ */
+export const VERSAO_DO_APP = typeof __VERSAO_DO_APP__ === 'string' ? __VERSAO_DO_APP__ : 'desenvolvimento';
+
+// MUDANÇA NO REGRA+: o servidor do gerador (o app Hono de criarApp) roda aqui no navegador. `pedir()` fala com o app
+// ligado em vez de usar fetch.
+type ServidorLigado = { request: Hono['request'] };
+let servidorLigado: ServidorLigado | null = null;
+
+/** Liga o app que atende os pedidos da api (o `criarApp` com os repositórios do dono). */
+export function ligarServidor(app: ServidorLigado): void {
+  servidorLigado = app;
+}
+
+/** O app ligado; sem ele, o pedido falha como "sem conexão". */
+function servidorAtual(): ServidorLigado {
+  if (!servidorLigado) throw new Error('Nenhum servidor ligado');
+  return servidorLigado;
+}
+
+async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+  const cabecalhos = { ...(typeof opcoes.body === 'string' ? { 'Content-Type': 'application/json' } : {}), 'X-Versao-Do-App': VERSAO_DO_APP };
+  let resposta: Response;
+  try {
+    resposta = await servidorAtual().request(caminho, { ...opcoes, headers: { ...cabecalhos, ...opcoes.headers } });
+  } catch {
+    throw new ErroApi('Não foi possível falar com o servidor.', 0); // TEXTO NOVO
+  }
+  if (resposta.status === 204) return undefined as T;
+  const corpo: unknown = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    const mensagem = (corpo as { erro?: unknown } | null)?.erro;
+    throw new ErroApi(typeof mensagem === 'string' ? mensagem : `Erro ${resposta.status} no servidor`, resposta.status);
+  }
+  return corpo as T;
+}
+
+export interface ListaDeCardapios {
+  cardapios: ResumoCardapio[];
+  problemas: string[];
+}
+
+/** Cardápio apagado, na Lixeira: `chave` é o registro dele lá. */
+export interface CardapioNaLixeira {
+  chave: string;
+  apagadoEm: string | null;
+  resumo: ResumoCardapio;
+  /** O cardápio apagado inteiro (desde 06/10/2026): a capa do cartão na Lixeira; sem o campo numa resposta antiga. */
+  cardapio?: Cardapio;
+}
+
+/** Último envio de cada cardápio: abrir um cardápio espera o envio feito ao sair da tela terminar. */
+const envios = new Map<string, Promise<unknown>>();
+
+/** Guarda o envio como o último do cardápio (abrir o cardápio espera ele terminar). */
+function registrarEnvio<T>(id: string, envio: Promise<T>): Promise<T> {
+  const concluido = envio.catch(() => undefined);
+  envios.set(id, concluido);
+  void concluido.then(() => {
+    if (envios.get(id) === concluido) envios.delete(id);
+  });
+  return envio;
+}
+
+const enderecoDoCardapio = (id: string) => `/api/cardapios/${encodeURIComponent(id)}`;
+
+/** `versaoBase` = hora da versão do servidor em que a tela está: o servidor não grava por cima de uma mais nova. */
+const enviarCardapio = (cardapio: Cardapio, versaoBase?: string) =>
+  pedir<Cardapio>(enderecoDoCardapio(cardapio.id), {
+    method: 'PUT',
+    body: JSON.stringify(cardapio),
+    headers: versaoBase === undefined ? undefined : { 'X-Versao-Base': versaoBase },
+  });
+
+function salvarCardapio(cardapio: Cardapio, versaoBase?: string): Promise<Cardapio> {
+  return registrarEnvio(cardapio.id, enviarCardapio(cardapio, versaoBase));
+}
+
+/**
+ * Renomeia pela lista: lê o cardápio guardado e grava com o nome novo, com a conferência de versão. A leitura e o
+ * envio contam como um envio só: abrir o cardápio logo depois espera os dois (e não abre a versão de antes).
+ */
+function renomearCardapio(id: string, nome: string): Promise<Cardapio> {
+  const anterior = envios.get(id);
+  return registrarEnvio(
+    id,
+    (async () => {
+      if (anterior) await anterior;
+      const cardapio = await pedir<Cardapio>(enderecoDoCardapio(id));
+      return enviarCardapio({ ...cardapio, nome }, cardapio.atualizadoEm);
+    })(),
+  );
+}
+
+export const api = {
+  catalogo: () => pedir<Catalogo>('/api/catalogo'),
+  cardapios: () => pedir<ListaDeCardapios>('/api/cardapios'),
+  cardapio: async (id: string) => {
+    while (envios.has(id)) await envios.get(id);
+    return atualizarFluxo(await pedir<Cardapio>(enderecoDoCardapio(id)));
+  },
+  criarCardapio: (dados: { nome: string; convidados: number | null }) =>
+    pedir<Cardapio>('/api/cardapios', { method: 'POST', body: JSON.stringify(dados) }),
+  /** "Usar para um cliente": cria a proposta do cliente, cópia do cardápio pronto. */
+  usarParaCliente: (id: string) => pedir<Cardapio>(`${enderecoDoCardapio(id)}/copia`, { method: 'POST' }),
+  salvarCardapio,
+  renomearCardapio,
+  arquivarCardapio: (id: string) => pedir<void>(enderecoDoCardapio(id), { method: 'DELETE' }),
+  lixeira: () => pedir<{ itens: CardapioNaLixeira[] }>('/api/lixeira'),
+  restaurarCardapio: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}/restaurar`, { method: 'POST' }),
+  apagarDeVez: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}`, { method: 'DELETE' }),
+  formatos: () => pedir<BibliotecaDeFormatos>('/api/formatos'),
+  salvarFormatos: (biblioteca: BibliotecaDeFormatos) =>
+    pedir<BibliotecaDeFormatos>('/api/formatos', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  itens: () => pedir<BibliotecaDeItens>('/api/itens'),
+  salvarItens: (biblioteca: BibliotecaDeItens) => pedir<BibliotecaDeItens>('/api/itens', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  pastas: () => pedir<BibliotecaDePastas>('/api/pastas'),
+  salvarPastas: (biblioteca: BibliotecaDePastas) => pedir<BibliotecaDePastas>('/api/pastas', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  buffet: () => pedir<PerfilDoBuffet>('/api/buffet'),
+  salvarBuffet: (perfil: PerfilDoBuffet) => pedir<PerfilDoBuffet>('/api/buffet', { method: 'PUT', body: JSON.stringify(perfil) }),
+  servicos: () => pedir<BibliotecaDeServicos>('/api/servicos'),
+  salvarServicos: (biblioteca: BibliotecaDeServicos) => pedir<BibliotecaDeServicos>('/api/servicos', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  adicionais: () => pedir<BibliotecaDeAdicionais>('/api/adicionais'),
+  salvarAdicionais: (biblioteca: BibliotecaDeAdicionais) => pedir<BibliotecaDeAdicionais>('/api/adicionais', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  paletas: () => pedir<BibliotecaDePaletas>('/api/paletas'),
+  salvarPaletas: (biblioteca: BibliotecaDePaletas) => pedir<BibliotecaDePaletas>('/api/paletas', { method: 'PUT', body: JSON.stringify(biblioteca) }),
+  enviarImagem: (arquivo: File) => {
+    const dados = new FormData();
+    dados.append('arquivo', arquivo);
+    return pedir<{ arquivo: string; url: string }>('/api/uploads', { method: 'POST', body: dados });
+  },
+};
+
+// MUDANÇA NO REGRA+: a url de cada imagem vem de um mapa em memória, preenchido por `prepararImagens` com a função
+// ligada em `ligarUrls` (as fotos não são servidas por /api/uploads aqui).
+const urlsDasImagens = new Map<string, string>();
+let resolverUrls: ((arquivos: string[]) => Promise<Map<string, string>>) | null = null;
+
+/** Liga a função que acha a url de cada imagem. */
+export function ligarUrls(resolver: (arquivos: string[]) => Promise<Map<string, string>>): void {
+  resolverUrls = resolver;
+}
+
+/** Preenche o mapa de urls com as das imagens pedidas (sem função ligada, não faz nada). */
+export async function prepararImagens(arquivos: string[]): Promise<void> {
+  if (!resolverUrls) return;
+  for (const [arquivo, url] of await resolverUrls(arquivos)) urlsDasImagens.set(arquivo, url);
+}
+
+export const urlDaImagem = (arquivo: string) => urlsDasImagens.get(arquivo) ?? '';

@@ -29,6 +29,13 @@
       ]
     }
   },
+  "exclude": [
+    "src/cardapios/nucleo",
+    "src/cardapios/testes",
+    "src/cardapios/modelos",
+    "src/cardapios/servidor"
+  ],
+  "references": [{ "path": "./tsconfig.cardapios.json" }],
   "include": [
     "src"
   ]

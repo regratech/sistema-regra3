@@ -1,0 +1,6812 @@
+[
+  {
+    "id": "aj-5",
+    "nome": "Água saborizada (Abacaxi ou limão siciliano, hortelã, morango)",
+    "blocoId": "aj-welcome-drink",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 2.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 5
+    }
+  },
+  {
+    "id": "aj-6",
+    "nome": "Água saborizada (Maçã, canela em pau e gengibre)",
+    "blocoId": "aj-welcome-drink",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 2.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 6
+    }
+  },
+  {
+    "id": "aj-7",
+    "nome": "Água saborizada (Frutas vermelhas e hortelã)",
+    "blocoId": "aj-welcome-drink",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 3.9,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 7
+    }
+  },
+  {
+    "id": "aj-11",
+    "nome": "Coca",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 2000,
+    "compraPor": "medida",
+    "precoUnitario": 11,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 11
+    }
+  },
+  {
+    "id": "aj-12",
+    "nome": "Coca zero",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 2000,
+    "compraPor": "medida",
+    "precoUnitario": 11,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 12
+    }
+  },
+  {
+    "id": "aj-13",
+    "nome": "Guaraná",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 2000,
+    "compraPor": "medida",
+    "precoUnitario": 7,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 13
+    }
+  },
+  {
+    "id": "aj-14",
+    "nome": "Água",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 400,
+    "fc": 1,
+    "embalagem": 20000,
+    "compraPor": "medida",
+    "precoUnitario": 16,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 14
+    }
+  },
+  {
+    "id": "aj-15",
+    "nome": "Água com gás",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1500,
+    "compraPor": "medida",
+    "precoUnitario": 3.29,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 15
+    }
+  },
+  {
+    "id": "aj-17",
+    "nome": "Limão com capim santo",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": "aj-bebidas-s-alcool--sucos",
+    "medida": "ML",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 17
+    }
+  },
+  {
+    "id": "aj-18",
+    "nome": "Manga com gengibre",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": "aj-bebidas-s-alcool--sucos",
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 18
+    }
+  },
+  {
+    "id": "aj-19",
+    "nome": "Abacaxi com hortelã",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": "aj-bebidas-s-alcool--sucos",
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 19
+    }
+  },
+  {
+    "id": "aj-20",
+    "nome": "Frutas vermelhas",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": "aj-bebidas-s-alcool--sucos",
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 20
+    }
+  },
+  {
+    "id": "aj-21",
+    "nome": "Uva integral",
+    "blocoId": "aj-bebidas-s-alcool",
+    "subgrupoId": "aj-bebidas-s-alcool--sucos",
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 150,
+    "fc": 1,
+    "embalagem": 1500,
+    "compraPor": "medida",
+    "precoUnitario": 8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 21
+    }
+  },
+  {
+    "id": "aj-25",
+    "nome": "Cerveja Heineken normal",
+    "blocoId": "aj-bebidas-com-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 330,
+    "fc": 1,
+    "embalagem": 330,
+    "compraPor": "medida",
+    "precoUnitario": 7.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 25
+    }
+  },
+  {
+    "id": "aj-26",
+    "nome": "Cerveja Heineken Zero",
+    "blocoId": "aj-bebidas-com-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 330,
+    "fc": 1,
+    "embalagem": 330,
+    "compraPor": "medida",
+    "precoUnitario": 7.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 26
+    }
+  },
+  {
+    "id": "aj-27",
+    "nome": "Espumante Brinde dos Noivos",
+    "blocoId": "aj-bebidas-com-alcool",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 75,
+    "fc": 1,
+    "embalagem": 750,
+    "compraPor": "medida",
+    "precoUnitario": 28,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 27
+    }
+  },
+  {
+    "id": "aj-32",
+    "nome": "Torradinhas integrais",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--cesta-de-paes-artesanais",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 32
+    }
+  },
+  {
+    "id": "aj-33",
+    "nome": "Torradinhas 7 grãos",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--cesta-de-paes-artesanais",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 33
+    }
+  },
+  {
+    "id": "aj-34",
+    "nome": "Pão italiano",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--cesta-de-paes-artesanais",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 40,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 34
+    }
+  },
+  {
+    "id": "aj-35",
+    "nome": "Mini pão sírio",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--cesta-de-paes-artesanais",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 41,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 35
+    }
+  },
+  {
+    "id": "aj-37",
+    "nome": "Provolone",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 37
+    }
+  },
+  {
+    "id": "aj-38",
+    "nome": "Gouda",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 130,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 38
+    }
+  },
+  {
+    "id": "aj-39",
+    "nome": "Lascas de Parmesão com mel",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 85,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 39
+    }
+  },
+  {
+    "id": "aj-40",
+    "nome": "Gorgonzola",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 59,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 40
+    }
+  },
+  {
+    "id": "aj-41",
+    "nome": "Queijo do Reino",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 83,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 41
+    }
+  },
+  {
+    "id": "aj-42",
+    "nome": "Copa defumada",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 80,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 42
+    }
+  },
+  {
+    "id": "aj-43",
+    "nome": "Blanquet de peru",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 43
+    }
+  },
+  {
+    "id": "aj-44",
+    "nome": "Salame",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 120,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 44
+    }
+  },
+  {
+    "id": "aj-45",
+    "nome": "Presunto Parma",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--queijos-e-charcutaria",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 220,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 45
+    }
+  },
+  {
+    "id": "aj-47",
+    "nome": "Focaccia de tomatinho e alecrim",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 47
+    }
+  },
+  {
+    "id": "aj-48",
+    "nome": "Tuile com parmesão e lemon pepper",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.96,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 48
+    }
+  },
+  {
+    "id": "aj-49",
+    "nome": "Tuile com parmesão e páprica defumada",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.87,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 49
+    }
+  },
+  {
+    "id": "aj-50",
+    "nome": "Tuile com parmesão e ervas finas",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.89,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 50
+    }
+  },
+  {
+    "id": "aj-51",
+    "nome": "Quiche Lorraine",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.1,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 51
+    }
+  },
+  {
+    "id": "aj-52",
+    "nome": "Quiche de queijo com tomates",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.18,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 52
+    }
+  },
+  {
+    "id": "aj-54",
+    "nome": "Baba Ganush",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--toppings-acompanhamentos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 15.97,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 54
+    }
+  },
+  {
+    "id": "aj-55",
+    "nome": "Homus de beterraba",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--toppings-acompanhamentos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.44,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 55
+    }
+  },
+  {
+    "id": "aj-56",
+    "nome": "Mix de castanhas e frutas secas (amendoim, castanha de caju, castanha do pará, nozes, uva passa escura, damasco)",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--toppings-acompanhamentos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 88.88,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 56
+    }
+  },
+  {
+    "id": "aj-58",
+    "nome": "Guirlanda de queijo de cabra com crispy de parma e figos frescos",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 25,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 69.86,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 58
+    }
+  },
+  {
+    "id": "aj-59",
+    "nome": "Terrine de castanhas e tomate confit e tuille de gergelim",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 25,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 59.84,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 59
+    }
+  },
+  {
+    "id": "aj-60",
+    "nome": "Verrine de salada grega e mousse de queijo e rúcula",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 25,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.3,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 60
+    }
+  },
+  {
+    "id": "aj-61",
+    "nome": "Salada Marroquina com legumes",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 25,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 61
+    }
+  },
+  {
+    "id": "aj-62",
+    "nome": "Catupiry cremoso servido com geleia de pimenta e manjericão fresco",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 16,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 62
+    }
+  },
+  {
+    "id": "aj-63",
+    "nome": "Brigadeiro de queijo de cabra com castanha e geleia de amora",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--frios-e-saladas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 12.5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 62.74,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 63
+    }
+  },
+  {
+    "id": "aj-65",
+    "nome": "Morango fresco",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--doces-e-frutas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 6,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 65
+    }
+  },
+  {
+    "id": "aj-66",
+    "nome": "Uva sem caroço escura",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--doces-e-frutas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 6,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 66
+    }
+  },
+  {
+    "id": "aj-67",
+    "nome": "Uva sem caroço verde",
+    "blocoId": "aj-ilha-gastronomica",
+    "subgrupoId": "aj-ilha-gastronomica--doces-e-frutas",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 6,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 67
+    }
+  },
+  {
+    "id": "aj-72",
+    "nome": "Stick de abobrinha com ricota e pesto",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 21,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.06,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 72
+    }
+  },
+  {
+    "id": "aj-73",
+    "nome": "Espetinho Caprese",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 67.02,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 73
+    }
+  },
+  {
+    "id": "aj-74",
+    "nome": "Espetinho de melão orange e parma",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 17,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 65.59,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 74
+    }
+  },
+  {
+    "id": "aj-75",
+    "nome": "Mini bruscheta de tomatinho e manjericão",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.63,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 75
+    }
+  },
+  {
+    "id": "aj-76",
+    "nome": "Mini bruscheta de brie maçaricado e mel",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 48.91,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 76
+    }
+  },
+  {
+    "id": "aj-77",
+    "nome": "Cestinha filo com creme de brie e geleia de damasco",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 13,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 54.02,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 77
+    }
+  },
+  {
+    "id": "aj-78",
+    "nome": "Cestinha filo com pasta de queijo coalho, carne seca",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 13,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 55.42,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 78
+    }
+  },
+  {
+    "id": "aj-79",
+    "nome": "Cestinha filo com pasta de gravlax e creme de abacate",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 13,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 53.26,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 79
+    }
+  },
+  {
+    "id": "aj-80",
+    "nome": "Mini éclair com creme de alho-poró e tuile de gergelim",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 32.83,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 80
+    }
+  },
+  {
+    "id": "aj-81",
+    "nome": "Mil folhas de brie com mel",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50.77,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 81
+    }
+  },
+  {
+    "id": "aj-82",
+    "nome": "Macaron de beterraba com creme de gorgonzola e crispy de parma",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--frios",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 16.5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 33.23,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 82
+    }
+  },
+  {
+    "id": "aj-84",
+    "nome": "Dadinho de tapioca com melaço",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.02,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 84
+    }
+  },
+  {
+    "id": "aj-85",
+    "nome": "Croqueta de esfinafre com molho cítrico",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.81,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 85
+    }
+  },
+  {
+    "id": "aj-86",
+    "nome": "Croqueta de cebola caramelizada com molho de laranja e açafrão",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 21.43,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 86
+    }
+  },
+  {
+    "id": "aj-87",
+    "nome": "Croquete de bacalhau servido com creme azedo",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 32.61,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 87
+    }
+  },
+  {
+    "id": "aj-88",
+    "nome": "Coxinha de frango com catupiry servida com molho barbecue",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.65,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 88
+    }
+  },
+  {
+    "id": "aj-89",
+    "nome": "Croqueta de abóbora e carne seca",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 23.07,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 89
+    }
+  },
+  {
+    "id": "aj-90",
+    "nome": "Croqueta de parma",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.64,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 90
+    }
+  },
+  {
+    "id": "aj-91",
+    "nome": "Croqueta de camarão com molho de limão siciliano",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 27.94,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 91
+    }
+  },
+  {
+    "id": "aj-92",
+    "nome": "Mini quibe com molho de iogurte com hortelã",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 36.36,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 92
+    }
+  },
+  {
+    "id": "aj-93",
+    "nome": "Arancini de limão siciliano",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.44,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 93
+    }
+  },
+  {
+    "id": "aj-94",
+    "nome": "Arancini de parmesão",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-fritos",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 32.75,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 94
+    }
+  },
+  {
+    "id": "aj-96",
+    "nome": "Mini batata com creme de queijo e farofa com bacon",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.38,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 96
+    }
+  },
+  {
+    "id": "aj-97",
+    "nome": "Mini batata com bacalhau e azeitona preta",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.7,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 97
+    }
+  },
+  {
+    "id": "aj-98",
+    "nome": "Mini quiche de alho-poró",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.54,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 98
+    }
+  },
+  {
+    "id": "aj-99",
+    "nome": "Mini quiche Lorraine",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.37,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 99
+    }
+  },
+  {
+    "id": "aj-100",
+    "nome": "Mini quiche de cogumelos",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.96,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 100
+    }
+  },
+  {
+    "id": "aj-101",
+    "nome": "MIni esfiha de carne assada",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.54,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 101
+    }
+  },
+  {
+    "id": "aj-102",
+    "nome": "Mini esfiha de calabresa",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.64,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 102
+    }
+  },
+  {
+    "id": "aj-103",
+    "nome": "Folhado de gorgonzola e bacon",
+    "blocoId": "aj-canapes",
+    "subgrupoId": "aj-canapes--quentes-assados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 47.9,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 103
+    }
+  },
+  {
+    "id": "aj-108",
+    "nome": "Tartar vegano ( tomate italiano assado, abobrinha, cenoura, azeitona verde e preta, alcaparras e azeite de manjericão, finalizadacom mini rúculas)",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 40.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 108
+    }
+  },
+  {
+    "id": "aj-109",
+    "nome": "Couscous marroquino com legumes",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 41.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 109
+    }
+  },
+  {
+    "id": "aj-110",
+    "nome": "Verrine com tartar de Salmão e creme de abacate",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 110
+    }
+  },
+  {
+    "id": "aj-111",
+    "nome": "Verrine de Ceviche de Salmão",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 111
+    }
+  },
+  {
+    "id": "aj-112",
+    "nome": "Verrine de Ceviche de peixe branco com leite de coco",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--frios",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 112
+    }
+  },
+  {
+    "id": "aj-114",
+    "nome": "Camarão empanado no copo com maionese de cebolinha",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 114
+    }
+  },
+  {
+    "id": "aj-115",
+    "nome": "Escondidinho de carne de sol",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 23.27,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 115
+    }
+  },
+  {
+    "id": "aj-116",
+    "nome": "Dadinho de tapioca com melaço de cana, nata e crispy de carne de sol",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 116
+    }
+  },
+  {
+    "id": "aj-117",
+    "nome": "Tapioca suflada com ragú de costela",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 21.71,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 117
+    }
+  },
+  {
+    "id": "aj-118",
+    "nome": "Bacalhau à Gomes de Sá",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 41.15,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 118
+    }
+  },
+  {
+    "id": "aj-119",
+    "nome": "Coxinha de camarão ao molho de cebolinha",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": null,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 119
+    }
+  },
+  {
+    "id": "aj-120",
+    "nome": "Camarão da Moquém",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 45.98,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 120
+    }
+  },
+  {
+    "id": "aj-121",
+    "nome": "Tirinhas de frango crocantes empanadas em Panko",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 36.98,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 121
+    }
+  },
+  {
+    "id": "aj-122",
+    "nome": "Mini penne ao molho de tomate pelado com calabresa e azeitonas pretas",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 122
+    }
+  },
+  {
+    "id": "aj-123",
+    "nome": "Batata gratin com farofa picante com bacon",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 34.04,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 123
+    }
+  },
+  {
+    "id": "aj-124",
+    "nome": "Escondidinho de carne seca, purê de batata, catupiry e farofa crocante",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 32.2,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 124
+    }
+  },
+  {
+    "id": "aj-125",
+    "nome": "Camarão crocante com mango chutney",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 73.87,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 125
+    }
+  },
+  {
+    "id": "aj-126",
+    "nome": "Polenta italiana cremosa com fondutta de gorgonzola e castanha de caju",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 21.02,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 126
+    }
+  },
+  {
+    "id": "aj-127",
+    "nome": "Polenta com ragu de cogumelos",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--quentes",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.81,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 127
+    }
+  },
+  {
+    "id": "aj-129",
+    "nome": "Mini risoto de aspargos e brie com tirinhas de mignon e molho roti com farodinha crocante",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 38.7,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 129
+    }
+  },
+  {
+    "id": "aj-130",
+    "nome": "Mini risoto de abóbrinha com camarãozinho e tomate sweet grape",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 24.9,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 130
+    }
+  },
+  {
+    "id": "aj-131",
+    "nome": "Mini risoto caprese finalizado com manjericão fresco",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 131
+    }
+  },
+  {
+    "id": "aj-132",
+    "nome": "Mini risoto caprese finalizado com manjericão fresco e tirinhas de frango",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.78,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 132
+    }
+  },
+  {
+    "id": "aj-133",
+    "nome": "Mini risoto de beterraba com parmesão e postinhas de salmão ao molho de maracujá",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 56.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 133
+    }
+  },
+  {
+    "id": "aj-134",
+    "nome": "Sorrentini de mussarela com molho de tomate concasse e fonduta de parmesão com amêndoas lâminadas torradas",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 36.14,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 134
+    }
+  },
+  {
+    "id": "aj-135",
+    "nome": "Camarão com champagne e gengibre com arroz de amêndoas",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50.31,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 135
+    }
+  },
+  {
+    "id": "aj-136",
+    "nome": "Curry de legumes com arroz de coco",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 136
+    }
+  },
+  {
+    "id": "aj-137",
+    "nome": "Arroz de amêndoas com almôndega de lentilha com aveia ao molho sugo e legumes salteado",
+    "blocoId": "aj-finger-food",
+    "subgrupoId": "aj-finger-food--mini-empratado",
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 14.1,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 137
+    }
+  },
+  {
+    "id": "aj-141",
+    "nome": "Salada Caprese (Rúcula, tomate sweet grape, mussarela de búfala com manjericão e molho pesto)",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 61.17,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 141
+    }
+  },
+  {
+    "id": "aj-142",
+    "nome": "Salada Integral (Cevadinha, soja, passas tomate, cenoura, pimentão, azeitonas pretas e salsão)",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.56,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 142
+    }
+  },
+  {
+    "id": "aj-143",
+    "nome": "Salada Primavera (Mix de folhas, cenoura, tomate sweet grape e parmesão )",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 28.96,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 143
+    }
+  },
+  {
+    "id": "aj-144",
+    "nome": "Mix de folhas (americana, rúcula, roxa, sweet grape, pera, nozes caramelizadas e gorgonzola)",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 27.53,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 144
+    }
+  },
+  {
+    "id": "aj-145",
+    "nome": "Tartar vegano ( tomate italiano assado, abobrinha, cenoura, azeitona verde e preta, alcaparras e azeite de manjericão, finalizadacom mini rúculas)",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.69,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 145
+    }
+  },
+  {
+    "id": "aj-146",
+    "nome": "Mix de palmito com tomate grape e manjericão – servido com mix de folhas",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 51.65,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 146
+    }
+  },
+  {
+    "id": "aj-147",
+    "nome": "Couscous marroquino com legumes",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 20.79,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 147
+    }
+  },
+  {
+    "id": "aj-148",
+    "nome": "Salada Waldorf (maçã, nozes e salsão)",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.82,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 148
+    }
+  },
+  {
+    "id": "aj-149",
+    "nome": "Couscous marroquino com legumes, palmito pupunha e camarãozinho",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 35.65,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 149
+    }
+  },
+  {
+    "id": "aj-150",
+    "nome": "Salada de grão de bico e bacalhau",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 43.89,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 150
+    }
+  },
+  {
+    "id": "aj-151",
+    "nome": "Salada de abóbora, queijo de cabra, baby agrião e pesto",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 151
+    }
+  },
+  {
+    "id": "aj-152",
+    "nome": "Saladinha de grãos com damasco e hortelã",
+    "blocoId": "aj-saladas-verdes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.04,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 152
+    }
+  },
+  {
+    "id": "aj-156",
+    "nome": "Molho iogurte com hortelã",
+    "blocoId": "aj-molho-de-salada",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.41,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 156
+    }
+  },
+  {
+    "id": "aj-157",
+    "nome": "Molho pesto de amendoim e rúcula",
+    "blocoId": "aj-molho-de-salada",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.46,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 157
+    }
+  },
+  {
+    "id": "aj-158",
+    "nome": "Molho de frutas vermelhas",
+    "blocoId": "aj-molho-de-salada",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 24.77,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 158
+    }
+  },
+  {
+    "id": "aj-159",
+    "nome": "Molho de mostarda, mel e limão e ervas finas",
+    "blocoId": "aj-molho-de-salada",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 33.79,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 159
+    }
+  },
+  {
+    "id": "aj-160",
+    "nome": "Molho de aceto balsâmico",
+    "blocoId": "aj-molho-de-salada",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.2,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 160
+    }
+  },
+  {
+    "id": "aj-164",
+    "nome": "Risoto de brócolis e gorgonzola",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.75,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 164
+    }
+  },
+  {
+    "id": "aj-165",
+    "nome": "Risoto de parmesão com iscas de filé",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42.76,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 165
+    }
+  },
+  {
+    "id": "aj-166",
+    "nome": "Risoto de palmito com alho poró e cream cheese.",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.51,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 166
+    }
+  },
+  {
+    "id": "aj-167",
+    "nome": "Risoto de mix de cogumelos",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.03,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 167
+    }
+  },
+  {
+    "id": "aj-168",
+    "nome": "Risoto caprese",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 168
+    }
+  },
+  {
+    "id": "aj-169",
+    "nome": "Risoto de abóbora com camarão",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 169
+    }
+  },
+  {
+    "id": "aj-170",
+    "nome": "Risoto de beterraba",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 21.03,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 170
+    }
+  },
+  {
+    "id": "aj-171",
+    "nome": "Risoto de limão siciliano e zuccini",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.71,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 171
+    }
+  },
+  {
+    "id": "aj-172",
+    "nome": "Risoto de aspargos e brie",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.55,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 172
+    }
+  },
+  {
+    "id": "aj-173",
+    "nome": "Risoto de queijo coalho e carne seca e abóbora",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.4,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 173
+    }
+  },
+  {
+    "id": "aj-174",
+    "nome": "Risoto de camarão, tomate sweet grape e abobrinha",
+    "blocoId": "aj-risotos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 90,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 24.9,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 174
+    }
+  },
+  {
+    "id": "aj-178",
+    "nome": "Batata rústica com alho, alecrim e tomate confitado",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 6.74,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 178
+    }
+  },
+  {
+    "id": "aj-179",
+    "nome": "Mousseline de macaxeira com queijo do reino gratinado",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.68,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 179
+    }
+  },
+  {
+    "id": "aj-180",
+    "nome": "Mousseline de mandioquinha",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 20.55,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 180
+    }
+  },
+  {
+    "id": "aj-181",
+    "nome": "Mousseline de batatas",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 9.55,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 181
+    }
+  },
+  {
+    "id": "aj-182",
+    "nome": "Creme de milho",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 14.68,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 182
+    }
+  },
+  {
+    "id": "aj-183",
+    "nome": "Batatas rústicas com alecrim e flor de sal",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 8.47,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 183
+    }
+  },
+  {
+    "id": "aj-184",
+    "nome": "Mandioquinha rústica com azeite e tomilho",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 17.38,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 184
+    }
+  },
+  {
+    "id": "aj-185",
+    "nome": "Raizes rústicas com flor de sal e alecrim",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 12.42,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 185
+    }
+  },
+  {
+    "id": "aj-186",
+    "nome": "Gratin de batata com bacon",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 34.06,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 186
+    }
+  },
+  {
+    "id": "aj-187",
+    "nome": "Ratatuille com seleção de legumes da estação (abobrinha, berinjela, tomate italiano, cebola, tomilho, pimentão amarelo)",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 15.12,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 187
+    }
+  },
+  {
+    "id": "aj-188",
+    "nome": "Farofa de banana da terra",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.86,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 188
+    }
+  },
+  {
+    "id": "aj-189",
+    "nome": "Farofinha rústica com bacon",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.93,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 189
+    }
+  },
+  {
+    "id": "aj-190",
+    "nome": "Purê de banana da terra",
+    "blocoId": "aj-guarnicao",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 20.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 190
+    }
+  },
+  {
+    "id": "aj-194",
+    "nome": "Massa recheada com mussarela - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 61,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 194
+    }
+  },
+  {
+    "id": "aj-195",
+    "nome": "Massa recheada com mussarela de búfala - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 66,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 195
+    }
+  },
+  {
+    "id": "aj-196",
+    "nome": "Massa recehada com mussarela e limão - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 72.39,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 196
+    }
+  },
+  {
+    "id": "aj-197",
+    "nome": "Massa recheada com ricota e parma - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 78.19,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 197
+    }
+  },
+  {
+    "id": "aj-198",
+    "nome": "Massa recheada com ricota e damasco - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60.39,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 198
+    }
+  },
+  {
+    "id": "aj-199",
+    "nome": "Massa recheada - quatro queijos - pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 65.89,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 199
+    }
+  },
+  {
+    "id": "aj-200",
+    "nome": "Massa recheada com mussarela e shiitake- pissani",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 66,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 200
+    }
+  },
+  {
+    "id": "aj-201",
+    "nome": "Nhoque de batata recheado com mussarela",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.48,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 201
+    }
+  },
+  {
+    "id": "aj-202",
+    "nome": "Nhoque de batata roxa",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.19,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 202
+    }
+  },
+  {
+    "id": "aj-203",
+    "nome": "Nhoque de mandioquinha",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 15.52,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 203
+    }
+  },
+  {
+    "id": "aj-204",
+    "nome": "Nhoque de mandioquinha recheado com gorgonzola e mussarela",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.32,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 204
+    }
+  },
+  {
+    "id": "aj-205",
+    "nome": "Nhoque de abóbora",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.14,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 205
+    }
+  },
+  {
+    "id": "aj-206",
+    "nome": "Penne",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 0.5,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 28,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 206
+    }
+  },
+  {
+    "id": "aj-207",
+    "nome": "Fusille",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 0.5,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 207
+    }
+  },
+  {
+    "id": "aj-208",
+    "nome": "Talharim",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 0.5,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 17,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 208
+    }
+  },
+  {
+    "id": "aj-209",
+    "nome": "Lasanha de presunto e queijo ao sugo",
+    "blocoId": "aj-massas",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 44.6,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 209
+    }
+  },
+  {
+    "id": "aj-213",
+    "nome": "Molho ao sugo (Molho de tomate lquidificado, temperado com alho, cebola e salsa)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 27.25,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 213
+    }
+  },
+  {
+    "id": "aj-214",
+    "nome": "Molho bechamel (Molho branco a base de leite, creme de leite, refogado com alho, cebola e noz moscada)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.27,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 214
+    }
+  },
+  {
+    "id": "aj-215",
+    "nome": "Concassé (Molho de tomate em cubos refogado com alho, cebola e manjericão)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.27,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 215
+    }
+  },
+  {
+    "id": "aj-216",
+    "nome": "Molho 4 queijos (Molho a base de leite, catupity, parmesão, provolone e cheddar)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.93,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 216
+    }
+  },
+  {
+    "id": "aj-217",
+    "nome": "Molho bechamel com lemon pepper (Molho branco a base de leite, creme de leite, refogado com alho, cebola e noz moscada e lemon pepper)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.5,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 217
+    }
+  },
+  {
+    "id": "aj-218",
+    "nome": "Pesto de manjericão com Tomate sweet grape e azeitonas pretas",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 39.32,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 218
+    }
+  },
+  {
+    "id": "aj-219",
+    "nome": "Molho bechamel com alho poró (Molho branco a base de leite, creme de leite, refogado com alho-poró , cebola e noz moscada)",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 16,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 219
+    }
+  },
+  {
+    "id": "aj-220",
+    "nome": "Ragu de ossobuco",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 51.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 220
+    }
+  },
+  {
+    "id": "aj-221",
+    "nome": "Ragu de linguiça",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 38.63,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 221
+    }
+  },
+  {
+    "id": "aj-222",
+    "nome": "Ragu de cocumelos com molho bechamel",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.76,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 222
+    }
+  },
+  {
+    "id": "aj-223",
+    "nome": "Molho bolonhesa",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 33.75,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 223
+    }
+  },
+  {
+    "id": "aj-224",
+    "nome": "Fonduta de parmesão",
+    "blocoId": "aj-molhos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 50,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 46.77,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 224
+    }
+  },
+  {
+    "id": "aj-228",
+    "nome": "Filé mignon ao molho mostarda",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 58.68,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 228
+    }
+  },
+  {
+    "id": "aj-229",
+    "nome": "Filé mignon ao molho madeira",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 53.28,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 229
+    }
+  },
+  {
+    "id": "aj-230",
+    "nome": "Filé mignon ao molho gorgonzola",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 55.86,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 230
+    }
+  },
+  {
+    "id": "aj-231",
+    "nome": "Filé mignon ao molho steak dayene",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 57.47,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 231
+    }
+  },
+  {
+    "id": "aj-232",
+    "nome": "Filé mignon ao molho vinho",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 53.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 232
+    }
+  },
+  {
+    "id": "aj-233",
+    "nome": "Filé mignon ao molho funghi",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 58.93,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 233
+    }
+  },
+  {
+    "id": "aj-234",
+    "nome": "Filé mignon ao molho trufado",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 56.2,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 234
+    }
+  },
+  {
+    "id": "aj-235",
+    "nome": "Filé mignon ao molho dijon",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60.67,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 235
+    }
+  },
+  {
+    "id": "aj-236",
+    "nome": "Filé mignon assado recheado com tomate seco e mussarela ao molho roti",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 69.98,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 236
+    }
+  },
+  {
+    "id": "aj-237",
+    "nome": "Bouef Bourguignon",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 237
+    }
+  },
+  {
+    "id": "aj-238",
+    "nome": "Maminha braseada com alho poró",
+    "blocoId": "aj-carnes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 120,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.93,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 238
+    }
+  },
+  {
+    "id": "aj-242",
+    "nome": "Frango ao molho mostarda",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 46.28,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 242
+    }
+  },
+  {
+    "id": "aj-243",
+    "nome": "Frango ao molho 4 queijos",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 44.85,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 243
+    }
+  },
+  {
+    "id": "aj-244",
+    "nome": "Frango ao molho parmesão",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 44.45,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 244
+    }
+  },
+  {
+    "id": "aj-245",
+    "nome": "Frango ao molho limone",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 44.04,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 245
+    }
+  },
+  {
+    "id": "aj-246",
+    "nome": "Tirinhas de frango, confit de tomate sweet grape, azeitonas pretas e manjericão",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 53.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 246
+    }
+  },
+  {
+    "id": "aj-247",
+    "nome": "Tirinhas empanadas de frango",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 32.99,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 247
+    }
+  },
+  {
+    "id": "aj-248",
+    "nome": "Drummed de frango assado com laranja e alecrim",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.86,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 248
+    }
+  },
+  {
+    "id": "aj-249",
+    "nome": "Ballotine de frango recheado com ricota e espinafre ao molho de alho poró",
+    "blocoId": "aj-aves",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 80,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.62,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 249
+    }
+  },
+  {
+    "id": "aj-253",
+    "nome": "Salmão ao molho maracujá",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 98.2,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 253
+    }
+  },
+  {
+    "id": "aj-254",
+    "nome": "Salmão ao molho de alcaparras",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 92.33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 254
+    }
+  },
+  {
+    "id": "aj-255",
+    "nome": "Salmão ao molho de espinafre e tomate confit",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 90.4,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 255
+    }
+  },
+  {
+    "id": "aj-256",
+    "nome": "Salmão ao molho belle meuniere",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 96.77,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 256
+    }
+  },
+  {
+    "id": "aj-257",
+    "nome": "Filé de pescada ao molho limone",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 72.14,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 257
+    }
+  },
+  {
+    "id": "aj-258",
+    "nome": "Filé de Saint Peter ao molho de alcaparras",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 48.08,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 258
+    }
+  },
+  {
+    "id": "aj-259",
+    "nome": "Filé de Saint Peter ao molho de espinafre e tomate confit",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 47.78,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 259
+    }
+  },
+  {
+    "id": "aj-260",
+    "nome": "Filé de Saint Peter ao molho belle muniere",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 54.15,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 260
+    }
+  },
+  {
+    "id": "aj-261",
+    "nome": "Filé de Saint Peter ao molho limone",
+    "blocoId": "aj-peixes",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50.26,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 261
+    }
+  },
+  {
+    "id": "aj-265",
+    "nome": "Crème brûlée de laranja",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 28.38,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 265
+    }
+  },
+  {
+    "id": "aj-266",
+    "nome": "Crème brûlée de baunilha",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 38.38,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 266
+    }
+  },
+  {
+    "id": "aj-267",
+    "nome": "Panacotta de frutas vermelhas",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 48.39,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 267
+    }
+  },
+  {
+    "id": "aj-268",
+    "nome": "Mousse de chocolate",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 70,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 59.28,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 268
+    }
+  },
+  {
+    "id": "aj-269",
+    "nome": "Torta de limão com merengue tostadinho",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 14.99,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 269
+    }
+  },
+  {
+    "id": "aj-270",
+    "nome": "Mini Mil folhas de doce de leite com morango",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 41.61,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 270
+    }
+  },
+  {
+    "id": "aj-271",
+    "nome": "Mini Mil folhas de baunilha com frutas vermelhas",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 64.78,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 271
+    }
+  },
+  {
+    "id": "aj-272",
+    "nome": "Soupe de frutas com toque de hortelã",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 17.79,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 272
+    }
+  },
+  {
+    "id": "aj-273",
+    "nome": "Brownie com sorvete e calda de chocolate",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 31.73,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 273
+    }
+  },
+  {
+    "id": "aj-274",
+    "nome": "Torta de chocolate e caramelo salgado",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 44.53,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 274
+    }
+  },
+  {
+    "id": "aj-275",
+    "nome": "Sorvete de baunilha com farofinha crocante e coulis de frutas vermelhas com tuile de amÊndoas",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 24.04,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 275
+    }
+  },
+  {
+    "id": "aj-276",
+    "nome": "Verrine de mousse de chocolate, suspiro e frutas vermelhas",
+    "blocoId": "aj-sobremesas-volante",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60.47,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 276
+    }
+  },
+  {
+    "id": "aj-280",
+    "nome": "Nozes",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.14,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 280
+    }
+  },
+  {
+    "id": "aj-281",
+    "nome": "Amêndoas",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 281
+    }
+  },
+  {
+    "id": "aj-282",
+    "nome": "Pistache",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.86,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 282
+    }
+  },
+  {
+    "id": "aj-283",
+    "nome": "Ganache",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.15,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 283
+    }
+  },
+  {
+    "id": "aj-284",
+    "nome": "Damasco",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.81,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 284
+    }
+  },
+  {
+    "id": "aj-285",
+    "nome": "Brigadeiros Gourmet",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 0.8,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 285
+    }
+  },
+  {
+    "id": "aj-286",
+    "nome": "Morango",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 0.77,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 286
+    }
+  },
+  {
+    "id": "aj-287",
+    "nome": "Bombom de physalis",
+    "blocoId": "aj-doces-finos",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.71,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 287
+    }
+  },
+  {
+    "id": "aj-291",
+    "nome": "Maravilha de abacaxi com coco",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 15.44,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 291
+    }
+  },
+  {
+    "id": "aj-292",
+    "nome": "Creme holandês com pêssego",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 17.88,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 292
+    }
+  },
+  {
+    "id": "aj-293",
+    "nome": "Creme holandês com damasco",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.52,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 293
+    }
+  },
+  {
+    "id": "aj-294",
+    "nome": "Doce de leite com pêssego",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.21,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 294
+    }
+  },
+  {
+    "id": "aj-295",
+    "nome": "Doce de leite com nozes",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 29.61,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 295
+    }
+  },
+  {
+    "id": "aj-296",
+    "nome": "Trufado Branco",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 45.67,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 296
+    }
+  },
+  {
+    "id": "aj-297",
+    "nome": "Trufado ao leite",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.35,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 297
+    }
+  },
+  {
+    "id": "aj-298",
+    "nome": "Mousse",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 48.12,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 298
+    }
+  },
+  {
+    "id": "aj-299",
+    "nome": "Sonho de valsa",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 27.64,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 299
+    }
+  },
+  {
+    "id": "aj-300",
+    "nome": "Floresta negra",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30.41,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 300
+    }
+  },
+  {
+    "id": "aj-301",
+    "nome": "Floresta branca",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 34.25,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 301
+    }
+  },
+  {
+    "id": "aj-302",
+    "nome": "Chocolate ao rum",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 100,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 31.62,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 302
+    }
+  },
+  {
+    "id": "aj-303",
+    "nome": "Servido com sorvete sabor baunilha",
+    "blocoId": "aj-bolos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 60,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 20,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 303
+    }
+  },
+  {
+    "id": "aj-307",
+    "nome": "Café",
+    "blocoId": "aj-mesa-de-cafe",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.6,
+    "porPaxAoSelecionar": 0.6,
+    "pesoUnitario": 8,
+    "fc": 1,
+    "embalagem": 500,
+    "compraPor": "medida",
+    "precoUnitario": 30,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 307
+    }
+  },
+  {
+    "id": "aj-308",
+    "nome": "Licores",
+    "blocoId": "aj-mesa-de-cafe",
+    "subgrupoId": null,
+    "medida": "ML",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 90,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 308
+    }
+  },
+  {
+    "id": "aj-309",
+    "nome": "Petit fours",
+    "blocoId": "aj-mesa-de-cafe",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 30,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 309
+    }
+  },
+  {
+    "id": "aj-310",
+    "nome": "Balas",
+    "blocoId": "aj-mesa-de-cafe",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": false,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 310
+    }
+  },
+  {
+    "id": "cb-8",
+    "nome": "Baguete",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--paes-variados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 33,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 8
+    }
+  },
+  {
+    "id": "cb-9",
+    "nome": "Focaccias com alecrim e sal grosso",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--paes-variados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 9
+    }
+  },
+  {
+    "id": "cb-10",
+    "nome": "Focaccia com tomate cereja com parmesão",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--paes-variados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 45,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 10
+    }
+  },
+  {
+    "id": "cb-11",
+    "nome": "Tortano de calabresa",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--paes-variados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 92,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 11
+    }
+  },
+  {
+    "id": "cb-12",
+    "nome": "Tuiles de massa de pastel e parmesão",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--paes-variados",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 6,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 22.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 12
+    }
+  },
+  {
+    "id": "cb-14",
+    "nome": "Guirlanda de queijo de cabra com figo, pistache e ervas",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 63.4,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 14
+    }
+  },
+  {
+    "id": "cb-15",
+    "nome": "Guirlanda de queijo de cabra com presunto cru",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 80.15,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 15
+    }
+  },
+  {
+    "id": "cb-16",
+    "nome": "Terrine de castanhas com geleia de caju e tuile de gergelim",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 49.79,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 16
+    }
+  },
+  {
+    "id": "cb-17",
+    "nome": "Estação de catupiry",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 42,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 17
+    }
+  },
+  {
+    "id": "cb-18",
+    "nome": "Acompanhamento catupiry: geleia de pimenta",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 52.96,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 18
+    }
+  },
+  {
+    "id": "cb-19",
+    "nome": "Acompanhamento catupiry: alho frito e tomate confit",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50.4,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 19
+    }
+  },
+  {
+    "id": "cb-20",
+    "nome": "Acompanhamento catupiry: geleia de damasco com lâminas de amêndoas",
+    "blocoId": "cb-frios",
+    "subgrupoId": "cb-frios--terrines-e-pastas",
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 55.05,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 20
+    }
+  },
+  {
+    "id": "cb-22",
+    "nome": "Macarron de beterraba com gongonzola e crispy de jamon",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1.5,
+    "porPaxAoSelecionar": 1.5,
+    "pesoUnitario": 16.5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 56.04,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 22
+    }
+  },
+  {
+    "id": "cb-23",
+    "nome": "Mini australiano com peito de peru, queijo branco e pastinha de capim santo",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1.3,
+    "porPaxAoSelecionar": 1.3,
+    "pesoUnitario": 28,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 40.58,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 23
+    }
+  },
+  {
+    "id": "cb-24",
+    "nome": "Toast caprese - tomate cereja, pastinha de mussarela de búfala e pesto de majericão",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 43.43,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 24
+    }
+  },
+  {
+    "id": "cb-25",
+    "nome": "Toast com homus de beterraba com crocante de semente de girassol e abóbora, finalizada com rúcula selvagem",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.6,
+    "porPaxAoSelecionar": 0.6,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 26.21,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 25
+    }
+  },
+  {
+    "id": "cb-26",
+    "nome": "Toast de abacate (temperado com limão siciliano, sal e pimenta do reino) com brotinhos",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.6,
+    "porPaxAoSelecionar": 0.6,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.29,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 26
+    }
+  },
+  {
+    "id": "cb-27",
+    "nome": "Toast de abacate com salmão gravlax (temperado com limão siciliano, sal e pimenta do reino) com brotinhos",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 18,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 60.84,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 27
+    }
+  },
+  {
+    "id": "cb-28",
+    "nome": "Tramezine amarelo com creme de salmão gravlax",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 52.32,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 28
+    }
+  },
+  {
+    "id": "cb-29",
+    "nome": "Tramezine verde com brie e damasco",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1.2,
+    "porPaxAoSelecionar": 1.2,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 43.98,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 29
+    }
+  },
+  {
+    "id": "cb-30",
+    "nome": "Tramezine vermelho com creme de alho poró",
+    "blocoId": "cb-sanduiches-frios",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1.2,
+    "porPaxAoSelecionar": 1.2,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 41.34,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 30
+    }
+  },
+  {
+    "id": "cb-32",
+    "nome": "Pão de Batata c/ Requeijão (Lucena)",
+    "blocoId": "cb-salgados-quentes",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.1,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 32
+    }
+  },
+  {
+    "id": "cb-33",
+    "nome": "Quiche lorraine inteira (artesanal R3)",
+    "blocoId": "cb-salgados-quentes",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 1400,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 27.75,
+    "quantidade": {
+      "tipo": "fixa",
+      "valor": 5
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 33
+    }
+  },
+  {
+    "id": "cb-34",
+    "nome": "Quiche de alho poró",
+    "blocoId": "cb-salgados-quentes",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 5,
+    "porPaxAoSelecionar": 5,
+    "pesoUnitario": 1400,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 30.65,
+    "quantidade": {
+      "tipo": "fixa",
+      "valor": 5
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 34
+    }
+  },
+  {
+    "id": "cb-35",
+    "nome": "Mini pastel assado de carne",
+    "blocoId": "cb-salgados-quentes",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1.5,
+    "porPaxAoSelecionar": 1.5,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.25,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 35
+    }
+  },
+  {
+    "id": "cb-36",
+    "nome": "Croissant queijo",
+    "blocoId": "cb-salgados-quentes",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1.5,
+    "porPaxAoSelecionar": 1.5,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 1.25,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 36
+    }
+  },
+  {
+    "id": "cb-38",
+    "nome": "Chia Pudding (Amarelo), iogurte, manga com coulis de manga e manga cubinhos",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.3,
+    "porPaxAoSelecionar": 0.3,
+    "pesoUnitario": 76,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 16.59,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 38
+    }
+  },
+  {
+    "id": "cb-39",
+    "nome": "Chia Pudding (matchá) com iogurte, coulis de morango e topping de morango e framboesa",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.4,
+    "porPaxAoSelecionar": 0.4,
+    "pesoUnitario": 76,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 47.51,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 39
+    }
+  },
+  {
+    "id": "cb-40",
+    "nome": "Chia Pudding (Mirtilo ou açai em pó ) com, iogurte, coulis de morangos e mirtillo fresco",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.4,
+    "porPaxAoSelecionar": 0.4,
+    "pesoUnitario": 76,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.45,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 40
+    }
+  },
+  {
+    "id": "cb-41",
+    "nome": "Iogurte com hortelã, mel e gengibre",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 13.96,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 41
+    }
+  },
+  {
+    "id": "cb-42",
+    "nome": "Granola",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 3,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 40,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 42
+    }
+  },
+  {
+    "id": "cb-43",
+    "nome": "Salada de frutas com ESPUMA DE MANGA",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.8,
+    "porPaxAoSelecionar": 0.8,
+    "pesoUnitario": 40,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 23.08,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 43
+    }
+  },
+  {
+    "id": "cb-44",
+    "nome": "Tapioca cremosa com manga e fitas de coco",
+    "blocoId": "cb-saudavel-verrines",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.8,
+    "porPaxAoSelecionar": 0.8,
+    "pesoUnitario": 51,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 16.65,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 44
+    }
+  },
+  {
+    "id": "cb-46",
+    "nome": "Amora",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 230,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 46
+    }
+  },
+  {
+    "id": "cb-47",
+    "nome": "Framboesa",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 230,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 47
+    }
+  },
+  {
+    "id": "cb-48",
+    "nome": "Mirtillo",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 5,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 115,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 48
+    }
+  },
+  {
+    "id": "cb-49",
+    "nome": "Morangos",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 10,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 58,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 49
+    }
+  },
+  {
+    "id": "cb-50",
+    "nome": "Doce de leite (referência moça cozido)",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 3,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 20.25,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 50
+    }
+  },
+  {
+    "id": "cb-51",
+    "nome": "Mel",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 3,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 46,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 51
+    }
+  },
+  {
+    "id": "cb-52",
+    "nome": "Goiabada cremosa (ralston)",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 3,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 52
+    }
+  },
+  {
+    "id": "cb-53",
+    "nome": "Geleia de frutas vermelhas",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 2,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 53
+    }
+  },
+  {
+    "id": "cb-54",
+    "nome": "Geleia de damasco",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 2,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 50,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 54
+    }
+  },
+  {
+    "id": "cb-55",
+    "nome": "Nutella",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 3,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 66,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 55
+    }
+  },
+  {
+    "id": "cb-56",
+    "nome": "Mapple",
+    "blocoId": "cb-toppings-acompanhamentos",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 2,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 392,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 56
+    }
+  },
+  {
+    "id": "cb-58",
+    "nome": "Waffle",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.76,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 58
+    }
+  },
+  {
+    "id": "cb-59",
+    "nome": "Pancakes",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 15,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 11.76,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 59
+    }
+  },
+  {
+    "id": "cb-60",
+    "nome": "Madaleine de chocolate",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.4,
+    "porPaxAoSelecionar": 0.4,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 25.59,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 60
+    }
+  },
+  {
+    "id": "cb-61",
+    "nome": "Madaleine de baunilha",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.4,
+    "porPaxAoSelecionar": 0.4,
+    "pesoUnitario": 20,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 23.37,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 61
+    }
+  },
+  {
+    "id": "cb-62",
+    "nome": "Torta doce com creme de baunilha e morangos 22 cm",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.25,
+    "porPaxAoSelecionar": 0.25,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 40.49,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 62
+    }
+  },
+  {
+    "id": "cb-63",
+    "nome": "Torta doce com creme de baunilha e amoras 22 cm",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.25,
+    "porPaxAoSelecionar": 0.25,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 79.1,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 63
+    }
+  },
+  {
+    "id": "cb-64",
+    "nome": "Torta doce com creme de baunilha e framboesa 22 cm",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.25,
+    "porPaxAoSelecionar": 0.25,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 78.95,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 64
+    }
+  },
+  {
+    "id": "cb-65",
+    "nome": "Torta doce com creme de baunilha e Abacaxi com especiaria 22 cm",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.25,
+    "porPaxAoSelecionar": 0.25,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 19.93,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 65
+    }
+  },
+  {
+    "id": "cb-66",
+    "nome": "Torta doce com creme de baunilha e manga com maracujá 22 cm",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "G",
+    "porPaxBase": 0.25,
+    "porPaxAoSelecionar": 0.25,
+    "pesoUnitario": 30,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 18.3,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 66
+    }
+  },
+  {
+    "id": "cb-67",
+    "nome": "Bolo de cenoura grande decorado",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 1,
+    "fc": 1,
+    "embalagem": 1,
+    "compraPor": "unidade",
+    "precoUnitario": 25.49,
+    "quantidade": {
+      "tipo": "manual"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 67
+    }
+  },
+  {
+    "id": "cb-68",
+    "nome": "Mini bolo de cenoura com ganache - nibs de cacau",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 25,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 37.74,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 68
+    }
+  },
+  {
+    "id": "cb-69",
+    "nome": "Mini pancake com nutela e mirtillo",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1.2,
+    "porPaxAoSelecionar": 1.2,
+    "pesoUnitario": 35,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 36,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 69
+    }
+  },
+  {
+    "id": "cb-70",
+    "nome": "Madaleine de limão siciliano com ganache de limão siciliano",
+    "blocoId": "cb-bolos-e-doces",
+    "subgrupoId": null,
+    "medida": "UND",
+    "porPaxBase": 1,
+    "porPaxAoSelecionar": 1,
+    "pesoUnitario": 32,
+    "fc": 1,
+    "embalagem": 1000,
+    "compraPor": "medida",
+    "precoUnitario": 45.43,
+    "quantidade": {
+      "tipo": "porConvidados"
+    },
+    "selecionadoNoExemplo": true,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 70
+    }
+  }
+]
