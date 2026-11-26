@@ -44,7 +44,7 @@ const linha = (ficha_id: string, p: Partial<ComponenteDaFicha>): ComponenteDaFic
 });
 
 const ITENS: ItemComprado[] = [
-  item({ id: 'arroz', nome: 'Arroz arbóreo', preco_embalagem: 28.9, fc: null }),
+  item({ id: 'arroz', nome: 'Arroz arbóreo', preco_embalagem: 28.9, fc: 1 }),
   item({ id: 'creme', nome: 'Creme de leite', categoria: 'Laticínios', unidade: 'L', preco_embalagem: 32 }),
   item({ id: 'limao', nome: 'Limão siciliano', categoria: 'Hortifrúti', preco_embalagem: 14.5, fc: 1.35 }),
   item({ id: 'manteiga', nome: 'Manteiga sem sal', categoria: 'Laticínios', preco_embalagem: null }),

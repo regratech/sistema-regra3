@@ -78,7 +78,12 @@ export async function salvarFicha(d: DadosDaFicha, componentes: DadosDoComponent
   return data as string;
 }
 
+/**
+ * Apaga a ficha (as linhas vão em cascata). O RLS não dá erro quando não deixa apagar: só não apaga nada. Por isso
+ * pede a linha apagada de volta e, sem ela, lança — a tela nunca diz "excluída" sem ter excluído.
+ */
 export async function excluirFicha(id: string): Promise<void> {
-  const { error } = await t('cad_ficha').delete().eq('id', id);
+  const { data, error } = await t('cad_ficha').delete().eq('id', id).select('id');
   if (error) throw error;
+  if (!Array.isArray(data) || data.length === 0) throw new Error('Ficha não encontrada ou sem permissão.'); // TEXTO NOVO
 }

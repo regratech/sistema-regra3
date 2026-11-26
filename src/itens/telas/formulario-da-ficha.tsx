@@ -185,7 +185,13 @@ export function FormularioDaFicha({
   const escopo = useProdutosEscopo();
   const { cadastro } = useCadastroDasFichas(escopo);
   const gravar = useSalvarFicha(escopo);
-  const apagar = useExcluirFicha(escopo);
+  // Sai da ficha assim que o banco apaga, antes de as listas novas chegarem (senão pisca "Ficha não encontrada.").
+  const apagar = useExcluirFicha(escopo, () => {
+    toast.success(TEXTOS[tipo].excluida);
+    setConfirmarExclusao(false);
+    onFechar();
+    navigate(TEXTOS[tipo].lista, { replace: true });
+  });
   const [f, setF] = useState<Rascunho>(vazio);
   const [erros, setErros] = useState<Partial<Record<CampoComErro, string>>>({});
   const [errosDasLinhas, setErrosDasLinhas] = useState<string[]>([]);
@@ -353,11 +359,8 @@ export function FormularioDaFicha({
   async function excluir() {
     if (!editando) return;
     try {
+      // o aviso, o fechar e a volta para a lista ficam no `aoExcluir` do useExcluirFicha
       await apagar.mutateAsync(ficha.id);
-      toast.success(textos.excluida);
-      setConfirmarExclusao(false);
-      onFechar();
-      navigate(textos.lista, { replace: true });
     } catch (e) {
       // O banco também recusa apagar o preparo que está em ficha (chave estrangeira): a mensagem amigável.
       if (ehChaveEstrangeira(e)) {
@@ -478,7 +481,22 @@ export function FormularioDaFicha({
                     dica={`Quanto cada convidado come, em ${f.rendimentoUnidade} (a unidade do rendimento).`} // TEXTO NOVO
                     falta={!!erros.porcao}
                   >
-                    <Texto inputMode="decimal" value={f.porcao} onChange={(e) => set('porcao', e.target.value)} />
+                    {/* A unidade do rendimento dentro do campo: ninguém digita 90 pensando em g com o rendimento em kg. */}
+                    <div className="relative">
+                      <Texto
+                        inputMode="decimal"
+                        value={f.porcao}
+                        onChange={(e) => set('porcao', e.target.value)}
+                        className="pr-11"
+                      />
+                      <span
+                        data-sufixo
+                        aria-hidden
+                        className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] text-muted-foreground"
+                      >
+                        {f.rendimentoUnidade}
+                      </span>
+                    </div>
                     <Mensagem texto={erros.porcao} />
                   </Campo>
                 )}

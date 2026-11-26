@@ -44,8 +44,8 @@ const linha = (ficha_id: string, p: Partial<ComponenteDaFicha>): ComponenteDaFic
 });
 
 const ITENS: ItemComprado[] = [
-  item({ id: 'arroz', nome: 'Arroz arbóreo', preco_embalagem: 28.9, fc: null }),
-  item({ id: 'cebola', nome: 'Cebola', categoria: 'Hortifrúti', preco_embalagem: 6.9, fc: null }),
+  item({ id: 'arroz', nome: 'Arroz arbóreo', preco_embalagem: 28.9, fc: 1 }),
+  item({ id: 'cebola', nome: 'Cebola', categoria: 'Hortifrúti', preco_embalagem: 6.9, fc: 1 }),
   item({ id: 'suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L', preco_embalagem: 12 }),
   item({ id: 'guardanapo', tipo: 'suprimento', nome: 'Guardanapo', categoria: 'Descartáveis', unidade: 'und', fc: null }),
   // Da biblioteca: só entra nas fichas da biblioteca.
@@ -76,7 +76,8 @@ const COMPONENTES: ComponenteDaFicha[] = [
   linha('fundo', { item_id: 'cebola', quantidade: 0.5, unidade: 'kg' }),
 ];
 
-const m = vi.hoisted(() => ({ salvarFicha: vi.fn(), excluirFicha: vi.fn() }));
+// `apagadas`: as fichas que o teste já excluiu somem da próxima leitura (como no banco).
+const m = vi.hoisted(() => ({ salvarFicha: vi.fn(), excluirFicha: vi.fn(), apagadas: new Set<string>(), atrasoDosComponentes: 0 }));
 
 vi.mock('@/itens/dados/store', () => ({
   listarItens: vi.fn(async (tipo: TipoDeItem) => ITENS.filter((i) => i.tipo === tipo)),
@@ -86,8 +87,11 @@ vi.mock('@/itens/dados/store', () => ({
 }));
 // Devolve TODAS as fichas para qualquer dono: a tela é que filtra as do dono certo.
 vi.mock('@/itens/dados/fichas-store', () => ({
-  listarFichas: vi.fn(async () => FICHAS),
-  listarComponentes: vi.fn(async () => COMPONENTES),
+  listarFichas: vi.fn(async () => FICHAS.filter((f) => !m.apagadas.has(f.id))),
+  listarComponentes: vi.fn(async () => {
+    if (m.atrasoDosComponentes) await new Promise((r) => setTimeout(r, m.atrasoDosComponentes));
+    return COMPONENTES.filter((c) => !m.apagadas.has(c.ficha_id));
+  }),
   salvarFicha: m.salvarFicha,
   excluirFicha: m.excluirFicha,
 }));
@@ -181,6 +185,8 @@ describe('formulário da ficha técnica', () => {
     m.excluirFicha.mockReset();
     m.salvarFicha.mockResolvedValue('nova1');
     m.excluirFicha.mockResolvedValue(undefined);
+    m.apagadas.clear();
+    m.atrasoDosComponentes = 0;
     vi.mocked(toast.error).mockClear();
   });
 
@@ -330,6 +336,33 @@ describe('formulário da ficha técnica', () => {
     await waitFor(() => expect(endereco()).toBe('/itens/preparos'), ESPERA);
   });
 
+  it('depois de excluir, "Ficha não encontrada." nunca aparece (sai da ficha antes de a lista nova chegar)', async () => {
+    m.excluirFicha.mockImplementation(async (id: string) => { m.apagadas.add(id); });
+    // as duas leituras não voltam juntas: as fichas chegam antes dos componentes
+    m.atrasoDosComponentes = 400;
+    const { listarFichas } = await import('@/itens/dados/fichas-store');
+    const dialogo = await abrirFicha('molho', 'Molho branco', /Editar ficha/);
+    let piscou = false;
+    const vigia = new MutationObserver(() => {
+      if (document.body.textContent?.includes('Ficha não encontrada.')) piscou = true;
+    });
+    vigia.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const leiturasAntes = vi.mocked(listarFichas).mock.calls.length;
+    try {
+      fireEvent.click(within(dialogo).getByRole('button', { name: /Excluir/ }));
+      const confirma = await screen.findByRole('dialog', { name: 'Excluir "Molho branco"?' }, ESPERA);
+      fireEvent.click(within(confirma).getByRole('button', { name: 'Excluir' }));
+      await waitFor(() => expect(endereco()).toBe('/itens/preparos'), ESPERA);
+      // a lista nova (sem o molho) chegou e foi desenhada
+      await waitFor(() => expect(vi.mocked(listarFichas).mock.calls.length).toBeGreaterThan(leiturasAntes), ESPERA);
+      await waitFor(() => expect(screen.queryByText('Molho branco')).not.toBeInTheDocument(), ESPERA);
+      expect(document.body.textContent).not.toContain('Ficha não encontrada.');
+      expect(piscou).toBe(false);
+    } finally {
+      vigia.disconnect();
+    }
+  });
+
   it('o banco recusa a exclusão (23503): a mensagem amigável, sem sair da ficha', async () => {
     m.excluirFicha.mockRejectedValue({ code: '23503', message: 'violates foreign key constraint' });
     const dialogo = await abrirFicha('molho', 'Molho branco', /Editar ficha/);
@@ -349,6 +382,16 @@ describe('formulário da ficha técnica', () => {
     await abrirFicha('molho', 'Molho branco', /Editar ficha/);
     expect(screen.queryByText('Porção por convidado', { selector: 'span' })).not.toBeInTheDocument();
     expect(screen.queryByText('Fator de correção', { selector: 'span' })).not.toBeInTheDocument();
+  });
+
+  it('a porção mostra a unidade do rendimento ao lado do campo, e ela acompanha a troca da unidade', async () => {
+    await abrirFicha('risoto', 'Risoto de limão', /Editar ficha/);
+    const sufixo = () => entrada('Porção por convidado').parentElement!.querySelector('[data-sufixo]')?.textContent;
+    expect(sufixo()).toBe('kg');
+    escolher('Unidade do rendimento', 'g');
+    expect(sufixo()).toBe('g');
+    escolher('Unidade do rendimento', 'L');
+    expect(sufixo()).toBe('L');
   });
 
   it('"Ficha conferida" ligado grava estimada falso', async () => {

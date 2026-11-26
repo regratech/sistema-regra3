@@ -83,14 +83,21 @@ export function useSalvarFicha(escopo: ProdutosEscopo) {
   });
 }
 
-export function useExcluirFicha(escopo: ProdutosEscopo) {
+/**
+ * `aoExcluir` roda logo depois do banco apagar e ANTES de as listas serem relidas: quem está na tela da ficha sai
+ * dela ali, senão a lista nova chega primeiro e a tela pisca "Ficha não encontrada.".
+ */
+export function useExcluirFicha(escopo: ProdutosEscopo, aoExcluir?: (id: string) => void) {
   const qc = useQueryClient();
   const dono = donoDe(escopo);
   return useMutation<void, Error, string>({
     mutationFn: excluirFicha,
-    onSuccess: () => Promise.all([
-      qc.invalidateQueries({ queryKey: chavesDasFichas.fichas(dono) }),
-      qc.invalidateQueries({ queryKey: chavesDasFichas.componentes(dono) }),
-    ]),
+    onSuccess: (_nada, id) => {
+      aoExcluir?.(id);
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: chavesDasFichas.fichas(dono) }),
+        qc.invalidateQueries({ queryKey: chavesDasFichas.componentes(dono) }),
+      ]);
+    },
   });
 }

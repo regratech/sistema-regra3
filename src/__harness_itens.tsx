@@ -141,6 +141,9 @@ function Lista({ tipo, itens, inicial, formularioAberto = false }: {
 }
 
 // ---- Fichas técnicas e preparos (passo 2): outro cache, com os próprios itens de mentira. ----
+// Fichas e itens são todos do MESMO buffet (EMPRESA), como na tela de verdade: o formulário só oferece os itens e
+// preparos do dono da ficha. Todo alimento tem FC (sem FC a linha fica sem custo, spec 5.1). As chaves do cache
+// ficam em 'regra3' só porque, sem login, o escopo não tem empresa; quem decide o que aparece é o `empresa_id`.
 
 const FI = (
   id: string, nome: string, categoria: string, preco: number | null, qtd = 1, fc: number | null = 1,
@@ -159,7 +162,7 @@ const ITENS_DAS_FICHAS: ItemComprado[] = [
 ];
 
 const ficha = (id: string, tipo: TipoDeFicha, parcial: Partial<FichaTecnica> & Pick<FichaTecnica, 'nome' | 'categoria'>): FichaTecnica => ({
-  id, tipo, empresa_id: null, descricao: null, rendimento_quantidade: 1, rendimento_unidade: 'kg', porcao_quantidade: null,
+  id, tipo, empresa_id: EMPRESA, descricao: null, rendimento_quantidade: 1, rendimento_unidade: 'kg', porcao_quantidade: null,
   fator_correcao: 1, passos: [], observacoes: null, estimada: false, ativo: true, custo_informado: null, versao: 1,
   origem_id: null, origem_versao: null, criado_em: '2026-11-20T12:00:00Z', atualizado_em: '2026-11-20T12:00:00Z',
   ...parcial,
@@ -176,7 +179,7 @@ const FICHAS: FichaTecnica[] = [
     ],
   }),
   ficha('f-bolo', 'prato', {
-    nome: 'Bolo de cenoura', categoria: 'Doces', rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 90, estimada: true,
+    nome: 'Bolo de cenoura', categoria: 'Doces', rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 0.09, estimada: true, // 90 g
   }),
   ficha('f-caldo', 'preparo', {
     nome: 'Caldo de legumes', categoria: 'Caldos e fundos', rendimento_quantidade: 4, rendimento_unidade: 'L',

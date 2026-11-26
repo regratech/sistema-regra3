@@ -2,6 +2,7 @@
 //
 // Domínio puro, sem banco e sem tela. As regras são as do Festa Salva (src/encomendas/dominio/fichas.ts): a quantidade
 // escrita na ficha é a LÍQUIDA; o custo da linha é o preço por unidade do item × a quantidade convertida × o FC do item;
+// alimento ou bebida sem FC fica sem custo, com erro (spec 5.1: nunca se presume 1); suprimento não tem FC e entra com 1;
 // o preparo custa o total dele ÷ o rendimento; ciclo (preparo que usa ele mesmo) é erro da linha, nunca recursão sem fim.
 // Os arredondamentos ficam só na tela; as contas usam o número inteiro.
 import { CATEGORIAS_RECEITA } from '@/lib/produtos';
@@ -72,6 +73,7 @@ const ehPositivo = (n: unknown): n is number => typeof n === 'number' && Number.
 const mensagemDeUnidade = (nome: string, usada: string, cadastro: string) =>
   `${nome}: a unidade ${usada} não combina com a do cadastro (${cadastro}).`; // TEXTO NOVO
 const mensagemDeCiclo = (nome: string) => `${nome}: este preparo usa ele mesmo.`; // TEXTO NOVO
+const mensagemSemFc = (nome: string) => `${nome}: sem fator de correção.`; // TEXTO NOVO
 const MENSAGEM_ITEM_NAO_ENCONTRADO = 'Item não encontrado no cadastro.'; // TEXTO NOVO
 const MENSAGEM_PREPARO_NAO_ENCONTRADO = 'Preparo não encontrado no cadastro.'; // TEXTO NOVO
 const MENSAGEM_LINHA_SEM_ITEM = 'Cada linha precisa de um item ou de um preparo.'; // TEXTO NOVO
@@ -125,9 +127,13 @@ function calcularLinha(c: ComponenteDaFicha, cadastro: CadastroDasFichas, emCurs
   if (!item) return falha(NOME_ITEM_NAO_ENCONTRADO, MENSAGEM_ITEM_NAO_ENCONTRADO);
   if (!mesmaGrandeza(c.unidade, item.unidade)) return falha(item.nome, mensagemDeUnidade(item.nome, c.unidade, item.unidade));
   if (!ehPositivo(c.quantidade)) return falha(item.nome, MENSAGEM_QUANTIDADE);
+  // alimento ou bebida sem FC: sem resultado, nunca se presume 1; suprimento não tem FC e entra com fator 1
+  let fc = 1;
+  if (item.tipo !== 'suprimento') {
+    if (!ehPositivo(item.fc)) return falha(item.nome, mensagemSemFc(item.nome));
+    fc = item.fc;
+  }
   const preco = precoPorUnidade(item);
-  // item sem FC (null) entra com fator 1
-  const fc = ehPositivo(item.fc) ? item.fc : 1;
   const custo = preco == null ? null : preco * converter(c.quantidade, c.unidade, item.unidade) * fc;
   return { componente: c, nome: item.nome, custo, erro: null, ehPreparo };
 }

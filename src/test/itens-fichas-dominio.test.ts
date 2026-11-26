@@ -39,7 +39,7 @@ function cadastro(itens: ItemComprado[], fichas: FichaTecnica[], componentes: Co
   };
 }
 
-const arroz = item({ id: 'arroz', nome: 'Arroz arbóreo', unidade: 'kg', preco_embalagem: 28.9, quantidade_embalagem: 1, fc: null });
+const arroz = item({ id: 'arroz', nome: 'Arroz arbóreo', unidade: 'kg', preco_embalagem: 28.9, quantidade_embalagem: 1, fc: 1 });
 const creme = item({ id: 'creme', nome: 'Creme de leite', unidade: 'L', preco_embalagem: 32, quantidade_embalagem: 1 });
 const limao = item({ id: 'limao', nome: 'Limão siciliano', unidade: 'kg', preco_embalagem: 14.5, quantidade_embalagem: 1, fc: 1.35 });
 const manteiga = item({ id: 'manteiga', nome: 'Manteiga', unidade: 'kg', preco_embalagem: null });
@@ -88,6 +88,30 @@ describe('o custo da ficha', () => {
     expect(r.semPreco).toBe(1);
     expect(r.total).toBeCloseTo(53.35, 2);
     expect(Number.isFinite(r.custoPorUnidade)).toBe(true);
+  });
+
+  it('alimento sem FC (null): nunca se presume 1 — a linha fica sem custo, com o erro, e conta em semPreco', () => {
+    const semFc = { ...arroz, fc: null };
+    const r = calcularFicha('risoto', cadastro([semFc, creme, limao], [risoto], linhasDoRisoto()));
+    expect(r.linhas[0]).toMatchObject({ nome: 'Arroz arbóreo', custo: null, erro: 'Arroz arbóreo: sem fator de correção.' }); // TEXTO NOVO
+    expect(r.semPreco).toBe(1);
+    expect(r.total).toBeCloseTo(12.8 + 5.87, 1);
+  });
+
+  it('bebida com FC zero também fica sem custo e com o erro', () => {
+    const suco = item({ id: 'suco', tipo: 'bebida', nome: 'Suco de uva', unidade: 'L', preco_embalagem: 10, quantidade_embalagem: 1, fc: 0 });
+    const r = calcularFicha('risoto', cadastro([suco], [risoto], [linha('risoto', { item_id: 'suco', quantidade: 1, unidade: 'L' })]));
+    expect(r.linhas[0]).toMatchObject({ custo: null, erro: 'Suco de uva: sem fator de correção.' });
+    expect(r.semPreco).toBe(1);
+    expect(r.total).toBeNull();
+  });
+
+  it('suprimento (não tem FC) entra com fator 1', () => {
+    const guardanapo = item({ id: 'guardanapo', tipo: 'suprimento', nome: 'Guardanapo', unidade: 'und', preco_embalagem: 5, quantidade_embalagem: 100, fc: null });
+    const r = calcularFicha('risoto', cadastro([guardanapo], [risoto], [linha('risoto', { item_id: 'guardanapo', quantidade: 20, unidade: 'und' })]));
+    expect(r.linhas[0].erro).toBeNull();
+    expect(r.linhas[0].custo).toBeCloseTo(1, 6);
+    expect(r.semPreco).toBe(0);
   });
 
   it('item que não está no cadastro é erro da linha, sem NaN', () => {

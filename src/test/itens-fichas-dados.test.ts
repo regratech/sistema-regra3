@@ -161,12 +161,22 @@ describe('salvarFicha', () => {
 });
 
 describe('excluirFicha', () => {
-  it('apaga pelo id e lança o erro', async () => {
+  it('apaga pelo id, pede a linha apagada de volta e lança o erro', async () => {
+    respostas = [{ data: [{ id: 'f1' }], error: null }];
     await excluirFicha('f1');
     expect(chamadas[0].tabela).toBe('cad_ficha');
+    expect(passosDe(0, 'delete')).toEqual([[]]);
     expect(passosDe(0, 'eq')).toEqual([['id', 'f1']]);
+    expect(passosDe(0, 'select')).toEqual([['id']]);
     respostas = [{ data: null, error: new Error('em uso') }];
     await expect(excluirFicha('f2')).rejects.toThrow('em uso');
+  });
+
+  it('nenhuma linha apagada (não existe ou o RLS não deixou): lança, nunca finge que apagou', async () => {
+    respostas = [{ data: [], error: null }];
+    await expect(excluirFicha('f3')).rejects.toThrow('Ficha não encontrada ou sem permissão.');
+    respostas = [{ data: null, error: null }];
+    await expect(excluirFicha('f4')).rejects.toThrow('Ficha não encontrada ou sem permissão.');
   });
 });
 
