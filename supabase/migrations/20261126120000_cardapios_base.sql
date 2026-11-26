@@ -80,7 +80,9 @@ create table if not exists public.cardapio_documento (
   na_lixeira_em timestamptz,
   criado_em     timestamptz not null default now(),
   atualizado_em timestamptz not null default now(),
-  constraint cardapio_documento_id_check check ((doc ->> 'id') = cardapio_id)
+  constraint cardapio_documento_id_check check (jsonb_typeof(doc) = 'object' and (doc ->> 'id') is not distinct from cardapio_id),
+  -- Só a Regra 3 publica.
+  constraint cardapio_documento_publicado_check check (not publicado or empresa_id is null)
 );
 
 comment on table public.cardapio_documento is
@@ -90,6 +92,9 @@ comment on table public.cardapio_documento is
 create unique index if not exists uq_cardapio_documento_id
   on public.cardapio_documento (coalesce(empresa_id, '00000000-0000-0000-0000-000000000000'::uuid), cardapio_id)
   where na_lixeira_em is null;
+
+-- Para a RLS (empresa_id = ...).
+create index if not exists idx_cardapio_documento_empresa on public.cardapio_documento (empresa_id);
 
 drop trigger if exists trg_cardapio_documento_touch on public.cardapio_documento;
 create trigger trg_cardapio_documento_touch before update on public.cardapio_documento
@@ -102,14 +107,16 @@ create table if not exists public.cardapio_config (
   empresa_id    uuid references public.empresa(id) on delete restrict,
   chave         text not null check (chave in ('formatos', 'itens', 'pastas', 'buffet', 'servicos', 'adicionais', 'paletas')),
   doc           jsonb not null,
-  atualizado_em timestamptz not null default now()
+  atualizado_em timestamptz not null default now(),
+  -- NULL conta como igual (Regra 3): o upsert pode mirar esta restrição.
+  constraint uq_cardapio_config_chave unique nulls not distinct (empresa_id, chave)
 );
 
 comment on table public.cardapio_config is
   'Configurações do gerador de cardápios, uma linha por dono e chave. empresa_id nulo = Regra 3.';
 
-create unique index if not exists uq_cardapio_config_chave
-  on public.cardapio_config (coalesce(empresa_id, '00000000-0000-0000-0000-000000000000'::uuid), chave);
+-- Para a RLS (empresa_id = ...).
+create index if not exists idx_cardapio_config_empresa on public.cardapio_config (empresa_id);
 
 drop trigger if exists trg_cardapio_config_touch on public.cardapio_config;
 create trigger trg_cardapio_config_touch before update on public.cardapio_config
@@ -157,7 +164,16 @@ as $$
       and (
         f.empresa_id = private.empresa_produtos()
         or private.e_admin()
-        or (f.empresa_id is null and calendario.tem_funcionalidade('produtos'))
+        -- A foto da Regra 3 só é lida se algum pronto publicado (e fora da lixeira) a usa.
+        or (
+          f.empresa_id is null and calendario.tem_funcionalidade('produtos')
+          and exists (
+            select 1 from public.cardapio_documento d
+            where d.empresa_id is null and d.publicado and d.na_lixeira_em is null
+              and d.doc ->> 'uso' = 'base'
+              and jsonb_path_exists(d.doc, '$.** ? (@ == $a)', jsonb_build_object('a', p_arquivo))
+          )
+        )
       )
   );
 $$;
@@ -182,6 +198,33 @@ $$;
 revoke all on function private.cardapio_foto_le(text), private.cardapio_foto_grava(text) from public, anon;
 grant execute on function private.cardapio_foto_le(text), private.cardapio_foto_grava(text) to authenticated;
 
+-- Trava contra tomar um objeto que já existe: uma linha nova de cardapio_foto
+-- (ou a troca do nome) não pode apontar para um objeto do bucket que já está lá
+-- sem dono. O fluxo certo grava a linha ANTES de subir o objeto.
+create or replace function private.cardapio_foto_sem_orfao()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $
+begin
+  if tg_op = 'UPDATE' and new.arquivo = old.arquivo then
+    return new;
+  end if;
+  if exists (select 1 from storage.objects o where o.bucket_id = 'cardapios' and o.name = new.arquivo)
+     and not exists (select 1 from public.cardapio_foto f where f.arquivo = new.arquivo) then
+    raise exception 'Já existe um arquivo com o nome % no bucket cardapios.', new.arquivo;
+  end if;
+  return new;
+end;
+$;
+
+revoke all on function private.cardapio_foto_sem_orfao() from public, anon, authenticated;
+
+drop trigger if exists trg_cardapio_foto_sem_orfao on public.cardapio_foto;
+create trigger trg_cardapio_foto_sem_orfao before insert or update of arquivo on public.cardapio_foto
+  for each row execute function private.cardapio_foto_sem_orfao();
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- 6. RLS das tabelas
 -- ════════════════════════════════════════════════════════════════════════════
@@ -200,7 +243,7 @@ create policy cardapio_documento_leitura on public.cardapio_documento for select
   using (
     empresa_id = private.empresa_produtos()
     or private.e_admin()
-    or (empresa_id is null and publicado and doc ->> 'uso' = 'base' and calendario.tem_funcionalidade('produtos'))
+    or (empresa_id is null and publicado and na_lixeira_em is null and doc ->> 'uso' = 'base' and calendario.tem_funcionalidade('produtos'))
   );
 
 drop policy if exists cardapio_documento_escrita on public.cardapio_documento;

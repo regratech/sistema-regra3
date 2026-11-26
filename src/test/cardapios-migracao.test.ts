@@ -38,7 +38,9 @@ describe('a migração dos cardápios', () => {
     expect(tudo).toContain('doc jsonb not null');
     expect(tudo).toContain('publicado boolean not null default false');
     expect(tudo).toContain('na_lixeira_em timestamptz');
-    expect(tudo).toContain("check ((doc ->> 'id') = cardapio_id)");
+    expect(tudo).toContain("check (jsonb_typeof(doc) = 'object' and (doc ->> 'id') is not distinct from cardapio_id)");
+    expect(tudo).toContain('check (not publicado or empresa_id is null)');
+    expect(tudo).toContain('idx_cardapio_documento_empresa on public.cardapio_documento (empresa_id)');
     expect(sql).toContain('trg_cardapio_documento_touch before update on public.cardapio_documento');
     expect(sql).toContain('execute function public.crm_touch()');
   });
@@ -56,9 +58,8 @@ describe('a migração dos cardápios', () => {
       "chave text not null check (chave in ('formatos', 'itens', 'pastas', 'buffet', 'servicos', 'adicionais', 'paletas'))",
     );
     expect(tudo).toContain('doc jsonb not null');
-    expect(tudo).toMatch(
-      /create unique index if not exists \w+ on public\.cardapio_config \(coalesce\(empresa_id, '00000000-0000-0000-0000-000000000000'::uuid\), chave\)/,
-    );
+    expect(tudo).toContain('unique nulls not distinct (empresa_id, chave)');
+    expect(tudo).toContain('idx_cardapio_config_empresa on public.cardapio_config (empresa_id)');
   });
 
   it('cardapio_foto: o arquivo é a chave e segue o regex ARQUIVO do gerador', () => {
@@ -80,7 +81,7 @@ describe('a migração dos cardápios', () => {
     expect(tudo).toContain('empresa_id = private.empresa_produtos()');
     expect(tudo).toContain('private.e_admin()');
     expect(tudo).toContain(
-      "empresa_id is null and publicado and doc ->> 'uso' = 'base' and calendario.tem_funcionalidade('produtos')",
+      "empresa_id is null and publicado and na_lixeira_em is null and doc ->> 'uso' = 'base' and calendario.tem_funcionalidade('produtos')",
     );
   });
 
@@ -92,6 +93,7 @@ describe('a migração dos cardápios', () => {
     }
     expect(tudo).toContain('using (empresa_id = private.empresa_produtos() and private.pode_editar_crm())');
     expect(tudo).toContain('with check (empresa_id = private.empresa_produtos() and private.pode_editar_crm())');
+    expect(tudo).toContain('with check (empresa_id = private.empresa_produtos() and private.pode_editar_crm() and not publicado)');
     expect(tudo).toContain('using (private.e_admin()) with check (private.e_admin())');
   });
 
@@ -114,8 +116,11 @@ describe('a migração dos cardápios', () => {
     expect(fns).toContain('security definer');
     expect(fns).toContain("set search_path to ''");
     expect(fns).toContain('f.arquivo = p_arquivo');
-    // a foto da Regra 3 (empresa_id nulo) é lida por quem tem a funcionalidade produtos
+    // a foto da Regra 3 só é lida se um pronto publicado, vivo, a usa
     expect(fns).toContain("f.empresa_id is null and calendario.tem_funcionalidade('produtos')");
+    expect(fns).toContain('d.empresa_id is null and d.publicado and d.na_lixeira_em is null');
+    expect(fns).toContain("d.doc ->> 'uso' = 'base'");
+    expect(fns).toContain("jsonb_path_exists(d.doc, '$.** ? (@ == $a)', jsonb_build_object('a', p_arquivo))");
     expect(tudo).toContain('revoke all on function private.cardapio_foto_le(text), private.cardapio_foto_grava(text) from public, anon');
     expect(tudo).toContain('grant execute on function private.cardapio_foto_le(text), private.cardapio_foto_grava(text) to authenticated');
     for (const [pol, op] of [
@@ -126,6 +131,15 @@ describe('a migração dos cardápios', () => {
     }
     expect(tudo).toContain("bucket_id = 'cardapios' and private.cardapio_foto_le(name)");
     expect(tudo).toContain("bucket_id = 'cardapios' and private.cardapio_foto_grava(name)");
+  });
+
+  it('não deixa tomar um objeto que já existe no bucket', () => {
+    const fn = normal(sql.slice(sql.indexOf('function private.cardapio_foto_sem_orfao'), sql.indexOf('-- 6.')));
+    expect(fn).toContain('security definer');
+    expect(fn).toContain("set search_path to ''");
+    expect(fn).toContain("o.bucket_id = 'cardapios' and o.name = new.arquivo");
+    expect(fn).toContain('raise exception');
+    expect(tudo).toContain('before insert or update of arquivo on public.cardapio_foto');
   });
 
   it('liga a RLS e fecha o acesso anônimo', () => {
@@ -172,6 +186,14 @@ describe('o ROLLBACK dos cardápios', () => {
     );
     expect(rollback.indexOf('drop policy if exists cardapios_leitura')).toBeLessThan(rollback.indexOf('drop table if exists public.cardapio_foto'));
     expect(rollback.indexOf('drop table if exists public.cardapio_foto')).toBeLessThan(rollback.indexOf('drop function if exists private.cardapio_foto_le'));
+  });
+
+  it('uma falha ao apagar o bucket só avisa, e a função do trigger sai', () => {
+    const n = normal(rollback);
+    expect(n).toContain('do $bucket$ begin delete from storage.buckets');
+    expect(n).toContain('exception when others then raise warning');
+    expect(n).toContain('painel do Storage');
+    expect(rollback).toContain('drop function if exists private.cardapio_foto_sem_orfao()');
   });
 
   it('não encosta nas tabelas antigas', () => {

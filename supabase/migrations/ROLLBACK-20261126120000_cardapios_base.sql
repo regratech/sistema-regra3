@@ -17,12 +17,19 @@ begin
   end if;
 end
 $aviso$;
-delete from storage.buckets where id = 'cardapios' and not exists (select 1 from storage.objects where bucket_id = 'cardapios');
+do $bucket$
+begin
+  delete from storage.buckets where id = 'cardapios' and not exists (select 1 from storage.objects where bucket_id = 'cardapios');
+exception when others then
+  raise warning 'Não deu para apagar o bucket cardapios (%): remova o bucket pelo painel do Storage.', sqlerrm;
+end
+$bucket$;
 
 drop table if exists public.cardapio_foto;
 drop table if exists public.cardapio_config;
 drop table if exists public.cardapio_documento;
 
+drop function if exists private.cardapio_foto_sem_orfao();
 drop function if exists private.cardapio_foto_le(text);
 drop function if exists private.cardapio_foto_grava(text);
 
