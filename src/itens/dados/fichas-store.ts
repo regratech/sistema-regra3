@@ -25,9 +25,9 @@ export function fichaDoBanco(linha: Record<string, unknown>): FichaTecnica {
   };
 }
 
-/** Linha do banco para o componente; o objeto embutido da ficha (usado só no filtro de dono) fica de fora. */
+/** Linha do banco para o componente; o objeto embutido `ficha` (usado só no filtro de dono) fica de fora. */
 export function componenteDoBanco(linha: Record<string, unknown>): ComponenteDaFicha {
-  const { cad_ficha: _dono, ...resto } = linha;
+  const { ficha: _dono, ...resto } = linha;
   return {
     ...(resto as unknown as ComponenteDaFicha),
     quantidade: Number(linha.quantidade),
@@ -55,8 +55,8 @@ export async function listarComponentes(empresaId: string | null): Promise<Compo
   const PAGINA = 1000;
   const todos: ComponenteDaFicha[] = [];
   for (let de = 0; ; de += PAGINA) {
-    const base = t('cad_ficha_componente').select('*, cad_ficha!inner(empresa_id)');
-    const q = empresaId ? base.eq('cad_ficha.empresa_id', empresaId) : base.is('cad_ficha.empresa_id', null);
+    const base = t('cad_ficha_componente').select('*, ficha:cad_ficha!ficha_id!inner(empresa_id)');
+    const q = empresaId ? base.eq('ficha.empresa_id', empresaId) : base.is('ficha.empresa_id', null);
     const { data, error } = await q.order('ficha_id').order('ordem').order('id').range(de, de + PAGINA - 1);
     if (error) throw error;
     const linhas = (data ?? []) as Record<string, unknown>[];

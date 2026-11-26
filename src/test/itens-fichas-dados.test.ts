@@ -43,7 +43,7 @@ const linhaFicha = (o: Record<string, unknown> = {}) => ({
 
 const linhaComp = (o: Record<string, unknown> = {}) => ({
   id: 'c1', ficha_id: 'f1', ordem: 1, item_id: 'i1', preparo_id: null, quantidade: '0.180', unidade: 'kg',
-  cad_ficha: { empresa_id: null }, ...o,
+  ficha: { empresa_id: null }, ...o,
 });
 
 const passosDe = (i: number, m: string) => chamadas[i].passos.filter(([n]) => n === m).map(([, a]) => a);
@@ -64,7 +64,7 @@ describe('fichaDoBanco / componenteDoBanco', () => {
   it('componente: quantidade vira número e o objeto embutido da ficha sai', () => {
     const c = componenteDoBanco(linhaComp());
     expect(c.quantidade).toBe(0.18);
-    expect('cad_ficha' in c).toBe(false);
+    expect('ficha' in c).toBe(false);
     expect(c.preparo_id).toBeNull();
   });
 });
@@ -100,12 +100,12 @@ describe('listarComponentes', () => {
     respostas = [{ data: [linhaComp()], error: null }];
     const comps = await listarComponentes(null);
     expect(chamadas[0].tabela).toBe('cad_ficha_componente');
-    expect(String(passosDe(0, 'select')[0][0])).toContain('cad_ficha!inner(empresa_id)');
-    expect(passosDe(0, 'is')).toEqual([['cad_ficha.empresa_id', null]]);
+    expect(String(passosDe(0, 'select')[0][0])).toContain('ficha:cad_ficha!ficha_id!inner(empresa_id)');
+    expect(passosDe(0, 'is')).toEqual([['ficha.empresa_id', null]]);
     expect(passosDe(0, 'order').map((a) => a[0])).toEqual(['ficha_id', 'ordem', 'id']);
-    expect('cad_ficha' in comps[0]).toBe(false);
+    expect('ficha' in comps[0]).toBe(false);
     await listarComponentes('emp1');
-    expect(passosDe(1, 'eq')).toEqual([['cad_ficha.empresa_id', 'emp1']]);
+    expect(passosDe(1, 'eq')).toEqual([['ficha.empresa_id', 'emp1']]);
   });
 
   it('pagina até a página vir com menos de 1000', async () => {

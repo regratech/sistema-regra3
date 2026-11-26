@@ -40,7 +40,7 @@ export function useCadastroDasFichas(escopo: ProdutosEscopo) {
   const suprimentos = useItens(escopo, 'suprimento');
 
   const partes = [fichasQ, componentesQ, alimentos, bebidas, suprimentos];
-  const carregando = partes.some((q) => q.isLoading);
+  const carregando = !escopo.pronto || partes.some((q) => q.isLoading);
   const erro = partes.find((q) => q.error)?.error ?? null;
 
   const fichasData = fichasQ.data;
