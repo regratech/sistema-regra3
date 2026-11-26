@@ -25,8 +25,10 @@ import { lerComoDataUrl, lerCusto, semAcento, slug } from './embalagens-regras';
 export function JanelaDaEmbalagem({ aberta, titulo, aoFechar, children }: { aberta: boolean; titulo: string; aoFechar(): void; children: ReactNode }) {
   return (
     <Dialog open={aberta} onOpenChange={(o) => !o && aoFechar()}>
-      <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-3xl gap-0 overflow-y-auto p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)]">
-        <DialogHeader className="sticky top-0 z-10 border-b border-border/60 bg-card px-6 py-4 pr-12">
+      {/* sm:p-0 e as margens do cabeçalho zeradas: o DialogContent do Regra+ tem sm:p-6, e o rodapé fixo (sticky) grudava
+          24px acima da borda de baixo, com a lista passando visível por baixo dele; na origem a janela não tem espaço */}
+      <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-3xl gap-0 overflow-y-auto p-0 sm:max-h-[calc(100dvh-2rem)] sm:w-[calc(100%-2rem)] sm:p-0">
+        <DialogHeader className="sticky top-0 z-10 border-b border-border/60 bg-card px-6 py-4 pr-12 sm:top-0 sm:mx-0 sm:mt-0">
           <DialogTitle>{titulo}</DialogTitle>
         </DialogHeader>
         {children}

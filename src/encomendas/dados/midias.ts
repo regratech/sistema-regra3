@@ -4,6 +4,7 @@
 // são protegidos: vêm pela ponte, com o token, como blob (`useImagemProtegida`).
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import type { Midia } from '@/encomendas/dominio/produtos';
 import { ENDERECO_DAS_ENCOMENDAS, enderecoDaLojaDaEntrada } from './api';
 
 /**
@@ -25,6 +26,15 @@ export function caminhoDaLojaDe(endereco: string): string {
  */
 export function enderecoDaMidia(caminho: string): string {
   return enderecoDaMidiaNaLoja(caminho, enderecoDaLojaDaEntrada());
+}
+
+/**
+ * De onde a tela carrega a foto ou o vídeo do produto (o `enderecoDaMidia` de lib/midia.ts das Encomendas): o arquivo
+ * recém-escolhido (ainda no rascunho) vem do próprio conteúdo; o guardado (o servidor devolve só `{ id, tipo,
+ * miniatura? }`) vem de `/api/midia/:id` no endereço completo da loja da entrada.
+ */
+export function enderecoDaMidiaDoProduto(m: Midia): string {
+  return m.conteudo ?? enderecoDaMidia(`/api/midia/${encodeURIComponent(m.id)}`);
 }
 
 /** O mesmo, com o `loja.endereco` dado (o `chamarRepositorio` passa o da entrada do usuário da sessão). */

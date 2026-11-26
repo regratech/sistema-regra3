@@ -55,7 +55,9 @@ export function JanelaDoProdutoNovo({ embalagens, aoFechar }: { embalagens: Emba
       <DialogContent aria-describedby={undefined} className={cn(ESTILO.janela, 'max-w-3xl')}>
         <form onSubmit={enviar} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className={ESTILO.conteudo}>
-            <DialogHeader className="pr-10 text-left">
+            {/* as margens do cabeçalho na medida do espaço desta janela (p-5): com as de sempre (-mx-6) ele passava 4px
+                para fora e a janela ganhava uma rolagem para o lado (como na janela do pedido) */}
+            <DialogHeader className="pr-10 text-left sm:-top-5 sm:-mx-5 sm:-mt-5 sm:px-5 sm:pr-12">
               <DialogTitle className="text-2xl leading-tight">Novo produto</DialogTitle>
             </DialogHeader>
             <div className={ESTILO.bloco}>
@@ -72,7 +74,9 @@ export function JanelaDoProdutoNovo({ embalagens, aoFechar }: { embalagens: Emba
             {tentou && !valido && <Alerta className="mb-0">Confira os campos marcados.</Alerta>}
             {criar.isError && <Alerta className="mb-0">{mensagemDoErroAoSalvarProduto(criar.error)}</Alerta>}
           </div>
-          <DialogFooter className={ESTILO.rodape}>
+          {/* no celular a janela não tem espaço por dentro (p-0): sem as margens negativas de sempre o rodapé não passa da
+              borda e o Salvar não fica cortado */}
+          <DialogFooter className={cn(ESTILO.rodape, 'mx-0 mb-0')}>
             <span />
             <span className="flex gap-2">
               <Button type="button" variant="outline" onClick={aoFechar}>

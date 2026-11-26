@@ -9,7 +9,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PRODUTOS_DA_PLANILHA, RECEITAS } from '@/test/fixtures-encomendas/semente';
-import { TAMANHO_MAXIMO_DO_VIDEO, type Embalagem, type Fornecedor, type Produto } from '@/encomendas/dominio/produtos';
+import { TAMANHO_MAXIMO_DO_VIDEO, type Embalagem, type Fornecedor, type Midia, type Produto } from '@/encomendas/dominio/produtos';
 
 vi.setConfig({ testTimeout: 20_000 });
 
@@ -29,6 +29,8 @@ const NOME = 'Torta Mousse de Alho Poró';
 const CATEGORIAS = ['Tortas', 'Saladas', 'Pratos Principais', 'Acompanhamentos', 'Sobremesas'];
 const PLANILHA: Embalagem = { id: 'embalagem-da-planilha', nome: 'Embalagem da planilha', custo: 10 };
 const ENDERECO_DA_RECEITA = `https://menu.festasalva.com.br/adm/receitas/${TORTA}`;
+/** O endereço completo da loja da entrada (`menu.festasalva.com.br/festa-salva`), de onde a <img> pede a foto guardada. */
+const LOJA = 'https://menu.festasalva.com.br/festa-salva';
 
 // ---------- o servidor de mentira ----------
 
@@ -56,8 +58,10 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
   if (quem === 'produtos.listar') return resposta(servidor.produtos);
   if (quem === 'produtos.salvar') {
     const p = args[0] as Produto;
-    // a foto nova chega como referência de envio; o servidor a guarda como arquivo com id próprio
-    const guardar = (lista?: Produto['fotos']) => lista?.map((f) => (f.conteudo?.startsWith('envio:') ? { id: f.id, tipo: f.tipo, conteudo: `/api/midia/${f.id}` } : f));
+    // a foto nova chega como referência de envio; o servidor a guarda como arquivo com id próprio e devolve só
+    // `{ id, tipo, miniatura? }` (o `produtoSemArquivos` das Encomendas: sem `conteudo`, sem endereço)
+    const guardar = (lista?: Produto['fotos']) =>
+      lista?.map((f): Midia => (f.conteudo?.startsWith('envio:') ? { id: `g-${f.id}`, tipo: f.tipo, ...(f.conteudoDaMiniatura && { miniatura: `m-${f.id}` }) } : f));
     const fotos = guardar(p.fotos);
     const videos = guardar(p.videos);
     servidor.produtos = servidor.produtos.map((x) => (x.id === p.id ? { ...p, ...(fotos && { fotos }), ...(videos && { videos }) } : x));
@@ -511,7 +515,7 @@ describe('Produto: o cadastro na janela', () => {
   });
 
   it('produto antigo com mais fotos e vídeos: tudo continua, o que passa do limite fica marcado, com o aviso; salvar outra coisa não apaga nada', async () => {
-    const antigas = Array.from({ length: 6 }, (_, i) => ({ id: `antiga-${i}`, tipo: 'image/png', conteudo: `/api/midia/antiga-${i}` }));
+    const antigas = Array.from({ length: 6 }, (_, i) => ({ id: `antiga-${i}`, tipo: 'image/png' }));
     const videos = [{ id: 'video-a', tipo: 'video/mp4' }, { id: 'video-b', tipo: 'video/mp4' }, { id: 'video-c', tipo: 'video/mp4' }];
     servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: antigas, videos } : p));
     const { janela } = await abrirJanela();
@@ -666,6 +670,28 @@ describe('Produto: o cadastro, os casos que faltavam', () => {
 
 // ================= foto nova pelo envio (Review Focus 1) =================
 
+describe('Produto: a janela não passa para o lado', () => {
+  /** O cabeçalho na medida do espaço da janela (p-5, como a janela do pedido) e o rodapé sem as margens negativas no celular. */
+  function conferir(janela: HTMLElement, titulo: string) {
+    const cabecalho = within(janela).getByRole('heading', { name: titulo }).parentElement!;
+    expect(cabecalho).toHaveClass('sm:-top-5', 'sm:-mx-5', 'sm:-mt-5', 'sm:px-5');
+    expect(cabecalho).not.toHaveClass('sm:-mx-6');
+    const rodape = within(janela).getByRole('button', { name: 'Salvar' }).closest('.border-t')!;
+    expect(rodape).toHaveClass('mx-0', 'mb-0');
+    expect(rodape).not.toHaveClass('-mx-4');
+  }
+
+  it('na janela do produto', async () => {
+    const { janela } = await abrirJanela();
+    conferir(janela, NOME);
+  });
+
+  it('na janela "Novo produto"', async () => {
+    const { janela } = await abrirNovo();
+    conferir(janela, 'Novo produto');
+  });
+});
+
 describe('Produto: a foto nova', () => {
   it('sobe pelo envio direto (sem o token no endereço assinado) e grava só a referência; nada fica antes de Salvar', async () => {
     const { janela } = await abrirJanela();
@@ -681,6 +707,20 @@ describe('Produto: a foto nova', () => {
     expect(JSON.stringify(grava.args)).not.toContain('data:image');
     expect((grava.args[0] as Produto).fotos?.[0].conteudo).toBe('envio:e1');
     expect(await within(janela).findByText('Salvo')).toBeInTheDocument();
+  });
+
+  it('a foto guardada aparece pelo endereço da loja (montado como na origem), ao abrir e depois de Salvar a nova', async () => {
+    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: [{ id: 'f1', tipo: 'image/webp', miniatura: 'f1-pequena' }] } : p));
+    const { janela } = await abrirJanela();
+    expect(within(janela).getByRole('img', { name: `Foto 1 de ${NOME}` })).toHaveAttribute('src', `${LOJA}/api/midia/f1`);
+    enviar(within(janela).getByLabelText('Adicionar fotos'), foto('nova.png'));
+    expect((await within(janela).findByRole('img', { name: `Foto 2 de ${NOME}` })).getAttribute('src')).toMatch(/^data:image\//);
+    clicar(within(janela).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(guardado()?.fotos).toHaveLength(2));
+    const nova = guardado()!.fotos![1];
+    expect(nova.conteudo).toBeUndefined();
+    await waitFor(() => expect(within(janela).getByRole('img', { name: `Foto 2 de ${NOME}` })).toHaveAttribute('src', `${LOJA}/api/midia/${nova.id}`));
+    expect(within(janela).getByRole('img', { name: `Foto 1 de ${NOME}` })).toHaveAttribute('src', `${LOJA}/api/midia/f1`);
   });
 
   it('se a subida falha, aparece a mensagem geral de salvar e nada é gravado', async () => {
@@ -880,9 +920,10 @@ describe('Produto: a página', () => {
 describe('Produto: quem só lê', () => {
   it('a janela mostra os valores, sem Salvar, sem enviar foto, sem mexer na embalagem e com os campos só de leitura', async () => {
     servidor.papel = 'leitura';
-    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: [{ id: 'f1', tipo: 'image/png', conteudo: '/api/midia/f1' }] } : p));
+    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: [{ id: 'f1', tipo: 'image/png', miniatura: 'f1-pequena' }] } : p));
     const { janela, qc } = await abrirJanela();
     await esperarOPapel(qc);
+    expect(within(janela).getByRole('img', { name: `Foto 1 de ${NOME}` })).toHaveAttribute('src', `${LOJA}/api/midia/f1`);
     expect(qc.getQueryData<{ papel: string }>(['encomendas', 'entrada', 'u1'])?.papel).toBe('leitura');
     expect(within(janela).getByText('Embalagem da planilha')).toBeInTheDocument();
     expect(valorNaJanela(janela, 'Venda', 'Valor total unitário')).toBe('R$ 164,40');

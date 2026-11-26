@@ -92,6 +92,16 @@ describe('enderecoDaMidia', () => {
   });
 });
 
+describe('enderecoDaMidiaDoProduto (o enderecoDaMidia de lib/midia.ts das Encomendas)', () => {
+  it('o conteúdo manda (foto nova); a guardada, só { id, tipo, miniatura }, vem de /api/midia/:id na loja, com o id codificado', async () => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    expect(m.enderecoDaMidiaDoProduto({ id: 'n1', tipo: 'image/png', conteudo: 'data:image/png;base64,AAA' })).toBe('data:image/png;base64,AAA');
+    expect(m.enderecoDaMidiaDoProduto({ id: 'f1', tipo: 'image/webp', miniatura: 'f1-pequena' })).toBe('https://menu.festasalva.com.br/festa-salva/api/midia/f1');
+    expect(m.enderecoDaMidiaDoProduto({ id: 'a b', tipo: 'video/mp4' })).toBe('https://menu.festasalva.com.br/festa-salva/api/midia/a%20b');
+  });
+});
+
 describe('chamarRepositorio: os arquivos novos sobem antes', () => {
   const FOTO = 'data:image/png;base64,AAAA'; // 3 bytes
 

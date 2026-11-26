@@ -263,6 +263,18 @@ describe('Embalagens: a lista', () => {
     expect(chamadasDe('produtos', 'salvar')).toHaveLength(1); // só o produto que mudou
   });
 
+  it('a janela não tem o espaço por dentro do Dialog do Regra+ (sm:p-6): o rodapé fixo gruda na borda de baixo, sem a lista passando por baixo dele', async () => {
+    const u = await abrir();
+    const janela = await novaJanela(u);
+    expect(janela).toHaveClass('p-0', 'sm:p-0');
+    const cabecalho = within(janela).getByRole('heading', { name: 'Nova embalagem' }).parentElement!;
+    expect(cabecalho).toHaveClass('sticky', 'top-0', 'sm:top-0', 'sm:mx-0', 'sm:mt-0');
+    expect(cabecalho).not.toHaveClass('sm:-mx-6');
+    expect(cabecalho).not.toHaveClass('sm:-mt-6');
+    const rodape = within(janela).getByRole('button', { name: 'Salvar' }).closest('.sticky')!;
+    expect(rodape).toHaveClass('bottom-0', 'bg-card');
+  });
+
   it('editar uma embalagem mostra marcados os produtos que a usam; desmarcar deixa o produto sem embalagem', async () => {
     const u = await abrir();
     await u.click(screen.getByRole('button', { name: 'Editar Embalagem da planilha' }));

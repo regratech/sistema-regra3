@@ -517,11 +517,16 @@ describe('Produtos: as estrelas de destaque', () => {
 // ================= fotos pela ponte =================
 
 describe('Produtos: as fotos dos produtos', () => {
-  it('chegam à tela com o endereço completo da loja, sem token', async () => {
-    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: [{ id: 'f1', tipo: 'image/webp', conteudo: '/api/midia/f1' }] } : p));
+  it('chegam como o servidor guarda ({ id, tipo, miniatura }) e a janela as mostra pelo endereço completo da loja, sem token', async () => {
+    servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, fotos: [{ id: 'f1', tipo: 'image/webp', miniatura: 'f1-pequena' }] } : p));
     const { qc } = await abrir();
     const produtos = qc.getQueryData<Produto[]>(chavesDasEncomendas.produtos)!;
-    expect(produtos.find((p) => p.id === TORTA)?.fotos?.[0].conteudo).toBe(`${ENDERECO_DAS_ENCOMENDAS}/festa-salva/api/midia/f1`);
+    expect(produtos.find((p) => p.id === TORTA)?.fotos).toEqual([{ id: 'f1', tipo: 'image/webp', miniatura: 'f1-pequena' }]);
+    // a lista não mostra fotos (como a origem); a janela do produto, sim
+    expect(screen.queryAllByRole('img', { name: /^Foto/ })).toHaveLength(0);
+    clicar(screen.getByRole('button', { name: regexDe(NOME) }));
+    const janela = await screen.findByRole('dialog', { name: NOME });
+    expect(await within(janela).findByRole('img', { name: `Foto 1 de ${NOME}` })).toHaveAttribute('src', `${ENDERECO_DAS_ENCOMENDAS}/festa-salva/api/midia/f1`);
   });
 });
 

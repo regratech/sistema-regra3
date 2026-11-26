@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useCategorias } from '@/encomendas/dados/consultas-dos-produtos';
+import { enderecoDaMidiaDoProduto } from '@/encomendas/dados/midias';
 import {
   custoDaReceitaLigada,
   erroDaFoto,
@@ -366,7 +367,7 @@ function AvisoDoQueSobra({ children }: { children: ReactNode }) {
  * As fotos do produto (até `MAXIMO_DE_FOTOS`, 26/10/2026): miniaturas com Remover e o botão que acrescenta (várias de uma
  * vez). Antes de enviar, cada foto é reduzida (até 1600 px, WebP) e ganha a versão pequena da lista da loja. Produto
  * antigo com mais fotos: todas continuam aqui, as que passam do limite marcadas "Fora da vitrine", com o aviso. A foto já
- * guardada chega com o endereço completo da loja (o `chamarRepositorio` reescreve), a recém-escolhida vem do próprio conteúdo.
+ * guardada vem de `/api/midia/:id` no endereço completo da loja (`enderecoDaMidiaDoProduto`), a recém-escolhida do próprio conteúdo.
  */
 function Fotos({ fotos, nome, aoMudar, aoLer, somenteLeitura }: { fotos: Midia[]; nome: string; aoMudar(fotos: Midia[]): void; aoLer?(lendo: boolean): void; somenteLeitura: boolean }) {
   const [erro, setErro] = useState('');
@@ -419,7 +420,7 @@ function Fotos({ fotos, nome, aoMudar, aoLer, somenteLeitura }: { fotos: Midia[]
                 className={cn('relative aspect-square overflow-hidden rounded-md border bg-muted', fora ? 'border-dashed border-muted-foreground' : 'border-border')}
               >
                 <img
-                  src={f.conteudo}
+                  src={enderecoDaMidiaDoProduto(f)}
                   alt={`Foto ${i + 1}${nome.trim() ? ` de ${nome.trim()}` : ''}`}
                   width={160}
                   height={160}
