@@ -1,0 +1,537 @@
+[
+  {
+    "id": "aj-welcome-drink",
+    "nome": "Welcome drink",
+    "tituloOriginal": "Welcome Drink",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "bebidas",
+    "contaNoPeso": false,
+    "subgrupos": [],
+    "ordem": 0,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 4
+    }
+  },
+  {
+    "id": "aj-bebidas-s-alcool",
+    "nome": "Bebidas s/ álcool",
+    "tituloOriginal": "Bebidas s/ álcool",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "bebidas",
+    "contaNoPeso": false,
+    "subgrupos": [
+      {
+        "id": "aj-bebidas-s-alcool--sucos",
+        "nome": "Sucos",
+        "tituloOriginal": "Sucos escolher 1 opção: (sugestão SPRES)",
+        "escolher": 1,
+        "alvoGramasPorPessoa": null
+      }
+    ],
+    "ordem": 1,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 10
+    }
+  },
+  {
+    "id": "aj-bebidas-com-alcool",
+    "nome": "Bebidas com álcool",
+    "tituloOriginal": "Bebidas com álcool (OPCIONAL)",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "bebidas",
+    "contaNoPeso": false,
+    "subgrupos": [],
+    "ordem": 2,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 24
+    }
+  },
+  {
+    "id": "aj-ilha-gastronomica",
+    "nome": "Ilha gastronômica",
+    "tituloOriginal": "Ilha Gastronômica 300g",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": 300,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [
+      {
+        "id": "aj-ilha-gastronomica--cesta-de-paes-artesanais",
+        "nome": "Cesta de pães artesanais",
+        "tituloOriginal": "Cesta de pães artesanais",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-ilha-gastronomica--queijos-e-charcutaria",
+        "nome": "Queijos e charcutaria",
+        "tituloOriginal": "Queijos e charcutaria 80g",
+        "escolher": null,
+        "alvoGramasPorPessoa": 80
+      },
+      {
+        "id": "aj-ilha-gastronomica--quentes",
+        "nome": "Quentes",
+        "tituloOriginal": "Quentes",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-ilha-gastronomica--toppings-acompanhamentos",
+        "nome": "Toppings / acompanhamentos",
+        "tituloOriginal": "Toppings / acompanhamentos",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-ilha-gastronomica--frios-e-saladas",
+        "nome": "Frios e saladas",
+        "tituloOriginal": "Frios e saladas:",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-ilha-gastronomica--doces-e-frutas",
+        "nome": "Doces e frutas",
+        "tituloOriginal": "Doces e frutas:",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      }
+    ],
+    "ordem": 3,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 30
+    }
+  },
+  {
+    "id": "aj-canapes",
+    "nome": "Canapés",
+    "tituloOriginal": "Canapés (4 opções Frias e 4 opções Quentes)",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [
+      {
+        "id": "aj-canapes--frios",
+        "nome": "Frios",
+        "tituloOriginal": "Frios - Escolher 4",
+        "escolher": 4,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-canapes--quentes-fritos",
+        "nome": "Quentes fritos",
+        "tituloOriginal": "Quentes Fritos - Escolher 2",
+        "escolher": 2,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-canapes--quentes-assados",
+        "nome": "Quentes assados",
+        "tituloOriginal": "Quentes Assados - Escolher 2",
+        "escolher": 2,
+        "alvoGramasPorPessoa": null
+      }
+    ],
+    "ordem": 4,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 70
+    }
+  },
+  {
+    "id": "aj-finger-food",
+    "nome": "Finger food",
+    "tituloOriginal": "Finger Food ( Escolher 1 opção)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [
+      {
+        "id": "aj-finger-food--frios",
+        "nome": "Frios",
+        "tituloOriginal": "Frios",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-finger-food--quentes",
+        "nome": "Quentes",
+        "tituloOriginal": "Quentes",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "aj-finger-food--mini-empratado",
+        "nome": "Mini empratado",
+        "tituloOriginal": "Mini empratado",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      }
+    ],
+    "ordem": 5,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 106
+    }
+  },
+  {
+    "id": "aj-saladas-verdes",
+    "nome": "Saladas verdes",
+    "tituloOriginal": "Saladas Verdes (escolher 1 opção)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 6,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 140
+    }
+  },
+  {
+    "id": "aj-molho-de-salada",
+    "nome": "Molho de salada",
+    "tituloOriginal": "Molho de Salada (escolher 1 opção)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 7,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 155
+    }
+  },
+  {
+    "id": "aj-risotos",
+    "nome": "Risotos",
+    "tituloOriginal": "Risotos (escolher 1 opção)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 8,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 163
+    }
+  },
+  {
+    "id": "aj-guarnicao",
+    "nome": "Guarnição",
+    "tituloOriginal": "Guarnição (escolher 1 opção)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 9,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 177
+    }
+  },
+  {
+    "id": "aj-massas",
+    "nome": "Massas",
+    "tituloOriginal": "Massas (escolher 1 tipo)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 10,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 193
+    }
+  },
+  {
+    "id": "aj-molhos",
+    "nome": "Molhos",
+    "tituloOriginal": "Molhos (escolher 1 tipo)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 11,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 212
+    }
+  },
+  {
+    "id": "aj-carnes",
+    "nome": "Carnes",
+    "tituloOriginal": "Carnes (escolher 1 tipo)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 12,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 227
+    }
+  },
+  {
+    "id": "aj-aves",
+    "nome": "Aves",
+    "tituloOriginal": "Aves (escolher 1 tipo)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 13,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 241
+    }
+  },
+  {
+    "id": "aj-peixes",
+    "nome": "Peixes",
+    "tituloOriginal": "Peixes (escolher 1 tipo)",
+    "planilha": "almoco-jantar",
+    "escolher": 1,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 14,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 252
+    }
+  },
+  {
+    "id": "aj-sobremesas-volante",
+    "nome": "Sobremesas volante",
+    "tituloOriginal": "Sobremesas volante 100g",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": 100,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 15,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 264
+    }
+  },
+  {
+    "id": "aj-doces-finos",
+    "nome": "Doces finos",
+    "tituloOriginal": "Doces Finos",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": false,
+    "subgrupos": [],
+    "ordem": 16,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 279
+    }
+  },
+  {
+    "id": "aj-bolos",
+    "nome": "Bolos",
+    "tituloOriginal": "Bolos (à escolher 100g)",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": 100,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 17,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 290
+    }
+  },
+  {
+    "id": "aj-mesa-de-cafe",
+    "nome": "Mesa de café",
+    "tituloOriginal": "Mesa de café",
+    "planilha": "almoco-jantar",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": false,
+    "subgrupos": [],
+    "ordem": 18,
+    "origem": {
+      "arquivo": "R3 - Almoço - Jantar.xlsx",
+      "aba": "Almoço - Jantar",
+      "linha": 306
+    }
+  },
+  {
+    "id": "cb-frios",
+    "nome": "Frios",
+    "tituloOriginal": "FRIOS",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [
+      {
+        "id": "cb-frios--paes-variados",
+        "nome": "Pães variados",
+        "tituloOriginal": "Pães variados",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      },
+      {
+        "id": "cb-frios--terrines-e-pastas",
+        "nome": "Terrines e pastas",
+        "tituloOriginal": "TERRINES E PASTAS",
+        "escolher": null,
+        "alvoGramasPorPessoa": null
+      }
+    ],
+    "ordem": 19,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 6
+    }
+  },
+  {
+    "id": "cb-sanduiches-frios",
+    "nome": "Sanduíches / frios",
+    "tituloOriginal": "SANDUÍCHES / FRIOS",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 20,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 21
+    }
+  },
+  {
+    "id": "cb-salgados-quentes",
+    "nome": "Salgados quentes",
+    "tituloOriginal": "SALGADOS QUENTES",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 21,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 31
+    }
+  },
+  {
+    "id": "cb-saudavel-verrines",
+    "nome": "Saudável / verrines",
+    "tituloOriginal": "SAUDÁVEL / VERRINES",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 22,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 37
+    }
+  },
+  {
+    "id": "cb-toppings-acompanhamentos",
+    "nome": "Toppings / acompanhamentos",
+    "tituloOriginal": "TOPPINGS / ACOMPANHAMENTOS",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 23,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 45
+    }
+  },
+  {
+    "id": "cb-bolos-e-doces",
+    "nome": "Bolos e doces",
+    "tituloOriginal": "BOLOS E DOCES",
+    "planilha": "coffee-break",
+    "escolher": null,
+    "alvoGramasPorPessoa": null,
+    "tipoCusto": "alimentos",
+    "contaNoPeso": true,
+    "subgrupos": [],
+    "ordem": 24,
+    "origem": {
+      "arquivo": "Welcome coffee e coffee break - modelo Engrenagem.xlsx",
+      "aba": "Base matinais",
+      "linha": 57
+    }
+  }
+]

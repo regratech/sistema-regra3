@@ -1,0 +1,248 @@
+[
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "entrada",
+    "rotulo": "entrada(s)",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-saladas-verdes"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "acompanhamento",
+    "rotulo": "acompanhamento(s)",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-guarnicao"
+      },
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-risotos"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "massa",
+    "rotulo": "massa",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-massas"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "molho-da-massa",
+    "rotulo": "molho da massa",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-molhos"
+      }
+    ],
+    "faltantes": [],
+    "derivadoDe": "massa",
+    "quantidadeFixa": 1,
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "proteina",
+    "rotulo": "proteína(s)",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-carnes"
+      },
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-aves"
+      },
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-peixes"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "almoco-jantar",
+    "grupoId": "toppings",
+    "rotulo": "toppings",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-molho-de-salada"
+      },
+      {
+        "tipo": "produtos",
+        "produtosIds": [
+          "aj-188",
+          "aj-189"
+        ]
+      }
+    ],
+    "faltantes": [
+      "parmesão"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "itens-frios",
+    "rotulo": "itens frios",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "cb-frios"
+      },
+      {
+        "tipo": "bloco",
+        "blocoId": "cb-sanduiches-frios"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "itens-quentes",
+    "rotulo": "itens quentes",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "cb-salgados-quentes"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "doces",
+    "rotulo": "doces",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "cb-bolos-e-doces"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "petit-four",
+    "rotulo": "petit four",
+    "fontes": [
+      {
+        "tipo": "produtos",
+        "produtosIds": [
+          "aj-309"
+        ]
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "cafe-leite-cha",
+    "rotulo": "café, leite, chá",
+    "fontes": [
+      {
+        "tipo": "produtos",
+        "produtosIds": [
+          "aj-307"
+        ]
+      }
+    ],
+    "faltantes": [
+      "leite",
+      "chá"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "agua",
+    "rotulo": "água",
+    "fontes": [
+      {
+        "tipo": "produtos",
+        "produtosIds": [
+          "aj-14",
+          "aj-15"
+        ]
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  },
+  {
+    "servicoId": "coffee-break",
+    "grupoId": "suco",
+    "rotulo": "suco(s)",
+    "fontes": [
+      {
+        "tipo": "bloco",
+        "blocoId": "aj-bebidas-s-alcool",
+        "subgrupoId": "aj-bebidas-s-alcool--sucos"
+      }
+    ],
+    "faltantes": [],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.3 — ligação grupos ↔ blocos aprovada"
+    }
+  }
+]

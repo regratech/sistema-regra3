@@ -1,0 +1,427 @@
+[
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-welcome-drink"
+    },
+    "caminhos": [
+      "BEBIDAS > Água aromatizada/saborizada",
+      "BEBIDAS > Chá gelado"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-bebidas-s-alcool"
+    },
+    "caminhos": [
+      "BEBIDAS > Suco natural",
+      "BEBIDAS > Água aromatizada/saborizada",
+      "BEBIDAS > Chá gelado",
+      "BEBIDAS > Smoothie"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-bebidas-s-alcool",
+      "subgrupoId": "aj-bebidas-s-alcool--sucos"
+    },
+    "caminhos": [
+      "BEBIDAS > Suco natural"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-ilha-gastronomica"
+    },
+    "caminhos": [
+      "ILHA GASTRONÔMICA"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-canapes"
+    },
+    "caminhos": [
+      "COQUETEL - ITENS FRIOS",
+      "COQUETEL - ITENS QUENTES"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-canapes",
+      "subgrupoId": "aj-canapes--frios"
+    },
+    "caminhos": [
+      "COQUETEL - ITENS FRIOS"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-canapes",
+      "subgrupoId": "aj-canapes--quentes-fritos"
+    },
+    "caminhos": [
+      "COQUETEL - ITENS QUENTES > Frito"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-canapes",
+      "subgrupoId": "aj-canapes--quentes-assados"
+    },
+    "caminhos": [
+      "COQUETEL - ITENS QUENTES > Assado"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-finger-food"
+    },
+    "caminhos": [
+      "FINGER FOOD"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-saladas-verdes"
+    },
+    "caminhos": [
+      "ENTRADAS"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-molho-de-salada"
+    },
+    "caminhos": [
+      "MOLHOS | DIPS > Molhos > Salada e dressing"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-risotos"
+    },
+    "caminhos": [
+      "ACOMPANHAMENTOS > Cereais e leguminosas"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-guarnicao"
+    },
+    "caminhos": [
+      "ACOMPANHAMENTOS > Musselines, purês, creme, gratins, empanados",
+      "ACOMPANHAMENTOS > Farofas"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-massas"
+    },
+    "caminhos": [
+      "MASSAS"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-molhos"
+    },
+    "caminhos": [
+      "MOLHOS | DIPS > Molhos > Massas"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-carnes"
+    },
+    "caminhos": [
+      "CARNES > Carne vermelha"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-aves"
+    },
+    "caminhos": [
+      "CARNES > Aves"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-peixes"
+    },
+    "caminhos": [
+      "CARNES > Peixes e frutos do mar"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-sobremesas-volante"
+    },
+    "caminhos": [
+      "SOBREMESAS"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-doces-finos"
+    },
+    "caminhos": [
+      "SOBREMESAS > Sobremesas > Docinhos"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-bolos"
+    },
+    "caminhos": [
+      "BOLOS"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "aj-mesa-de-cafe"
+    },
+    "caminhos": [
+      "BEBIDAS > Matinais > Café",
+      "BEBIDAS > Matinais > Chá"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "grupo",
+      "servicoId": "almoco-jantar",
+      "grupoId": "toppings"
+    },
+    "caminhos": [
+      "ACOMPANHAMENTOS > Farofas"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-frios"
+    },
+    "caminhos": [
+      "MATINAIS > Café da manhã > Pães",
+      "MATINAIS > Café da manhã > Laticínios, pastas e frios"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-sanduiches-frios"
+    },
+    "caminhos": [
+      "MATINAIS > Coffee break / Welcome coffee > Itens frios",
+      "SANDUÍCHES > Sanduíches frios"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-salgados-quentes"
+    },
+    "caminhos": [
+      "MATINAIS > Coffee break / Welcome coffee > Itens quentes",
+      "SANDUÍCHES > Sanduíches quentes",
+      "MATINAIS > Café da manhã > Quentes"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-saudavel-verrines"
+    },
+    "caminhos": [
+      "FINGER FOOD > Verrines",
+      "MATINAIS > Café da manhã > Frutas",
+      "MATINAIS > Café da manhã > Sementes e cereais"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-toppings-acompanhamentos"
+    },
+    "caminhos": [
+      "MATINAIS > Café da manhã > Laticínios, pastas e frios"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "bloco",
+      "blocoId": "cb-bolos-e-doces"
+    },
+    "caminhos": [
+      "MATINAIS > Coffee break / Welcome coffee > Doces",
+      "BOLOS",
+      "MATINAIS > Café da manhã > Doces"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "grupo",
+      "servicoId": "coffee-break",
+      "grupoId": "cafe-leite-cha"
+    },
+    "caminhos": [
+      "BEBIDAS > Matinais"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  },
+  {
+    "alvo": {
+      "tipo": "grupo",
+      "servicoId": "coffee-break",
+      "grupoId": "agua"
+    },
+    "caminhos": [
+      "BEBIDAS > Água aromatizada/saborizada"
+    ],
+    "origem": {
+      "arquivo": "docs/superpowers/specs/2026-09-16-gerador-cardapios-design.md",
+      "nota": "Seção 5.7 — sugestões do Guia aprovadas"
+    }
+  }
+]
