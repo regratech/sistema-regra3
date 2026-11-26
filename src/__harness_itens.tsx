@@ -4,6 +4,7 @@
 //
 //   npx vite --port 5191 --strictPort
 //   http://localhost:5191/harness-itens.html?parte=lista|formulario|suprimentos|celular
+//   ...parte=fichas|preparos|ficha|ficha-formulario   (fichas técnicas e preparos, passo 2)
 //
 // Nada é chamado no banco: as consultas já nascem preenchidas (staleTime
 // infinito) e, sem usuário logado, as que dependem de login ficam desligadas.
@@ -13,6 +14,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import { chavesDosItens } from '@/itens/dados/consultas';
+import { chavesDasFichas } from '@/itens/dados/fichas-consultas';
+import {
+  calcularFicha, type CadastroDasFichas, type ComponenteDaFicha, type FichaTecnica, type TipoDeFicha,
+} from '@/itens/dominio/fichas';
+import { FichaTecnicaAberta } from '@/itens/telas/ficha-tecnica';
+import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
+import { ListaDeFichas } from '@/itens/telas/lista-de-fichas';
 import type { LigacaoComFornecedor } from '@/itens/dados/store';
 import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
@@ -132,8 +140,121 @@ function Lista({ tipo, itens, inicial, formularioAberto = false }: {
   );
 }
 
+// ---- Fichas técnicas e preparos (passo 2): outro cache, com os próprios itens de mentira. ----
+
+const FI = (
+  id: string, nome: string, categoria: string, preco: number | null, qtd = 1, fc: number | null = 1,
+  unidade: ItemComprado['unidade'] = 'kg',
+) => item(id, 'alimento', { nome, categoria, unidade, fc, preco_embalagem: preco, quantidade_embalagem: qtd });
+
+const ITENS_DAS_FICHAS: ItemComprado[] = [
+  FI('i-arroz', 'Arroz arbóreo', 'Secos', 28.9),
+  FI('i-creme', 'Creme de leite fresco', 'Laticínios', 32, 1, 1, 'L'),
+  FI('i-limao', 'Limão siciliano', 'Hortifrúti', 14.5, 1, 1.35),
+  FI('i-cenoura', 'Cenoura', 'Hortifrúti', 4.2),
+  FI('i-cebola', 'Cebola', 'Hortifrúti', 10),
+  FI('i-farinha', 'Farinha de trigo', 'Secos', 6.8),
+  FI('i-ovo', 'Ovo', 'Secos', 0.9, 1, 1, 'und'),
+  FI('i-manteiga', 'Manteiga sem sal', 'Laticínios', null),
+];
+
+const ficha = (id: string, tipo: TipoDeFicha, parcial: Partial<FichaTecnica> & Pick<FichaTecnica, 'nome' | 'categoria'>): FichaTecnica => ({
+  id, tipo, empresa_id: null, descricao: null, rendimento_quantidade: 1, rendimento_unidade: 'kg', porcao_quantidade: null,
+  fator_correcao: 1, passos: [], observacoes: null, estimada: false, ativo: true, custo_informado: null, versao: 1,
+  origem_id: null, origem_versao: null, criado_em: '2026-11-20T12:00:00Z', atualizado_em: '2026-11-20T12:00:00Z',
+  ...parcial,
+});
+
+const FICHAS: FichaTecnica[] = [
+  ficha('f-risoto', 'prato', {
+    nome: 'Risoto de limão siciliano', categoria: 'Ilha gastronômica', descricao: 'Arroz arbóreo cremoso, finalizado com raspas de limão.',
+    rendimento_quantidade: 5000, rendimento_unidade: 'g', porcao_quantidade: 180,
+    passos: [
+      'Aqueça o caldo de legumes e mantenha em fogo baixo.',
+      'Refogue o arroz, junte o caldo aos poucos, mexendo sempre.',
+      'Finalize com o creme de leite, as raspas e o suco do limão.',
+    ],
+  }),
+  ficha('f-bolo', 'prato', {
+    nome: 'Bolo de cenoura', categoria: 'Doces', rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 90, estimada: true,
+  }),
+  ficha('f-caldo', 'preparo', {
+    nome: 'Caldo de legumes', categoria: 'Caldos e fundos', rendimento_quantidade: 4, rendimento_unidade: 'L',
+    passos: ['Cozinhe os legumes em 5 L de água por 1 hora e coe.'],
+  }),
+  ficha('f-massa', 'preparo', {
+    nome: 'Massa base de bolo', categoria: 'Massas e bases', rendimento_quantidade: 2, rendimento_unidade: 'kg', estimada: true,
+  }),
+];
+
+const cmp = (
+  id: string, ficha_id: string, ordem: number, quantidade: number, unidade: ComponenteDaFicha['unidade'],
+  de: { item?: string; preparo?: string },
+): ComponenteDaFicha => ({ id, ficha_id, ordem, quantidade, unidade, item_id: de.item ?? null, preparo_id: de.preparo ?? null });
+
+const COMPONENTES: ComponenteDaFicha[] = [
+  cmp('c1', 'f-risoto', 1, 1.2, 'kg', { item: 'i-arroz' }),
+  cmp('c2', 'f-risoto', 2, 0.4, 'L', { item: 'i-creme' }),
+  cmp('c3', 'f-risoto', 3, 0.3, 'kg', { item: 'i-limao' }),
+  cmp('c4', 'f-risoto', 4, 2, 'L', { preparo: 'f-caldo' }),
+  // Caldo: 2 kg de cenoura (8,40) + 1 kg de cebola (10,00) = R$ 18,40 para 4 L.
+  cmp('c5', 'f-caldo', 1, 2, 'kg', { item: 'i-cenoura' }),
+  cmp('c6', 'f-caldo', 2, 1, 'kg', { item: 'i-cebola' }),
+  // Bolo estimado, com a manteiga sem preço.
+  cmp('c7', 'f-bolo', 1, 1, 'kg', { item: 'i-farinha' }),
+  cmp('c8', 'f-bolo', 2, 0.2, 'kg', { item: 'i-manteiga' }),
+  cmp('c9', 'f-bolo', 3, 6, 'und', { item: 'i-ovo' }),
+  cmp('c10', 'f-massa', 1, 1, 'kg', { item: 'i-farinha' }),
+  cmp('c11', 'f-massa', 2, 0.2, 'kg', { item: 'i-manteiga' }),
+];
+
+const qcFichas = (() => {
+  const q = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
+  q.setQueryData(chavesDasFichas.fichas('regra3'), FICHAS);
+  q.setQueryData(chavesDasFichas.componentes('regra3'), COMPONENTES);
+  q.setQueryData(chavesDosItens.itens('alimento', 'regra3'), ITENS_DAS_FICHAS);
+  q.setQueryData(chavesDosItens.itens('bebida', 'regra3'), []);
+  q.setQueryData(chavesDosItens.itens('suprimento', 'regra3'), []);
+  return q;
+})();
+
+const CADASTRO: CadastroDasFichas = {
+  itens: new Map(ITENS_DAS_FICHAS.map((i) => [i.id, i])),
+  fichas: new Map(FICHAS.map((f) => [f.id, f])),
+  componentes: COMPONENTES.reduce((m, c) => m.set(c.ficha_id, [...(m.get(c.ficha_id) ?? []), c]), new Map<string, ComponenteDaFicha[]>()),
+};
+
+const doRisoto = FICHAS[0];
+const componentesDoRisoto = COMPONENTES.filter((c) => c.ficha_id === doRisoto.id);
+
+function Fichas({ tipo }: { tipo: TipoDeFicha }) {
+  const lista = FICHAS.filter((f) => f.tipo === tipo);
+  return (
+    <div className="max-w-7xl px-4 py-6 md:px-8">
+      <ListaDeFichas fichas={lista} calculo={(id) => calcularFicha(id, CADASTRO)} daRegra3={() => false} onAbrir={() => {}} />
+    </div>
+  );
+}
+
+function FichaAberta() {
+  return (
+    <div className="max-w-7xl px-4 py-6 md:px-8">
+      <FichaTecnicaAberta ficha={doRisoto} calculo={calcularFicha(doRisoto.id, CADASTRO)} podeEditar onEditar={() => {}} onDuplicar={() => {}} />
+    </div>
+  );
+}
+
+const PARTE = new URLSearchParams(window.location.search).get('parte') ?? 'lista';
+const DAS_FICHAS = ['fichas', 'preparos', 'ficha', 'ficha-formulario'].includes(PARTE);
+
 function Parte() {
-  const parte = new URLSearchParams(window.location.search).get('parte') ?? 'lista';
+  const parte = PARTE;
+  if (parte === 'fichas') return <Fichas tipo="prato" />;
+  if (parte === 'preparos') return <Fichas tipo="preparo" />;
+  if (parte === 'ficha') return <FichaAberta />;
+  if (parte === 'ficha-formulario') {
+    return <FormularioDaFicha tipo="prato" ficha={doRisoto} componentes={componentesDoRisoto} aberto onFechar={() => {}} />;
+  }
   if (parte === 'formulario') return <Lista tipo="alimento" itens={ALIMENTOS} inicial="a1" formularioAberto />;
   if (parte === 'suprimentos') return <Lista tipo="suprimento" itens={SUPRIMENTOS} inicial="s1" />;
   // 'lista' e 'celular' são a mesma tela: no celular (janela de 375 px) o painel
@@ -142,7 +263,7 @@ function Parte() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={qc}>
+  <QueryClientProvider client={DAS_FICHAS ? qcFichas : qc}>
     <MemoryRouter>
       <HeaderActionsProvider>
         <div className="min-h-screen bg-background text-foreground">
