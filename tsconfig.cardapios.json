@@ -1,16 +1,26 @@
 {
   "compilerOptions": {
+    "composite": true,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "outDir": "node_modules/.tmp/cardapios",
+    "tsBuildInfoFile": "node_modules/.tmp/cardapios/tsconfig.cardapios.tsbuildinfo",
     "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "bundler",
+    "jsx": "react-jsx",
     "skipLibCheck": true,
     "isolatedModules": true,
-    "noEmit": true,
     "strict": true,
     "types": ["vitest/globals", "node"],
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src/cardapios"]
+  "include": [
+    "src/cardapios/nucleo/**/*",
+    "src/cardapios/testes/**/*",
+    "src/cardapios/modelos/**/*",
+    "src/cardapios/servidor/**/*"
+  ]
 }
