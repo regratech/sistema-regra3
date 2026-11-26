@@ -14,7 +14,7 @@ export default function TopBar() {
   const larga = useTelaLarga();
 
   return (
-    <header className="fixed right-0 top-0 z-30 hidden h-11 items-center border-b border-border bg-background/85 backdrop-blur lg:flex lg:left-[48px]">
+    <header className="fixed right-0 top-0 z-30 hidden h-11 items-center border-b border-border bg-background/85 backdrop-blur lg:flex lg:left-[48px] print:hidden">
       {/* Mesma largura e alinhamento do conteúdo (ver useSetTelaLarga): o
           título encosta na esquerda e o botão de ação fica na borda direita
           das telas, sem grudar no canto da janela em telas largas. */}

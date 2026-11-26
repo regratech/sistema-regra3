@@ -13,7 +13,7 @@ import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -103,6 +103,9 @@ const NAV: Entrada[] = [
       { label: 'Pedidos',    href: '/encomendas/pedidos',    icon: List,        feature: 'encomendas' },
       { label: 'Entregas',   href: '/encomendas/entregas',   icon: Truck,       feature: 'encomendas' },
       { label: 'Avaliações', href: '/encomendas/avaliacoes', icon: Star,        feature: 'encomendas' },
+      { label: 'Ordem de produção', href: '/encomendas/producao', icon: ListChecks,   feature: 'encomendas' },
+      { label: 'Lista de compras',  href: '/encomendas/compras',  icon: ShoppingCart, feature: 'encomendas' },
+      { label: 'Cozinha',           href: '/encomendas/cozinha',  icon: Soup,         feature: 'encomendas' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
@@ -381,7 +384,7 @@ export default function Sidebar() {
       {/* Barra superior (mobile) — fixa, para a marca e o menu continuarem à
           mão ao rolar qualquer tela. Mesma altura do TopBar do desktop (h-14),
           e é por isso que o <main> reserva `pt-14` em todos os tamanhos. */}
-      <div className={cn('fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between gap-3 border-b px-4 lg:hidden', SIDEBAR)}>
+      <div className={cn('fixed inset-x-0 top-0 z-40 flex h-14 items-center justify-between gap-3 border-b px-4 lg:hidden print:hidden', SIDEBAR)}>
         {/* Marca à esquerda e título da tela encostado no menu, à direita: no
             mobile o cabeçalho é o único lugar onde o título aparece (as telas
             não repetem um <h1> no corpo). */}
@@ -399,7 +402,7 @@ export default function Sidebar() {
       </div>
 
       {/* Rail (desktop) — 46px colapsado, expande no hover; logo/ícones centralizados */}
-      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[48px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[248px] hover:shadow-2xl lg:flex', SIDEBAR)}>
+      <aside className={cn('group fixed inset-y-0 left-0 z-40 hidden w-[48px] flex-col overflow-hidden border-r transition-[width] duration-200 ease-out hover:w-[248px] hover:shadow-2xl lg:flex print:hidden', SIDEBAR)}>
         {/* Marca centralizada: selo "3" (colapsado) / logo (expandido) */}
         <div className="relative flex h-[60px] shrink-0 items-center justify-center pt-2">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-primary transition-opacity duration-150 group-hover:opacity-0">

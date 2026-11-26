@@ -29,6 +29,19 @@ export const chavesDasEncomendas = {
   entregadores: ['encomendas', 'entregadores'] as const,
   avaliacoes: ['encomendas', 'avaliacoes'] as const,
   notificacoes: (id: string) => ['encomendas', 'notificacoes', id] as const,
+  // Produção, Compras e Cozinha
+  produtos: ['encomendas', 'produtos'] as const,
+  receitas: ['encomendas', 'receitas'] as const,
+  precos: ['encomendas', 'precos'] as const,
+  insumos: ['encomendas', 'insumos'] as const,
+  preparos: ['encomendas', 'preparos'] as const,
+  movimentacoes: ['encomendas', 'movimentacoes'] as const,
+  listaDeCompras: ['encomendas', 'lista-de-compras'] as const,
+  faltas: ['encomendas', 'producao-faltas'] as const,
+  tarefas: ['encomendas', 'tarefas'] as const,
+  comandas: ['encomendas', 'comandas'] as const,
+  equipe: ['encomendas', 'equipe-da-cozinha'] as const,
+  planos: ['encomendas', 'planos-de-evento'] as const,
 };
 
 /** O papel da conta na loja: 'adm' mexe, 'leitura' só vê. Indefinido enquanto a entrada não chegou. */

@@ -1,0 +1,5143 @@
+[
+  {
+    "id": "torta-de-limao-e-merengue",
+    "titulo": "Torta de limão com merengue tostado",
+    "categoria": "Sobremesas",
+    "blocos": [
+      {
+        "nome": "Torta de limão com merengue tostado",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Base doce assada 25cm",
+            400,
+            "g",
+            1,
+            400,
+            18.5825,
+            7.433
+          ],
+          [
+            "Creme de limão",
+            1000,
+            "g",
+            1,
+            1000,
+            19.75,
+            19.75
+          ],
+          [
+            "Merengue",
+            400,
+            "g",
+            1,
+            400,
+            10.495,
+            4.198
+          ]
+        ],
+        "total": 31.381,
+        "resumo": [
+          [
+            "Custo total receita",
+            1800,
+            31.381
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            17.4339
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            1.046
+          ],
+          [
+            "Porções",
+            30
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "nome": "Base doce assada 25cm",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Farinha de trigo",
+            200,
+            "g",
+            1,
+            200,
+            4.9,
+            0.98
+          ],
+          [
+            "Açúcar refinado",
+            100,
+            "g",
+            1,
+            100,
+            5,
+            0.5
+          ],
+          [
+            "Sal refinado",
+            1,
+            "g",
+            1,
+            1,
+            3,
+            0.003
+          ],
+          [
+            "Ovos",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "Manteiga sem sal",
+            100,
+            "g",
+            1,
+            100,
+            50,
+            5
+          ]
+        ],
+        "total": 7.433,
+        "resumo": [
+          [
+            "Custo total receita",
+            400,
+            7.433
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            18.5825
+          ],
+          [
+            "Custo po pessoa",
+            50,
+            0.9291
+          ],
+          [
+            "Porções",
+            8
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Creme de limão",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Leite condensado",
+            750,
+            "g",
+            1,
+            750,
+            23,
+            17.25
+          ],
+          [
+            "Limão tahiti sumo",
+            250,
+            "g",
+            2.5,
+            625,
+            4,
+            2.5
+          ]
+        ],
+        "total": 19.75,
+        "resumo": [
+          [
+            "Custo total receita",
+            1000,
+            19.75
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            19.75
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            1.185
+          ],
+          [
+            "Porções",
+            16.6667
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Merengue",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Claras",
+            120,
+            "g",
+            1,
+            120,
+            19,
+            2.28
+          ],
+          [
+            "Água",
+            90,
+            "g",
+            1,
+            90,
+            0.2,
+            0.018
+          ],
+          [
+            "Açúcar refinado",
+            380,
+            "g",
+            1,
+            380,
+            5,
+            1.9
+          ]
+        ],
+        "total": 4.198,
+        "resumo": [
+          [
+            "Custo total receita",
+            400,
+            4.198
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            10.495
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            0.6297
+          ],
+          [
+            "Porções",
+            6.6667
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-de-fv-25cm",
+    "titulo": "Torta de frutas vermelhas quadriculada",
+    "categoria": "Sobremesas",
+    "blocos": [
+      {
+        "nome": "Torta de frutas vermelhas quadriculada",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Base doce - sablé",
+            677,
+            "g",
+            1,
+            677,
+            16.4712,
+            11.151
+          ],
+          [
+            "Recheio de frutas vermelhas",
+            920,
+            "g",
+            1,
+            920,
+            82.7522,
+            76.132
+          ]
+        ],
+        "total": 87.283,
+        "resumo": [
+          [
+            "Custo total receita",
+            1300,
+            87.283
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            67.1408
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            4.0284
+          ],
+          [
+            "Porções",
+            21.6667
+          ]
+        ],
+        "passos": [
+          "No fundo da torta ainda cru e gelada, colocar o recheio e cobrir com as tiras de massa sobre o recheio, formando quadradinhos abertos.",
+          "Leve para assar em forno pré aquecido à 160°C  de 30 a 40 minutos, ou até a torta ficar dourada."
+        ],
+        "observacoes": [
+          "Obs: Essa torta pode ser congelada. Ideal congelar ela na assadeira, vedar muito bem com filme plástico, validade de 30 à 90 dias congelada. Refrigerada a validade média de 5 dias."
+        ],
+        "ligacoes": [
+          1,
+          2
+        ]
+      },
+      {
+        "nome": "Base doce - sablé",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Farinha de trigo",
+            300,
+            "g",
+            1,
+            300,
+            4.9,
+            1.47
+          ],
+          [
+            "Açúcar refinado",
+            150,
+            "g",
+            1,
+            150,
+            5,
+            0.75
+          ],
+          [
+            "Sal refinado",
+            2,
+            "g",
+            1,
+            2,
+            3,
+            0.006
+          ],
+          [
+            "Ovos",
+            75,
+            "g",
+            1,
+            75,
+            19,
+            1.425
+          ],
+          [
+            "Manteiga sem sal",
+            150,
+            "g",
+            1,
+            150,
+            50,
+            7.5
+          ]
+        ],
+        "total": 11.151,
+        "resumo": [
+          [
+            "Custo total receita",
+            677,
+            11.151
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            16.4712
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            0.9883
+          ],
+          [
+            "Porções",
+            11.2833
+          ]
+        ],
+        "passos": [
+          "Na batedeira usando o batedor raquete, colocar a farinha de trigo, o açúcar refinado, sal e a manteiga sem sal gelada. Misturar até que vire uma farofa.",
+          "Depois abaice a velocidade da batedeira e adicione os ovos, mas não bate demais, somente até envolver os ingredientes. Não se deve bater muito essa etapa para não desenvolver o glúten da farinha.",
+          "retirar da batedeira e envover em um saco plástico e levar para refrigerar, assim a massa estabiliza a gordura para ser manipulada novamente.",
+          "Abra a massa no fundo de uma assadeira redonda canelada com 25 cm de diâmetro com fundo falso. Fure a massa com o garfo, para que o ar da massa saia e não crie bolhas na massa. Leve a massa para gelar.",
+          "Abra o restante da massa em uma folha de papel manteiga com uma espessura de 3mm e corte tiras de 1,5cm  de largura e 28 cm de comprimento."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Recheio de frutas vermelhas",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Morango fresco",
+            300,
+            "g",
+            1,
+            300,
+            60,
+            18
+          ],
+          [
+            "Mirtillo",
+            500,
+            "g",
+            1,
+            500,
+            115,
+            57.5
+          ],
+          [
+            "Açúcar refinado",
+            80,
+            "g",
+            1,
+            80,
+            5,
+            0.4
+          ],
+          [
+            "Farinha de trigo",
+            40,
+            "g",
+            1,
+            40,
+            5.8,
+            0.232
+          ]
+        ],
+        "total": 76.132,
+        "resumo": [
+          [
+            "Custo total receita",
+            920,
+            76.132
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            82.7522
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            4.9651
+          ],
+          [
+            "Porções",
+            15.3333
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-de-maca-20cm",
+    "titulo": "Torta de maçã quadriculada",
+    "categoria": "Sobremesas",
+    "blocos": [
+      {
+        "nome": "Torta de maçã quadriculada",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Base doce - sablé",
+            586,
+            "g",
+            1,
+            586,
+            16.5128,
+            9.6765
+          ],
+          [
+            "Recheio de maçã",
+            855,
+            "g",
+            1,
+            855,
+            18.6058,
+            15.908
+          ]
+        ],
+        "total": 25.5845,
+        "resumo": [
+          [
+            "Custo total receita",
+            1200,
+            25.5845
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            21.3204
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            1.2792
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "No fundo da torta ainda cru e gelada, colocar o recheio de maçã e cobrir com as tiras de massa sobre o recheio, formando quadradinhos abertos.",
+          "Leve para assar em forno pré aquecido à 160°C  de 30 a 40 minutos, ou até a torta ficar dourada."
+        ],
+        "observacoes": [
+          "Obs: Essa torta pode ser congelada. Ideal congelar ela na assadeira, vedar muito bem com filme plástico, validade de 30 à 90 dias congelada. Refrigerada a validade média de 5 dias."
+        ],
+        "ligacoes": [
+          1,
+          2
+        ]
+      },
+      {
+        "nome": "Base doce - sablé",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Farinha de trigo",
+            265,
+            "g",
+            1,
+            265,
+            4.9,
+            1.2985
+          ],
+          [
+            "Açúcar refinado",
+            135,
+            "g",
+            1,
+            135,
+            5,
+            0.675
+          ],
+          [
+            "Sal refinado",
+            1,
+            "g",
+            1,
+            1,
+            3,
+            0.003
+          ],
+          [
+            "Ovos",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "Manteiga sem sal",
+            135,
+            "g",
+            1,
+            135,
+            50,
+            6.75
+          ]
+        ],
+        "total": 9.6765,
+        "resumo": [
+          [
+            "Custo total receita",
+            586,
+            9.6765
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            16.5128
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            0.9908
+          ],
+          [
+            "Porções",
+            9.7667
+          ]
+        ],
+        "passos": [
+          "Na batedeira usando o batedor raquete, colocar a farinha de trigo, o açúcar refinado, sal e a manteiga sem sal gelada. Misturar até que vire uma farofa.",
+          "Depois abaice a velocidade da batedeira e adicione os ovos, mas não bate demais, somente até envolver os ingredientes. Não se deve bater muito essa etapa para não desenvolver o glúten da farinha.",
+          "retirar da batedeira e envover em um saco plástico e levar para refrigerar, assim a massa estabiliza a gordura para ser manipulada novamente.",
+          "Abra a massa no fundo de uma assadeira redonda canelada com 20 cm de diâmetro com fundo falso. Fure a massa com o garfo, para que o ar da massa saia e não crie bolhas na massa. Leve a massa para gelar.",
+          "Abra o restante da massa em uma folha de papel manteiga com uma espessura de 3mm e corte tiras de 1,5cm  de largura e 28 cm de comprimento."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Recheio de maçã",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Maçã vermelha",
+            700,
+            "g",
+            1.4,
+            980,
+            15,
+            14.7
+          ],
+          [
+            "Açúcar refinado",
+            80,
+            "g",
+            1,
+            80,
+            5,
+            0.4
+          ],
+          [
+            "Canela em pó",
+            5,
+            "g",
+            1,
+            5,
+            50,
+            0.25
+          ],
+          [
+            "Farinha de trigo",
+            30,
+            "g",
+            1,
+            30,
+            5.8,
+            0.174
+          ],
+          [
+            "Sumo de limão",
+            40,
+            "g",
+            2.4,
+            96,
+            4,
+            0.384
+          ]
+        ],
+        "total": 15.908,
+        "resumo": [
+          [
+            "Custo total receita",
+            855,
+            15.908
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            18.6058
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            1.1164
+          ],
+          [
+            "Porções",
+            14.25
+          ]
+        ],
+        "passos": [
+          "Retirar a casca e o miolo das maçãs, cortar em cubos pequenos e espremer o limão sobre as maçãs isso ajuda a não escurecer.",
+          "Adicionar a farinha de trigo, canela e açúcar refinado nos cubinhos de maçã e mexer bem."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "couscous-marroquino-fruta-seca",
+    "titulo": "Couscous marroquino com frutas secas",
+    "categoria": "Saladas",
+    "blocos": [
+      {
+        "nome": "Couscous marroquino com frutas secas",
+        "meta": {
+          "Produção": "Cocção dos legumes - 1 dia antes do evento / Montagem e finalização no dia do evento",
+          "Validade": "Refrigerado 3 dias",
+          "Descongelamento": ""
+        },
+        "ingredientes": [
+          [
+            "Legumes salteados",
+            600,
+            "g",
+            1,
+            600,
+            16.585,
+            9.951
+          ],
+          [
+            "couscous marroquino hidratado",
+            1239,
+            "g",
+            1,
+            1239,
+            21.3923,
+            26.505
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "uva passa",
+            100,
+            "g",
+            1,
+            100,
+            30,
+            3
+          ],
+          [
+            "damasco",
+            200,
+            "g",
+            1,
+            200,
+            110,
+            22
+          ],
+          [
+            "tâmaras",
+            200,
+            "g",
+            1,
+            200,
+            60,
+            12
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            1,
+            66,
+            0.066
+          ],
+          [
+            "salsinha picadinha",
+            50,
+            "g",
+            1,
+            50,
+            16,
+            0.8
+          ]
+        ],
+        "total": 76.122,
+        "resumo": [
+          [
+            "Custo total receita  g",
+            2420,
+            76.122
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            31.4554
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.5728
+          ],
+          [
+            "Porções",
+            48.4
+          ]
+        ],
+        "passos": [
+          "Cortar o tomate em pétalas.",
+          "Misturar os legumes com o couscous marroquino hidratado, temperar com azeite, sal, pimenta do reino e a salsinha picadinha."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          3,
+          1,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Couscous marroquino hidratado",
+        "meta": {
+          "Produção": "No dia do evento",
+          "Validade": "Refrigerado 3 dias",
+          "Descongelamento": ""
+        },
+        "ingredientes": [
+          [
+            "couscous marroquino",
+            500,
+            "g",
+            1,
+            500,
+            45,
+            22.5
+          ],
+          [
+            "azeite de oliva extra virgem",
+            15,
+            "ml",
+            1,
+            15,
+            60,
+            0.9
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            1,
+            66,
+            0.066
+          ],
+          [
+            "caldo de legumes artesanal",
+            720,
+            "g",
+            1,
+            720,
+            2.73,
+            3.03
+          ],
+          [
+            "sal refinado",
+            3,
+            "g",
+            1,
+            3,
+            3,
+            0.009
+          ]
+        ],
+        "total": 26.505,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            1239,
+            26.505
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            21.3923
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.0696
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Hidratar o couscous com o caldo artesanal."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          2,
+          null
+        ],
+        "custoDigitado": [
+          false,
+          false,
+          false,
+          true,
+          false
+        ]
+      },
+      {
+        "nome": "Caldo de legumes artesanal",
+        "meta": {
+          "Produção": "",
+          "Validade": "Refrigerado 3 dias / Congelado 30a 90dias",
+          "Descongelamento": "Refrigerado 1 dias",
+          "Regeneração": "aquecer"
+        },
+        "ingredientes": [
+          [
+            "salsão",
+            200,
+            "g",
+            1,
+            200,
+            16,
+            3.2
+          ],
+          [
+            "água filtrada",
+            5000,
+            "ml",
+            1,
+            5000,
+            0.2,
+            1
+          ],
+          [
+            "alho poró",
+            150,
+            "g",
+            1,
+            150,
+            36,
+            5.4
+          ],
+          [
+            "cebola",
+            300,
+            "g",
+            1,
+            300,
+            5,
+            1.5
+          ],
+          [
+            "cenoura",
+            400,
+            "g",
+            1,
+            400,
+            5,
+            2
+          ],
+          [
+            "tomilho fresco",
+            10,
+            "g",
+            1,
+            10,
+            45,
+            0.45
+          ],
+          [
+            "folha de louro",
+            2,
+            "g",
+            1,
+            2,
+            49.9,
+            0.0998
+          ]
+        ],
+        "total": 13.6498,
+        "resumo": [
+          [
+            "Custo total receita  g",
+            5000,
+            13.6498
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            2.73
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.1365
+          ],
+          [
+            "Porções",
+            100
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Legumes salteados",
+        "meta": {
+          "Produção": "Cocção dos legumes - 1 dia antes do evento",
+          "Validade": "Refrigerado 3 dias",
+          "Descongelamento": ""
+        },
+        "ingredientes": [
+          [
+            "cenoura cubinhos de  0,5cm X 0,5 cm",
+            300,
+            "g",
+            1.1,
+            330,
+            5,
+            1.65
+          ],
+          [
+            "pimentão vermelho cubinhos de  0,5cm X 0,5 cm",
+            150,
+            "g",
+            1.1,
+            165,
+            24,
+            3.96
+          ],
+          [
+            "abobrinha italiana cubinhos de  0,5cm X 0,5 cm",
+            250,
+            "g",
+            1.1,
+            275,
+            9,
+            2.475
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            1,
+            66,
+            0.066
+          ]
+        ],
+        "total": 9.951,
+        "resumo": [
+          [
+            "Custo total receita  g",
+            600,
+            9.951
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            16.585
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.8293
+          ],
+          [
+            "Porções",
+            12
+          ]
+        ],
+        "passos": [
+          "Cortar a ceboura em cubinhos de 0,5cmx 0,5cm e levar para saltear com um fio de azeite.",
+          "Cortar a abobrinha em cubinhos de 0,5cmx 0,5cm e selar na frigideira com um fio de azeite.",
+          "Cortar o pimentão vermelho em cubinhos de 0,5cmx 0,5cm e selar na frigideira com um fio de azeite."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "macaron-de-champagne-e-morango",
+    "titulo": "Bolo macaron de champagne e morango",
+    "categoria": "Sobremesas",
+    "blocos": [
+      {
+        "nome": "Bolo macaron de champagne e morango",
+        "meta": {},
+        "ingredientes": [
+          [
+            "base macaron",
+            350,
+            "g",
+            1,
+            350,
+            36.8029,
+            12.881
+          ],
+          [
+            "ganache de champagne",
+            400,
+            "g",
+            1,
+            400,
+            99.2857,
+            39.7143
+          ],
+          [
+            "geleia de morango",
+            150,
+            "g",
+            1,
+            150,
+            29.53,
+            4.4295
+          ],
+          [
+            "morango fresco",
+            180,
+            "g",
+            1,
+            180,
+            60,
+            10.8
+          ],
+          [
+            "mirtillo",
+            30,
+            "g",
+            1,
+            30,
+            115,
+            3.45
+          ],
+          [
+            "amora",
+            15,
+            "g",
+            1,
+            15,
+            250,
+            3.75
+          ],
+          [
+            "framboesa",
+            20,
+            "g",
+            1,
+            20,
+            315,
+            6.3
+          ],
+          [
+            "decoração chocolate",
+            20,
+            "g",
+            1,
+            20,
+            115,
+            2.3
+          ]
+        ],
+        "total": 83.6248,
+        "resumo": [
+          [
+            "Custo total receita",
+            1165,
+            83.6248
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            71.7809
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            4.3069
+          ],
+          [
+            "Porções",
+            19.4167
+          ]
+        ],
+        "passos": [
+          "Colocar um disco da base de macaron no prato, se quiser coloque um pouquinho de ganache para colar ele no prato. Com ajuda de um saco de confeitar e um bico pitanga aberto, pingue a ganache na base, coleque morangos cortados ao meio na lateral da base, encostado na ganache, coloque no centro da ganbache e da base a compota de morango, feche a torta com a outra base de macaron, de modo que a parte bonita fique para cima.",
+          "Decore com algumas pitangas de ganache, coloque as frutas de forma harmonica e finalize com a decoração de chocolate e as flores.",
+          "Armazenar refrigerado até o momento de servir, ideal que fique em um lugar fechado, uma GN com filme plástico ou caixa de transporte para bolo."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          2,
+          3,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "base macarons",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Farinha de amêndoas",
+            100,
+            "g",
+            1,
+            100,
+            100,
+            10
+          ],
+          [
+            "açúcar de confeiteiro",
+            45,
+            "g",
+            1,
+            45,
+            10,
+            0.45
+          ],
+          [
+            "Açúcar refinado",
+            170,
+            "g",
+            1,
+            170,
+            4.8,
+            0.816
+          ],
+          [
+            "clara de ovo",
+            85,
+            "g",
+            1,
+            85,
+            19,
+            1.615
+          ]
+        ],
+        "total": 12.881,
+        "resumo": [
+          [
+            "Custo total receita",
+            350,
+            12.881
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            36.8029
+          ],
+          [
+            "Custo po pessoa",
+            60,
+            2.2082
+          ],
+          [
+            "Porções",
+            5.8333
+          ]
+        ],
+        "passos": [
+          "Em uma panela de cabo, colocar as claras e o açúcar refinado, misturar antes de levar ao fogo. Levar ao fogo e mexer continuadamente, sem parar, até que o açucar refinado derreta por completo. Tomar muito cuidado para não ultrapassar a temperatura de 64°C.                                 2. Assim  que dissolver, colocar no bowl da batedeira planetaria e com o batedor globo, levar para bater em velocidade máxima, até montar o merengue suiço, devendo ficar na temperatura morna.                                                                                                                                                                                   3. Assim que ficar morno o merengue, desligar a batedeira e colcoar a farinha de amêndoas , o pó de beterraba e o açucar de confeiteiro peneirados.  Ligar a batedeira rapidamente para incorporar a mistura. Assim que incorporar, com a ajuda de um saco de confeitar e um bico perlê do tamanho desejado, pingar em uma assadeira com folha de teflon ou tapete de silicone, os macarons do tamanho desejado.                      4. Levar para assar em forno pré aquecido a 130 °C, tamanho mini ( 2cm)  até 10 minutos, tamanho médio (4cm) 13 minutos, grande (8cm) 16  minutos.                                                                                                                                                                                                                                                                           5. Assim que assar, deixar esfriar sobre uma bancada, e retirar delicadamente da assadeira."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Ganache de champagne",
+        "meta": {},
+        "ingredientes": [
+          [
+            "chocolate branco",
+            500,
+            "g",
+            1,
+            500,
+            120,
+            60
+          ],
+          [
+            "champagne",
+            100,
+            "g",
+            1,
+            100,
+            35,
+            3.5
+          ],
+          [
+            "Creme de leite fresco",
+            100,
+            "g",
+            1,
+            100,
+            60,
+            6
+          ]
+        ],
+        "total": 69.5,
+        "resumo": [
+          [
+            "Custo total receita",
+            700,
+            69.5
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            99.2857
+          ],
+          [
+            "Custo por pessoa",
+            20,
+            1.9857
+          ],
+          [
+            "Porções",
+            35
+          ]
+        ],
+        "passos": [
+          "Colocar o chocolate branco em um bowl e derreter  no microondas. Em uma panela ferver o creme de leite fresco. Verter o creme de leite quente sobre o chooclate derretido, adicionar o champagne e mixar bem a ganache, para deixar bem homogênea.",
+          "Cobrir a ganache com o filme plástico encostado na superfície. Levar para refrigerar por 24h. Após a refrigeração, usar na sobremesa."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Geleia de morango",
+        "meta": {},
+        "ingredientes": [
+          [
+            "morango congelado",
+            200,
+            "g",
+            1,
+            200,
+            19.9,
+            3.98
+          ],
+          [
+            "açúcar refinado",
+            30,
+            "g",
+            1,
+            30,
+            5,
+            0.15
+          ],
+          [
+            "pectina",
+            3,
+            "g",
+            1,
+            3,
+            592,
+            1.776
+          ]
+        ],
+        "total": 5.906,
+        "resumo": [
+          [
+            "Custo total receita",
+            200,
+            5.906
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            29.53
+          ],
+          [
+            "Custo por pessoa",
+            20,
+            0.5906
+          ],
+          [
+            "Porções",
+            10
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "cheesecake-assada-frutas-vermel",
+    "titulo": "Cheesecake Assada de frutas vermelhas",
+    "categoria": "Sobremesas",
+    "blocos": [
+      {
+        "nome": "Cheesecake Assada de frutas vermelhas",
+        "meta": {
+          "Produção": "Finalização no dia do evento",
+          "Validade": "Refrigerado 5  dias · Congelado 30 à 90 dias ( caso não tenha sido congelada anteriormente)",
+          "Descongelamento": "Refrigerado 1 dia",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "cheese cake montada asada",
+            2300,
+            "g",
+            1,
+            2300,
+            28.981,
+            66.6564
+          ],
+          [
+            "geleia de morango",
+            200,
+            "g",
+            1,
+            200,
+            65.88,
+            13.176
+          ],
+          [
+            "flores",
+            2,
+            "und",
+            1,
+            2,
+            1.6,
+            3.2
+          ],
+          [
+            "mirtillo",
+            80,
+            "g",
+            1,
+            80,
+            110,
+            8.8
+          ],
+          [
+            "amora",
+            80,
+            "g",
+            1,
+            80,
+            250,
+            20
+          ],
+          [
+            "framboesa",
+            80,
+            "g",
+            1,
+            80,
+            315,
+            25.2
+          ],
+          [
+            "morango",
+            150,
+            "g",
+            1,
+            150,
+            60,
+            9
+          ]
+        ],
+        "total": 146.0324,
+        "resumo": [
+          [
+            "Custo total receita",
+            2896,
+            146.0324
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            50.4255
+          ],
+          [
+            "Custo po pessoa",
+            50,
+            2.5213
+          ],
+          [
+            "Porções",
+            57.92
+          ]
+        ],
+        "passos": [
+          "Colocar a cheesecake assada no prato, cobrir com a geleia de frutas vermelhas, dispor as frutinhas frescas  e finalizar com as flores.                                                                                                                                                                                                                                                                                                                                                                 2. Armazenar refrigerada até o momento do serviço, colocar o isomalt no momento de ir para a mesa."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          4,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Cheese cake montada assada",
+        "meta": {
+          "Produção": "Até  30  dias antes do evento (congelada) ou  4 dias antes do evento",
+          "Validade": "Congelado 30 à 90 dias · Refrigerado 5  dias",
+          "Descongelamento": "Refrigerado 1 dia",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme da cheese cake",
+            2276,
+            "g",
+            1,
+            2276,
+            27.8493,
+            63.385
+          ],
+          [
+            "base doce  - assar",
+            180,
+            "g",
+            1,
+            180,
+            18.1744,
+            3.2714
+          ]
+        ],
+        "total": 66.6564,
+        "resumo": [
+          [
+            "Custo total receita",
+            2300,
+            66.6564
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            28.981
+          ],
+          [
+            "Custo po pessoa",
+            50,
+            1.4491
+          ],
+          [
+            "Porções",
+            46
+          ]
+        ],
+        "passos": [
+          "Na assadeira da base doce sablé assada, envolver muito bem a assadeira no filme plástico, cortar somente a parte de cima da assadeira para colocar a fita de papel manteiga nas laterais, adiocionar o creme, depois forrar a parte de baixo com uma folha de papel alumínio, para que na hora da cocção não entre água na assadeira.                                                                                                                                                                                                                                                                                                                                                            2. Levar para assar a cheesecake em banho maria quente, em forno pré assado de 130°C, por 1hora e 40 minutos.                                                                                                                                                                               3. Retirar do forno e esperar esfriar, depois levar para refrigerar por 12 horas, para ser finalizada."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          2,
+          3
+        ]
+      },
+      {
+        "nome": "Creme da Cheesecake",
+        "meta": {
+          "Produção": "Produzir no dia de assar a cheesecake",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite fresco",
+            240,
+            "g",
+            1,
+            240,
+            36,
+            8.64
+          ],
+          [
+            "cream cheese",
+            1350,
+            "g",
+            1,
+            1350,
+            35.9,
+            48.465
+          ],
+          [
+            "açúcar refinado",
+            398,
+            "g",
+            1,
+            398,
+            5,
+            1.99
+          ],
+          [
+            "farinha de trigo",
+            93,
+            "g",
+            1,
+            93,
+            5,
+            0.465
+          ],
+          [
+            "essência de baunilha",
+            20,
+            "g",
+            1,
+            20,
+            25,
+            0.5
+          ],
+          [
+            "ovos",
+            175,
+            "g",
+            1,
+            175,
+            19,
+            3.325
+          ]
+        ],
+        "total": 63.385,
+        "resumo": [
+          [
+            "Custo total receita",
+            2276,
+            63.385
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            27.8493
+          ],
+          [
+            "Custo po pessoa",
+            50,
+            1.3925
+          ],
+          [
+            "Porções",
+            45.52
+          ]
+        ],
+        "passos": [
+          "Na batedeira utilizando o batedor raquete, bater o cream cheese por uns 7 minutos, até que ele fique bem cremoso, lembrando de limpar as laterais de vez enquando.                                                                                                                                                                                                                                                                                                                                                              2. Misturar o açúcar refinado com a farinha de trigo, depois adicionar no cream cheese com a velocidade baixa. Adicionar o creme de leite fresco e mistura bem.                                                                                3. Retirar da batedeira e agregar os ovos um a um com um fouet, misturar delicadamente."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Sablé - Massa doce",
+        "meta": {
+          "Produção": "30 dias antes do evento  ( massa crua)    -           7 dias  para base assada",
+          "Validade": "Base Assada : Ambiente - 7 dias ( regenerar no forno 160°C , 3 minutos) · Base crua : Congelado/ 30 à 90 dias - Refrigerado/ 2 dias",
+          "Descongelamento": "Refrigerado 1 dia",
+          "Regeneração": "Assar"
+        },
+        "ingredientes": [
+          [
+            "Farinha de trigo",
+            400,
+            "g",
+            1,
+            400,
+            5,
+            2
+          ],
+          [
+            "Açúcar refinado",
+            200,
+            "g",
+            1,
+            200,
+            5,
+            1
+          ],
+          [
+            "sal refinado",
+            1,
+            "g",
+            1,
+            1,
+            3,
+            0.003
+          ],
+          [
+            "ovos",
+            100,
+            "g",
+            1,
+            100,
+            19,
+            1.9
+          ],
+          [
+            "Manteiga sem sal",
+            200,
+            "g",
+            1,
+            200,
+            50,
+            10
+          ]
+        ],
+        "total": 14.903,
+        "resumo": [
+          [
+            "Custo total receita",
+            820,
+            14.903
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            18.1744
+          ],
+          [
+            "Custo po pessoa",
+            50,
+            0.9087
+          ],
+          [
+            "Porções",
+            16.4
+          ]
+        ],
+        "passos": [
+          "Na batedeira usando o batedor raquete, colocar a farinha de trigo, o açúcar refinado, sal e a manteiga sem sal gelada. Misturar até que vire uma farofa.                                                                                 2. Depois abaice a velocidade da batedeira e adicione os ovos, mas não bate demais, somente até envolver os ingredientes. Não se deve bater muito essa etapa para não desenvolver o glúten da farinha.                                                                                                                                                                                                                                                                                              3. Retirar da batedeira e envover em um saco plástico e levar para refrigerar, assim a massa estabiliza a gordura para ser manipulada novamente.                                                                                                                        4. Abra a massa no fundo de uma assadeira redonda com 25 cm de diâmetro com fundo falso. Fure a massa com o garfo, para que o ar da massa saia e não crie bolhas na massa. Leve a massa para gelar.                                                                                                                                                                                                                                                                                                                            5. Pré aqueça o forno à 160°C e asse até dourar a base. Média de 25 minutos. Retire do forno e espere esfriar."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Geleia de mfrutas vermelhas",
+        "meta": {},
+        "ingredientes": [
+          [
+            "frutas vermelhas congelada",
+            250,
+            "g",
+            1,
+            250,
+            45,
+            11.25
+          ],
+          [
+            "açúcar refinado",
+            30,
+            "g",
+            1,
+            30,
+            5,
+            0.15
+          ],
+          [
+            "pectina",
+            3,
+            "g",
+            1,
+            3,
+            592,
+            1.776
+          ]
+        ],
+        "total": 13.176,
+        "resumo": [
+          [
+            "Custo total receita",
+            200,
+            13.176
+          ],
+          [
+            "Custo por 1000g",
+            1000,
+            65.88
+          ],
+          [
+            "Custo por pessoa",
+            20,
+            1.3176
+          ],
+          [
+            "Porções",
+            10
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "brie-folhado-com-nozes",
+    "titulo": "Brie folhado com mel e nozes",
+    "categoria": "Acompanhamentos",
+    "blocos": [
+      {
+        "nome": "Brie folhado com mel e nozes",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Brie folhado",
+            1250,
+            "g",
+            1,
+            1250,
+            92,
+            115
+          ],
+          [
+            "Mel",
+            200,
+            "g",
+            1,
+            200,
+            65,
+            13
+          ],
+          [
+            "castanha do pará",
+            60,
+            "g",
+            1,
+            60,
+            140,
+            8.4
+          ],
+          [
+            "castanha de caju",
+            60,
+            "g",
+            1,
+            60,
+            100,
+            6
+          ],
+          [
+            "amêndoas laminadas",
+            60,
+            "g",
+            1,
+            60,
+            115,
+            6.9
+          ],
+          [
+            "Nozes",
+            60,
+            "g",
+            1,
+            60,
+            100,
+            6
+          ]
+        ],
+        "total": 155.3,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            1690,
+            155.3
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            91.8935
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.94
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Misturar as nozes com o mel e colocar sobre o brie folhado."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Brie folhado",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Brie em peça",
+            1000,
+            "g",
+            1,
+            1000,
+            100,
+            100
+          ],
+          [
+            "Massa filo",
+            300,
+            "g",
+            1,
+            300,
+            50,
+            15
+          ]
+        ],
+        "total": 115,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            1250,
+            115
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            92
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.94
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-mousse-de-alho-poro",
+    "titulo": "Torta mousse de alho poró",
+    "categoria": "Tortas",
+    "blocos": [
+      {
+        "nome": "Torta mousse de alho poró",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa base salgada -brisee assada",
+            550,
+            "g",
+            1,
+            550,
+            18.1345,
+            9.974
+          ],
+          [
+            "mousse de alho poró",
+            1300,
+            "g",
+            1,
+            1300,
+            39.6017,
+            51.4822
+          ],
+          [
+            "tuile de gergelim",
+            150,
+            "g",
+            1,
+            150,
+            36.0551,
+            5.4083
+          ],
+          [
+            "brunoise",
+            500,
+            "g",
+            1,
+            500,
+            23.778,
+            11.889
+          ]
+        ],
+        "total": 78.7534,
+        "resumo": [
+          [
+            "Custo total receita g",
+            2500,
+            78.7534
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            31.5014
+          ],
+          [
+            "Custo por pessoa g",
+            100,
+            3.1501
+          ],
+          [
+            "Porções",
+            25
+          ]
+        ],
+        "passos": [
+          "Base da torta: Garanta que a massa brisée já esteja totalmente assada e fria na forma ou aro de torta.",
+          "Preencher com a mousse: Despeje os 1300 g de mousse de alho-poró sobre a massa assada, espalhando uniformemente com uma espátula.",
+          "Refrigerar: Leve à geladeira por cerca de 2 a 4 horas (ou até que a mousse esteja firme e bem estruturada).",
+          "Adicionar a brunoise: Espalhe uniformemente os 500 g de brunoise sobre a superfície da mousse já firme.",
+          "Finalizar com a tuile: Decore o topo da torta com os 150 g de tuile de gergelim no momento de servir para manter a crocância."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          2,
+          5,
+          4
+        ]
+      },
+      {
+        "nome": "Massa base salgada - brisée",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            300,
+            "g",
+            1,
+            300,
+            5,
+            1.5
+          ],
+          [
+            "ovo",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "manteiga sem sal",
+            150,
+            "g",
+            1,
+            150,
+            50,
+            7.5
+          ],
+          [
+            "água",
+            45,
+            "ml",
+            1,
+            45,
+            0.2,
+            0.009
+          ]
+        ],
+        "total": 9.974,
+        "resumo": [
+          [
+            "Custo total receita",
+            550,
+            9.974
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            18.1345
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.3627
+          ],
+          [
+            "Porções",
+            11
+          ]
+        ],
+        "passos": [
+          "Fazer a farofa: Em uma tigela grande, misture a farinha de trigo e o sal refinado. Adicione a manteiga gelada em cubos e esfregue levemente com a ponta dos dedos até obter uma textura de farofa grossa, sem desmanchar a manteiga por completo.",
+          "Adicionar os líquidos: Adicione o ovo e a água bem gelada à mistura.",
+          "Dar o ponto: Incorpore os ingredientes com as mãos delicadamente até formar uma massa homogênea. Evite sovar para não desenvolver o glúten e manter a massa crocante.",
+          "Descanso: Forme um disco achatado com a massa, envolva em plástico-filme e leve à geladeira por no mínimo 30 minutos.",
+          "Abertura e Uso: Abra a massa entre duas folhas de papel-manteiga ou em uma bancada levemente enfarinhada antes de aplicar em formas para quiches, tortas ou tarteletes.",
+          "Abrir a massa em uma assadeira redonda de fundo falso de 25cm de diâmetro, abrir o fundo e as laterais. Furar o fundo e levar para a geladeira, para ficar geladinha e estabilizar a gordura da massa.  Deixar uns 30 minutos na geladeira.",
+          "Assar: Leve ao forno pré-aquecido a 170 °C por cerca de 20 a 25 minutos, ou até que a massa esteja bem assada e dourada. Reserve"
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Mousse de alho poró",
+        "meta": {},
+        "ingredientes": [
+          [
+            "cream cheee",
+            700,
+            "g",
+            1,
+            700,
+            35.9,
+            25.13
+          ],
+          [
+            "Ricota fresca",
+            300,
+            "g",
+            1,
+            300,
+            38,
+            11.4
+          ],
+          [
+            "creme de leite unt",
+            125,
+            "g",
+            1,
+            125,
+            33,
+            4.125
+          ],
+          [
+            "gelatina incolor sem sabor",
+            10,
+            "g",
+            1,
+            10,
+            400,
+            4
+          ],
+          [
+            "água fria - hidratar gelatina",
+            50,
+            "ml",
+            1,
+            50,
+            0.2,
+            0.01
+          ],
+          [
+            "Sal refinado",
+            6,
+            "g",
+            1,
+            6,
+            3,
+            0.018
+          ],
+          [
+            "azeite de oliva extra virgem",
+            15,
+            "ml",
+            1,
+            15,
+            60,
+            0.9
+          ],
+          [
+            "pimenta reino",
+            2,
+            "g",
+            1,
+            2,
+            66,
+            0.132
+          ],
+          [
+            "alho poro refogado",
+            100,
+            "g",
+            1,
+            100,
+            60.84,
+            6.084
+          ]
+        ],
+        "total": 51.799,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            1308,
+            51.799
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            39.6017
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.9801
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Mistirar todos os ingredientes."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          3
+        ]
+      },
+      {
+        "nome": "Alho poro refogado",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Alho poro refogado",
+            120,
+            "g",
+            1.2,
+            144,
+            36,
+            5.184
+          ],
+          [
+            "azeite de oliva extravirgem",
+            15,
+            "ml",
+            1,
+            15,
+            60,
+            0.9
+          ]
+        ],
+        "total": 6.084,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            100,
+            6.084
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            60.84
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.94
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Em uma panela refogar o alho proró."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Brunoise de legumes",
+        "meta": {},
+        "ingredientes": [
+          [
+            "abobrinha italiana",
+            250,
+            "g",
+            1,
+            250,
+            6,
+            1.5
+          ],
+          [
+            "cenoura",
+            150,
+            "g",
+            1,
+            150,
+            5,
+            0.75
+          ],
+          [
+            "pimentão amarelo",
+            150,
+            "g",
+            1,
+            150,
+            24,
+            3.6
+          ],
+          [
+            "pimentão vermelho",
+            150,
+            "g",
+            1,
+            150,
+            24,
+            3.6
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "salsinha picadinha",
+            30,
+            "g",
+            1.3,
+            39,
+            16,
+            0.624
+          ],
+          [
+            "sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ]
+        ],
+        "total": 11.889,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            500,
+            11.889
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            23.778
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.1889
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Tuille de Gergelim",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Gergelim preto tostado",
+            100,
+            "g",
+            1,
+            100,
+            36.45,
+            3.645
+          ],
+          [
+            "Gergelim branco tostado",
+            113,
+            "g",
+            1,
+            113,
+            27.1,
+            3.0623
+          ],
+          [
+            "Base liquida",
+            600,
+            "g",
+            1,
+            600,
+            33.89,
+            20.334
+          ]
+        ],
+        "total": 27.0413,
+        "resumo": [
+          [
+            "Peso e Custo total receita g",
+            750,
+            27.0413
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            36.0551
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.8028
+          ],
+          [
+            "Porções",
+            15
+          ]
+        ],
+        "passos": [
+          "Adicionar os gergelins tostados na base liquida.",
+          "Opção: levar para gelar no pote; pode abrir no silpat e levar para gelar ou fazer bolinhas e gelar, depois colocar no silpat e levar para assar.",
+          "Assar em forno pré aquecido à 150°C de 8 a 9 minutos."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Base liquida",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Açúcar refinado",
+            190,
+            "g",
+            1,
+            190,
+            5.2,
+            0.988
+          ],
+          [
+            "Nata ou creme de leite fresco",
+            100,
+            "g",
+            1,
+            100,
+            35.9,
+            3.59
+          ],
+          [
+            "Glucose ou mel",
+            50,
+            "g",
+            1,
+            50,
+            16.89,
+            0.8445
+          ],
+          [
+            "Manteiga sem sal",
+            190,
+            "g",
+            1,
+            190,
+            75,
+            14.25
+          ],
+          [
+            "Farinha de trigo",
+            120,
+            "g",
+            1,
+            120,
+            5.5,
+            0.66
+          ]
+        ],
+        "total": 20.3325,
+        "resumo": [
+          [
+            "Peso e Custo total receita g",
+            550,
+            20.3325
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            36.9682
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            2.82
+          ],
+          [
+            "Porções",
+            12
+          ]
+        ],
+        "passos": [
+          "Em uma panela levar para ferver o creme de leite ou a nata, glucose ou mel, açúcar refinado  e a manteiga. Ferver até incorporar os ingredientes, de 7 a 10 minutos.",
+          "Tirar do fogo e esperar esfriar um pouco. Acrescentar a farinha de trigo e misturar bem."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Massa base salgada",
+        "meta": {
+          "Produção": "30 dias antes do evento",
+          "Validade": "Refrigerado/ 2 dias - Congelado 30 dias",
+          "Descongelamento": "refrigerado",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            300,
+            "g",
+            1,
+            300,
+            5,
+            1.5
+          ],
+          [
+            "ovos",
+            1,
+            "g",
+            1,
+            1,
+            19,
+            0.019
+          ],
+          [
+            "sal refinado",
+            1,
+            "g",
+            1,
+            1,
+            3,
+            0.003
+          ],
+          [
+            "manteiga sem sal",
+            160,
+            "g",
+            1,
+            160,
+            75,
+            12
+          ],
+          [
+            "leite",
+            40,
+            "ml",
+            1,
+            40,
+            5.8,
+            0.232
+          ]
+        ],
+        "total": 13.754,
+        "resumo": [
+          [
+            "Custo total receita",
+            502,
+            13.754
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            27.3984
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.548
+          ],
+          [
+            "Porções",
+            10.04
+          ]
+        ],
+        "passos": [
+          "Misturar a farinha de trigo, sal, manteiga até virar uma farofa, depois acrescentar os ovos e ir dando o ponto da massa com o leite, a massa deve ficar homogênea e desgrudando da mão. Levar para refrigerar um pouco, para abrir na assadeira.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         2. Abrir a massa em uma assadeira redonda de fundo falso de 25cm de diâmetro, abrir o fundo e as laterais. Furar o fundo e levar para a geladeira, para ficar geladinha e estabilizar a gordura da massa.  Deixar uns 30 minutos na geladeira.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              3.  Levar a massa para pré assar em forno pré aquecido a 160°C por 10 minutos."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-de-frango-25cm",
+    "titulo": "Torta de frango",
+    "categoria": "Tortas",
+    "blocos": [
+      {
+        "nome": "Torta de frango",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa base salgada - podre",
+            629,
+            "g",
+            1,
+            629,
+            13.9698,
+            8.787
+          ],
+          [
+            "egg wash",
+            75,
+            "g",
+            1,
+            75,
+            29.4667,
+            2.21
+          ],
+          [
+            "Recheio de frango",
+            900,
+            "g",
+            1,
+            900,
+            30.39,
+            27.351
+          ]
+        ],
+        "total": 38.348,
+        "resumo": [
+          [
+            "Custo total receita g",
+            1400,
+            38.348
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            27.3914
+          ],
+          [
+            "Custo por pessoa g",
+            220,
+            6.0261
+          ],
+          [
+            "Porções",
+            6.3636
+          ]
+        ],
+        "passos": [
+          "Modelar a base: Abra cerca de 400 g da massa podre com o auxílio de um rolo e forre o fundo e as laterais de uma fôrma para torta 25cm, ajustando bem com os dedos. delicadamente com os dedos.",
+          "Rechear: Adicione os 800 g do recheio de frango (já frio) e espalhe de forma homogênea sobre a base.",
+          "Cobrir: Abra o restante da massa (cerca de 229 g) e cubra a torta. Pressione bem as bordas para selar e remova eventuais excessos.",
+          "Pincelar: Pincele a superfície com a gema de ovo para garantir um acabamento dourado e brilhante.",
+          "Assar: Leve ao forno pré-aquecido a 170 °C por cerca de 25 a 35 minutos, ou até que a massa esteja bem assada e dourada. Sirva em seguida."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          4,
+          2
+        ]
+      },
+      {
+        "nome": "Massa base salgada - podre",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            330,
+            "g",
+            1,
+            330,
+            5,
+            1.65
+          ],
+          [
+            "ovos",
+            30,
+            "g",
+            1,
+            30,
+            19,
+            0.57
+          ],
+          [
+            "sal refinado",
+            4,
+            "g",
+            1,
+            4,
+            3,
+            0.012
+          ],
+          [
+            "banha de porco",
+            65,
+            "g",
+            1,
+            65,
+            15,
+            0.975
+          ],
+          [
+            "manteiga sem sal",
+            100,
+            "g",
+            1,
+            100,
+            50,
+            5
+          ],
+          [
+            "leite",
+            100,
+            "ml",
+            1,
+            100,
+            5.8,
+            0.58
+          ]
+        ],
+        "total": 8.787,
+        "resumo": [
+          [
+            "Custo total receita",
+            629,
+            8.787
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            13.9698
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.2794
+          ],
+          [
+            "Porções",
+            12.58
+          ]
+        ],
+        "passos": [
+          "Misturar os secos e as gorduras: Em uma tigela grande, misture a farinha de trigo e o sal. Adicione a banha de porco e a manteiga gelada.",
+          "Fazer a farofa: Com a ponta dos dedos, esfregue a gordura na farinha até obter uma textura de farofa grossa. Evite sovar para não desenvolver o glúten.",
+          "Adicionar os líquidos: Faça uma cavidade no centro da farofa, adicione o ovo batido e vá despejando o leite frio aos poucos.",
+          "Dar o ponto: Incorpore os ingredientes delicadamente apenas até a massa se juntar e ficar homogênea.",
+          "Descanso: Modele uma bola (ou disco), envolva em plástico-filme e leve à geladeira por pelo menos 30 minutos antes de abrir e utilizar em empadões, tortas ou quiches."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Recheio frango",
+        "meta": {},
+        "ingredientes": [
+          [
+            "peito de frango cozido  e desfiado",
+            300,
+            "g",
+            1,
+            300,
+            28.0553,
+            8.4166
+          ],
+          [
+            "alho poró picadinho",
+            50,
+            "g",
+            1.05,
+            52.5,
+            36,
+            1.89
+          ],
+          [
+            "cebola picadinha",
+            100,
+            "g",
+            1.05,
+            105,
+            5,
+            0.525
+          ],
+          [
+            "alho picadinho",
+            30,
+            "g",
+            1.05,
+            31.5,
+            39.99,
+            1.2597
+          ],
+          [
+            "azeite de oliva extra virgem",
+            20,
+            "ml",
+            1,
+            20,
+            60,
+            1.2
+          ],
+          [
+            "requeijão cremoso catupiry",
+            100,
+            "g",
+            1,
+            100,
+            42.9,
+            4.29
+          ],
+          [
+            "sal refinado",
+            8,
+            "g",
+            1,
+            8,
+            3,
+            0.024
+          ],
+          [
+            "páprica picante",
+            5,
+            "g",
+            1,
+            5,
+            15,
+            0.075
+          ],
+          [
+            "Tomate pelado",
+            200,
+            "g",
+            1,
+            200,
+            18,
+            3.6
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            1,
+            15,
+            0.015
+          ],
+          [
+            "creme de leite uht",
+            100,
+            "g",
+            1,
+            100,
+            24,
+            2.4
+          ],
+          [
+            "amido de milho",
+            10,
+            "g",
+            1,
+            10,
+            18,
+            0.18
+          ],
+          [
+            "azeitona verde sem caroço",
+            50,
+            "g",
+            1,
+            50,
+            50,
+            2.5
+          ],
+          [
+            "coentro",
+            20,
+            "g",
+            1,
+            20,
+            16,
+            0.32
+          ],
+          [
+            "tomilho fresco",
+            5,
+            "g",
+            1.35,
+            6.75,
+            45,
+            0.3038
+          ],
+          [
+            "salsinha",
+            20,
+            "g",
+            1.1,
+            22,
+            16,
+            0.352
+          ]
+        ],
+        "total": 27.351,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            900,
+            27.351
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            30.39
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.5195
+          ],
+          [
+            "Porções",
+            18
+          ]
+        ],
+        "passos": [
+          "Refogar os aromáticos: Em uma panela grande, aqueça o azeite de oliva e refogue a cebola, o alho-poró e o alho picadinho até ficarem macios e levemente dourados.",
+          "Agregar os temperos e o molho: Adicione o colorau, a pimenta-do-reino, o tomilho fresco e o tomate pelado (amassando bem os tomates se estiverem inteiros). Deixe cozinhar por alguns minutos até formar uma base encorpada.",
+          "Adicionar o frango e o palmito: Misture o peito de frango desfado e o palmito pupunha picado. Adicione o sal e refogue tudo por cerca de 5 minutos para incorporar bem os sabores.",
+          "Cremosidade: Abaixe o fogo e adicione o creme de leite UHT e o requeijão cremoso Catupiry. Misture bem até obter um recheio homogêneo e cremoso.",
+          "Finalização: Desligue o fogo e misture a salsinha e o coentro frescos. Ajuste o sal, se necessário, e deixe esfriar completamente antes de utilizar como recheio em tortas, empadões ou salgados."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          3,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Peito de frango  desfiado",
+        "meta": {},
+        "ingredientes": [
+          [
+            "peito de frango com osso",
+            1000,
+            "g",
+            1,
+            1000,
+            14,
+            14
+          ],
+          [
+            "talo de salsão (com as folhas)",
+            100,
+            "g",
+            1,
+            100,
+            16,
+            1.6
+          ],
+          [
+            "folha de louro",
+            1,
+            "g",
+            1,
+            1,
+            38.15,
+            0.0381
+          ],
+          [
+            "cebola",
+            100,
+            "g",
+            1.05,
+            105,
+            5,
+            0.525
+          ],
+          [
+            "Cravo da índia",
+            2,
+            "g",
+            1,
+            2,
+            69,
+            0.138
+          ],
+          [
+            "pimenta do reino em grãos",
+            2,
+            "g",
+            1,
+            2,
+            66,
+            0.132
+          ],
+          [
+            "água filtrada",
+            2000,
+            "ml",
+            1,
+            2000,
+            0.2,
+            0.4
+          ]
+        ],
+        "total": 16.8331,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            600,
+            16.8331
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            28.0553
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            1.4028
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Descascar a cebola e cortar ao meio. Espetar as folhas de louro na cebola com o cravo da india, colocar em uma panela de pressão, juntamente com os outros ingredientes e levar para cocção, em torno de 20 minutos.  2. Após a cocção, retirar o peito de frango e desfiar muito bem, ou processar rápidamente no processador. Reservar o cado, que será usado para fazer a massa da coxinha."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Eggwash",
+        "meta": {
+          "Produção": "no dia de assar",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite cx",
+            25,
+            "g",
+            1,
+            25,
+            20,
+            0.5
+          ],
+          [
+            "Gemas",
+            50,
+            "g",
+            1.8,
+            90,
+            19,
+            1.71
+          ]
+        ],
+        "total": 2.21,
+        "resumo": [
+          [
+            "Custo total receita",
+            75,
+            2.21
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            29.4667
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.5893
+          ],
+          [
+            "Porções",
+            1.5
+          ]
+        ],
+        "passos": [
+          "Misturar os dois ingredientes no mixer. Validade de 1 dia na geladeira."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-de-camarao-25cm",
+    "titulo": "Torta salgada de camarão",
+    "categoria": "Tortas",
+    "blocos": [
+      {
+        "nome": "Torta salgada de camarão",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa base salgada - podre",
+            629,
+            "g",
+            1,
+            629,
+            13.9698,
+            8.787
+          ],
+          [
+            "egg wash",
+            75,
+            "g",
+            1,
+            75,
+            29.4667,
+            2.21
+          ],
+          [
+            "recheio de camarão",
+            null,
+            "g",
+            1,
+            0,
+            78.75,
+            0
+          ]
+        ],
+        "total": 10.997,
+        "resumo": [
+          [
+            "Custo total receita g",
+            1400,
+            10.997
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            7.855
+          ],
+          [
+            "Custo por pessoa g",
+            220,
+            1.7281
+          ],
+          [
+            "Porções",
+            6.3636
+          ]
+        ],
+        "passos": [
+          "Modelar a base: Abra cerca de 400 g da massa podre com o auxílio de um rolo e forre o fundo e as laterais de uma fôrma para torta de 25 cm, ajustando bem as bordas.",
+          "Rechear: Adicione os 1000 g do recheio de camarão (já frio) e espalhe uniformemente sobre a base.",
+          "Cobrir: Abra o restante da massa (cerca de 229 g) e cubra a torta. Pressione as extremidades para selar perfeitamente as bordas.",
+          "Pincelar: Pincele toda a superfície com os 75 g de egg wash para obter um acabamento dourado e brilhante.",
+          "Assar: Leve ao forno pré-aquecido a 170 °C por cerca de 35 a 45 minutos, até que a crosta esteja assada e bem dourada. Deixe amornar levemente antes de servir."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          3,
+          2
+        ]
+      },
+      {
+        "nome": "Massa base salgada - podre",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            330,
+            "g",
+            1,
+            330,
+            5,
+            1.65
+          ],
+          [
+            "ovos",
+            30,
+            "g",
+            1,
+            30,
+            19,
+            0.57
+          ],
+          [
+            "sal refinado",
+            4,
+            "g",
+            1,
+            4,
+            3,
+            0.012
+          ],
+          [
+            "banha de porco",
+            65,
+            "g",
+            1,
+            65,
+            15,
+            0.975
+          ],
+          [
+            "manteiga sem sal",
+            100,
+            "g",
+            1,
+            100,
+            50,
+            5
+          ],
+          [
+            "leite",
+            100,
+            "ml",
+            1,
+            100,
+            5.8,
+            0.58
+          ]
+        ],
+        "total": 8.787,
+        "resumo": [
+          [
+            "Custo total receita",
+            629,
+            8.787,
+            1887
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            13.9698
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.2794
+          ],
+          [
+            "Porções",
+            12.58
+          ]
+        ],
+        "passos": [
+          "Misturar os secos e as gorduras: Em uma tigela grande, misture a farinha de trigo e o sal. Adicione a banha de porco e a manteiga gelada.",
+          "Fazer a farofa: Com a ponta dos dedos, esfregue a gordura na farinha até obter uma textura de farofa grossa. Evite sovar para não desenvolver o glúten.",
+          "Adicionar os líquidos: Faça uma cavidade no centro da farofa, adicione o ovo batido e vá despejando o leite frio aos poucos.",
+          "Dar o ponto: Incorpore os ingredientes delicadamente apenas até a massa se juntar e ficar homogênea.",
+          "Descanso: Modele uma bola (ou disco), envolva em plástico-filme e leve à geladeira por pelo menos 30 minutos antes de abrir e utilizar em empadões, tortas ou quiches."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Recheio de Camarão",
+        "meta": {
+          "Produção": "",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "Camarão limpo médio sem casca e eviscerado",
+            400,
+            "g",
+            1,
+            400,
+            90,
+            36
+          ],
+          [
+            "tomate italiano picadinho",
+            150,
+            "g",
+            1,
+            150,
+            100,
+            15
+          ],
+          [
+            "Alho picado",
+            30,
+            "g",
+            1,
+            30,
+            39.9,
+            1.197
+          ],
+          [
+            "cebola picada",
+            100,
+            "g",
+            1,
+            100,
+            5,
+            0.5
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "vinho banco seco",
+            120,
+            "ml",
+            1,
+            120,
+            15,
+            1.8
+          ],
+          [
+            "sumo de limão siciliano",
+            20,
+            "g",
+            2.4,
+            48,
+            16,
+            0.768
+          ],
+          [
+            "creme de leite fresco",
+            200,
+            "g",
+            1,
+            200,
+            70,
+            14
+          ],
+          [
+            "amido de milho",
+            20,
+            "g",
+            1,
+            20,
+            18,
+            0.36
+          ],
+          [
+            "Salsinha picada",
+            20,
+            "g",
+            1,
+            20,
+            16,
+            0.32
+          ],
+          [
+            "tomilho fresco",
+            5,
+            "g",
+            1,
+            5,
+            45,
+            0.225
+          ],
+          [
+            "catupiry",
+            150,
+            "g",
+            1,
+            150,
+            42.9,
+            6.435
+          ],
+          [
+            "sal",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            5,
+            66,
+            0.33
+          ]
+        ],
+        "total": 78.75,
+        "resumo": [
+          [
+            "Custo total receita g",
+            1000,
+            78.75
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            78.75
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            3.9375
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Temperar e selar o camarão: Tempere os camarões com o sumo de limão-siciliano, metade do sal e a pimenta-do-reino. Aqueça o azeite de oliva em uma frigideira grande em fogo alto e sele os camarões rapidamente por 1 a 2 minutos de cada lado até mudarem de cor. Retire os camarões da frigideira e reserve.",
+          "Refogar os aromáticos: Na mesma frigideira, adicione a cebola e o alho picados, refogando em fogo médio até dourarem levemente. Adicione o tomate italiano picadinho e o tomilho fresco, cozinhando por cerca de 2 minutos até o tomate amolecer.",
+          "Deglaciar com vinho: Despeje o vinho branco seco para soltar os sulcos do fundo da frigideira e deixe ferver por 2 minutos até o álcool evaporar quase por completo.",
+          "Formar o molho cremoso: Dissolva o amido de milho no creme de leite fresco frio. Reduza o fogo e adicione essa mistura à frigideira, mexendo sempre até começar a engrossar.",
+          "Incorporar o queijo e o camarão: Misture o Catupiry até derreter e ficar homogêneo. Volte os camarões selados com o caldo que escorreu para a panela e misture delicadamente por 1 minuto para aquecer tudo. Ajuste o restante do sal se necessário.",
+          "Finalizar: Desligue o fogo, adicione a salsinha picad e leve para gelar."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Eggwash",
+        "meta": {
+          "Produção": "no dia de assar",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite cx",
+            25,
+            "g",
+            1,
+            25,
+            20,
+            0.5
+          ],
+          [
+            "Gemas",
+            50,
+            "g",
+            1.8,
+            90,
+            19,
+            1.71
+          ]
+        ],
+        "total": 2.21,
+        "resumo": [
+          [
+            "Custo total receita",
+            75,
+            2.21
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            29.4667
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.5893
+          ],
+          [
+            "Porções",
+            1.5
+          ]
+        ],
+        "passos": [
+          "Misturar os dois ingredientes no mixer. Validade de 1 dia na geladeira."
+        ],
+        "observacoes": [
+          "Cada gema pesa em média 15g, dependendo do tamanho do ovo"
+        ],
+        "ligacoes": [
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "torta-salgada-brandade-25cm",
+    "titulo": "Torta salgada brandade de bacalhau",
+    "categoria": "Tortas",
+    "blocos": [
+      {
+        "nome": "Torta salgada brandade de bacalhau",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa base salgada - podre",
+            905,
+            "g",
+            1,
+            905,
+            14.4144,
+            13.045
+          ],
+          [
+            "egg wash",
+            75,
+            "g",
+            1,
+            75,
+            29.4667,
+            2.21
+          ],
+          [
+            "Recheio de brandade",
+            1100,
+            "g",
+            1,
+            1100,
+            45.9264,
+            50.519
+          ]
+        ],
+        "total": 65.774,
+        "resumo": [
+          [
+            "Custo total receita g",
+            1900,
+            65.774
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            34.6179
+          ],
+          [
+            "Custo por pessoa g",
+            100,
+            3.4618
+          ],
+          [
+            "Porções",
+            19
+          ]
+        ],
+        "passos": [
+          "Modelar a base: Abra cerca de 600 g a 650 g da massa podre com o auxílio de um rolo e forre o fundo e as laterais de uma forma para torta 25cm  (ou assadeira grande), ajustando bem as bordas.",
+          "Rechear: Adicione os 1100 g do recheio de brandade de bacalhau (já frio) e espalhe uniformemente sobre a base de massa.",
+          "Cobrir: Abra o restante da massa (cerca de 300 g a 350 g) e cubra a torta. Pressione as extremidades para selar completamente as bordas.",
+          "Pincelar: Pincele toda a superfície com os 75 g de egg wash para obter um dourado bonito e uniforme.",
+          "Assar: Leve ao forno pré-aquecido a 170 °C por cerca de 35 a 45 minutos, ou até que a crosta esteja bem assada e dourada. Deixe amornar levemente antes de servir."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          3,
+          2
+        ]
+      },
+      {
+        "nome": "Massa base salgada - podre",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            500,
+            "g",
+            1,
+            500,
+            5,
+            2.5
+          ],
+          [
+            "ovos",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "banha de porco",
+            100,
+            "g",
+            1,
+            100,
+            15,
+            1.5
+          ],
+          [
+            "manteiga sem sal",
+            150,
+            "g",
+            1,
+            150,
+            50,
+            7.5
+          ],
+          [
+            "leite",
+            100,
+            "ml",
+            1,
+            100,
+            5.8,
+            0.58
+          ]
+        ],
+        "total": 13.045,
+        "resumo": [
+          [
+            "Custo total receita",
+            905,
+            13.045
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            14.4144
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.2883
+          ],
+          [
+            "Porções",
+            18.1
+          ]
+        ],
+        "passos": [
+          "Misturar os secos e as gorduras: Em uma tigela grande, misture a farinha de trigo e o sal. Adicione a banha de porco e a manteiga gelada.",
+          "Fazer a farofa: Com a ponta dos dedos, esfregue a gordura na farinha até obter uma textura de farofa grossa. Evite sovar para não desenvolver o glúten.",
+          "Adicionar os líquidos: Faça uma cavidade no centro da farofa, adicione o ovo batido e vá despejando o leite frio aos poucos.",
+          "Dar o ponto: Incorpore os ingredientes delicadamente apenas até a massa se juntar e ficar homogênea.",
+          "Descanso: Modele uma bola (ou disco), envolva em plástico-filme e leve à geladeira por pelo menos 30 minutos antes de abrir e utilizar em empadões, tortas ou quiches."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Brandade de bacalhau",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Creme de leite uht",
+            60,
+            "g",
+            1,
+            60,
+            24,
+            1.44
+          ],
+          [
+            "batata cozida",
+            850,
+            "g",
+            1.05,
+            892.5,
+            7,
+            6.2475
+          ],
+          [
+            "lascas de bacalhau dessalgado",
+            250,
+            "g",
+            1.05,
+            262.5,
+            170,
+            44.625
+          ],
+          [
+            "alho picadinho",
+            20,
+            "g",
+            1.05,
+            21,
+            39.99,
+            0.8398
+          ],
+          [
+            "parmesão ralado",
+            30,
+            "g",
+            1,
+            30,
+            90,
+            2.7
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "manteiga sem sal",
+            30,
+            "g",
+            1,
+            30,
+            50,
+            1.5
+          ],
+          [
+            "sal refinado",
+            8,
+            "g",
+            1,
+            8,
+            3,
+            0.024
+          ],
+          [
+            "salsinha picadinha",
+            30,
+            "g",
+            1.1,
+            33,
+            16,
+            0.528
+          ]
+        ],
+        "total": 59.7043,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            1300,
+            59.7043
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            45.9264
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            2.2963
+          ],
+          [
+            "Porções",
+            26
+          ]
+        ],
+        "passos": [
+          "Preparar o purê: Amasse bem a batata cozida ainda quente até obter uma textura lisa. Misture o creme de leite UHT e a manteiga sem sal até ficar homogêneo. Reserve.",
+          "Refogar o bacalhau: Em uma panela, aqueça o azeite de oliva extra virgem e doure o alho picadinho. Adicione as lascas de bacalhau dessalgado e refogue por alguns minutos.",
+          "Misturar: Adicione o purê de batata à panela com o bacalhau. Misture bem para incorporar os ingredientes e ajuste o tempero com o sal refinado.",
+          "Finalizar com ervas: Desligue o fogo e misture a salsinha picadinha e o parmesão ralado."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Eggwash",
+        "meta": {
+          "Produção": "no dia de assar",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite cx",
+            25,
+            "g",
+            1,
+            25,
+            20,
+            0.5
+          ],
+          [
+            "Gemas",
+            50,
+            "g",
+            1.8,
+            90,
+            19,
+            1.71
+          ]
+        ],
+        "total": 2.21,
+        "resumo": [
+          [
+            "Custo total receita",
+            75,
+            2.21
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            29.4667
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.5893
+          ],
+          [
+            "Porções",
+            1.5
+          ]
+        ],
+        "passos": [
+          "Misturar os dois ingredientes no mixer. Validade de 1 dia na geladeira."
+        ],
+        "observacoes": [
+          "Cada gema pesa em média 15g, dependendo do tamanho do ovo"
+        ],
+        "ligacoes": [
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "beef-wellington",
+    "titulo": "Montagem Beef Wellington",
+    "categoria": "Pratos Principais",
+    "blocos": [
+      {
+        "nome": "Montagem Beef Wellington",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa folhada arosa",
+            300,
+            "g",
+            1,
+            300,
+            58,
+            17.4
+          ],
+          [
+            "egg wash",
+            75,
+            "g",
+            1,
+            75,
+            29.4667,
+            2.21
+          ],
+          [
+            "massa de panqueca",
+            300,
+            "g",
+            1,
+            300,
+            11.0133,
+            3.304
+          ],
+          [
+            "duxelles",
+            250,
+            "g",
+            1,
+            250,
+            137.678,
+            34.4195
+          ],
+          [
+            "parma fatiado",
+            80,
+            "g",
+            1,
+            80,
+            350,
+            28
+          ],
+          [
+            "mignon selado com mostarda dijon",
+            1350,
+            "g",
+            1,
+            1350,
+            137.678,
+            185.8653
+          ]
+        ],
+        "total": 271.1988,
+        "resumo": [
+          [
+            "Custo total receita g",
+            2150,
+            271.1988
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            126.139
+          ],
+          [
+            "Custo por pessoa g",
+            100,
+            12.6139
+          ],
+          [
+            "Porções",
+            21.5
+          ]
+        ],
+        "passos": [
+          "Camada protetora: Sobre uma folha de plástico-filme, abra o disco de massa de panqueca",
+          "Dispor o parma e a duxelles: Arrume as fatias de presunto parma  sobre a panqueca e espalhe a duxelles  uniformemente por cima.",
+          "Envolver a carne: Posicione o mignon selado com mostarda dijon  no centro. Com o auxílio do plástico-filme, envolva firme o filé com a panqueca, o parma e a duxelles, formando um rolo bem ajustado. Leve à geladeira por 10 a 15 minutos para firmar o formato.",
+          "Montar com a massa folhada: Abra a massa folhada (50 g) sobre uma superfície limpa. Retire o plástico-filme do rolo de carne e coloque-o no centro da massa folhada.",
+          "Fechar e pincelar: Envolva totalmente o rolo com a massa folhada, selando bem as bordas e pincelando com um pouco de egg wash para colar. Pincele o egg wash restantes sobre toda a superfície externa.",
+          "Assar: Leve ao forno pré-aquecido a 200 °C por cerca de 15 a 20 minutos, até que a massa folhada esteja dourada e crocante e a carne atinja o ponto desejado. Deixe descansar por 5 minutos antes de fatiar."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          2,
+          5,
+          1,
+          null,
+          1
+        ]
+      },
+      {
+        "nome": "Duxelles",
+        "meta": {},
+        "ingredientes": [
+          [
+            "Cogumelo paris",
+            200,
+            "g",
+            1,
+            200,
+            85,
+            17
+          ],
+          [
+            "cogumelo portobelo",
+            200,
+            "g",
+            1,
+            200,
+            75,
+            15
+          ],
+          [
+            "tomilho fresco",
+            10,
+            "g",
+            1.35,
+            13.5,
+            45,
+            0.6075
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "sal refinado",
+            4,
+            "g",
+            1,
+            4,
+            3,
+            0.012
+          ]
+        ],
+        "total": 34.4195,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            250,
+            34.4195
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            137.678
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            6.8839
+          ],
+          [
+            "Porções",
+            5
+          ]
+        ],
+        "passos": [
+          "Processar cogumelos Paris e o  Portobello com tomilho, refogar em azeite até evaporar toda água, resfriar"
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Eggwash",
+        "meta": {
+          "Produção": "no dia de assar",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite cx",
+            25,
+            "g",
+            1,
+            25,
+            20,
+            0.5
+          ],
+          [
+            "Gemas",
+            50,
+            "g",
+            1.8,
+            90,
+            19,
+            1.71
+          ]
+        ],
+        "total": 2.21,
+        "resumo": [
+          [
+            "Custo total receita",
+            75,
+            2.21
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            29.4667
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.5893
+          ],
+          [
+            "Porções",
+            1.5
+          ]
+        ],
+        "passos": [
+          "Misturar os dois ingredientes no mixer. Validade de 1 dia na geladeira."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Mignon selado com mostarda dijon",
+        "meta": {},
+        "ingredientes": [
+          [
+            "filé mignon medalhão selado",
+            1300,
+            "g",
+            1,
+            1300,
+            90,
+            117
+          ],
+          [
+            "mostarda dijon",
+            100,
+            "g",
+            1,
+            100,
+            3,
+            0.3
+          ]
+        ],
+        "total": 117.3,
+        "resumo": [
+          [
+            "Custo total receita",
+            1400,
+            117.3
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            83.7857
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            1.6757
+          ],
+          [
+            "Porções",
+            28
+          ]
+        ],
+        "passos": [
+          "Pincelar a mostarda no medalhão."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Mignon selado - inteiro",
+        "meta": {},
+        "ingredientes": [
+          [
+            "filé mignon medalhão",
+            1500,
+            "g",
+            1,
+            1500,
+            90,
+            135
+          ],
+          [
+            "sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "pimenta do reino",
+            1,
+            "g",
+            1,
+            1,
+            66,
+            0.066
+          ],
+          [
+            "alecrim",
+            10,
+            "g",
+            1,
+            10,
+            45,
+            0.45
+          ],
+          [
+            "tomilho",
+            10,
+            "g",
+            1,
+            10,
+            45,
+            0.45
+          ],
+          [
+            "alho inteiro",
+            15,
+            "g",
+            1,
+            15,
+            39.9,
+            0.5985
+          ],
+          [
+            "manteiga sem sal",
+            30,
+            "g",
+            1,
+            30,
+            50,
+            1.5
+          ]
+        ],
+        "total": 138.0795,
+        "resumo": [
+          [
+            "Custo total receita",
+            1350,
+            138.0795
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            102.2811
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            2.0456
+          ],
+          [
+            "Porções",
+            27
+          ]
+        ],
+        "passos": [],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Panqueca",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            40,
+            "g",
+            1,
+            40,
+            5,
+            0.2
+          ],
+          [
+            "ovo",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "sal refinado",
+            4,
+            "g",
+            1,
+            4,
+            3,
+            0.012
+          ],
+          [
+            "manteiga sem sal",
+            15,
+            "g",
+            1,
+            15,
+            50,
+            0.75
+          ],
+          [
+            "leite integral",
+            240,
+            "ml",
+            1,
+            240,
+            5.8,
+            1.392
+          ]
+        ],
+        "total": 3.304,
+        "resumo": [
+          [
+            "Custo total receita",
+            300,
+            3.304
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            11.0133
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.2203
+          ],
+          [
+            "Porções",
+            6
+          ]
+        ],
+        "passos": [
+          "Bater a massa: No liquidificador ou em uma tigela com o auxílio de um batedor de arame (fouet), misture o ovo, o leite integral, a manteiga derretida, a farinha de trigo e o sal refinado até obter uma massa lisa e fluida.",
+          "Aquecer a frigideira: Unte levemente uma frigideira antiaderente com um fio de óleo ou um pouco de manteiga e leve ao fogo médio até aquecer.",
+          "Grelhar as panquecas: Despeje uma pequena concha de massa no centro da frigideira e gire-a rapidamente para espalhar uniformemente por todo o fundo.",
+          "Dourar: Deixe cozinhar por cerca de 1 a 2 minutos, até as bordas se soltarem e o fundo ficar levemente dourado. Vire a panqueca com uma espátula e deixe dourar o outro lado por mais alguns segundos.",
+          "Retire e repita o processo até finalizar toda a massa."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "galete-de-aboboras",
+    "titulo": "Galete de abóboras",
+    "categoria": "Tortas",
+    "blocos": [
+      {
+        "nome": "Galete de abóboras",
+        "meta": {},
+        "ingredientes": [
+          [
+            "massa base salgada -brisee",
+            550,
+            "g",
+            1,
+            550,
+            18.1345,
+            9.974
+          ],
+          [
+            "egg wash",
+            75,
+            "g",
+            1,
+            75,
+            29.4667,
+            2.21
+          ],
+          [
+            "Recheio de abóboras galete",
+            853,
+            "g",
+            1,
+            853,
+            13.5088,
+            11.523
+          ]
+        ],
+        "total": 23.707,
+        "resumo": [
+          [
+            "Custo total receita g",
+            1250,
+            23.707
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            18.9656
+          ],
+          [
+            "Custo por pessoa g",
+            100,
+            1.8966
+          ],
+          [
+            "Porções",
+            12.5
+          ]
+        ],
+        "passos": [
+          "Abra a massa em formato circular sobre uma folha de papel vegetal.",
+          "Disponha o recheio de abóboras no centro da massa, deixando uma borda livre de uns 4 cm.",
+          "Dobre as bordas da massa sobre o recheio, fazendo pregas rústicas.",
+          "Pincele a massa com a gema de ovo.",
+          "Asse em forno preaquecido a 180°C por cerca de 35 a 40 minutos até a massa dourar e a abóbora amaciar"
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          3,
+          2
+        ]
+      },
+      {
+        "nome": "Massa base salgada - brisée",
+        "meta": {},
+        "ingredientes": [
+          [
+            "farinha de trigo",
+            300,
+            "g",
+            1,
+            300,
+            5,
+            1.5
+          ],
+          [
+            "ovo",
+            50,
+            "g",
+            1,
+            50,
+            19,
+            0.95
+          ],
+          [
+            "sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "manteiga sem sal",
+            150,
+            "g",
+            1,
+            150,
+            50,
+            7.5
+          ],
+          [
+            "água",
+            45,
+            "ml",
+            1,
+            45,
+            0.2,
+            0.009
+          ]
+        ],
+        "total": 9.974,
+        "resumo": [
+          [
+            "Custo total receita",
+            550,
+            9.974
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            18.1345
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.9067
+          ],
+          [
+            "Porções",
+            11
+          ]
+        ],
+        "passos": [
+          "Fazer a farofa: Em uma tigela grande, misture a farinha de trigo e o sal refinado. Adicione a manteiga gelada em cubos e esfregue levemente com a ponta dos dedos até obter uma textura de farofa grossa, sem desmanchar a manteiga por completo.",
+          "Adicionar os líquidos: Adicione o ovo e a água bem gelada à mistura.",
+          "Dar o ponto: Incorpore os ingredientes com as mãos delicadamente até formar uma massa homogênea. Evite sovar para não desenvolver o glúten e manter a massa crocante.",
+          "Descanso: Forme um disco achatado com a massa, envolva em plástico-filme e leve à geladeira por no mínimo 30 minutos.",
+          "Abertura e Uso: Abra a massa entre duas folhas de papel-manteiga ou em uma bancada levemente enfarinhada antes de aplicar em formas para quiches, tortas ou tarteletes."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Recheio de abóboras galete",
+        "meta": {},
+        "ingredientes": [
+          [
+            "abóbora cabotia",
+            200,
+            "g",
+            1.2,
+            240,
+            5,
+            1.2
+          ],
+          [
+            "abóbora paulista",
+            200,
+            "g",
+            1.2,
+            240,
+            5,
+            1.2
+          ],
+          [
+            "abóbora italiana",
+            200,
+            "g",
+            1.05,
+            210,
+            7,
+            1.47
+          ],
+          [
+            "alho picadinho",
+            20,
+            "g",
+            1.05,
+            21,
+            39.99,
+            0.8398
+          ],
+          [
+            "alecrim fresco",
+            5,
+            "g",
+            1.35,
+            6.75,
+            45,
+            0.3038
+          ],
+          [
+            "cebola roxa laminada",
+            100,
+            "g",
+            1.05,
+            105,
+            8,
+            0.84
+          ],
+          [
+            "páprica defumada",
+            10,
+            "g",
+            1,
+            10,
+            40,
+            0.4
+          ],
+          [
+            "manjericão picadinho",
+            10,
+            "g",
+            1.35,
+            13.5,
+            60,
+            0.81
+          ],
+          [
+            "tomilho fresco",
+            10,
+            "g",
+            1.35,
+            13.5,
+            45,
+            0.6075
+          ],
+          [
+            "azeite de oliva extra virgem",
+            30,
+            "ml",
+            1,
+            30,
+            60,
+            1.8
+          ],
+          [
+            "sal refinado",
+            8,
+            "g",
+            1,
+            8,
+            3,
+            0.024
+          ],
+          [
+            "salsinha picadinha",
+            30,
+            "g",
+            1.1,
+            33,
+            16,
+            0.528
+          ],
+          [
+            "Sementes de abóbora, girassol",
+            30,
+            "g",
+            1,
+            30,
+            50,
+            1.5
+          ]
+        ],
+        "total": 11.523,
+        "resumo": [
+          [
+            "Peso e Custo total receita",
+            853,
+            11.523
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            13.5088
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.6754
+          ],
+          [
+            "Porções",
+            17.06
+          ]
+        ],
+        "passos": [
+          "Preparo dos legumes: Descasque (se necessário) e corte as abóboras (cabotia, paulista e italiana) em cubos médios ou fatias uniformes.",
+          "Temperar:  Em uma vasilha, junte as abóboras, a cebola roxa laminada e o alho picadinho. Regue com o azeite de oliva extra virgem e tempere com a páprica defumada, o alecrim fresco, o tomilho fresco e o sal refinado. Misture bem para envolver todos os legumes.",
+          "Toste levemente as sementes de abóbora e girassol em uma frigideira seca por 2 a 3 minutos e salpique sobre o recheio antes de utilizá-lo na galette."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Eggwash",
+        "meta": {
+          "Produção": "no dia de assar",
+          "Validade": "",
+          "Descongelamento": "",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "creme de leite cx",
+            25,
+            "g",
+            1,
+            25,
+            20,
+            0.5
+          ],
+          [
+            "Gemas",
+            50,
+            "g",
+            1.8,
+            90,
+            19,
+            1.71
+          ]
+        ],
+        "total": 2.21,
+        "resumo": [
+          [
+            "Custo total receita",
+            75,
+            2.21
+          ],
+          [
+            "Custo 1000g",
+            1000,
+            29.4667
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            0.5893
+          ],
+          [
+            "Porções",
+            1.5
+          ]
+        ],
+        "passos": [
+          "Misturar os dois ingredientes no mixer. Validade de 1 dia na geladeira."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null
+        ]
+      }
+    ]
+  },
+  {
+    "id": "guirlanda-de-ricota",
+    "titulo": "Guirlanda de ricota figos frescos e ervas",
+    "categoria": "Saladas",
+    "blocos": [
+      {
+        "nome": "Guirlanda de ricota figos frescos e ervas",
+        "meta": {
+          "Produção": "Montagem do dia do evento",
+          "Validade": "Refrigerado 3 dias",
+          "Descongelamento": "não pode congelar",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "Base guirlanda de rixota",
+            1032,
+            "g",
+            1,
+            1032,
+            37.8195,
+            39.0297
+          ],
+          [
+            "Figo fresco",
+            150,
+            "g",
+            1,
+            150,
+            50,
+            7.5
+          ],
+          [
+            "Mel",
+            30,
+            "g",
+            1,
+            30,
+            45,
+            1.35
+          ],
+          [
+            "Alecrim fresco",
+            50,
+            "g",
+            1,
+            50,
+            45,
+            2.25
+          ]
+        ],
+        "total": 50.1297,
+        "resumo": [
+          [
+            "Peso e Custo total receita g",
+            1262,
+            50.1297
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            39.7224
+          ],
+          [
+            "Custo por pessoa g",
+            50,
+            1.9861
+          ],
+          [
+            "Porções",
+            25.24
+          ]
+        ],
+        "passos": [
+          "Desenformar a guirlanda e decorar com os figos cortados em pétalas, o mel, o alecrim."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          1,
+          null,
+          null,
+          null
+        ]
+      },
+      {
+        "nome": "Base guirlanda de ricota",
+        "meta": {
+          "Produção": "Até 2  dias antes do evento",
+          "Validade": "Refrigerado 5 dias",
+          "Descongelamento": "não pode congelar",
+          "Regeneração": ""
+        },
+        "ingredientes": [
+          [
+            "cream cheee",
+            600,
+            "g",
+            1,
+            600,
+            35.9,
+            21.54
+          ],
+          [
+            "Ricota fresca",
+            300,
+            "g",
+            1,
+            300,
+            38,
+            11.4
+          ],
+          [
+            "creme de leite unt",
+            100,
+            "g",
+            1,
+            100,
+            33,
+            3.3
+          ],
+          [
+            "gelatina incolor sem sabor",
+            8,
+            "g",
+            1,
+            8,
+            400,
+            3.2
+          ],
+          [
+            "água fria - hidratar gelatina",
+            40,
+            "ml",
+            1,
+            40,
+            0.2,
+            0.008
+          ],
+          [
+            "Sal refinado",
+            5,
+            "g",
+            1,
+            5,
+            3,
+            0.015
+          ],
+          [
+            "azeite de oliva extra virgem",
+            15,
+            "ml",
+            1,
+            15,
+            60,
+            0.9
+          ],
+          [
+            "pimenta reino",
+            1,
+            "g",
+            1,
+            1,
+            66,
+            0.066
+          ]
+        ],
+        "total": 40.429,
+        "resumo": [
+          [
+            "Peso e Custo total receita g",
+            1069,
+            40.429
+          ],
+          [
+            "Custo de 1000g",
+            1000,
+            37.8195
+          ],
+          [
+            "Custo por pessoa",
+            50,
+            0.94
+          ],
+          [
+            "Porções",
+            20
+          ]
+        ],
+        "passos": [
+          "Em um potinho hidratar a gelatina incolor com a água filtrada gelada.  reservar.                                                                                                       2. No processador bater a ricota, acrescentar o cream cheese, sal pimenta do reino e azeite.                                                                                       3. Ferver o creme de leite uht na panela e acrescentar a gelatina hidratada para dissolver junto. Depois acrescente na mistura do processador, bata bem para incorporar a gelatina na massa.                                                                                                                                                                                               4. Em uma assadeira aplicar o desmoltante e colocar a mistura para refrigerar. Tampar com filme plástico para não ressecar e refrigerar por pelo menos 12 horas."
+        ],
+        "observacoes": [],
+        "ligacoes": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ]
+      }
+    ]
+  }
+]

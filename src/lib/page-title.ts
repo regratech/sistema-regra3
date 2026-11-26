@@ -40,6 +40,9 @@ export function getPageTitle(path: string): string {
     path.startsWith('/encomendas/pedidos') ? 'Pedidos' :
     path.startsWith('/encomendas/entregas') ? 'Entregas' :
     path.startsWith('/encomendas/avaliacoes') ? 'Avaliações' :
+    path.startsWith('/encomendas/producao') ? 'Ordem de produção' :
+    path.startsWith('/encomendas/compras') ? 'Lista de compras' :
+    path.startsWith('/encomendas/cozinha') ? 'Cozinha' :
     path.startsWith('/encomendas') ? 'Encomendas' :
     // Módulo Financeiro: as três telas têm nome próprio no cabeçalho, como as
     // do CRM — o menu diz qual módulo, o título diz qual tela.

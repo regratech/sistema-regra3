@@ -26,6 +26,8 @@ vi.mock('@/hooks/use-acoes-ao-vivo', () => ({ useAcoesAoVivo: () => {} }));
 vi.mock('@/hooks/use-acesso', () => ({
   useAcesso: () => ({
     isAdmin: false, loading: false, rotaInicial: '/eventos', semTela: false,
+    // um acesso perto de vencer: só o aviso de verdade (teste da impressão) usa
+    expiraEm: '2026-12-01T02:59:59.000Z', diasParaVencer: 3, grupos: [],
     pode: (k: FuncionalidadeKey) => (k === 'encomendas' ? estado.pode : true),
   }),
   useStatusDaSessao: () => ({ isPending: false, data: undefined }),
@@ -40,6 +42,9 @@ vi.mock('@/pages/encomendas/PedidoPage', () => ({ default: () => <p>tela Pedido<
 vi.mock('@/pages/encomendas/ComandaPage', () => ({ default: () => <p>tela Comanda</p> }));
 vi.mock('@/pages/encomendas/EntregasPage', () => ({ default: () => <p>tela Entregas</p> }));
 vi.mock('@/pages/encomendas/AvaliacoesPage', () => ({ default: () => <p>tela Avaliações</p> }));
+vi.mock('@/pages/encomendas/ProducaoPage', () => ({ default: () => <p>tela Ordem de produção</p> }));
+vi.mock('@/pages/encomendas/ComprasPage', () => ({ default: () => <p>tela Lista de compras</p> }));
+vi.mock('@/pages/encomendas/CozinhaPage', () => ({ default: () => <p>tela Cozinha</p> }));
 
 const { default: Sidebar } = await import('@/components/Sidebar');
 const { AppRoutes } = await import('@/App');
@@ -75,7 +80,21 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(href('Pedidos')).toContain('/encomendas/pedidos');
     expect(href('Entregas')).toContain('/encomendas/entregas');
     expect(href('Avaliações')).toContain('/encomendas/avaliacoes');
+    expect(href('Ordem de produção')).toContain('/encomendas/producao');
+    expect(href('Lista de compras')).toContain('/encomendas/compras');
+    expect(href('Cozinha')).toContain('/encomendas/cozinha');
   });
+
+  it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha'])(
+    'menu: em %s o grupo Encomendas já nasce aberto e só o item da tela fica marcado',
+    (caminho) => {
+      render(<MemoryRouter initialEntries={[caminho]}><Sidebar /></MemoryRouter>);
+      const marcados = screen.getAllByRole('link').filter((a) => a.getAttribute('href') === caminho);
+      expect(marcados.length).toBeGreaterThan(0);
+      const inicio = screen.getAllByRole('link', { name: 'Início' }).find((a) => a.getAttribute('href') === '/encomendas')!;
+      expect(marcados[0].className).not.toBe(inicio.className);
+    },
+  );
 
   it('menu: em Pedidos só Pedidos fica marcado, Início não', () => {
     render(<MemoryRouter initialEntries={['/encomendas/pedidos']}><Sidebar /></MemoryRouter>);
@@ -90,6 +109,22 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(screen.queryByTitle('Encomendas')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Entregas' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Avaliações' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Ordem de produção' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Lista de compras' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Cozinha' })).not.toBeInTheDocument();
+  });
+
+  it('impressão: o menu (lateral e do celular) e o topo saem da folha', async () => {
+    const { container } = render(<MemoryRouter initialEntries={['/encomendas/producao']}><Sidebar /></MemoryRouter>);
+    expect(container.querySelector('aside')!.className).toContain('print:hidden');
+    expect(container.querySelector('div.fixed.inset-x-0.top-0')!.className).toContain('print:hidden');
+    const { default: TopBarReal } = await vi.importActual<{ default: () => JSX.Element }>('@/components/TopBar');
+    const topo = render(<MemoryRouter><TopBarReal /></MemoryRouter>);
+    expect(topo.container.querySelector('header')!.className).toContain('print:hidden');
+    // o aviso de vencimento do acesso também não vai para a folha
+    const { default: AvisoReal } = await vi.importActual<{ default: () => JSX.Element }>('@/components/AvisoDeVencimento');
+    const aviso = render(<AvisoReal />);
+    expect(aviso.getByRole('status').className).toContain('print:hidden');
   });
 
   it.each([
@@ -98,10 +133,16 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     ['/encomendas/pedidos/abc', 'tela Pedido'],
     ['/encomendas/entregas', 'tela Entregas'],
     ['/encomendas/avaliacoes', 'tela Avaliações'],
+    ['/encomendas/producao', 'tela Ordem de produção'],
+    ['/encomendas/compras', 'tela Lista de compras'],
+    ['/encomendas/cozinha', 'tela Cozinha'],
   ])('rota %s abre %s, com a barra do app em volta', async (caminho, tela) => {
-    abrirApp(caminho);
+    const { container } = abrirApp(caminho);
     expect(await screen.findByText(tela, {}, { timeout: 8000 })).toBeInTheDocument();
     expect(screen.getByTestId('topbar')).toBeInTheDocument();
+    // O espaço que o menu e o topo ocupam na tela não vai para a folha impressa.
+    expect(container.querySelector('main')!.className).toMatch(/print:pt-0/);
+    expect(container.querySelector('main')!.className).toMatch(/print:pl-0/);
   });
 
   it('a comanda abre a tela certa e sem o menu e a barra do app', async () => {
@@ -163,6 +204,9 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(getPageTitle('/encomendas/pedidos/abc/comanda')).toBe('Comanda');
     expect(getPageTitle('/encomendas/entregas')).toBe('Entregas');
     expect(getPageTitle('/encomendas/avaliacoes')).toBe('Avaliações');
+    expect(getPageTitle('/encomendas/producao')).toBe('Ordem de produção');
+    expect(getPageTitle('/encomendas/compras')).toBe('Lista de compras');
+    expect(getPageTitle('/encomendas/cozinha')).toBe('Cozinha');
     expect(getPageTitle('/admin/encomendas')).toBe('Encomendas');
   });
 });

@@ -142,7 +142,7 @@ function Veiculos() {
         <ul className="grid gap-3">
           {lista.data.map((v) => (
             <li key={v.id} className="glass-strong flex items-start gap-4 rounded-xl p-4 shadow-sm">
-              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent/60 text-primary">
+              <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
                 {v.tipo === 'moto' ? <Bike className="h-5 w-5" aria-hidden /> : <Car className="h-5 w-5" aria-hidden />}
               </span>
               <div className="min-w-0 flex-1 text-sm">
@@ -152,7 +152,7 @@ function Veiculos() {
                     <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{NOME_DO_TIPO_DE_VEICULO[v.tipo]}</span>
                   ) : (
                     // os de antes do tipo: avisam até alguém escolher Moto ou Carro (não servem para atribuir antes disso)
-                    <span className="ml-2 rounded-full border border-warning/40 bg-accent px-2 py-0.5 text-[11px] font-semibold text-warning">Tipo pendente</span>
+                    <span className="ml-2 rounded-full border border-warning/40 bg-warning/10 px-2 py-0.5 text-[11px] font-semibold text-warning">Tipo pendente</span>
                   )}
                 </p>
                 {v.placa && <p className="mt-0.5 w-fit rounded-sm border border-border/80 px-1.5 text-[12px] font-semibold tabular-nums tracking-wider">{v.placa}</p>}

@@ -25,7 +25,7 @@ export function Voltar({ destino, className }: { destino: string; className?: st
       to={destino}
       onClick={aoClicar}
       className={cn(
-        '-ml-2 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden',
+        '-ml-2 flex w-fit items-center gap-1.5 rounded-md px-2 py-1 text-sm font-medium text-primary transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden',
         className,
       )}
     >
