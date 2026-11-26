@@ -1,8 +1,10 @@
 // `/itens/fichas/:id` (26/11/2026): uma ficha técnica ou um preparo aberto. Fora do menu, como as listas.
 //
 // O título do cabeçalho é "Ficha técnica" (page-title); o nome vem no corpo como título de segundo nível.
-// O escopo é o do módulo Produtos: o admin abre a biblioteca, o buffet abre as próprias fichas e as da
-// biblioteca (estas com "da Regra 3" e nunca editáveis por ele). Ficha de outro buffet não abre.
+// O escopo é o do módulo Produtos: o admin abre a biblioteca e o buffet abre as próprias fichas. Hoje o buffet só
+// carrega as fichas dele (`listarFichas` filtra por `empresa_id`), então o caminho "da Regra 3" (ficha da biblioteca
+// com a etiqueta e nunca editável pelo buffet) é defesa em profundidade até a biblioteca abrir para os buffets
+// (passo 5). Ficha de outro buffet não abre.
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -25,7 +27,8 @@ export default function FichaPage() {
   const [formulario, setFormulario] = useState<'editar' | 'duplicar' | null>(null);
 
   const achada = cadastro?.fichas.get(id);
-  // A da biblioteca (sem empresa) ou a do próprio dono do escopo; a de outro buffet fica como não encontrada.
+  // A do próprio dono do escopo ou a da biblioteca (sem empresa: hoje só o admin a carrega; para o buffet é defesa
+  // em profundidade até o passo 5); a de outro buffet fica como não encontrada.
   const ficha = achada && (achada.empresa_id == null || achada.empresa_id === escopo.empresaId) ? achada : null;
   const calculo = useMemo(() => (cadastro && ficha ? calcularFicha(ficha.id, cadastro) : null), [cadastro, ficha]);
 

@@ -22,6 +22,7 @@
 -- 3. A ficha e as linhas entram nesta MESMA transação, e `criado_em` fica no
 --    padrão (`now()`): o gatilho dos componentes não sobe a versão de ficha
 --    criada na mesma transação, então as 342 começam na versão 1.
+--    Aplicar o arquivo inteiro numa transação só (SQL Editor do Supabase, ou `psql -1 -f`): é isso que deixa as 342 fichas na versão 1.
 --
 -- 4. Campos: `medida` g / ml / un vira a unidade do rendimento g / ml / und;
 --    `rendimento`, `porcao` (na mesma unidade), `fator_correcao`, `nome`,
