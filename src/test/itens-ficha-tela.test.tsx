@@ -59,7 +59,7 @@ const FICHAS: FichaTecnica[] = [
     passos: ['Refogue o arroz na manteiga.', 'Acrescente o caldo aos poucos.', 'Finalize com o creme e o limão.'],
   }),
   ficha({
-    // Estimada, com um preparo, uma linha sem preço e o custo da planilha antiga bem diferente.
+    // Estimada, com um preparo, uma linha sem preço e o custo da planilha antiga bem diferente (mas a conta é parcial).
     id: 'canape', nome: 'Canapé de manteiga', categoria: 'Canapés', estimada: true, custo_informado: 30,
     rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 0.05,
   }),
@@ -68,7 +68,8 @@ const FICHAS: FichaTecnica[] = [
     rendimento_quantidade: 1, rendimento_unidade: 'kg', porcao_quantidade: 0.1,
   }),
   ficha({
-    id: 'caldo', tipo: 'preparo', nome: 'Caldo de legumes', categoria: 'Caldos e fundos',
+    // Conta inteira e a planilha antiga bem diferente: aparece.
+    id: 'caldo', tipo: 'preparo', nome: 'Caldo de legumes', categoria: 'Caldos e fundos', custo_informado: 25,
     rendimento_quantidade: 4, rendimento_unidade: 'L',
   }),
   // De outro buffet: nunca abre.
@@ -209,7 +210,8 @@ describe('a ficha técnica aberta', () => {
     expect(within(valorDe('Serve')).getByText('≈ 40 convidados')).toBeInTheDocument();
 
     expect(screen.getByText('Ficha estimada, ainda não conferida')).toBeInTheDocument();
-    expect(screen.getByText('Na planilha antiga: R$ 30,00')).toBeInTheDocument();
+    // Conta parcial não se compara com a planilha antiga.
+    expect(screen.queryByText(/Na planilha antiga/)).not.toBeInTheDocument();
     // Sem passos, o bloco do modo de preparo some.
     expect(screen.queryByText('Modo de preparo')).not.toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity|R\$ 0,00/)).not.toBeInTheDocument();
@@ -232,6 +234,7 @@ describe('a ficha técnica aberta', () => {
     expect(screen.queryByText('Custo por convidado')).not.toBeInTheDocument();
     expect(screen.queryByText('Serve')).not.toBeInTheDocument();
     expect(screen.queryByText('Porção por convidado')).not.toBeInTheDocument();
+    expect(screen.getByText('Na planilha antiga: R$ 25,00')).toBeInTheDocument();
   });
 
   it('a linha com item que não existe mais mostra o erro em vermelho embaixo do nome', async () => {
@@ -239,7 +242,9 @@ describe('a ficha técnica aberta', () => {
     await esperarFicha('Ficha quebrada');
     const quebrada = within(linhaDaReceita('Item não encontrado'));
     expect(quebrada.getByText('Item não encontrado no cadastro.')).toHaveClass('text-destructive');
-    expect(within(valorDe('Custo da receita')).getByText('+ 1 sem preço')).toBeInTheDocument();
+    // Sem total, o rodapé diz só "sem preço", sem o "+ 1 sem preço" ao lado.
+    expect(within(valorDe('Custo da receita')).getByText('sem preço')).toBeInTheDocument();
+    expect(screen.queryByText(/\+ \d+ sem preço/)).not.toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity|R\$ 0,00/)).not.toBeInTheDocument();
   });
 

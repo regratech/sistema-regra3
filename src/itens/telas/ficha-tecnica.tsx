@@ -34,10 +34,11 @@ function rotuloDaPorcao(quantidade: number, unidade: Unidade): string {
   return `${numero(q.quantidade)} ${q.unidade}`;
 }
 
-/** O custo informado pela planilha antiga só aparece quando difere mais de 1 % da conta de agora. */
+/** O custo informado pela planilha antiga só aparece quando difere mais de 1 % da conta de agora, e a conta é inteira. */
 function diferenteDaPlanilha(ficha: FichaTecnica, calculo: FichaCalculada): boolean {
   const antigo = ficha.custo_informado;
-  if (antigo == null || !(antigo > 0) || calculo.total == null) return false;
+  // Conta parcial (linha sem preço ou com erro) não se compara: a diferença seria só a linha que falta.
+  if (antigo == null || !(antigo > 0) || calculo.total == null || calculo.semPreco > 0) return false;
   return Math.abs(calculo.total - antigo) / antigo > 0.01;
 }
 
@@ -163,7 +164,7 @@ export function FichaTecnicaAberta({
               <span className="font-semibold text-foreground">Custo da receita{/* TEXTO NOVO */}</span>
               <span className="text-right tabular-nums">
                 {calculo.total != null ? <span className="font-semibold text-foreground">{reais(calculo.total)}</span> : <SemPreco />}
-                {calculo.semPreco > 0 && (
+                {calculo.total != null && calculo.semPreco > 0 && (
                   <small className="ml-1.5 text-[11.5px] font-normal text-muted-foreground">
                     {`+ ${calculo.semPreco} sem preço` /* TEXTO NOVO */}
                   </small>

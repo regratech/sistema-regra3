@@ -17,8 +17,9 @@ import { cn } from '@/lib/utils';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 import {
   calcularFicha, categoriasDaFicha, filtrarFichas,
-  type FichaCalculada, type FichaTecnica, type FiltroDeFichas, type TipoDeFicha,
+  type ComponenteDaFicha, type FichaCalculada, type FichaTecnica, type FiltroDeFichas, type TipoDeFicha,
 } from '@/itens/dominio/fichas';
+import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
 import { ListaDeFichas } from '@/itens/telas/lista-de-fichas';
 
 type Situacao = FiltroDeFichas['situacao'][number];
@@ -49,6 +50,9 @@ const SEM_CONTA: FichaCalculada = {
 
 const comparar = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
 
+/** A ficha nova não tem linhas. */
+const SEM_COMPONENTES: readonly ComponenteDaFicha[] = [];
+
 export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
   const navigate = useNavigate();
   const escopo = useProdutosEscopo();
@@ -58,6 +62,7 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
   const [busca, setBusca] = useState('');
   const [categorias, setCategorias] = useState<string[]>([]);
   const [situacao, setSituacao] = useState<Situacao[]>([]);
+  const [novaAberta, setNovaAberta] = useState(false);
 
   const doTipo = useMemo(() => fichas.filter((f) => f.tipo === tipo), [fichas, tipo]);
 
@@ -100,8 +105,7 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
       className="shrink-0 px-2.5 sm:px-4"
       title={textos.novo}
       aria-label={textos.novo}
-      // O formulário da ficha entra na Task 7 do passo 2.
-      onClick={() => {}}
+      onClick={() => setNovaAberta(true)}
     >
       <Plus className="h-4 w-4" />
       <span className="hidden sm:inline">{textos.novo}</span>
@@ -192,6 +196,20 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
           />
         )}
       </div>
+
+      {podeEditar && pronto && (
+        <FormularioDaFicha
+          tipo={tipo}
+          ficha={null}
+          componentes={SEM_COMPONENTES}
+          aberto={novaAberta}
+          onFechar={(salvaId) => {
+            setNovaAberta(false);
+            // Gravou: abre a ficha criada.
+            if (salvaId) navigate(`/itens/fichas/${salvaId}`);
+          }}
+        />
+      )}
     </div>
   );
 }

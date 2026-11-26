@@ -3,20 +3,26 @@
 // O título do cabeçalho é "Ficha técnica" (page-title); o nome vem no corpo como título de segundo nível.
 // O escopo é o do módulo Produtos: o admin abre a biblioteca, o buffet abre as próprias fichas e as da
 // biblioteca (estas com "da Regra 3" e nunca editáveis por ele). Ficha de outro buffet não abre.
-import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
-import { calcularFicha } from '@/itens/dominio/fichas';
+import { calcularFicha, type ComponenteDaFicha } from '@/itens/dominio/fichas';
 import { FichaTecnicaAberta } from '@/itens/telas/ficha-tecnica';
+import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
+
+const SEM_COMPONENTES: readonly ComponenteDaFicha[] = [];
 
 const VOLTAR = 'flex w-fit items-center gap-1.5 rounded-md px-2 py-1 -ml-2 text-[13px] font-medium text-primary transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 
 export default function FichaPage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const escopo = useProdutosEscopo();
   const { cadastro, carregando, erro } = useCadastroDasFichas(escopo);
+  // O formulário aberto: editar esta ficha ou abrir uma cópia dela como nova.
+  const [formulario, setFormulario] = useState<'editar' | 'duplicar' | null>(null);
 
   const achada = cadastro?.fichas.get(id);
   // A da biblioteca (sem empresa) ou a do próprio dono do escopo; a de outro buffet fica como não encontrada.
@@ -58,6 +64,7 @@ export default function FichaPage() {
   // Ficha da biblioteca vista pelo buffet: etiqueta e nunca editável (o admin cuida da biblioteca).
   const daRegra3 = ficha.empresa_id == null && !escopo.isAdmin;
   const lista = ficha.tipo === 'preparo' ? { para: '/itens/preparos', rotulo: 'Preparos' } : { para: '/itens/fichas', rotulo: 'Fichas técnicas' };
+  const podeEditar = escopo.podeEditar && !daRegra3;
 
   return (
     <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
@@ -71,11 +78,25 @@ export default function FichaPage() {
         ficha={ficha}
         calculo={calculo}
         daRegra3={daRegra3}
-        podeEditar={escopo.podeEditar && !daRegra3}
-        // O formulário da ficha (editar e duplicar) entra na Task 7 do passo 2.
-        onEditar={() => {}}
-        onDuplicar={() => {}}
+        podeEditar={podeEditar}
+        onEditar={() => setFormulario('editar')}
+        onDuplicar={() => setFormulario('duplicar')}
       />
+      {podeEditar && (
+        <FormularioDaFicha
+          key={`formulario-${ficha.id}`}
+          tipo={ficha.tipo}
+          ficha={ficha}
+          componentes={cadastro.componentes.get(ficha.id) ?? SEM_COMPONENTES}
+          aberto={formulario != null}
+          duplicar={formulario === 'duplicar'}
+          onFechar={(salvaId) => {
+            setFormulario(null);
+            // A cópia gravada é outra ficha: abre ela.
+            if (salvaId && salvaId !== ficha.id) navigate(`/itens/fichas/${salvaId}`);
+          }}
+        />
+      )}
     </div>
   );
 }
