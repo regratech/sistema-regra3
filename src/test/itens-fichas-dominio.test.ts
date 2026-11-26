@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CATEGORIAS_DE_PREPARO, agruparFichas, calcularFicha, categoriasDaFicha, custoPorUnidadeDoPreparo, filtrarFichas,
-  custoPorUnidadeDeExibicao, quantidadeDeExibicao, usosDoItem, usosDoPreparo, validarFicha,
+  custoPorUnidadeDeExibicao, porcaoDeExibicao, quantidadeDeExibicao, usosDoItem, usosDoPreparo, validarFicha,
   type CadastroDasFichas, type ComponenteDaFicha, type DadosDoComponente, type FichaTecnica,
 } from '@/itens/dominio/fichas';
 import type { ItemComprado } from '@/itens/dominio/itens';
@@ -294,5 +294,22 @@ describe('o que vai para a tela', () => {
     expect(quantidadeDeExibicao(1500, 'ml')).toEqual({ quantidade: 1.5, unidade: 'L' });
     expect(quantidadeDeExibicao(250, 'ml')).toEqual({ quantidade: 250, unidade: 'ml' });
     expect(quantidadeDeExibicao(30, 'und')).toEqual({ quantidade: 30, unidade: 'und' });
+  });
+
+  it('porção: menos de 1 kg vira g e menos de 1 L vira ml; 1000 g ou ml sobem; o resto fica como está', () => {
+    const g = porcaoDeExibicao(0.05, 'kg');
+    expect(g.unidade).toBe('g');
+    expect(g.quantidade).toBeCloseTo(50, 9);
+    expect(porcaoDeExibicao(0.18, 'kg').unidade).toBe('g');
+    expect(porcaoDeExibicao(0.18, 'kg').quantidade).toBeCloseTo(180, 9);
+    const ml = porcaoDeExibicao(0.25, 'L');
+    expect(ml.unidade).toBe('ml');
+    expect(ml.quantidade).toBeCloseTo(250, 9);
+    expect(porcaoDeExibicao(1.5, 'kg')).toEqual({ quantidade: 1.5, unidade: 'kg' });
+    expect(porcaoDeExibicao(1, 'L')).toEqual({ quantidade: 1, unidade: 'L' });
+    expect(porcaoDeExibicao(180, 'g')).toEqual({ quantidade: 180, unidade: 'g' });
+    expect(porcaoDeExibicao(1200, 'g')).toEqual({ quantidade: 1.2, unidade: 'kg' });
+    expect(porcaoDeExibicao(1500, 'ml')).toEqual({ quantidade: 1.5, unidade: 'L' });
+    expect(porcaoDeExibicao(0.5, 'und')).toEqual({ quantidade: 0.5, unidade: 'und' });
   });
 });

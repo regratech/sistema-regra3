@@ -186,6 +186,13 @@ describe('lista de fichas técnicas e preparos', () => {
     expect(screen.queryByText('Caldo de legumes')).not.toBeInTheDocument();
   });
 
+  it('a porção em kg menor que 1 aparece em g: 0,05 kg → "50 g por convidado"', async () => {
+    abrir();
+    const canape = within(await linhaDe('Canapé de manteiga'));
+    expect(canape.getByText('50 g por convidado')).toBeInTheDocument();
+    expect(screen.queryByText(/0,05 kg/)).not.toBeInTheDocument();
+  });
+
   it('a ficha com componente sem preço mostra "sem preço" e entra na etiqueta "1 sem preço"', async () => {
     abrir();
     const canape = within(await linhaDe('Canapé de manteiga'));

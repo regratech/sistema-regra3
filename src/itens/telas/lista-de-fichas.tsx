@@ -11,7 +11,7 @@ import { brl } from '@/lib/financeiro';
 import { cn } from '@/lib/utils';
 import type { Unidade } from '@/encomendas/dominio/insumos';
 import {
-  agruparFichas, custoPorUnidadeDeExibicao, quantidadeDeExibicao, type FichaCalculada, type FichaTecnica,
+  agruparFichas, custoPorUnidadeDeExibicao, porcaoDeExibicao, quantidadeDeExibicao, type FichaCalculada, type FichaTecnica,
 } from '@/itens/dominio/fichas';
 
 const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
@@ -19,6 +19,12 @@ const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits:
 /** "5 kg" (5000 g sobe para kg), "180 g", "0,5 kg". */
 function rotuloDaQuantidade(quantidade: number, unidade: Unidade): string {
   const q = quantidadeDeExibicao(quantidade, unidade);
+  return `${numero(q.quantidade)} ${q.unidade}`;
+}
+
+/** A porção: "180 g", e 0,05 kg desce para "50 g". */
+function rotuloDaPorcao(quantidade: number, unidade: Unidade): string {
+  const q = porcaoDeExibicao(quantidade, unidade);
   return `${numero(q.quantidade)} ${q.unidade}`;
 }
 
@@ -98,7 +104,7 @@ export function ListaDeFichas({
                       {prato && f.porcao_quantidade != null && (
                         <>
                           <span aria-hidden>·</span>
-                          <span>{`${rotuloDaQuantidade(f.porcao_quantidade, f.rendimento_unidade)} por convidado` /* TEXTO NOVO */}</span>
+                          <span>{`${rotuloDaPorcao(f.porcao_quantidade, f.rendimento_unidade)} por convidado` /* TEXTO NOVO */}</span>
                         </>
                       )}
                     </span>

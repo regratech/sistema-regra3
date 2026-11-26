@@ -54,6 +54,7 @@ const EquipePage = lazy(() => import("./pages/crm/EquipePage"));
 const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));
 const ItensCompradosPage = lazy(() => import("./pages/itens/ItensCompradosPage"));
 const FichasPage = lazy(() => import("./pages/itens/FichasPage"));
+const FichaPage = lazy(() => import("./pages/itens/FichaPage"));
 const ReceitasPage = lazy(() => import("./pages/produtos/ReceitasPage"));
 const PrecificacaoPage = lazy(() => import("./pages/produtos/PrecificacaoPage"));
 const OrcamentoPage = lazy(() => import("./pages/produtos/OrcamentoPage"));
@@ -265,6 +266,7 @@ export function AppRoutes() {
           {/* Fichas técnicas e preparos (26/11/2026): a mesma permissão e também fora do menu. */}
           <Route path="/itens/fichas" element={<ProtectedRoute feature="produtos"><FichasPage key="prato" tipo="prato" /></ProtectedRoute>} />
           <Route path="/itens/preparos" element={<ProtectedRoute feature="produtos"><FichasPage key="preparo" tipo="preparo" /></ProtectedRoute>} />
+          <Route path="/itens/fichas/:id" element={<ProtectedRoute feature="produtos"><FichaPage /></ProtectedRoute>} />
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
           <Route path="/meu-progresso" element={<Inicio />} />

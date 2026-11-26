@@ -28,6 +28,8 @@ export function getPageTitle(path: string): string {
     path.startsWith('/itens/alimentos') ? 'Alimentos' :
     path.startsWith('/itens/bebidas') ? 'Bebidas' :
     path.startsWith('/itens/suprimentos') ? 'Suprimentos' :
+    // Uma ficha aberta: o nome dela vem no corpo, como título de segundo nível.
+    /^\/itens\/fichas\/[^/]+/.test(path) ? 'Ficha técnica' :
     path.startsWith('/itens/fichas') ? 'Fichas técnicas' :
     path.startsWith('/itens/preparos') ? 'Preparos' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
