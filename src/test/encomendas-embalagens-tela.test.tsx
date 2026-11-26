@@ -268,7 +268,8 @@ describe('Embalagens: a lista', () => {
     const janela = await novaJanela(u);
     expect(janela).toHaveClass('p-0', 'sm:p-0');
     const cabecalho = within(janela).getByRole('heading', { name: 'Nova embalagem' }).parentElement!;
-    expect(cabecalho).toHaveClass('sticky', 'top-0', 'sm:top-0', 'sm:mx-0', 'sm:mt-0');
+    expect(cabecalho).toHaveClass('sticky', 'top-0', 'mx-0', 'mt-0', 'sm:top-0', 'sm:mx-0', 'sm:mt-0');
+    expect(cabecalho).not.toHaveClass('-mx-4', '-mt-4', '-top-4');
     expect(cabecalho).not.toHaveClass('sm:-mx-6');
     expect(cabecalho).not.toHaveClass('sm:-mt-6');
     const rodape = within(janela).getByRole('button', { name: 'Salvar' }).closest('.sticky')!;

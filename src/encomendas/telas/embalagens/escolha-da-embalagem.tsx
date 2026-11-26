@@ -47,7 +47,7 @@ export function EscolhaDaEmbalagem({ embalagens, valor, aoMudar, id, compacto = 
 
   return (
     <>
-      <div className={cn('flex min-w-0 items-center gap-3', compacto ? 'justify-end' : 'flex-wrap')}>
+      <div className={cn('flex min-w-0 flex-wrap items-center gap-3', compacto && 'justify-end')}>
         {escolhida ? (
           <>
             <ImagemDaEmbalagem embalagem={escolhida} className={compacto ? 'h-9 w-9' : 'h-14 w-14'} />
