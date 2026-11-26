@@ -58,8 +58,9 @@ const SAL_DA_BIBLIOTECA = item({ id: 'sal', empresa_id: null, nome: 'Sal refinad
 
 const FICHAS: FichaTecnica[] = [
   ficha({
+    // Como na base migrada: rendimento e porção em g (5000 g aparece como "rende 5 kg").
     id: 'risoto', nome: 'Risoto de limão', categoria: 'Risotos',
-    rendimento_quantidade: 5, rendimento_unidade: 'kg', porcao_quantidade: 0.18,
+    rendimento_quantidade: 5000, rendimento_unidade: 'g', porcao_quantidade: 180,
   }),
   ficha({
     id: 'canape', nome: 'Canapé de manteiga', categoria: 'Canapés', estimada: true,
@@ -72,6 +73,10 @@ const FICHAS: FichaTecnica[] = [
   ficha({
     id: 'caldo', tipo: 'preparo', nome: 'Caldo de legumes', categoria: 'Caldos e fundos',
     rendimento_quantidade: 4, rendimento_unidade: 'L',
+  }),
+  ficha({
+    id: 'pure', tipo: 'preparo', nome: 'Purê base', categoria: 'Massas e bases',
+    rendimento_quantidade: 4000, rendimento_unidade: 'g',
   }),
 ];
 
@@ -89,6 +94,7 @@ const COMPONENTES: ComponenteDaFicha[] = [
   linha('canape', { item_id: 'manteiga', quantidade: 0.2, unidade: 'kg' }),
   linha('salada', { item_id: 'limao', quantidade: 0.2, unidade: 'kg' }),
   linha('caldo', { item_id: 'cenoura', quantidade: 2, unidade: 'kg' }),
+  linha('pure', { item_id: 'cenoura', quantidade: 2000, unidade: 'g' }),
   linha('bolo', { item_id: 'cenoura', quantidade: 0.5, unidade: 'kg' }),
 ];
 
@@ -216,6 +222,11 @@ describe('lista de fichas técnicas e preparos', () => {
     const caldo = within(await linhaDe('Caldo de legumes'));
     expect(caldo.getByText('R$ 4,60/L')).toBeInTheDocument();
     expect(caldo.getByText('rende 4 L')).toBeInTheDocument();
+    // Rendimento em g: o custo é por kg (nunca "R$ 0,00/g") e o rendimento sobe para kg.
+    const pure = within(await linhaDe('Purê base'));
+    expect(pure.getByText('R$ 4,60/kg')).toBeInTheDocument();
+    expect(pure.getByText('rende 4 kg')).toBeInTheDocument();
+    expect(screen.queryByText(/\/g$|\/ml$|R\$ 0,00/)).not.toBeInTheDocument();
     expect(caldo.queryByText(/por convidado/)).not.toBeInTheDocument();
     expect(screen.queryByText('Risoto de limão')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Novo preparo/ }).length).toBeGreaterThan(0);
@@ -285,6 +296,8 @@ describe('lista de fichas técnicas e preparos', () => {
     expect(toast.error).toHaveBeenCalledWith('Este item está em 2 fichas. Tire ele das fichas antes de excluir.');
     expect(JSON.stringify(toast.error.mock.calls)).not.toContain('foreign key');
     expect(toast.success).not.toHaveBeenCalled();
+    // Tentar de novo não adianta: a confirmação fecha.
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Excluir "Limão siciliano"?' })).not.toBeInTheDocument(), ESPERA);
   });
 
   it('o App dá uma key a cada rota das fichas e elas ficam fora do menu', () => {

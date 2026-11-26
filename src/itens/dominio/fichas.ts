@@ -188,6 +188,29 @@ export const CATEGORIAS_DE_PREPARO: readonly string[] = ['Molhos', 'Massas e bas
 
 export const categoriasDaFicha = (tipo: TipoDeFicha): readonly string[] => (tipo === 'prato' ? CATEGORIAS_RECEITA : CATEGORIAS_DE_PREPARO);
 
+/** A unidade em que o custo aparece na tela: por kg, por L ou por und (nunca por g ou ml). */
+const UNIDADE_DO_CUSTO: Record<Unidade, 'kg' | 'L' | 'und'> = { g: 'kg', kg: 'kg', ml: 'L', L: 'L', und: 'und' };
+
+/**
+ * O custo por unidade para a tela. `custoPorUnidade` é em R$ por 1 `rendimento_unidade`: em g ou ml ele
+ * arredondaria para R$ 0,00, então passa para kg ou L (a base migrada rende quase tudo em g).
+ */
+export function custoPorUnidadeDeExibicao(
+  calculo: FichaCalculada, ficha: Pick<FichaTecnica, 'rendimento_unidade'>,
+): { valor: number; unidade: 'kg' | 'L' | 'und' } | null {
+  if (calculo.custoPorUnidade == null) return null;
+  const unidade = UNIDADE_DO_CUSTO[ficha.rendimento_unidade];
+  // R$ por g × quantos g há em 1 kg = R$ por kg.
+  return { valor: calculo.custoPorUnidade * converter(1, unidade, ficha.rendimento_unidade), unidade };
+}
+
+/** A quantidade para a tela: 1000 g ou mais vira kg e 1000 ml ou mais vira L; o resto fica como está. */
+export function quantidadeDeExibicao(quantidade: number, unidade: Unidade): { quantidade: number; unidade: Unidade } {
+  if (unidade === 'g' && quantidade >= 1000) return { quantidade: converter(quantidade, 'g', 'kg'), unidade: 'kg' };
+  if (unidade === 'ml' && quantidade >= 1000) return { quantidade: converter(quantidade, 'ml', 'L'), unidade: 'L' };
+  return { quantidade, unidade };
+}
+
 export interface FiltroDeFichas {
   busca: string;
   categorias: string[];

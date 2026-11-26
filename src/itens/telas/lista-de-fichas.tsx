@@ -9,15 +9,17 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
 import { brl } from '@/lib/financeiro';
 import { cn } from '@/lib/utils';
-import { agruparFichas, type FichaCalculada, type FichaTecnica } from '@/itens/dominio/fichas';
+import type { Unidade } from '@/encomendas/dominio/insumos';
+import {
+  agruparFichas, custoPorUnidadeDeExibicao, quantidadeDeExibicao, type FichaCalculada, type FichaTecnica,
+} from '@/itens/dominio/fichas';
 
 const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
-/** "5 kg", e abaixo de 1 kg ou 1 L em g ou ml ("180 g"). */
-function rotuloDaQuantidade(quantidade: number, unidade: string): string {
-  if (unidade === 'kg' && quantidade < 1) return `${numero(quantidade * 1000)} g`;
-  if (unidade === 'L' && quantidade < 1) return `${numero(quantidade * 1000)} ml`;
-  return `${numero(quantidade)} ${unidade}`;
+/** "5 kg" (5000 g sobe para kg), "180 g", "0,5 kg". */
+function rotuloDaQuantidade(quantidade: number, unidade: Unidade): string {
+  const q = quantidadeDeExibicao(quantidade, unidade);
+  return `${numero(q.quantidade)} ${q.unidade}`;
 }
 
 /** O Intl põe um espaço sem quebra depois do R$; na tela e nos testes vale o espaço comum. */
@@ -35,8 +37,10 @@ function custoDaLinha(ficha: FichaTecnica, calculo: FichaCalculada): { valor: st
   if (ficha.tipo === 'prato' && calculo.custoPorConvidado != null) {
     return { valor: reais(calculo.custoPorConvidado), porConvidado: true };
   }
-  if (calculo.custoPorUnidade == null) return null;
-  return { valor: `${reais(calculo.custoPorUnidade)}/${ficha.rendimento_unidade}`, porConvidado: false };
+  // Por kg, L ou und: rendimento em g ou ml daria "R$ 0,00/g".
+  const porUnidade = custoPorUnidadeDeExibicao(calculo, ficha);
+  if (porUnidade == null) return null;
+  return { valor: `${reais(porUnidade.valor)}/${porUnidade.unidade}`, porConvidado: false };
 }
 
 function Etiqueta({ children, className }: { children: ReactNode; className?: string }) {

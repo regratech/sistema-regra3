@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   CATEGORIAS_DE_PREPARO, agruparFichas, calcularFicha, categoriasDaFicha, custoPorUnidadeDoPreparo, filtrarFichas,
-  usosDoItem, usosDoPreparo, validarFicha,
+  custoPorUnidadeDeExibicao, quantidadeDeExibicao, usosDoItem, usosDoPreparo, validarFicha,
   type CadastroDasFichas, type ComponenteDaFicha, type DadosDoComponente, type FichaTecnica,
 } from '@/itens/dominio/fichas';
 import type { ItemComprado } from '@/itens/dominio/itens';
@@ -264,5 +264,35 @@ describe('a validação', () => {
     const dados = { ...base, id: 'A', tipo: 'preparo' as const, porcao_quantidade: null };
     expect(validarFicha(dados, [{ item_id: null, preparo_id: 'A', quantidade: 1, unidade: 'kg' }], c)).toContain('Um preparo não pode entrar nele mesmo.'); // TEXTO NOVO
     expect(validarFicha(dados, [{ item_id: null, preparo_id: 'B', quantidade: 1, unidade: 'kg' }], c)).toContain('Um preparo não pode entrar nele mesmo.'); // TEXTO NOVO
+  });
+});
+
+describe('o que vai para a tela', () => {
+  const conta = (custoPorUnidade: number | null) => ({
+    linhas: [], total: custoPorUnidade, semPreco: 0, custoPorUnidade, custoPorConvidado: null, serve: null,
+  });
+
+  it('custo por unidade: g e kg viram por kg, ml e L por L, und fica por und', () => {
+    // Preparo de 4000 g que custa R$ 18,40 → R$ 0,0046 por g → R$ 4,60 por kg.
+    const g = custoPorUnidadeDeExibicao(conta(18.4 / 4000), { rendimento_unidade: 'g' });
+    expect(g?.unidade).toBe('kg');
+    expect(g?.valor).toBeCloseTo(4.6, 6);
+    expect(custoPorUnidadeDeExibicao(conta(4.6), { rendimento_unidade: 'kg' })).toEqual({ valor: 4.6, unidade: 'kg' });
+    const ml = custoPorUnidadeDeExibicao(conta(0.0046), { rendimento_unidade: 'ml' });
+    expect(ml?.unidade).toBe('L');
+    expect(ml?.valor).toBeCloseTo(4.6, 6);
+    expect(custoPorUnidadeDeExibicao(conta(4.6), { rendimento_unidade: 'L' })).toEqual({ valor: 4.6, unidade: 'L' });
+    expect(custoPorUnidadeDeExibicao(conta(1.5), { rendimento_unidade: 'und' })).toEqual({ valor: 1.5, unidade: 'und' });
+    expect(custoPorUnidadeDeExibicao(conta(null), { rendimento_unidade: 'g' })).toBeNull();
+  });
+
+  it('quantidade: 1000 g ou mais vira kg, 1000 ml ou mais vira L; o resto fica como está', () => {
+    expect(quantidadeDeExibicao(5000, 'g')).toEqual({ quantidade: 5, unidade: 'kg' });
+    expect(quantidadeDeExibicao(1000, 'g')).toEqual({ quantidade: 1, unidade: 'kg' });
+    expect(quantidadeDeExibicao(180, 'g')).toEqual({ quantidade: 180, unidade: 'g' });
+    expect(quantidadeDeExibicao(0.5, 'kg')).toEqual({ quantidade: 0.5, unidade: 'kg' });
+    expect(quantidadeDeExibicao(1500, 'ml')).toEqual({ quantidade: 1.5, unidade: 'L' });
+    expect(quantidadeDeExibicao(250, 'ml')).toEqual({ quantidade: 250, unidade: 'ml' });
+    expect(quantidadeDeExibicao(30, 'und')).toEqual({ quantidade: 30, unidade: 'und' });
   });
 });
