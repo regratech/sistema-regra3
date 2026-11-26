@@ -2,7 +2,7 @@
 // Cardápios (parte 1, Task 6): o carregador dos dados do gerador. Roda o script contra um mini `dados/` (fixture) e
 // confere o SQL e a pasta de fotos que ele escreve. Nada vai para banco nenhum.
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ describe('carregador dos dados do gerador (fixture)', () => {
   beforeAll(() => {
     dados = join(tmp, 'dados');
     cpSync(FIXTURE, dados, { recursive: true });
-    writeFileSync(join(dados, 'servidor.log'), 'log do gerador\n'); // *.log é ignorado pelo git: criado aqui
+    writeFileSync(join(dados, 'servidor.log'), 'CONTEUDO-EXCLUIDO-LOG\n'); // *.log é ignorado pelo git: criado aqui
     saida = join(tmp, 'saida');
     sql = gerar(dados, saida);
   });
@@ -111,17 +111,86 @@ describe('carregador dos dados do gerador (fixture)', () => {
   });
 
   it('não carrega *.log, adicionais.antes-das-ilhas-*.json nem catalogo/', () => {
-    expect(sql).not.toContain('log do gerador');
-    expect(sql).not.toContain('antes-das-ilhas');
+    for (const marcador of ['CONTEUDO-EXCLUIDO-LOG', 'CONTEUDO-EXCLUIDO-ILHAS', 'CONTEUDO-EXCLUIDO-CATALOGO']) {
+      expect(sql).not.toContain(marcador);
+    }
+    expect(sql).toContain('-- PROBLEMAS (não carregados): 0');
     expect(lerSql(sql).configs.map((c) => c.chave)).not.toContain('adicionais');
     expect(existsSync(join(saida, 'servidor.log'))).toBe(false);
+  });
+});
+
+describe('arquivos ruins não derrubam a carga', () => {
+  const ID_VIVO = '23451325-598d-4624-8e3f-af5c17ae40dd';
+  const LIXEIRA_BOA = 'e187599a-a9e4-4baf-959f-a6ed3388e5a7-2026-10-05T12-53-55-133Z.json';
+
+  function montar(nome: string) {
+    const dados = join(tmp, nome, 'dados');
+    cpSync(FIXTURE, dados, { recursive: true });
+    return dados;
+  }
+
+  it('lista cada arquivo ruim no topo do SQL, sem o conteúdo, e carrega o resto', () => {
+    const dados = montar('ruins');
+    const vivo = readFileSync(join(dados, 'cardapios', `${ID_VIVO}.json`), 'utf8');
+    const com = (id: string, trecho: string) => vivo.replace(ID_VIVO, id).replace('"nome": "', `"nome": "${trecho}`);
+    writeFileSync(join(dados, 'cardapios', 'quebrado.json'), '{ nao e json');
+    writeFileSync(join(dados, 'cardapios', 'sem-id.json'), '{"nome":"SEGREDO-SEM-ID"}');
+    writeFileSync(join(dados, 'cardapios', 'lista.json'), '["SEGREDO-LISTA"]');
+    writeFileSync(join(dados, 'cardapios', 'colisao.json'), com('outro-id', 'SEGREDO$cardapio$'));
+    writeFileSync(join(dados, 'cardapios', 'nulo.json'), com('id-nulo', 'SEGREDO\\u0000'));
+    writeFileSync(join(dados, 'formatos.json'), '[]');
+    writeFileSync(join(dados, 'itens.json'), 'quebrado');
+    writeFileSync(join(dados, 'uploads', 'foto ruim!.png'), 'x');
+    const sql = gerar(dados, join(tmp, 'ruins', 'saida')); // código de saída 0: senão execFileSync lançaria
+    const topo = sql.split('\n').slice(0, 12).join('\n');
+    expect(topo).toContain('-- PROBLEMAS (não carregados): 8');
+    for (const arquivo of [
+      'cardapios/quebrado.json',
+      'cardapios/sem-id.json',
+      'cardapios/lista.json',
+      'cardapios/colisao.json',
+      'cardapios/nulo.json',
+      'formatos.json',
+      'itens.json',
+      'uploads/foto ruim!.png',
+    ]) {
+      expect(topo).toContain(`-- ${arquivo}: `);
+    }
+    expect(topo).toContain('-- Confira e corrija estes arquivos ANTES de rodar a carga; eles não entram.');
+    expect(sql).not.toContain('SEGREDO');
+    const lido = lerSql(sql);
+    expect(lido.documentos).toHaveLength(3);
+    expect(lido.configs.map((c) => c.chave).sort()).toEqual(['buffet', 'pastas']);
+    expect(lido.fotos).toEqual([FOTO]);
+  });
+
+  it('a lixeira sem data no nome usa now()', () => {
+    const dados = montar('sem-data');
+    const pasta = join(dados, 'cardapios', '.arquivados');
+    renameSync(join(pasta, LIXEIRA_BOA), join(pasta, 'e187599a-a9e4-4baf-959f-a6ed3388e5a7.json'));
+    const sql = gerar(dados, join(tmp, 'sem-data', 'saida'));
+    expect(lerSql(sql).documentos.filter((d) => d.lixeira === 'now()')).toHaveLength(1);
+    expect(sql).toContain('sem data no nome do arquivo recebe now()');
+  });
+
+  it('limpa fotos velhas da pasta de saída e falha de verdade se a pasta de dados não existe', () => {
+    const dados = montar('limpeza');
+    const saida = join(tmp, 'limpeza', 'saida');
+    mkdirSync(join(saida, 'fotos'), { recursive: true });
+    writeFileSync(join(saida, 'fotos', 'velha.png'), 'x');
+    gerar(dados, saida);
+    expect(readdirSync(join(saida, 'fotos'))).toEqual([FOTO]);
+    expect(() => gerar(join(tmp, 'nao-existe'), join(tmp, 'x'))).toThrow();
   });
 });
 
 describe.skipIf(!existsSync(REAL))('dados reais do gerador (só leitura)', () => {
   it('4 cardápios, 3 na lixeira, 7 configurações e 5 fotos, todos válidos', () => {
     const saida = mkdtempSync(join(tmp, 'real-'));
-    const lido = lerSql(gerar(REAL, saida));
+    const sql = gerar(REAL, saida);
+    expect(sql).toContain('-- PROBLEMAS (não carregados): 0');
+    const lido = lerSql(sql);
     expect(lido.documentos).toHaveLength(7);
     expect(lido.documentos.filter((d) => d.lixeira !== 'null')).toHaveLength(3);
     for (const d of lido.documentos) expect(cardapioSchema.safeParse(d.doc).success).toBe(true);
