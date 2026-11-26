@@ -19,6 +19,11 @@ const banco = vi.hoisted(() => ({
   pedidos: [] as Pedido[],
   storage: [] as { bucket: string; operacao: string; args: unknown[] }[],
   sequencia: 0,
+  /** O próximo upload falha com este erro (para o teste de desfazer a linha da foto). */
+  falhaNoUpload: null as unknown,
+  /** O próximo delete de tabela falha com este erro. */
+  falhaNoDelete: null as unknown,
+  falhaNoDeleteVisto: null as unknown,
 }));
 
 vi.mock('@/integrations/supabase/client', () => {
@@ -48,8 +53,15 @@ vi.mock('@/integrations/supabase/client', () => {
     }
     return { ...l };
   };
+  // `doc->>chave` (o campo do jsonb, como texto) ou a coluna.
+  const valorDe = (l: Linha, coluna: string): unknown => {
+    const [col, campo] = coluna.split('->>');
+    if (campo === undefined) return l[col];
+    const v = (l[col] as Linha | null | undefined)?.[campo];
+    return v == null ? null : String(v);
+  };
   const confere = (l: Linha, f: Filtro) => {
-    if (f.tipo === 'eq') return l[f.coluna] === f.valor;
+    if (f.tipo === 'eq') return valorDe(l, f.coluna) === f.valor;
     if (f.tipo === 'is') return (l[f.coluna] ?? null) === f.valor;
     return (l[f.coluna] ?? null) !== f.valor; // not(coluna, 'is', null)
   };
@@ -96,6 +108,11 @@ vi.mock('@/integrations/supabase/client', () => {
         }
         resultado = pedido.dados;
       } else if (pedido.operacao === 'delete') {
+        if (banco.falhaNoDelete) {
+          banco.falhaNoDeleteVisto = banco.falhaNoDelete;
+          banco.falhaNoDelete = null;
+          return { data: null, error: banco.falhaNoDeleteVisto };
+        }
         resultado = alvo();
         banco.tabelas[tabela] = linhas.filter((l) => !resultado.includes(l));
       }
@@ -179,6 +196,11 @@ vi.mock('@/integrations/supabase/client', () => {
     from: (bucket: string) => ({
       upload: async (nome: string, corpo: Blob, opcoes?: { contentType?: string }) => {
         banco.storage.push({ bucket, operacao: 'upload', args: [nome, opcoes] });
+        if (banco.falhaNoUpload) {
+          const erro = banco.falhaNoUpload;
+          banco.falhaNoUpload = null;
+          return { data: null, error: erro };
+        }
         // A política do bucket: só sobe o objeto cuja linha de cardapio_foto já foi gravada.
         if (!(banco.tabelas.cardapio_foto ?? []).some((l) => l.arquivo === nome)) {
           return { data: null, error: { statusCode: '403', message: 'new row violates row-level security policy' } };
@@ -194,7 +216,9 @@ vi.mock('@/integrations/supabase/client', () => {
         return { data: new Blob([objeto.bytes], { type: objeto.tipo }), error: null };
       },
       remove: async (nomes: string[]) => {
-        banco.storage.push({ bucket, operacao: 'remove', args: [nomes] });
+        // Anota se a linha da foto ainda existia: o objeto sai ANTES da linha.
+        const comLinha = nomes.map((n) => (banco.tabelas.cardapio_foto ?? []).some((l) => l.arquivo === n));
+        banco.storage.push({ bucket, operacao: 'remove', args: [nomes, { comLinha }] });
         nomes.forEach((n) => banco.objetos.delete(n));
         return { data: [], error: null };
       },
@@ -248,6 +272,9 @@ beforeEach(() => {
   banco.pedidos = [];
   banco.storage = [];
   banco.sequencia = 0;
+  banco.falhaNoUpload = null;
+  banco.falhaNoDelete = null;
+  banco.falhaNoDeleteVisto = null;
 });
 
 describe('cardápios no Supabase', () => {
@@ -309,6 +336,27 @@ describe('cardápios no Supabase', () => {
     ];
     await repositoriosNoSupabase('emp1').cardapios.gravar(cardapio('c1', 'Novo'));
     expect(documentos().map((l) => (l.doc as Cardapio).nome)).toEqual(['Do outro', 'Na lixeira', 'Novo']);
+  });
+
+  it('gravar depois de obter só grava na versão lida; se outra janela mudou ou apagou, dá 409 e nunca insere', async () => {
+    const janela1 = repositoriosNoSupabase('emp1').cardapios;
+    const janela2 = repositoriosNoSupabase('emp1').cardapios;
+    await janela1.gravar(cardapio('c1'));
+
+    const lido = (await janela1.obter('c1'))!;
+    await janela2.gravar({ ...lido, nome: 'Da outra janela', atualizadoEm: '2026-11-26T13:00:00.000Z' });
+    await expect(janela1.gravar({ ...lido, nome: 'Por cima' })).rejects.toMatchObject({
+      status: 409,
+      message: 'Este cardápio foi mudado em outra aba ou janela. Recarregue a página para continuar.',
+    });
+    expect((documentos()[0].doc as Cardapio).nome).toBe('Da outra janela');
+
+    const deNovo = (await janela1.obter('c1'))!;
+    await janela2.arquivar('c1');
+    await expect(janela1.gravar({ ...deNovo, nome: 'Depois de apagado' })).rejects.toMatchObject({ status: 409 });
+    expect(documentos()).toHaveLength(1);
+    expect(documentos()[0].na_lixeira_em).not.toBeNull();
+    expect(await janela2.obter('c1')).toBeNull();
   });
 
   it('arquivar marca na_lixeira_em; a lixeira lista, restaura e apaga de vez', async () => {
@@ -415,13 +463,28 @@ describe('imagens no Supabase', () => {
     expect(banco.storage.filter((s) => s.operacao === 'download')).toEqual([]);
   });
 
-  it('se o objeto não sobe, a linha da foto é desfeita e o erro sobe', async () => {
+  it('se o objeto não sobe, tira o objeto e depois a linha da foto, e o erro do upload sobe', async () => {
     const { imagens } = repositoriosNoSupabase('emp1');
-    const randomUUID = vi.spyOn(crypto, 'randomUUID').mockReturnValue('00000000-0000-4000-8000-000000000001');
-    banco.objetos.set('00000000-0000-4000-8000-000000000001.png', { bytes: PNG, tipo: 'image/png' });
-    await expect(imagens.salvar(PNG, 'png')).rejects.toMatchObject({ statusCode: '409' });
+    const falha = { statusCode: '500', message: 'a rede caiu no meio' };
+    banco.falhaNoUpload = falha;
+    await expect(imagens.salvar(PNG, 'png')).rejects.toBe(falha);
     expect(banco.tabelas.cardapio_foto).toEqual([]);
-    randomUUID.mockRestore();
+    const remocao = banco.storage.find((s) => s.operacao === 'remove');
+    expect(remocao?.bucket).toBe('cardapios');
+    expect(remocao?.args[0]).toEqual([expect.stringMatching(/^[0-9a-f-]{36}.png$/)]);
+    expect(remocao?.args[1]).toEqual({ comLinha: [true] });
+  });
+
+  it('se nem a linha da foto sai, o erro dela é registrado e o do upload sobe', async () => {
+    const { imagens } = repositoriosNoSupabase('emp1');
+    const falha = { statusCode: '500', message: 'a rede caiu no meio' };
+    banco.falhaNoUpload = falha;
+    banco.falhaNoDelete = { code: '42501', message: 'sem permissão' };
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(imagens.salvar(PNG, 'png')).rejects.toBe(falha);
+    expect(banco.falhaNoDeleteVisto).not.toBeNull();
+    expect(registro).toHaveBeenCalledWith(expect.any(String), banco.falhaNoDeleteVisto);
+    registro.mockRestore();
   });
 
   it('resolverUrlsDasFotos assina por 2 horas no bucket cardapios', async () => {
@@ -505,6 +568,24 @@ describe('o app do gerador com os repositórios do Supabase', () => {
     expect(await segundo.json()).toEqual({ erro: 'Este cardápio foi mudado em outra aba ou janela. Recarregue a página para continuar.' });
     expect(documentos()).toHaveLength(1);
     expect((documentos()[0].doc as Cardapio).nome).toBe('Da janela 1');
+  });
+
+  it('dois PUT ao mesmo tempo com a mesma base (duas janelas): um grava, o outro recebe 409', async () => {
+    const janela1 = novoApp();
+    const criado = (await (await janela1.request('/api/cardapios', enviar('POST', { nome: 'Almoço', convidados: 100 }))).json()) as Cardapio;
+    const janela2 = novoApp();
+    const base = { 'X-Versao-Base': criado.atualizadoEm };
+    const respostas = await Promise.all([
+      janela1.request(`/api/cardapios/${criado.id}`, enviar('PUT', { ...criado, nome: 'Da janela 1' }, base)),
+      janela2.request(`/api/cardapios/${criado.id}`, enviar('PUT', { ...criado, nome: 'Da janela 2' }, base)),
+    ]);
+    expect(respostas.map((r) => r.status).sort()).toEqual([200, 409]);
+    const ganhou = respostas.find((r) => r.status === 200)!;
+    const perdeu = respostas.find((r) => r.status === 409)!;
+    expect(await perdeu.json()).toEqual({ erro: 'Este cardápio foi mudado em outra aba ou janela. Recarregue a página para continuar.' });
+    const gravado = (await ganhou.json()) as Cardapio;
+    expect(documentos()).toHaveLength(1);
+    expect(documentos()[0].doc).toEqual(gravado);
   });
 
   it('a mesma janela, duas vezes com a mesma base: o segundo também recebe 409', async () => {

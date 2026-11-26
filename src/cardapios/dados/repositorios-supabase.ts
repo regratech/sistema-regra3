@@ -7,6 +7,7 @@
  * ou `.eq('empresa_id', dono)`), mesmo para o admin, que pela RLS enxerga todos os donos.
  */
 import { db, supabase } from '@/integrations/supabase/client';
+import { HTTPException } from 'hono/http-exception';
 import type { z } from 'zod';
 import type { DependenciasApi } from '@/cardapios/servidor/app';
 import { BIBLIOTECA_VAZIA, bibliotecaDeFormatosSchema } from '@/cardapios/nucleo/formatos';
@@ -63,6 +64,9 @@ const horaIso = (valor: unknown): string | null => {
   return Number.isNaN(data.getTime()) ? null : data.toISOString();
 };
 
+/** A mensagem do 409 do PUT do gerador (`servidor/app.ts`), a mesma aqui. */
+const MUDADO_EM_OUTRA_JANELA = 'Este cardápio foi mudado em outra aba ou janela. Recarregue a página para continuar.';
+
 const naoAchou = (erro: any): boolean =>
   String(erro?.statusCode ?? erro?.status ?? '') === '404' || /not.?found/i.test(String(erro?.message ?? ''));
 
@@ -94,6 +98,17 @@ export function repositoriosNoSupabase(dono: string | null): Omit<DependenciasAp
     return (data ?? []).length > 0;
   };
 
+  /**
+   * A versão (`atualizadoEm`) que `obter` leu de cada cardápio. O PUT do gerador faz obter → compara a
+   * `X-Versao-Base` → gravar, e só serializa dentro de uma janela (o `umaPorVez` é por app). Entre janelas, o
+   * `gravar` que vem depois de um `obter` só grava se a linha ainda estiver na versão lida (update condicional no
+   * banco): se outra janela gravou no meio, nenhuma linha muda e o PUT recebe o 409 do gerador, sem gravar por cima.
+   *
+   * Resta uma brecha pequena: um GET do mesmo cardápio, na mesma janela, que caia entre o `obter` e o `gravar` do
+   * PUT (o GET não passa pelo `umaPorVez`) troca a versão lembrada pela mais nova.
+   */
+  const versaoLida = new Map<string, string>();
+
   const cardapios: CardapioRepo = {
     async listar() {
       const linhas = await todasAsPaginas(() =>
@@ -114,18 +129,34 @@ export function repositoriosNoSupabase(dono: string | null): Omit<DependenciasAp
 
     async obter(id) {
       if (!idValido(id)) return null;
+      versaoLida.delete(id);
       const { data, error } = await naLista(t('cardapio_documento').select('cardapio_id, doc'), id).maybeSingle();
       if (error) throw error;
-      return data ? conferir(data.cardapio_id, data.doc) : null;
+      if (!data) return null;
+      const cardapio = conferir(data.cardapio_id, data.doc);
+      versaoLida.set(id, cardapio.atualizadoEm);
+      return cardapio;
     },
 
     /**
      * O upsert por (dono, cardapio_id) fora da lixeira. O índice único é parcial e de expressão, e o `on_conflict` do
      * PostgREST não o alcança: atualiza a linha da lista e, sem ela, insere. Se outra janela inseriu no meio (23505),
      * atualiza a linha que ela criou.
+     *
+     * Depois de um `obter` (o PUT), só o update condicional à versão lida: nada de insert. Sem linha nessa versão, 409.
      */
     async gravar(cardapio) {
       if (!idValido(cardapio.id)) throw new Error(`id de cardápio inválido: ${cardapio.id}`);
+      const base = versaoLida.get(cardapio.id);
+      versaoLida.delete(cardapio.id);
+      if (base !== undefined) {
+        const { data, error } = await naLista(t('cardapio_documento').update({ doc: cardapio }), cardapio.id)
+          .eq('doc->>atualizadoEm', base)
+          .select('chave');
+        if (error) throw error;
+        if ((data ?? []).length === 0) throw new HTTPException(409, { message: MUDADO_EM_OUTRA_JANELA });
+        return;
+      }
       if (await atualizar(cardapio)) return;
       const { error } = await t('cardapio_documento').insert({ empresa_id: dono, cardapio_id: cardapio.id, doc: cardapio });
       if (!error) return;
@@ -135,6 +166,8 @@ export function repositoriosNoSupabase(dono: string | null): Omit<DependenciasAp
 
     async arquivar(id) {
       if (!idValido(id)) return false;
+      // A linha sai da lista: a versão lembrada não vale mais (um gravar depois disto é um cardápio novo).
+      versaoLida.delete(id);
       const { data, error } = await naLista(t('cardapio_documento').update({ na_lixeira_em: new Date().toISOString() }), id).select('chave');
       if (error) throw error;
       return (data ?? []).length > 0;
@@ -218,8 +251,11 @@ export function repositoriosNoSupabase(dono: string | null): Omit<DependenciasAp
       if (linha.error) throw linha.error;
       const { error } = await supabase.storage.from(BUCKET).upload(nome, new Blob([bytes], { type: tipo }), { contentType: tipo, upsert: false });
       if (error) {
-        // O objeto não subiu: a linha sai, para não sobrar foto sem arquivo.
-        await doDono(t('cardapio_foto').delete()).eq('arquivo', nome);
+        // O upload falhou: desfaz na ordem da migração, o objeto (se chegou a ficar) ANTES da linha, para não sobrar
+        // objeto sem linha (ele travaria o nome). O erro que sobe é o do upload.
+        await supabase.storage.from(BUCKET).remove([nome]).catch(() => undefined);
+        const desfeito = await doDono(t('cardapio_foto').delete()).eq('arquivo', nome);
+        if (desfeito.error) console.error(`Não deu para tirar a linha da foto ${nome} depois do upload que falhou:`, desfeito.error);
         throw error;
       }
       return nome;
