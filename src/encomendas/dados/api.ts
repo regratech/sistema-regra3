@@ -65,18 +65,53 @@ export interface EntradaNasEncomendas {
 export interface VinculoDaLoja { donoId: string; buffetId: string }
 export interface VinculosDasEncomendas { vinculos: VinculoDaLoja[]; lojas: LojaDasEncomendas[] }
 
-export const buscarEntrada = () => chamarEncomendas<EntradaNasEncomendas>('/api/regramais/entrada');
+// O endereço da loja da última entrada lida, com o usuário dela: os endereços das fotos e dos vídeos dos produtos levam
+// o caminho dela (`midias.ts`). Esquecido quando a entrada é recusada (sessão terminada, sem vínculo) e quando um
+// vínculo muda; com outro usuário na sessão, não vale: nunca fica o de outra loja.
+let lojaLembrada: { usuarioId: string | undefined; endereco: string } | undefined;
+
+const usuarioDaSessao = async (): Promise<string | undefined> => (await supabase.auth.getSession()).data?.session?.user?.id;
+
+/** O `loja.endereco` da última entrada lida; `undefined` antes dela, depois de uma recusa ou de um vínculo mudado. */
+export const enderecoDaLojaDaEntrada = (): string | undefined => lojaLembrada?.endereco;
+
+/** O mesmo, mas só se a entrada foi lida para o usuário da sessão de agora (outro usuário: desconhecido). */
+export async function enderecoDaLojaDaSessao(): Promise<string | undefined> {
+  if (!lojaLembrada) return undefined;
+  return (await usuarioDaSessao()) === lojaLembrada.usuarioId ? lojaLembrada.endereco : undefined;
+}
+
+export async function buscarEntrada(): Promise<EntradaNasEncomendas> {
+  try {
+    const usuarioId = await usuarioDaSessao();
+    const entrada = await chamarEncomendas<EntradaNasEncomendas>('/api/regramais/entrada');
+    lojaLembrada = typeof entrada?.loja?.endereco === 'string' ? { usuarioId, endereco: entrada.loja.endereco } : undefined;
+    return entrada;
+  } catch (erro) {
+    lojaLembrada = undefined;
+    throw erro;
+  }
+}
 
 export const listarVinculos = () => chamarEncomendas<VinculosDasEncomendas>('/api/regramais/vinculos');
 
+/** Um vínculo mudado pode trocar a loja desta conta: a lembrada sai (a próxima resposta com mídia relê a entrada). */
+const esquecendoALoja = async <T>(chamada: Promise<T>): Promise<T> => {
+  const r = await chamada;
+  lojaLembrada = undefined;
+  return r;
+};
+
 export const ligarLoja = (donoId: string, buffetId: string) =>
-  chamarEncomendas<void>(`/api/regramais/vinculos/${encodeURIComponent(donoId)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ buffetId }),
-  });
+  esquecendoALoja(
+    chamarEncomendas<void>(`/api/regramais/vinculos/${encodeURIComponent(donoId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ buffetId }),
+    }),
+  );
 
 export const desligarLoja = (donoId: string) =>
-  chamarEncomendas<void>(`/api/regramais/vinculos/${encodeURIComponent(donoId)}`, { method: 'DELETE' });
+  esquecendoALoja(chamarEncomendas<void>(`/api/regramais/vinculos/${encodeURIComponent(donoId)}`, { method: 'DELETE' }));
 
 export const useEntradaNasEncomendas = () => {
   const { user } = useAuth();

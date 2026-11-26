@@ -80,7 +80,8 @@ describe('menu do admin sem Plataformas', { timeout: 20_000 }, () => {
     expect(screen.getByRole('link', { name: 'Grupos de acesso' })).toBeInTheDocument();
     // "Produtos" voltou ao menu em 13/10/2026, mas é outra tela: as mercadorias
     // do grupo Produtos e preços, e não os produtos das plataformas de venda.
-    expect(screen.getByRole('link', { name: 'Produtos' })).toHaveAttribute('href', '/produtos/lista');
+    // o grupo Encomendas também tem um "Produtos" (/encomendas/produtos): aqui conta o do grupo Produtos e preços
+    expect(screen.getAllByRole('link', { name: 'Produtos' }).map((l) => l.getAttribute('href'))).toContain('/produtos/lista');
     expect(screen.queryByRole('link', { name: 'Vendas' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Pendências' })).not.toBeInTheDocument();
     expect(linksParaGuru(container)).toHaveLength(0);

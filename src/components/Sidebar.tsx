@@ -13,7 +13,7 @@ import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import { DocumentosComEngrenagem } from '@/components/icones';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup } from 'lucide-react';
+import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box } from 'lucide-react';
 
 type Icone = typeof CalendarDays;
 
@@ -106,6 +106,8 @@ const NAV: Entrada[] = [
       { label: 'Ordem de produção', href: '/encomendas/producao', icon: ListChecks,   feature: 'encomendas' },
       { label: 'Lista de compras',  href: '/encomendas/compras',  icon: ShoppingCart, feature: 'encomendas' },
       { label: 'Cozinha',           href: '/encomendas/cozinha',  icon: Soup,         feature: 'encomendas' },
+      { label: 'Produtos',          href: '/encomendas/produtos',    icon: Package, feature: 'encomendas' },
+      { label: 'Embalagens',        href: '/encomendas/embalagens',  icon: Box,     feature: 'encomendas' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
