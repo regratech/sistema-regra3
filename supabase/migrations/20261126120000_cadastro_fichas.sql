@@ -210,6 +210,27 @@ drop trigger if exists trg_cad_ficha_tipo_confere on public.cad_ficha;
 create trigger trg_cad_ficha_tipo_confere before update of tipo on public.cad_ficha
   for each row execute function private.cad_ficha_tipo_confere();
 
+-- A ficha não muda de dono, nem pelo admin: as linhas dela apontam para itens
+-- e preparos da empresa dela, e passariam a apontar para os de outra.
+create or replace function private.cad_ficha_dono_confere()
+returns trigger
+language plpgsql
+set search_path to 'public'
+as $$
+begin
+  if new.empresa_id is distinct from old.empresa_id then
+    -- texto do banco
+    raise exception 'A ficha não muda de dono.' using errcode = 'check_violation';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function private.cad_ficha_dono_confere() from public, anon, authenticated;
+
+drop trigger if exists trg_cad_ficha_dono_confere on public.cad_ficha;
+create trigger trg_cad_ficha_dono_confere before update on public.cad_ficha
+  for each row execute function private.cad_ficha_dono_confere();
+
 -- ════════════════════════════════════════════════════════════════════════════
 -- 4. A versão da ficha da biblioteca
 -- ════════════════════════════════════════════════════════════════════════════
@@ -372,14 +393,17 @@ create policy cad_admin on public.cad_ficha_componente for all to authenticated
 -- antigas saem e as recebidas entram (ordem = posição na lista, a partir de 1).
 -- `versao`, `origem_*`, `legado_receita_id` e `custo_informado` são do banco e
 -- da carga da base: não vêm daqui.
+-- Na edição a gravação é inteira: o campo que não vier fica vazio (ou no
+-- padrão), então quem chama manda a ficha toda, não só o que mudou.
 create or replace function public.cad_salvar_ficha(p_ficha jsonb, p_componentes jsonb)
 returns uuid
 language plpgsql security invoker
 set search_path to 'public'
 as $$
 declare
-  v_id     uuid;
-  v_passos text[];
+  v_id       uuid;
+  v_passos   text[];
+  v_regravar boolean := true;
 begin
   if p_ficha is null or jsonb_typeof(p_ficha) <> 'object' then
     raise exception 'Os dados da ficha vieram num formato que não dá para gravar.' using errcode = 'invalid_parameter_value';
@@ -444,14 +468,37 @@ begin
     if not found then
       raise exception 'Ficha não encontrada ou sem permissão para alterar.' using errcode = 'insufficient_privilege';
     end if;
-    delete from public.cad_ficha_componente where ficha_id = v_id;
+
+    -- As linhas recebidas são as mesmas gravadas, na mesma ordem (ordem,
+    -- item_id, preparo_id, quantidade, unidade)? Então ficam como estão: um
+    -- "Salvar" que não mexeu nas linhas não apaga e regrava, e o gatilho dos
+    -- componentes não sobe à toa a versão da ficha da biblioteca. Mesma
+    -- quantidade de linhas e nenhuma recebida fora das gravadas = iguais (as
+    -- recebidas têm ordem 1..n, todas diferentes). 0,180 e 0,18 são o mesmo
+    -- número.
+    if (select count(*) from public.cad_ficha_componente c where c.ficha_id = v_id)
+         = jsonb_array_length(p_componentes)
+       and not exists (
+         select t.ord::integer, nullif(t.c->>'item_id', '')::uuid, nullif(t.c->>'preparo_id', '')::uuid,
+                nullif(t.c->>'quantidade', '')::numeric, t.c->>'unidade'
+           from jsonb_array_elements(p_componentes) with ordinality as t(c, ord)
+         except
+         select c.ordem, c.item_id, c.preparo_id, c.quantidade, c.unidade
+           from public.cad_ficha_componente c where c.ficha_id = v_id
+       ) then
+      v_regravar := false;
+    else
+      delete from public.cad_ficha_componente where ficha_id = v_id;
+    end if;
   end if;
 
-  insert into public.cad_ficha_componente (ficha_id, ordem, item_id, preparo_id, quantidade, unidade)
-  select v_id, t.ord::integer, nullif(t.c->>'item_id', '')::uuid, nullif(t.c->>'preparo_id', '')::uuid,
-         nullif(t.c->>'quantidade', '')::numeric, t.c->>'unidade'
-    from jsonb_array_elements(p_componentes) with ordinality as t(c, ord)
-   order by t.ord;
+  if v_regravar then
+    insert into public.cad_ficha_componente (ficha_id, ordem, item_id, preparo_id, quantidade, unidade)
+    select v_id, t.ord::integer, nullif(t.c->>'item_id', '')::uuid, nullif(t.c->>'preparo_id', '')::uuid,
+           nullif(t.c->>'quantidade', '')::numeric, t.c->>'unidade'
+      from jsonb_array_elements(p_componentes) with ordinality as t(c, ord)
+     order by t.ord;
+  end if;
 
   return v_id;
 end;
@@ -466,7 +513,7 @@ grant execute on function public.cad_salvar_ficha(jsonb, jsonb) to authenticated
 --  where tablename in ('cad_ficha', 'cad_ficha_componente') order by 1, 2;  -- 6
 -- select tgname from pg_trigger
 --  where tgrelid = 'public.cad_ficha'::regclass and not tgisinternal order by 1;
---  -- trg_cad_ficha_tipo_confere, trg_cad_ficha_touch, trg_cad_ficha_versao
+--  -- trg_cad_ficha_dono_confere, trg_cad_ficha_tipo_confere, trg_cad_ficha_touch, trg_cad_ficha_versao
 -- select tgname from pg_trigger
 --  where tgrelid = 'public.cad_ficha_componente'::regclass and not tgisinternal order by 1;
 --  -- trg_cad_ficha_componente_confere, trg_cad_ficha_componente_versao

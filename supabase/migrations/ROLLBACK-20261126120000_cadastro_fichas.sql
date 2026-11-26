@@ -23,4 +23,5 @@ drop table if exists public.cad_ficha;
 drop function if exists private.cad_ficha_componente_confere();
 drop function if exists private.cad_ficha_componente_versao();
 drop function if exists private.cad_ficha_tipo_confere();
+drop function if exists private.cad_ficha_dono_confere();
 drop function if exists private.cad_ficha_versao();

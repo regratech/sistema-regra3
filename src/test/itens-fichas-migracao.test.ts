@@ -102,6 +102,13 @@ describe('a migração das fichas', () => {
     expect(sql).toMatch(/create trigger trg_cad_ficha_tipo_confere before update of tipo on public\.cad_ficha/);
   });
 
+  it('a ficha não muda de dono, nem pelo admin', () => {
+    const fn = normal(trecho('function private.cad_ficha_dono_confere()', 'create trigger'));
+    expect(fn).toContain('new.empresa_id is distinct from old.empresa_id');
+    expect(fn).toContain("'A ficha não muda de dono.'");
+    expect(sql).toMatch(/create trigger trg_cad_ficha_dono_confere before update on public\.cad_ficha\s+for each row/);
+  });
+
   it('o gatilho de versão da ficha sobe só na biblioteca e só em campo copiável', () => {
     expect(sql).toContain('create or replace function private.cad_ficha_versao()');
     const fn = normal(trecho('function private.cad_ficha_versao()', 'create trigger trg_cad_ficha_versao'));
@@ -187,6 +194,22 @@ describe('a migração das fichas', () => {
     expect(tudo).toContain('grant execute on function public.cad_salvar_ficha(jsonb, jsonb) to authenticated');
   });
 
+  it('cad_salvar_ficha não regrava as linhas que vieram iguais (a versão não sobe à toa)', () => {
+    const corpo = trecho('function public.cad_salvar_ficha(p_ficha jsonb, p_componentes jsonb)', '$$;');
+    const fn = normal(corpo);
+    expect(fn).toContain('v_regravar boolean := true');
+    // mesma quantidade de linhas e nenhuma recebida fora das gravadas, comparando (ordem, item, preparo, quantidade, unidade)
+    expect(fn).toContain('(select count(*) from public.cad_ficha_componente c where c.ficha_id = v_id) = jsonb_array_length(p_componentes)');
+    expect(fn).toContain('except select c.ordem, c.item_id, c.preparo_id, c.quantidade, c.unidade from public.cad_ficha_componente c where c.ficha_id = v_id');
+    expect(fn).toContain('v_regravar := false');
+    // o apagar e o regravar só acontecem quando a lista mudou (ou a ficha é nova)
+    const apaga = fn.indexOf('v_regravar := false; else delete from public.cad_ficha_componente where ficha_id = v_id');
+    expect(apaga).toBeGreaterThan(-1);
+    expect(fn).toMatch(/if v_regravar then insert into public\.cad_ficha_componente \(/);
+    // na edição a gravação é inteira
+    expect(sql).toMatch(/-- Na edição a gravação é inteira/);
+  });
+
   it('só acrescenta: não mexe nas tabelas antigas nem no cadastro de itens', () => {
     expect(sql).not.toMatch(/alter table public\.prod_/i);
     expect(sql).not.toMatch(/alter table public\.cad_item/i);
@@ -210,7 +233,7 @@ describe('o ROLLBACK das fichas', () => {
     expect(filho).toBeGreaterThan(-1);
     expect(pai).toBeGreaterThan(filho);
     for (const f of [
-      'private.cad_ficha_versao()', 'private.cad_ficha_tipo_confere()',
+      'private.cad_ficha_versao()', 'private.cad_ficha_tipo_confere()', 'private.cad_ficha_dono_confere()',
       'private.cad_ficha_componente_confere()', 'private.cad_ficha_componente_versao()',
     ]) expect(rollback, f).toContain(`drop function if exists ${f}`);
   });
