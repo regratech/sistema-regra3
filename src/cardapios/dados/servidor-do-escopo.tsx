@@ -1,10 +1,11 @@
 // Cardápios (parte 1, Task 5): liga o servidor do gerador (que roda aqui no navegador) ao escopo do usuário.
 // A cada troca de dono (buffet, Regra 3 = nulo, ou o admin vendo como um buffet) monta UM app com UM par de
 // repositórios (o repositório guarda as versões lidas, que tornam o 409 entre janelas atômico) e limpa o cache do
-// React Query dos cardápios. Deve ficar dentro de `ComEscopoDoAdmin`, como as páginas de Precificação.
+// React Query dos cardápios. O próprio componente põe o escopo do admin (`ComEscopoDoAdmin`) em volta.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { usePrecificacaoEscopo } from '@/hooks/use-precificacao-escopo';
+import { ComEscopoDoAdmin } from '@/hooks/use-precificacao-escopo';
+import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
 import { criarApp } from '@/cardapios/servidor/app';
 import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
 import { repositoriosNoSupabase, resolverUrlsDasFotos } from '@/cardapios/dados/repositorios-supabase';
@@ -45,7 +46,15 @@ function Spinner() {
 }
 
 export function ServidorDosCardapios({ children }: { children: ReactNode }) {
-  const { empresaId, pronto, erro } = usePrecificacaoEscopo();
+  return (
+    <ComEscopoDoAdmin>
+      <ServidorDoEscopo>{children}</ServidorDoEscopo>
+    </ComEscopoDoAdmin>
+  );
+}
+
+function ServidorDoEscopo({ children }: { children: ReactNode }) {
+  const { dono: empresaId, pronto, erro } = useCardapiosEscopo();
   const qc = useQueryClient();
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [falha, setFalha] = useState<Error | null>(null);

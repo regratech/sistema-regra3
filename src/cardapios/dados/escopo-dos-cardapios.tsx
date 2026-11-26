@@ -1,0 +1,47 @@
+// Cardápios (parte 1, Task 5): de quem são os cardápios que a tela mostra. Parecido com `usePrecificacaoEscopo`, com
+// uma diferença que importa: aqui o dono pode ser a Regra 3 (nulo) também para o admin, então o escopo não exige um
+// buffet escolhido.
+//  - buffet: o dono é a empresa dele;
+//  - admin no "meu" (ou "todos"): Regra 3, dono nulo;
+//  - admin que escolheu um buffet: o dono é aquele buffet ("ver como buffet").
+import { useMemo, type ReactNode } from 'react';
+import { PonteDoEscopo, useEscopo } from '@/contexts/CrmEscopoContext';
+import BuffetPicker from '@/components/crm/BuffetPicker';
+import { useProdutosEscopo } from '@/hooks/use-produtos';
+
+export interface CardapiosEscopo {
+  /** Dono dos dados: nulo = Regra 3; uuid = aquele buffet. */
+  dono: string | null;
+  isAdmin: boolean;
+  podeEditar: boolean;
+  pronto: boolean;
+  carregando: boolean;
+  erro: unknown;
+  /** O admin está vendo como um buffet. */
+  simulando: boolean;
+  /** O seletor de buffet para o cabeçalho (só o admin). */
+  seletor: ReactNode;
+}
+
+export function useCardapiosEscopo(): CardapiosEscopo {
+  const bruto = useProdutosEscopo();
+  // Fixa pelo que tem dentro: o useProdutosEscopo devolve um objeto novo a cada render e o seletor não pode nascer
+  // novo a cada render (laço nas ações do cabeçalho; ver usePrecificacaoEscopo).
+  const { isAdmin, empresaId, podeEditar, pronto, carregando, erro } = bruto;
+  const crm = useEscopo();
+  return useMemo<CardapiosEscopo>(() => {
+    if (!isAdmin) return { dono: empresaId, isAdmin, podeEditar, pronto, carregando, erro, simulando: false, seletor: null };
+    // 'meu' e 'todos' são a Regra 3; só um buffet específico muda o dono.
+    const dono = crm.ehMeu || crm.verTodos ? null : crm.empresaAlvo;
+    return {
+      dono,
+      isAdmin,
+      podeEditar: true,
+      pronto: pronto && crm.escopoPronto,
+      carregando: carregando || !crm.escopoPronto,
+      erro,
+      simulando: dono !== null,
+      seletor: <PonteDoEscopo valor={crm}><BuffetPicker compacto /></PonteDoEscopo>,
+    };
+  }, [isAdmin, empresaId, podeEditar, pronto, carregando, erro, crm]);
+}

@@ -7,13 +7,25 @@ import { validarCatalogo, PARTES_DO_CATALOGO } from '@/cardapios/nucleo/validar-
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const escopo = vi.hoisted(() => ({
-  atual: { empresaId: 'emp1' as string | null, pronto: true },
+// Os hooks de escopo (useProdutosEscopo, useCardapiosEscopo, ComEscopoDoAdmin) são os de verdade. Só as entradas deles são
+// falsas: o papel (useIsAdmin), o vínculo (useMembership), o usuário, a empresa do buffet e o contexto do CRM
+// (useEscopo e o provider, que abriria a empresa do CRM no banco) — o contexto do CRM é o único trecho trocado por um falso.
+const entrada = vi.hoisted(() => ({
+  isAdmin: false,
+  empresa: 'emp1' as string | null,
+  crm: { valor: 'meu', ehMeu: true, verTodos: false, empresaAlvo: 'crm-do-admin' as string | null, escopoPronto: true },
 }));
 const pedidos = vi.hoisted(() => [] as { tabela: string; filtros: [string, string, unknown][] }[]);
 
-vi.mock('@/hooks/use-precificacao-escopo', () => ({
-  usePrecificacaoEscopo: () => ({ ...escopo.atual, isAdmin: false, podeEditar: true, carregando: !escopo.atual.pronto, erro: null, simulando: false, seletor: null }),
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: entrada.isAdmin, loading: false }) }));
+vi.mock('@/hooks/use-membership', () => ({ useMembership: () => ({ isMember: false, canEdit: false, loading: false }) }));
+vi.mock('@/lib/produtos-store', () => ({ getMinhaEmpresaProdutos: async () => entrada.empresa }));
+vi.mock('@/components/crm/BuffetPicker', () => ({ default: () => null }));
+vi.mock('@/contexts/CrmEscopoContext', () => ({
+  CrmEscopoProvider: ({ children }: { children: unknown }) => children,
+  PonteDoEscopo: ({ children }: { children: unknown }) => children,
+  useEscopo: () => entrada.crm,
 }));
 vi.mock('@/integrations/supabase/client', () => {
   const consulta = (tabela: string) => {
@@ -45,48 +57,55 @@ const donoDoUltimoPedido = () => {
   return ultimo?.filtros.find((f) => f[1] === 'empresa_id');
 };
 
+const naTela = (cliente: QueryClient) => (
+  <QueryClientProvider client={cliente}>
+    <ServidorDosCardapios><p>dentro</p></ServidorDosCardapios>
+  </QueryClientProvider>
+);
+const admin = (crm: Partial<typeof entrada.crm>) => {
+  entrada.isAdmin = true;
+  entrada.crm = { valor: 'meu', ehMeu: true, verTodos: false, empresaAlvo: 'crm-do-admin', escopoPronto: true, ...crm };
+};
+
 describe('ServidorDosCardapios', () => {
   beforeEach(() => {
     pedidos.length = 0;
-    escopo.atual = { empresaId: 'emp1', pronto: true };
+    entrada.isAdmin = false;
+    entrada.empresa = 'emp1';
   });
 
   it('buffet: a api pede com eq(empresa_id, emp1)', async () => {
-    montar();
+    render(naTela(new QueryClient()));
     await screen.findByText('dentro', {}, ESPERA);
     await api.cardapios();
     expect(donoDoUltimoPedido()).toEqual(['eq', 'empresa_id', 'emp1']);
   });
 
-  it('admin sem buffet escolhido (Regra 3): usa is(empresa_id, null)', async () => {
-    escopo.atual = { empresaId: null, pronto: true };
-    montar();
+  it('admin sem buffet escolhido (Regra 3): usa is(empresa_id, null) e não fica no spinner', async () => {
+    admin({});
+    render(naTela(new QueryClient()));
     await screen.findByText('dentro', {}, ESPERA);
     await api.cardapios();
     expect(donoDoUltimoPedido()).toEqual(['is', 'empresa_id', null]);
   });
 
   it('enquanto o escopo não está pronto mostra o spinner e não os filhos', async () => {
-    escopo.atual = { empresaId: null, pronto: false };
-    const { container } = montar();
+    admin({ escopoPronto: false });
+    const { container } = render(naTela(new QueryClient()));
     await act(async () => {});
     expect(screen.queryByText('dentro')).toBeNull();
     expect(container.querySelector('.animate-spin')).not.toBeNull();
   });
 
-  it('troca de dono: o próximo pedido usa emp2', async () => {
-    const { rerender } = montar();
+  it('admin escolhe emp2: o servidor é trocado e o próximo pedido usa emp2', async () => {
+    admin({});
+    const cliente = new QueryClient();
+    const { rerender } = render(naTela(cliente));
     await screen.findByText('dentro', {}, ESPERA);
     await api.cardapios();
-    expect(donoDoUltimoPedido()).toEqual(['eq', 'empresa_id', 'emp1']);
-    escopo.atual = { empresaId: 'emp2', pronto: true };
-    await act(async () => {
-      rerender(
-        <QueryClientProvider client={new QueryClient()}>
-          <ServidorDosCardapios><p>dentro</p></ServidorDosCardapios>
-        </QueryClientProvider>,
-      );
-    });
+    expect(donoDoUltimoPedido()).toEqual(['is', 'empresa_id', null]);
+    admin({ valor: 'emp2', ehMeu: false, empresaAlvo: 'emp2' });
+    await act(async () => rerender(naTela(cliente)));
     await waitFor(async () => {
       await api.cardapios();
       expect(donoDoUltimoPedido()).toEqual(['eq', 'empresa_id', 'emp2']);
