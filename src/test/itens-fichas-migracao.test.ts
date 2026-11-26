@@ -243,3 +243,96 @@ describe('o ROLLBACK das fichas', () => {
     expect(rollback).not.toMatch(/drop table[^\n]*cad_item/i);
   });
 });
+
+// A carga das 342 receitas da base (prod_receita / prod_receita_item) nas fichas novas.
+const NOME_BASE = '20261126121000_cadastro_fichas_base_regra3.sql';
+const sqlBase = ler(`supabase/migrations/${NOME_BASE}`);
+const rollbackBase = ler(`supabase/migrations/ROLLBACK-${NOME_BASE}`);
+// O SQL que roda, sem os comentários (as conferências à mão ficam de fora).
+const semComentario = (s: string) => s.replace(/--[^\n]*/g, '');
+const execBase = semComentario(sqlBase);
+const tudoBase = normal(execBase);
+
+describe('as receitas da base', () => {
+  it('confere os pré-requisitos e trava o tempo de espera', () => {
+    expect(sqlBase).toContain("set local lock_timeout = '5s';");
+    const pre = trecho('do $pre$', '$pre$;', sqlBase);
+    for (const p of ['public.cad_ficha', 'public.cad_ficha_componente', 'public.cad_item']) {
+      expect(pre, p).toContain(`to_regclass('${p}')`);
+    }
+  });
+
+  it('copia as receitas da base com o mesmo id, sem sobrescrever a que já existe', () => {
+    const ins = normal(trecho('insert into public.cad_ficha (', 'on conflict (id) do nothing', execBase));
+    expect(tudoBase).toContain('on conflict (id) do nothing;');
+    expect(ins).toContain('from public.prod_receita r');
+    expect(ins).toContain('r.empresa_id is null');
+    // o mesmo id e o elo com a receita antiga
+    expect(ins).toMatch(/select r\.id, null, 'prato'/);
+    expect(ins).toContain('legado_receita_id');
+    // criado_em fica no padrão (now()): os componentes da mesma transação não sobem a versão
+    expect(ins).not.toContain('criado_em');
+    expect(ins).not.toContain('atualizado_em');
+    expect(ins).not.toMatch(/\bversao\b/);
+  });
+
+  it('cada campo da receita vai para o seu lugar na ficha', () => {
+    const ins = normal(trecho('insert into public.cad_ficha (', 'on conflict (id) do nothing', execBase));
+    for (const c of [
+      'r.nome', 'r.categoria', 'r.observacoes', 'r.ativo', 'r.rendimento', 'r.porcao', 'r.fator_correcao', 'r.ficha_estimada',
+    ]) expect(ins, c).toContain(c);
+    expect(ins).toContain("case r.medida when 'g' then 'g' when 'ml' then 'ml' else 'und' end");
+    expect(ins).toContain("'{}'::text[]");
+    expect(ins).toContain('case when r.custo_medio > 0 then r.custo_medio end');
+  });
+
+  it('as linhas entram só nas fichas da carga que ainda não têm componente', () => {
+    const ins = normal(trecho('insert into public.cad_ficha_componente (', ';', execBase));
+    expect(ins).toContain('from public.prod_receita_item i');
+    expect(ins).toContain('join public.cad_ficha f on f.id = i.receita_id');
+    expect(ins).toContain('f.legado_receita_id = i.receita_id');
+    expect(ins).toContain('f.empresa_id is null');
+    expect(ins).toMatch(/join public\.cad_item ci on ci\.legado_produto_id = i\.produto_id/);
+    expect(ins).toContain('ci.empresa_id is null');
+    expect(ins).toContain('where not exists (select 1 from public.cad_ficha_componente c where c.ficha_id = f.id)');
+    // a ordem 1..n da tela, sem empate
+    expect(ins).toContain('row_number() over (partition by i.receita_id order by i.ordem, i.produto_id)');
+    // a unidade é a medida do produto antigo
+    expect(ins).toContain("case p.medida when 'g' then 'g' when 'ml' then 'ml' else 'und' end");
+    expect(ins).toContain('i.quantidade');
+    expect(ins).not.toContain('preparo_id');
+  });
+
+  it('só acrescenta: nada de update ou delete no cadastro, nada muda nas tabelas antigas', () => {
+    expect(execBase).not.toMatch(/\bupdate\s+public\.cad_/i);
+    expect(execBase).not.toMatch(/\bdelete\s+from\s+public\.cad_/i);
+    expect(execBase).not.toMatch(/\b(insert\s+into|update|delete\s+from|alter\s+table|drop\s+table|truncate)\s+public\.prod_/i);
+    expect(execBase).not.toMatch(/\btruncate\b/i);
+    expect(execBase).not.toMatch(/\bdrop\b/i);
+    expect(execBase).not.toMatch(/\balter\b/i);
+  });
+
+  it('fecha com as conferências à mão, inclusive o custo antigo e o novo de cada ficha', () => {
+    expect(sqlBase).toContain('-- Conferência (rodar à mão):');
+    expect(sqlBase).toMatch(/-- select count\(\*\) from public\.cad_ficha where legado_receita_id is not null;\s+-- 342/);
+    expect(sqlBase).toMatch(/where f\.legado_receita_id is not null;\s+-- 1757/);
+    expect(sqlBase).toContain('item_id is null and preparo_id is null');
+    // o custo antigo usa o último preço da base; o novo, o preço da embalagem do item
+    expect(sqlBase).toContain('preco_base');
+    expect(sqlBase).toContain('ci.preco_embalagem / ci.quantidade_embalagem');
+    expect(sqlBase).toContain('coalesce(ci.fc, 1)');
+    expect(sqlBase).toContain('> 0.01');
+  });
+});
+
+describe('o ROLLBACK das receitas da base', () => {
+  it('apaga só as fichas da carga (os componentes vão em cascata) e avisa que apaga dado', () => {
+    expect(rollbackBase).toContain('APAGA DADO');
+    expect(rollbackBase).toContain("set local lock_timeout = '5s';");
+    const exec = normal(semComentario(rollbackBase));
+    expect(exec).toContain('delete from public.cad_ficha where legado_receita_id is not null and empresa_id is null;');
+    expect(exec).not.toMatch(/delete from public\.cad_ficha_componente/);
+    expect(exec).not.toMatch(/public\.(prod_|cad_item)/);
+    expect(exec).not.toMatch(/\bdrop\b/i);
+  });
+});
