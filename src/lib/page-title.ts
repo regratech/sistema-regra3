@@ -28,6 +28,8 @@ export function getPageTitle(path: string): string {
     path.startsWith('/itens/alimentos') ? 'Alimentos' :
     path.startsWith('/itens/bebidas') ? 'Bebidas' :
     path.startsWith('/itens/suprimentos') ? 'Suprimentos' :
+    path.startsWith('/itens/fichas') ? 'Fichas técnicas' :
+    path.startsWith('/itens/preparos') ? 'Preparos' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
     path.startsWith('/produtos/receitas') ? 'Receitas' :
     path === '/produtos/precificacao/novo' ? 'Novo orçamento' :

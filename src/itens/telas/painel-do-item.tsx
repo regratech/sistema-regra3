@@ -2,9 +2,10 @@
 // etiqueta da categoria, nome, código, os campos em duas colunas e "Editar".
 //
 // No computador (lg) fica na coluna ao lado da lista; no celular sobe de baixo
-// num Sheet. O `children` é o lugar dos fornecedores (Task 7).
+// num Sheet. O `children` é o lugar dos fornecedores (Task 7). Desde o passo 2
+// mostra também em quantas fichas técnicas o item entra.
 import type { ReactNode } from 'react';
-import { Pencil, X } from 'lucide-react';
+import { BookOpen, Pencil, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
@@ -44,12 +45,17 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
+/** "Usado em 2 fichas"; "Usado em 1 ficha". */
+const rotuloDosUsos = (n: number) => `Usado em ${n} ${n === 1 ? 'ficha' : 'fichas'}`; // TEXTO NOVO
+
 export function PainelDoItem({
-  item, podeEditar, onEditar, onFechar, children,
+  item, podeEditar, usos = 0, onEditar, onFechar, children,
 }: {
   item: ItemComprado;
   /** Quem olha pode mudar ESTE item (no buffet, item da biblioteca nunca chega aqui como editável). */
   podeEditar: boolean;
+  /** Em quantas fichas técnicas o item entra (a linha só aparece com 1 ou mais). */
+  usos?: number;
   onEditar: () => void;
   onFechar: () => void;
   children?: ReactNode;
@@ -91,6 +97,13 @@ export function PainelDoItem({
           )}
         </Dado>
       </div>
+
+      {usos > 0 && (
+        <p className="mt-2.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+          <BookOpen className="h-3.5 w-3.5 shrink-0" />
+          {rotuloDosUsos(usos)}
+        </p>
+      )}
 
       {children && <div className="mt-3.5 border-t border-border pt-3">{children}</div>}
 

@@ -132,14 +132,28 @@ function Mensagem({ texto }: { texto?: string }) {
 
 const CLASSE_DO_DROPDOWN = 'w-full px-3 text-[13.5px] font-normal';
 
+/**
+ * O banco recusa apagar item que está em ficha (chave estrangeira, 23503): a tela diz em quantas,
+ * nunca a mensagem crua. Sem a conta à mão (fichas ainda carregando), fica "alguma".
+ */
+function mensagemDoItemEmUso(usos: number): string {
+  if (usos === 1) return 'Este item está em 1 ficha. Tire ele da ficha antes de excluir.'; // TEXTO NOVO
+  if (usos > 1) return `Este item está em ${usos} fichas. Tire ele das fichas antes de excluir.`; // TEXTO NOVO
+  return 'Este item está em alguma ficha. Tire ele das fichas antes de excluir.'; // TEXTO NOVO
+}
+
+const ehChaveEstrangeira = (e: unknown) => (e as { code?: unknown } | null)?.code === '23503';
+
 export function FormularioDoItem({
-  tipo, item, aberto, onFechar,
+  tipo, item, aberto, onFechar, usos = 0,
 }: {
   tipo: TipoDeItem;
   /** null = item novo. */
   item: ItemComprado | null;
   aberto: boolean;
   onFechar: () => void;
+  /** Em quantas fichas o item entra: é o número da mensagem quando o banco recusa a exclusão. */
+  usos?: number;
 }) {
   const qc = useQueryClient();
   const escopo = useProdutosEscopo();
@@ -235,7 +249,13 @@ export function FormularioDoItem({
       setConfirmarExclusao(false);
       onFechar();
     } catch (e) {
-      toast.error('Não foi possível excluir', { description: (e as Error).message }); // TEXTO NOVO
+      if (ehChaveEstrangeira(e)) {
+        // Tentar de novo não adianta: fecha a confirmação e diz o que fazer.
+        toast.error(mensagemDoItemEmUso(usos));
+        setConfirmarExclusao(false);
+      } else {
+        toast.error('Não foi possível excluir', { description: (e as Error).message }); // TEXTO NOVO
+      }
     } finally {
       setExcluindo(false);
     }

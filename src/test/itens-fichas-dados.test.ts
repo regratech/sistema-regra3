@@ -1,5 +1,9 @@
 // Leitura e gravação das fichas técnicas: a conversão do banco, os filtros de dono e a chamada da função de gravar.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createElement, type ReactNode } from 'react';
+import { renderHook } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ProdutosEscopo } from '@/hooks/use-produtos';
 import type { DadosDaFicha } from '@/itens/dominio/fichas';
 
 // Um construtor de consulta falso: guarda cada chamada e responde na que fecha (`range`, `single`, `eq` final).
@@ -33,6 +37,7 @@ vi.mock('@/integrations/supabase/client', () => ({
 import {
   fichaDoBanco, componenteDoBanco, listarFichas, listarComponentes, salvarFicha, excluirFicha,
 } from '@/itens/dados/fichas-store';
+import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 
 const linhaFicha = (o: Record<string, unknown> = {}) => ({
   id: 'f1', empresa_id: null, tipo: 'prato', nome: 'Risoto', categoria: 'Pratos principais', descricao: null,
@@ -162,5 +167,27 @@ describe('excluirFicha', () => {
     expect(passosDe(0, 'eq')).toEqual([['id', 'f1']]);
     respostas = [{ data: null, error: new Error('em uso') }];
     await expect(excluirFicha('f2')).rejects.toThrow('em uso');
+  });
+});
+
+describe('useCadastroDasFichas', () => {
+  const escopo = (o: Partial<ProdutosEscopo>): ProdutosEscopo => ({
+    isAdmin: false, empresaId: null, podeEditar: true, pronto: false, carregando: false, erro: null, ...o,
+  });
+  const envolver = ({ children }: { children: ReactNode }) =>
+    createElement(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, children);
+
+  it('escopo que falhou: o erro é o do escopo e não fica carregando para sempre', () => {
+    const falha = new Error('sem empresa');
+    const { result } = renderHook(() => useCadastroDasFichas(escopo({ erro: falha })), { wrapper: envolver });
+    expect(result.current.erro).toBe(falha);
+    expect(result.current.carregando).toBe(false);
+    expect(result.current.cadastro).toBeNull();
+  });
+
+  it('escopo ainda resolvendo, sem erro: carregando', () => {
+    const { result } = renderHook(() => useCadastroDasFichas(escopo({ carregando: true })), { wrapper: envolver });
+    expect(result.current.erro).toBeNull();
+    expect(result.current.carregando).toBe(true);
   });
 });

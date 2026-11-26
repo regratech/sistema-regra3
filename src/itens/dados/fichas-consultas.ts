@@ -21,7 +21,8 @@ const SEM_FICHAS: FichaTecnica[] = [];
 
 /**
  * Fichas + componentes + itens dos três tipos do mesmo dono, juntos para as contas.
- * `cadastro` é null enquanto qualquer parte carrega; `erro` é o primeiro que vier.
+ * `cadastro` é null enquanto qualquer parte carrega; `erro` é o do escopo ou o primeiro que vier,
+ * e com erro não está mais carregando.
  */
 export function useCadastroDasFichas(escopo: ProdutosEscopo) {
   const dono = donoDe(escopo);
@@ -40,8 +41,9 @@ export function useCadastroDasFichas(escopo: ProdutosEscopo) {
   const suprimentos = useItens(escopo, 'suprimento');
 
   const partes = [fichasQ, componentesQ, alimentos, bebidas, suprimentos];
-  const carregando = !escopo.pronto || partes.some((q) => q.isLoading);
-  const erro = partes.find((q) => q.error)?.error ?? null;
+  // O escopo que falhou nunca fica pronto: sem olhar o erro dele, a tela giraria para sempre.
+  const erro: unknown = escopo.erro ?? partes.find((q) => q.error)?.error ?? null;
+  const carregando = !erro && (!escopo.pronto || partes.some((q) => q.isLoading));
 
   const fichasData = fichasQ.data;
   const componentesData = componentesQ.data;
