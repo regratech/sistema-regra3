@@ -166,6 +166,30 @@ describe('a migração dos cardápios', () => {
   });
 });
 
+describe('os dollar-quotes do SQL', () => {
+  for (const [nome, texto] of [['migração', sql], ['ROLLBACK', rollback]] as const) {
+    it(`${nome}: todo $...$ é válido, abre e fecha em pares, e não há $ solto`, () => {
+      const codigo = texto.split('\n').filter((l) => !/^\s*--/.test(l));
+      expect(codigo.filter((l) => /\bas \$\s*$/i.test(l)), 'lone $').toEqual([]);
+      const contagem = new Map<string, number>();
+      for (const l of codigo) {
+        for (const m of l.matchAll(/\$[A-Za-z_]*\$/g)) contagem.set(m[0], (contagem.get(m[0]) ?? 0) + 1);
+      }
+      expect(contagem.size).toBeGreaterThan(0);
+      for (const [tag, n] of contagem) expect(n % 2, `${tag} sem par`).toBe(0);
+    });
+  }
+
+  it('o corpo da função do trigger usa um dollar-quote com nome', () => {
+    expect(sql).toContain('as $fn$');
+    expect(sql).toContain('$fn$;');
+  });
+
+  it('documenta a ordem de apagar a foto: objeto antes da linha', () => {
+    expect(normal(sql)).toContain('apague o objeto do Storage ANTES da linha de -- cardapio_foto');
+  });
+});
+
 describe('o ROLLBACK dos cardápios', () => {
   it('avisa que apaga dado, derruba tabelas, políticas e funções', () => {
     expect(rollback).toContain('APAGA DADO');

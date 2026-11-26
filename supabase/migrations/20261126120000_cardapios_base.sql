@@ -33,6 +33,9 @@
 -- 5. A foto de dono nulo (Regra 3) é lida por quem tem `produtos`, para o
 --    buffet ver as fotos dos prontos publicados. Só o admin grava.
 --
+-- Ordem para apagar uma foto: apague o objeto do Storage ANTES da linha de
+-- cardapio_foto. O objeto que sobra sem linha impede reusar o nome.
+--
 -- Só acrescenta: nenhuma tabela existente é alterada.
 set local lock_timeout = '5s';
 
@@ -200,13 +203,15 @@ grant execute on function private.cardapio_foto_le(text), private.cardapio_foto_
 
 -- Trava contra tomar um objeto que já existe: uma linha nova de cardapio_foto
 -- (ou a troca do nome) não pode apontar para um objeto do bucket que já está lá
--- sem dono. O fluxo certo grava a linha ANTES de subir o objeto.
+-- sem dono. O fluxo certo grava a linha ANTES de subir o objeto, e, para apagar
+-- uma foto, apaga o OBJETO do Storage primeiro e só depois a linha de
+-- cardapio_foto: um objeto que sobra sem linha trava a reutilização do nome.
 create or replace function private.cardapio_foto_sem_orfao()
 returns trigger
 language plpgsql
 security definer
 set search_path to ''
-as $
+as $fn$
 begin
   if tg_op = 'UPDATE' and new.arquivo = old.arquivo then
     return new;
@@ -217,7 +222,7 @@ begin
   end if;
   return new;
 end;
-$;
+$fn$;
 
 revoke all on function private.cardapio_foto_sem_orfao() from public, anon, authenticated;
 
