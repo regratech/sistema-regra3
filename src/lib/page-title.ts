@@ -24,6 +24,10 @@ export function getPageTitle(path: string): string {
     path.startsWith('/cadastros/parceiros') ? 'Parceiros' :
     path.startsWith('/cadastros/equipe') ? 'Equipe' :
     path.startsWith('/cadastros') ? 'Cadastros' :
+    // Cadastro novo dos itens comprados (24/11/2026), ainda fora do menu.
+    path.startsWith('/itens/alimentos') ? 'Alimentos' :
+    path.startsWith('/itens/bebidas') ? 'Bebidas' :
+    path.startsWith('/itens/suprimentos') ? 'Suprimentos' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
     path.startsWith('/produtos/receitas') ? 'Receitas' :
     path === '/produtos/precificacao/novo' ? 'Novo orçamento' :
