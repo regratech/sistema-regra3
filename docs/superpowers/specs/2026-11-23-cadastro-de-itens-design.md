@@ -309,3 +309,21 @@ Nomes de tabelas, colunas e rotas. Como guardar a versão e a origem. Como reapr
 lista. Os detalhes de RLS, seguindo o padrão de `prod_*` (`private.empresa_produtos()`, `pode_editar_crm()`, admin pela
 base). O formato do painel no celular. A conversão exata de `medida`/`embalagem` antigos para unidade e rendimento,
 conferindo os dados reais.
+
+## 9. Mudança de 26/11/2026: os Cardápios no lugar da Precificação
+
+**Decidido com o usuário (26/11/2026), no desenho dos Cardápios**
+(`docs/superpowers/specs/2026-11-26-cardapios-no-regramais-design.md`, feito em outra conversa): o gerador de cardápios
+entra no Regra+ e **substitui a Precificação**. O passo "Itens" dos Cardápios continua lendo o banco de itens do próprio
+gerador; ligar o cardápio às fichas técnicas (o cálculo por item) fica para decidir depois.
+
+O que muda neste desenho:
+- **5.4 deixa de valer agora.** As fichas técnicas não alimentam a Precificação (que sai) nem os Cardápios (por
+  enquanto). Elas são um **cadastro próprio**, com o custo por convidado calculado e mostrado na ficha.
+- **Os ids continuam:** as fichas da biblioteca migradas de `prod_receita` mantêm o mesmo id, para os `receita_id` já
+  gravados (orçamentos, cardápios prontos, selos da proposta) seguirem apontando para o prato certo, e para uma ligação
+  futura com os Cardápios.
+- **Passo 2** (Fichas técnicas e Preparos) segue como cadastro, fora do menu, sem tocar em `prec_*`.
+- **Passo 3** muda: a troca do menu (sair Produtos/Receitas, entrar o grupo "Itens e preços") passa a acontecer junto
+  com a entrada dos Cardápios. Tornar `prod_*` só leitura e o relatório de custos "antes e depois" da troca ficam para
+  esse momento.

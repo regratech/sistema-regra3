@@ -1,12 +1,16 @@
 import * as React from 'react';
 import { ChevronDown, Filter, Search } from 'lucide-react';
 import {
-  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import { cn } from '@/lib/utils';
 import { combina } from '@/lib/texto';
 
-export type OpcaoFiltro = { value: string; label: string; color?: string; disabled?: boolean };
+/**
+ * `grupo` (opcional) põe um título acima das opções do mesmo grupo ("Itens", "Preparos"). As opções já vêm
+ * na ordem dos grupos; o título aparece quando o grupo muda, também com a busca ligada.
+ */
+export type OpcaoFiltro = { value: string; label: string; color?: string; grupo?: string; disabled?: boolean };
 
 /**
  * Dropdown de filtro no visual do app — o <select> nativo abre a lista do
@@ -235,29 +239,35 @@ export default function FiltroDropdown({
         {visiveis.length === 0 && (
           <p className="px-3 py-4 text-center text-[12.5px] text-muted-foreground">Nada encontrado.</p>
         )}
-        {visiveis.map((o) => (
-          <DropdownMenuCheckboxItem
-            key={o.value}
-            disabled={o.disabled}
-            // Tudo marcado é "todos": os itens apagam junto com o filtro, e o
-            // próximo clique marca só aquele.
-            checked={!todasMarcadas && valores.includes(o.value)}
-            onSelect={(e) => multi && e.preventDefault()}
-            onCheckedChange={(marcado) => alternar(o.value, marcado)}
-            className={cn(envolverTexto && 'items-start')}
-          >
-            <span className={cn('flex min-w-0 gap-2', envolverTexto ? 'items-start' : 'items-center')}>
-              {o.color && (
-                <span className={cn(
-                  'h-2.5 w-2.5 shrink-0 rounded-full',
-                  envolverTexto && 'mt-1',
-                )} style={{ backgroundColor: o.color }} />
-              )}
-              <span className={cn(envolverTexto ? 'whitespace-normal break-words leading-snug' : 'truncate')}>
-                {o.label}
+        {visiveis.map((o, i) => (
+          <React.Fragment key={o.value}>
+            {o.grupo && o.grupo !== visiveis[i - 1]?.grupo && (
+              <DropdownMenuLabel className="px-2 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                {o.grupo}
+              </DropdownMenuLabel>
+            )}
+            <DropdownMenuCheckboxItem
+              disabled={o.disabled}
+              // Tudo marcado é "todos": os itens apagam junto com o filtro, e o
+              // próximo clique marca só aquele.
+              checked={!todasMarcadas && valores.includes(o.value)}
+              onSelect={(e) => multi && e.preventDefault()}
+              onCheckedChange={(marcado) => alternar(o.value, marcado)}
+              className={cn(envolverTexto && 'items-start')}
+            >
+              <span className={cn('flex min-w-0 gap-2', envolverTexto ? 'items-start' : 'items-center')}>
+                {o.color && (
+                  <span className={cn(
+                    'h-2.5 w-2.5 shrink-0 rounded-full',
+                    envolverTexto && 'mt-1',
+                  )} style={{ backgroundColor: o.color }} />
+                )}
+                <span className={cn(envolverTexto ? 'whitespace-normal break-words leading-snug' : 'truncate')}>
+                  {o.label}
+                </span>
               </span>
-            </span>
-          </DropdownMenuCheckboxItem>
+            </DropdownMenuCheckboxItem>
+          </React.Fragment>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

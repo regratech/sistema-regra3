@@ -15,7 +15,9 @@ import { useFornecedores } from '@/hooks/use-crm';
 import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { cn } from '@/lib/utils';
 import { useItens, useLigacoes } from '@/itens/dados/consultas';
+import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 import type { LigacaoComFornecedor } from '@/itens/dados/store';
+import { usosDoItem } from '@/itens/dominio/fichas';
 import {
   categoriasDoTipo, filtrarItens, situacaoDoPreco, type ItemComprado, type SituacaoDoPreco, type TipoDeItem,
 } from '@/itens/dominio/itens';
@@ -69,6 +71,13 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
 
   const { data: itens = [], isLoading, error } = useItens(escopo, tipo);
   const { data: ligacoes = [] } = useLigacoes(escopo);
+  // As fichas só servem para contar em quantas o item entra; se não carregarem,
+  // a tela dos itens segue igual (sem a linha "Usado em…").
+  const { cadastro: cadastroDasFichas } = useCadastroDasFichas(escopo);
+  const componentes = useMemo(
+    () => (cadastroDasFichas ? [...cadastroDasFichas.componentes.values()].flat() : []),
+    [cadastroDasFichas],
+  );
 
   const [busca, setBusca] = useState('');
   const [categorias, setCategorias] = useState<string[]>([]);
@@ -95,6 +104,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   const filtrando = !!busca.trim() || categorias.length > 0 || precos.length > 0;
   // Item da biblioteca (sem empresa) só é editável para o admin, nunca para o buffet.
   const podeEditarMarcado = !!marcado && podeEditar && (marcado.empresa_id != null || isAdmin);
+  const usosDe = (id: string | undefined) => (id ? usosDoItem(id, componentes) : 0);
 
   const corpo = (nomeDoPreferido: NomeDoPreferido) => (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -109,6 +119,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
         <PainelDoItem
           item={marcado}
           podeEditar={podeEditarMarcado}
+          usos={usosDe(marcado.id)}
           onEditar={() => setFormulario({ item: marcado })}
           onFechar={() => setSelecionado(null)}
         >
@@ -219,6 +230,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
         tipo={tipo}
         item={formulario?.item ?? null}
         aberto={formulario != null}
+        usos={usosDe(formulario?.item?.id)}
         onFechar={() => setFormulario(null)}
       />
     </div>
