@@ -7,7 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ComEscopoDoAdmin } from '@/hooks/use-precificacao-escopo';
 import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
 import { criarApp } from '@/cardapios/servidor/app';
-import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
+import { aguardarPedidos, ligarServidor, ligarUrls } from '@/cardapios/dados/api';
 import { repositoriosNoSupabase, resolverUrlsDasFotos } from '@/cardapios/dados/repositorios-supabase';
 import { PARTES_DO_CATALOGO, validarCatalogo } from '@/cardapios/nucleo/validar-catalogo';
 import type { Catalogo } from '@/cardapios/nucleo/modelo';
@@ -86,19 +86,31 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
   useEffect(() => {
     aoTrocar.current = aoTrocarDeDono;
   }, [aoTrocarDeDono]);
+  // `donoDasTelas`: de quem são as telas que podem aparecer; só muda depois de `aoTrocar`, para o cardápio do dono
+  // anterior não piscar sob o dono novo.
+  const [donoDasTelas, setDonoDasTelas] = useState<{ dono: string | null } | null>(null);
   useEffect(() => {
     if (!pronto) return;
     if (ultimoDono.current && ultimoDono.current.dono !== empresaId) aoTrocar.current?.();
     ultimoDono.current = { dono: empresaId };
+    setDonoDasTelas({ dono: empresaId });
   }, [pronto, empresaId]);
 
   // Os filhos só aparecem depois de o app do dono atual estar ligado e o cache do dono anterior, limpo.
+  // MUDANÇA NO REGRA+: antes de religar espera os pedidos em andamento (ver `aguardarPedidos`); as telas já saíram.
   useEffect(() => {
     if (!app) return;
-    ligarServidor(app);
-    ligarUrls(resolverUrlsDasFotos);
-    qc.removeQueries({ queryKey: ['cardapios'] });
-    setLigado(app);
+    let vivo = true;
+    aguardarPedidos().then(() => {
+      if (!vivo) return;
+      ligarServidor(app);
+      ligarUrls(resolverUrlsDasFotos);
+      qc.removeQueries({ queryKey: ['cardapios'] });
+      setLigado(app);
+    });
+    return () => {
+      vivo = false;
+    };
   }, [app, qc]);
 
   if (erro || falha) {
@@ -108,6 +120,6 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
       </p>
     );
   }
-  if (!pronto || !app || ligado !== app) return <Spinner />;
+  if (!pronto || !app || ligado !== app || donoDasTelas?.dono !== empresaId) return <Spinner />;
   return <>{children}</>;
 }

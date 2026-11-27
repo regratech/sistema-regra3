@@ -45,6 +45,7 @@ vi.mock('@/cardapios/dados/repositorios-supabase', () => ({ repositoriosNoSupaba
 vi.mock('@/cardapios/dados/api', () => ({
   ligarServidor: (app: unknown) => estado.ligados.push(app),
   ligarUrls: () => {},
+  aguardarPedidos: async () => {},
 }));
 
 const { default: LayoutDosCardapios } = await import('@/cardapios/telas/LayoutDosCardapios');

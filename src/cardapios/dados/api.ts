@@ -50,7 +50,29 @@ function servidorAtual(): ServidorLigado {
 /** O texto que o onError do servidor (servidor/app.ts) manda para um erro que não esperava. */
 const ERRO_GENERICO_DO_SERVIDOR = 'Erro inesperado no servidor (veja o terminal)';
 
+// MUDANÇA NO REGRA+: conta os pedidos em andamento. Ao trocar de dono o servidor só é religado depois que eles acabam,
+// senão um envio que ainda sai (o do desmonte da tela, que encadeia outro) cairia nos repositórios do dono novo.
+let emAndamento = 0;
+
+/** Resolve quando não há mais pedido em andamento nem um novo começando logo em seguida. */
+export async function aguardarPedidos(): Promise<void> {
+  do {
+    while (emAndamento > 0) await new Promise<void>((ok) => setTimeout(ok, 0));
+    // Um envio encadeado começa na volta do anterior: dá uma volta antes de dar por terminado.
+    await new Promise<void>((ok) => setTimeout(ok, 0));
+  } while (emAndamento > 0);
+}
+
 async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+  emAndamento++;
+  try {
+    return await pedirSemContar<T>(caminho, opcoes);
+  } finally {
+    emAndamento--;
+  }
+}
+
+async function pedirSemContar<T>(caminho: string, opcoes: RequestInit): Promise<T> {
   const cabecalhos = { ...(typeof opcoes.body === 'string' ? { 'Content-Type': 'application/json' } : {}), 'X-Versao-Do-App': VERSAO_DO_APP };
   let resposta: Response;
   try {
