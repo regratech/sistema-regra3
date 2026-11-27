@@ -6,6 +6,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
+import { reiniciarApiParaTestes } from '@/cardapios/dados/api';
 
 // MUDANÇA NO REGRA+: o gerador dá 30 s a cada teste (vitest.config.ts); aqui só os testes de tela que carregam este arquivo
 // (o resto do Regra+ fica com o prazo padrão).
@@ -34,5 +35,6 @@ window.scrollTo = () => undefined;
 
 afterEach(() => {
   cleanup();
+  reiniciarApiParaTestes(); // MUDANÇA NO REGRA+: a api é global aqui; sem isto um teste que esquece `prepararApi` usaria o servidor do anterior
   vi.unstubAllGlobals();
 });

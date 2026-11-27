@@ -8,10 +8,9 @@ import { BIBLIOTECA_DE_ITENS_VAZIA, type BibliotecaDeItens } from '@/cardapios/n
 import { PERFIL_DO_BUFFET_VAZIO, type PerfilDoBuffet } from '@/cardapios/nucleo/meu-buffet';
 import { BIBLIOTECA_DE_SERVICOS_VAZIA, type BibliotecaDeServicos } from '@/cardapios/nucleo/servicos-proprios';
 import { BIBLIOTECA_DE_ADICIONAIS_INICIAL, type BibliotecaDeAdicionais } from '@/cardapios/nucleo/adicionais';
-import type { Cardapio } from '@/cardapios/nucleo/modelo';
+import type { Cardapio, Catalogo } from '@/cardapios/nucleo/modelo';
 import { BIBLIOTECA_DE_PALETAS_VAZIA, type BibliotecaDePaletas } from '@/cardapios/nucleo/paletas-salvas';
 import { BIBLIOTECA_DE_PASTAS_VAZIA, type BibliotecaDePastas } from '@/cardapios/nucleo/pastas';
-import { catalogoGravado } from './catalogo-gravado';
 import { AGORA } from './comandos-apoio';
 
 export interface ServidorEmMemoria {
@@ -35,6 +34,28 @@ export interface ServidorEmMemoria {
   servicos: () => BibliotecaDeServicos;
   /** Banco de adicionais da proposta gravado. */
   adicionais: () => BibliotecaDeAdicionais;
+  /** As fotos guardadas, por nome de arquivo. */
+  imagens: Map<string, Uint8Array>;
+  /**
+   * Endereços (data URLs) das fotos guardadas, para `ligarUrls` no navegador: o harness mostra as fotos enviadas.
+   * Sem blob nem node:, funciona em qualquer ambiente.
+   */
+  urlsEmMemoria: (arquivos: string[]) => Promise<Map<string, string>>;
+}
+
+/** O que o servidor em memória começa tendo; só o catálogo é obrigatório (o módulo não lê arquivos: não depende de node:). */
+export interface OpcoesDoServidorEmMemoria {
+  catalogo: Catalogo;
+  cardapios?: readonly Cardapio[];
+  formatos?: BibliotecaDeFormatos;
+  itens?: BibliotecaDeItens;
+  pastas?: BibliotecaDePastas;
+  paletas?: BibliotecaDePaletas;
+  buffet?: PerfilDoBuffet;
+  servicos?: BibliotecaDeServicos;
+  adicionais?: BibliotecaDeAdicionais;
+  agora?: () => string;
+  novoId?: () => string;
 }
 
 /** Biblioteca guardada na memória (formatos, itens, pastas): o repositório e o que foi gravado por último. */
@@ -55,16 +76,17 @@ function bibliotecaEmMemoria<T>(inicial: T) {
  * Um servidor dos cardápios com dados em memória e o catálogo gravado, que começa com os cardápios, a biblioteca de
  * formatos, os itens da equipe, as pastas, os conjuntos de cores, o Meu buffet, os serviços e os adicionais pedidos.
  */
-export function criarServidorEmMemoria(
-  cardapiosIniciais: readonly Cardapio[] = [],
-  formatosIniciais: BibliotecaDeFormatos = BIBLIOTECA_VAZIA,
-  itensIniciais: BibliotecaDeItens = BIBLIOTECA_DE_ITENS_VAZIA,
-  pastasIniciais: BibliotecaDePastas = BIBLIOTECA_DE_PASTAS_VAZIA,
-  paletasIniciais: BibliotecaDePaletas = BIBLIOTECA_DE_PALETAS_VAZIA,
-  buffetInicial: PerfilDoBuffet = PERFIL_DO_BUFFET_VAZIO,
-  servicosIniciais: BibliotecaDeServicos = BIBLIOTECA_DE_SERVICOS_VAZIA,
-  adicionaisIniciais: BibliotecaDeAdicionais = BIBLIOTECA_DE_ADICIONAIS_INICIAL,
-): ServidorEmMemoria {
+export function criarServidorEmMemoria(opcoes: OpcoesDoServidorEmMemoria): ServidorEmMemoria {
+  const {
+    cardapios: cardapiosIniciais = [],
+    formatos: formatosIniciais = BIBLIOTECA_VAZIA,
+    itens: itensIniciais = BIBLIOTECA_DE_ITENS_VAZIA,
+    pastas: pastasIniciais = BIBLIOTECA_DE_PASTAS_VAZIA,
+    paletas: paletasIniciais = BIBLIOTECA_DE_PALETAS_VAZIA,
+    buffet: buffetInicial = PERFIL_DO_BUFFET_VAZIO,
+    servicos: servicosIniciais = BIBLIOTECA_DE_SERVICOS_VAZIA,
+    adicionais: adicionaisIniciais = BIBLIOTECA_DE_ADICIONAIS_INICIAL,
+  } = opcoes;
   const cardapios = new Map(cardapiosIniciais.map((cardapio) => [cardapio.id, structuredClone(cardapio)]));
   const formatos = bibliotecaEmMemoria(formatosIniciais);
   const itens = bibliotecaEmMemoria(itensIniciais);
@@ -112,7 +134,7 @@ export function criarServidorEmMemoria(
   };
 
   const app = criarApp({
-    catalogo: catalogoGravado(),
+    catalogo: opcoes.catalogo,
     cardapios: repositorioDeCardapios,
     formatos: formatos.repositorio,
     itens: itens.repositorio,
@@ -122,8 +144,8 @@ export function criarServidorEmMemoria(
     servicos: servicos.repositorio,
     adicionais: adicionais.repositorio,
     imagens: repositorioDeImagens,
-    agora: () => AGORA,
-    novoId: () => `cardapio-novo-${++novos}`,
+    agora: opcoes.agora ?? (() => AGORA),
+    novoId: opcoes.novoId ?? (() => `cardapio-novo-${++novos}`),
   });
   return {
     app,
@@ -136,5 +158,17 @@ export function criarServidorEmMemoria(
     buffet: buffet.atual,
     servicos: servicos.atual,
     adicionais: adicionais.atual,
+    imagens,
+    urlsEmMemoria: async (arquivos) => {
+      const urls = new Map<string, string>();
+      for (const arquivo of arquivos) {
+        const bytes = imagens.get(arquivo);
+        if (!bytes) continue;
+        let binario = '';
+        for (const byte of bytes) binario += String.fromCharCode(byte);
+        urls.set(arquivo, `data:image/png;base64,${btoa(binario)}`);
+      }
+      return urls;
+    },
   };
 }

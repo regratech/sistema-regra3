@@ -41,6 +41,13 @@ export function ligarServidor(app: ServidorLigado): void {
   servidorLigado = app;
 }
 
+/** Só para os testes: esquece o servidor, as urls e a função que as acha (um teste que não prepara a api falha). */
+export function reiniciarApiParaTestes(): void {
+  servidorLigado = null;
+  resolverUrls = null;
+  urlsDasImagens.clear();
+}
+
 /** O app ligado; sem ele, o pedido falha como "sem conexão". */
 function servidorAtual(): ServidorLigado {
   if (!servidorLigado) throw new Error('Nenhum servidor ligado');

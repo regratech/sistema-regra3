@@ -9,11 +9,24 @@ import { useState, type ReactNode } from 'react';
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
 import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura';
 import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
-import { criarServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
+import { criarServidorEmMemoria, type OpcoesDoServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
+import { catalogoGravado } from '@/cardapios/testes/catalogo-gravado';
 import { caminhos } from '../caminhos';
 import { MeusCardapios } from '../inicio/meus-cardapios';
 // MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
 import './preparar-telas';
+
+/** Os argumentos de `prepararApi`, na ordem do gerador. */
+type PosicionaisDoGerador = [
+  cardapios?: OpcoesDoServidorEmMemoria['cardapios'],
+  formatos?: OpcoesDoServidorEmMemoria['formatos'],
+  itens?: OpcoesDoServidorEmMemoria['itens'],
+  pastas?: OpcoesDoServidorEmMemoria['pastas'],
+  paletas?: OpcoesDoServidorEmMemoria['paletas'],
+  buffet?: OpcoesDoServidorEmMemoria['buffet'],
+  servicos?: OpcoesDoServidorEmMemoria['servicos'],
+  adicionais?: OpcoesDoServidorEmMemoria['adicionais'],
+];
 
 // MUDANÇA NO REGRA+: `ApiDeTeste` e `prepararApi` não ligam mais `fetch`: ligam o app em memória à api (`ligarServidor`),
 // porque a api chama `app.request`. Os repositórios em memória moraram em testes/repositorios-em-memoria.ts.
@@ -31,8 +44,10 @@ export interface ApiDeTeste extends Omit<ServidorEmMemoria, 'app'> {
  * Liga a api a um servidor em memória que começa com os cardápios, a biblioteca de formatos, os itens da equipe, as
  * pastas, os conjuntos de cores e o Meu buffet pedidos.
  */
-export function prepararApi(...iniciais: Parameters<typeof criarServidorEmMemoria>): ApiDeTeste {
-  const { app, ...estado } = criarServidorEmMemoria(...iniciais);
+export function prepararApi(...iniciais: PosicionaisDoGerador): ApiDeTeste {
+  const [cardapios, formatos, itens, pastas, paletas, buffet, servicos, adicionais] = iniciais;
+  // MUDANÇA NO REGRA+: o servidor em memória recebe um objeto de opções (o catálogo vem daqui, para o módulo não ler arquivos)
+  const { app, ...estado } = criarServidorEmMemoria({ catalogo: catalogoGravado(), cardapios, formatos, itens, pastas, paletas, buffet, servicos, adicionais });
   const pedidos: string[] = [];
   let interceptador: Parameters<ApiDeTeste['interceptar']>[0] | null = null;
   ligarServidor({
@@ -82,6 +97,7 @@ const rotas = [
 export function abrirApp(enderecoInicial: string) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const usuario = userEvent.setup();
+  // MUDANÇA NO REGRA+: sem `FUTURO_DO_ROTEADOR` nem `v7_startTransition` do gerador: o Regra+ não liga flags futuras do roteador.
   const roteador = createMemoryRouter(rotas, { initialEntries: [enderecoInicial] });
   const tela = render(
     <QueryClientProvider client={cliente}>
