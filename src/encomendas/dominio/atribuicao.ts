@@ -14,6 +14,7 @@
 import type { Endereco } from './contas';
 import { NOME_DO_TIPO_DE_VEICULO, type Entregador, type TipoDeVeiculo } from './entregadores';
 import type { ModoDeQuantidade, SituacaoDaEntrega } from './pedidos';
+import type { PesoDeVenda } from './produtos';
 import type { HorarioParaReceber } from './recebimento';
 import { rotuloDoVeiculo, type Veiculo } from './veiculos';
 
@@ -115,7 +116,7 @@ export interface EntregaDoEntregador {
   quemRecebe: string;
   endereco?: Endereco;
   horarioParaReceber?: HorarioParaReceber;
-  itens?: { nome: string; modo: ModoDeQuantidade; quantidade: number }[];
+  itens?: { nome: string; modo: ModoDeQuantidade; quantidade: number; pesoEscolhido?: PesoDeVenda }[];
   entregaConfirmada?: Pick<EntregaConfirmada, 'em' | 'porNome'>;
   /** O pedido de teste da administradora da plataforma (12/11/2026). */
   teste?: true;

@@ -2,6 +2,7 @@ import { CheckCircle2, Film, ImagePlus, Trash2 } from 'lucide-react';
 import { useId, useState, type ChangeEvent, type ComponentProps, type ReactNode } from 'react';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import { buttonVariants } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -19,8 +20,13 @@ import {
 import { categoriasDaTela } from '@/encomendas/dominio/categorias';
 import { arredondar, formatarReais, lerNumero, numeroBR } from '@/encomendas/dominio/dinheiro';
 import { ORIENTACAO_DAS_FOTOS_DO_PRODUTO } from '@/encomendas/dominio/orientacao-do-envio';
+import { precoDoPeso } from '@/encomendas/dominio/precificacao';
 import {
   DISPONIBILIDADES,
+  PESOS_DE_VENDA,
+  rotuloDoPeso,
+  type PesoDeVenda,
+  type Produto,
   MAXIMO_DA_UNIDADE_DE_VENDA,
   MAXIMO_DE_FOTOS,
   MAXIMO_DE_VIDEOS,
@@ -171,6 +177,48 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
       </Grupo>
 
       <Grupo titulo="Preço de venda">
+        {/* TEXTO NOVO: "Como é vendido", "Por unidade", "Por peso" */}
+        <div role="radiogroup" aria-label="Como é vendido" className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              [false, 'Por unidade'],
+              [true, 'Por peso'],
+            ] as const
+          ).map(([porPeso, titulo]) => (
+            <label
+              key={titulo}
+              className={cn(
+                'flex cursor-pointer items-center gap-2.5 rounded-md border bg-card px-3 py-2.5 transition-colors',
+                r.porPeso === porPeso ? 'border-primary ring-[3px] ring-accent' : 'border-input hover:border-primary/50',
+              )}
+            >
+              <input type="radio" name={`${id}-jeito`} className="h-4 w-4 shrink-0 accent-primary" checked={r.porPeso === porPeso} onChange={() => aoMudar({ porPeso })} />
+              <span className="text-[15px] font-semibold leading-snug">{titulo}</span>
+            </label>
+          ))}
+        </div>
+        {r.porPeso && (
+          <PesosDoProduto
+            id={id}
+            pesos={r.pesos}
+            aoMudar={(pesos) => aoMudar({ pesos })}
+            erro={erro('pesos')}
+            preco={r.precoInformado.trim() ? lerNumero(r.precoInformado) : null}
+            precoDoKg={
+              <Campo
+                rotulo="Preço do kg (R$)" // TEXTO NOVO
+                inputMode="decimal"
+                placeholder="0,00"
+                className="tabular-nums"
+                value={r.precoInformado}
+                onChange={(e) => aoMudar({ precoInformado: e.target.value.replace(/[^\d.,]/g, '').slice(0, 10) })}
+                erro={erro('precoInformado')}
+              />
+            }
+          />
+        )}
+        {!r.porPeso && (
+          <>
         <div role="radiogroup" aria-label="Como o preço é definido" className="grid gap-2 sm:grid-cols-2">
           {(
             [
@@ -222,6 +270,8 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
             </p>
           )
         )}
+          </>
+        )}
       </Grupo>
 
       <Grupo titulo="Venda e produção">
@@ -271,6 +321,70 @@ function contaDoPreco(custo: ReturnType<typeof custoDaReceitaLigada>, percentual
   const semEmbalagem = custo && custo.total > 0 && pct !== null ? custo.total / (1 - pct / 100) : null;
   const preco = semEmbalagem === null ? null : arredondar(semEmbalagem + (embalagem?.custo ?? 0));
   return { pct, semEmbalagem, preco };
+}
+
+/**
+ * "Por peso": as caixas dos pesos (500 g, 1 kg, 1,5 kg, 2 kg), o preço do kg e o preço de cada peso marcado
+ * (`precoDoPeso`: o preço do kg vezes o peso). Textos novos (26/11/2026): "Pesos à venda", "Preço de cada peso".
+ * As caixas são o `Checkbox` do Regra+; no papel leitura o <fieldset disabled> as desliga.
+ */
+function PesosDoProduto({
+  id,
+  pesos,
+  aoMudar,
+  erro,
+  preco,
+  precoDoKg,
+}: {
+  id: string;
+  pesos: PesoDeVenda[];
+  aoMudar(pesos: PesoDeVenda[]): void;
+  erro?: string;
+  preco: number | null;
+  precoDoKg: ReactNode;
+}) {
+  const marcados = PESOS_DE_VENDA.filter((g) => pesos.includes(g));
+  // o produto só para a conta do preço de cada peso: a embalagem não entra no preço do kg
+  const conta = (g: PesoDeVenda) => precoDoPeso({ vendaPorPeso: { pesos: marcados }, modoDePreco: 'informado', precoInformado: preco ?? undefined } as Produto, undefined, g);
+  return (
+    <div className="grid gap-3">
+      <fieldset className="grid gap-2">
+        <legend className="mb-1.5 text-sm font-medium">Pesos à venda{/* TEXTO NOVO */}</legend>
+        <div className="flex flex-wrap gap-2">
+          {PESOS_DE_VENDA.map((g) => (
+            <div
+              key={g}
+              className={cn(
+                'flex items-center gap-2 rounded-md border bg-card px-3 py-2 transition-colors',
+                marcados.includes(g) ? 'border-primary ring-[3px] ring-accent' : 'border-input hover:border-primary/50',
+              )}
+            >
+              <Checkbox
+                id={`${id}-peso-${g}`}
+                checked={marcados.includes(g)}
+                onCheckedChange={(marcado) => aoMudar(PESOS_DE_VENDA.filter((x) => (x === g ? marcado === true : marcados.includes(x))))}
+              />
+              <Label htmlFor={`${id}-peso-${g}`} className="cursor-pointer text-[15px] font-semibold">
+                {rotuloDoPeso(g)}
+              </Label>
+            </div>
+          ))}
+        </div>
+        {erro && <p className="text-[13px] text-destructive">{erro}</p>}
+      </fieldset>
+      <div className="sm:max-w-[14rem]">{precoDoKg}</div>
+      {marcados.length > 0 && preco !== null && preco > 0 && (
+        <ul aria-label="Preço de cada peso" /* TEXTO NOVO */ className="grid gap-1 text-sm tabular-nums text-muted-foreground">
+          {marcados.map((g) => (
+            <li key={g} className="flex gap-2">
+              <span>{rotuloDoPeso(g)}</span>
+              <b className="font-semibold text-foreground">{formatarReais(conta(g))}</b>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 }
 
 /**

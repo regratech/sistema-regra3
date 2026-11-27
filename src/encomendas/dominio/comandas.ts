@@ -91,7 +91,7 @@ export interface ItemDaComanda<T extends TarefaDeProducao = TarefaDeProducao> {
   etapas: EtapaDaComanda<T>[];
 }
 
-type ProdutoDaComanda = Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario'>>;
+type ProdutoDaComanda = Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>;
 type PreparoDaComanda = Pick<Preparo, 'id' | 'nome' | 'unidade' | 'saldo' | 'receitaId' | 'blocoDaReceita' | 'ativo'>;
 
 /** O que a comanda pergunta ao estoque para mostrar o que a etapa vai usar (a conferência da tarefa, sem gravar nada). */
@@ -117,7 +117,7 @@ export function itensDaComanda<T extends TarefaDeProducao>(
     const doItem = pedido.itens.filter((i) => i.produtoId === produtoId);
     const produto = produtos.find((p) => p.id === produtoId);
     const nome = produto?.nome ?? doItem[0].nome;
-    const unidades = unidadesDoItem(pedido, produtoId);
+    const unidades = unidadesDoItem(pedido, produtoId, produto, produto ? receitas.find((r) => r.id === produto.receitaId) : undefined);
     const pessoas = doItem.filter((i) => i.modo === 'pessoas').reduce((s, i) => s + i.quantidade, 0);
     const receita = produto ? receitas.find((r) => r.id === produto.receitaId) : undefined;
     const { etapas, semConta } = etapasDoProduto(produto ?? { nome, pesoReceita: 0 }, receita);
@@ -223,18 +223,32 @@ function ordemDeFazer(principal: number, filhos: (b: number) => number[]): numbe
   return ordem;
 }
 
+/** O produto da lista e a receita dele (a unidade de produção depende dos dois). */
+function produtoEReceita<P extends Pick<Produto, 'id'> & Partial<Pick<Produto, 'receitaId'>>>(id: string, produtos: readonly P[], receitas: readonly Receita[]): [P | undefined, Receita | undefined] {
+  const produto = produtos.find((p) => p.id === id);
+  return [produto, produto?.receitaId ? receitas.find((r) => r.id === produto.receitaId) : undefined];
+}
+
 /**
  * O pedido está pronto na cozinha: cada produto pedido por unidade tem a montagem concluída em todas as unidades e
  * nenhuma tarefa do pedido está em curso. Substitui a regra de 13/10/2026 ("todas as tarefas concluídas"), que deixava
- * o pedido pronto ao concluir só a primeira etapa quando a cozinha ainda não tinha começado as outras.
+ * o pedido pronto ao concluir só a primeira etapa quando a cozinha ainda não tinha começado as outras. `produtos` e
+ * `receitas` dão a unidade de produção (2 × 1 kg de um produto vendido por peso são 4 unidades de 500 g a concluir).
  */
-export function pedidoProntoNaCozinha(pedido: Pick<Pedido, 'id' | 'itens'>, tarefas: readonly Pick<TarefaDeProducao, 'pedidoId' | 'produtoId' | 'bloco' | 'estado' | 'unidades'>[]): boolean {
-  const produtos = [...new Set(pedido.itens.filter((i) => i.modo === 'unidades' && i.quantidade > 0).map((i) => i.produtoId))];
-  if (!produtos.length) return false;
+export function pedidoProntoNaCozinha(
+  pedido: Pick<Pedido, 'id' | 'itens'>,
+  tarefas: readonly Pick<TarefaDeProducao, 'pedidoId' | 'produtoId' | 'bloco' | 'estado' | 'unidades'>[],
+  produtos: readonly (Pick<Produto, 'id'> & Partial<Pick<Produto, 'receitaId' | 'pesoReceita' | 'pesoUnitario' | 'vendaPorPeso'>>)[] = [],
+  receitas: readonly Receita[] = [],
+): boolean {
+  const ids = [...new Set(pedido.itens.filter((i) => i.modo === 'unidades' && i.quantidade > 0).map((i) => i.produtoId))];
+  if (!ids.length) return false;
   const doPedido = tarefas.filter((t) => t.pedidoId === pedido.id);
   if (doPedido.some(tarefaAberta)) return false;
-  return produtos.every(
-    (id) => doPedido.filter((t) => t.produtoId === id && t.bloco === 0 && t.estado === 'Concluída').reduce((s, t) => s + t.unidades, 0) >= unidadesDoItem(pedido, id),
+  return ids.every(
+    (id) =>
+      doPedido.filter((t) => t.produtoId === id && t.bloco === 0 && t.estado === 'Concluída').reduce((s, t) => s + t.unidades, 0) >=
+      unidadesDoItem(pedido, id, ...produtoEReceita(id, produtos, receitas)),
   );
 }
 

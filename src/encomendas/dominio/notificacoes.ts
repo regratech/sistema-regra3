@@ -217,8 +217,16 @@ function linhaDaEntrega(endereco: NonNullable<Pedido['endereco']>): string {
 /** A preferência de horário, sempre escrita como preferência (nunca como horário confirmado). */
 const linhaDaPreferencia = (h: NonNullable<Pedido['horarioParaReceber']>) => `Preferência de horário informada: ${rotuloDoHorario(h)}`;
 
-/** Uma linha por item, "{quantidade} x {produto}". Item por unidades: "2 x Torta"; por pessoas, "20 pessoas x ...". */
-const linhasDosItens = (p: Pedido): string[] => p.itens.map((i) => `${i.modo === 'pessoas' ? rotuloDaQuantidade(i) : i.quantidade} x ${emFrase(i.nome)}`);
+/**
+ * Uma linha por item, "{quantidade} x {produto}". Item por unidades: "2 x Torta"; por pessoas, "20 pessoas x ...". Item
+ * por peso (26/11/2026): "2 × 1 kg de Costela".
+ */
+const linhasDosItens = (p: Pedido): string[] =>
+  p.itens.map((i) =>
+    i.pesoEscolhido
+      ? `${rotuloDaQuantidade(i)} de ${emFrase(i.nome)}` // TEXTO NOVO
+      : `${i.modo === 'pessoas' ? rotuloDaQuantidade(i) : i.quantidade} x ${emFrase(i.nome)}`,
+  );
 
 /**
  * Os valores depois dos itens, para a conta fechar: o desconto do cupom (quando houve, com o valor negativo, como nas

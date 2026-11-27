@@ -6,8 +6,8 @@ import type { CupomDoPedido } from './cupons';
 import { arredondar } from './dinheiro';
 import { valorQueEntraNoTotal, type FreteDoPedido } from './frete';
 import type { FormaDePagamentoId } from './pagamentos';
-import { valorPorPessoa, valorUnitario } from './precificacao';
-import type { Embalagem, Produto } from './produtos';
+import { precoDoPeso, valorPorPessoa, valorUnitario } from './precificacao';
+import { rotuloDoPeso, type Embalagem, type PesoDeVenda, type Produto } from './produtos';
 import type { HorarioParaReceber, ResponsavelPeloRecebimento } from './recebimento';
 import type { HorarioDaRetirada, ResponsavelPelaRetirada } from './retirada';
 
@@ -43,6 +43,11 @@ export interface ItemDoPedido {
   quantidade: number;
   precoAplicado: number;
   valor: number;
+  /**
+   * Só no item do produto "Por peso" (26/11/2026): o peso de cada porção, em gramas. `quantidade` é o número de porções e
+   * `precoAplicado` o preço daquele peso. Os itens por unidade (e todos os pedidos de antes) não têm.
+   */
+  pesoEscolhido?: PesoDeVenda;
 }
 
 export interface Comprovante {
@@ -166,7 +171,15 @@ export function numeroDoPedido(n: number): string {
   return `#${String(n).padStart(4, '0')}`;
 }
 
-export function montarItem(p: Produto, e: Embalagem | undefined, modo: ModoDeQuantidade, quantidade: number): ItemDoPedido {
+/**
+ * O item do pedido. Com `pesoEscolhido` (produto "Por peso"): `quantidade` porções daquele peso, ao preço do peso
+ * (`precoDoPeso`), sempre no modo 'unidades'. Sem ele, como sempre. Quem confere se o produto oferece o peso é o servidor.
+ */
+export function montarItem(p: Produto, e: Embalagem | undefined, modo: ModoDeQuantidade, quantidade: number, pesoEscolhido?: PesoDeVenda): ItemDoPedido {
+  if (pesoEscolhido !== undefined) {
+    const precoAplicado = precoDoPeso(p, e, pesoEscolhido);
+    return { produtoId: p.id, nome: p.nome, modo: 'unidades', quantidade, pesoEscolhido, precoAplicado, valor: arredondar(precoAplicado * quantidade) };
+  }
   const precoAplicado = arredondar(modo === 'unidades' ? valorUnitario(p, e) : valorPorPessoa(p, e));
   return { produtoId: p.id, nome: p.nome, modo, quantidade, precoAplicado, valor: arredondar(precoAplicado * quantidade) };
 }
@@ -180,7 +193,9 @@ export function totais(itens: ItemDoPedido[], frete?: FreteDoPedido, desconto = 
   return { subtotal, total: arredondar(subtotal - desconto + valorQueEntraNoTotal(frete)) };
 }
 
-export function rotuloDaQuantidade(item: Pick<ItemDoPedido, 'modo' | 'quantidade'>): string {
+/** "2 unidades", "30 pessoas" e, no item por peso, "2 × 1 kg". */
+export function rotuloDaQuantidade(item: Pick<ItemDoPedido, 'quantidade'> & Partial<Pick<ItemDoPedido, 'modo' | 'pesoEscolhido'>>): string {
+  if (item.pesoEscolhido && item.modo !== 'pessoas') return `${item.quantidade} × ${rotuloDoPeso(item.pesoEscolhido)}`;
   if (item.modo === 'pessoas') return `${item.quantidade} pessoas`;
   return `${item.quantidade} ${item.quantidade === 1 ? 'unidade' : 'unidades'}`;
 }

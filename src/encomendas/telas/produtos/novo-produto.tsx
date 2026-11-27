@@ -34,7 +34,7 @@ export function JanelaDoProdutoNovo({ embalagens, aoFechar }: { embalagens: Emba
         ...lido.dados,
         categoria: rascunho.categoria,
         disponibilidade: rascunho.disponibilidade,
-        modoDePreco: rascunho.modoDePreco,
+        modoDePreco: rascunho.porPeso ? 'informado' : rascunho.modoDePreco,
         embalagemId,
       }),
     onSuccess: async () => {

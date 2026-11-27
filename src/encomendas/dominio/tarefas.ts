@@ -6,6 +6,7 @@ import { converter, ehUnidade, insumoPeloNome, lerUnidade, mesmaGrandeza, type U
 import type { Pedido } from './pedidos';
 import { entraNaProducao } from './producao';
 import type { Produto, Receita } from './produtos';
+import { gramasPorUnidadeDeProducao, unidadesEquivalentes, type DadosDaUnidadeDeProducao } from './unidade-de-producao';
 
 /**
  * Tarefas de produção (etapa 2). Cada tarefa é de UM pedido, de um produto dele e de uma etapa da receita (um preparo
@@ -110,19 +111,21 @@ export function etapasUsadasPor(r: Receita, bloco: number): number[] {
  * rende 2 kg usa 1/4 de cada componente (ver `conferirTarefa`). Sem o peso do produto, ou com o rendimento em outra
  * medida (ml, L, und), fica sem baixa e o aviso diz o que falta.
  */
-export function etapasDoProduto(produto: Pick<Produto, 'nome' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario'>>, receita: Receita | undefined): EtapasDoProduto {
+export function etapasDoProduto(produto: Pick<Produto, 'nome' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>, receita: Receita | undefined): EtapasDoProduto {
   const inteiro = (semConta: MotivoSemConta): EtapasDoProduto => ({
     etapas: [{ bloco: 0, nome: produto.nome, principal: true, quantidadePorUnidade: 1, unidade: 'und' }],
     semConta,
   });
   if (!receita) return inteiro('sem-receita');
+  // as gramas de 1 unidade de produção (o produto vendido por peso: 500 g; `gramasPorUnidadeDeProducao`)
+  const gramas = gramasPorUnidadeDeProducao(produto, receita);
   if (ehReceitaNova(receita)) {
-    if (!((produto.pesoUnitario ?? 0) > 0)) return inteiro('receita-nova-sem-peso');
+    if (!(gramas > 0)) return inteiro('receita-nova-sem-peso');
     if (rendimentoEmGramas(receita) === null) return inteiro('receita-nova-sem-rendimento');
-    return { etapas: [{ bloco: 0, nome: produto.nome, principal: true, quantidadePorUnidade: produto.pesoUnitario!, unidade: 'g' }] };
+    return { etapas: [{ bloco: 0, nome: produto.nome, principal: true, quantidadePorUnidade: gramas, unidade: 'g' }] };
   }
   const peso = receita.blocos.length ? pesoDoPreparo(receita.blocos[0]) : 0;
-  if (!(peso > 0) || !(produto.pesoReceita > 0)) return inteiro('sem-receita');
+  if (!(peso > 0) || !(gramas > 0)) return inteiro('sem-receita');
 
   const quantidades = new Map<number, number>();
   const descer = (i: number, gramas: number, caminho: Set<number>) => {
@@ -136,7 +139,7 @@ export function etapasDoProduto(produto: Pick<Produto, 'nome' | 'pesoReceita'> &
       descer(alvo, (gramas / pesoDoBloco) * (l[4] ?? 0), new Set(caminho).add(alvo));
     });
   };
-  descer(0, produto.pesoReceita, new Set([0]));
+  descer(0, gramas, new Set([0]));
   const etapas = [...quantidades.entries()]
     .sort(([a], [b]) => a - b)
     .map(([bloco, quantidadePorUnidade]) => ({ bloco, nome: receita.blocos[bloco].nome, principal: bloco === 0, quantidadePorUnidade, unidade: 'g' }));
@@ -251,9 +254,14 @@ export interface TarefaDeProducao {
   historico: EventoDaTarefa[];
 }
 
-/** Quantas unidades do produto o pedido tem (só as pedidas por unidade; REGRA PENDENTE: pedidos antigos por pessoa). */
-export function unidadesDoItem(pedido: Pick<Pedido, 'itens'>, produtoId: string): number {
-  return pedido.itens.filter((i) => i.produtoId === produtoId && i.modo === 'unidades').reduce((s, i) => s + i.quantidade, 0);
+/**
+ * Quantas unidades de produção do produto o pedido tem (só as pedidas por unidade; REGRA PENDENTE: pedidos antigos por
+ * pessoa). O item por peso vale `quantidade × pesoEscolhido ÷ 500` (`unidadesEquivalentes`); o item sem peso (todos os
+ * pedidos de antes), a quantidade, como sempre, ou a escala antiga se o produto passou a ser vendido por peso. A
+ * `receita` diz se a escala antiga é a da receita nova (`pesoUnitario`) ou a da planilha (`pesoReceita`).
+ */
+export function unidadesDoItem(pedido: Pick<Pedido, 'itens'>, produtoId: string, produto?: DadosDaUnidadeDeProducao, receita?: Pick<Receita, 'componentes'>): number {
+  return pedido.itens.filter((i) => i.produtoId === produtoId).reduce((s, i) => s + unidadesEquivalentes(i, produto, receita), 0);
 }
 
 /** Quantas unidades de uma etapa (de um produto de um pedido) já estão em tarefas não canceladas. */
@@ -275,14 +283,14 @@ export const MENSAGEM_PEDIDO_FORA_DA_PRODUCAO = 'Só entram na produção os ped
  */
 export function novasTarefas(
   pedido: Pedido,
-  produto: Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario'>>,
+  produto: Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>,
   receita: Receita | undefined,
   existentes: readonly TarefaDeProducao[],
   escolhidas: readonly EtapaEscolhida[],
   retrato: { agora: string; id(): string; liberar?: boolean },
 ): TarefaDeProducao[] {
   if (!entraNaProducao(pedido)) throw new ErroDeAcesso(MENSAGEM_PEDIDO_FORA_DA_PRODUCAO);
-  const pedidas = unidadesDoItem(pedido, produto.id);
+  const pedidas = unidadesDoItem(pedido, produto.id, produto, receita);
   if (!(pedidas > 0)) throw new ErroDeAcesso('Este pedido não tem unidades deste produto.');
   if (!Array.isArray(escolhidas) || !escolhidas.length) throw new ErroDeAcesso('Escolha pelo menos uma etapa.');
   const { etapas, semConta } = etapasDoProduto(produto, receita);
@@ -512,7 +520,7 @@ export interface ItemDaComposicao<T extends TarefaDeProducao = TarefaDeProducao>
  */
 export function composicaoDoPedido<T extends TarefaDeProducao>(
   pedido: Pick<Pedido, 'id' | 'itens'>,
-  produtos: readonly (Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario'>>)[],
+  produtos: readonly (Pick<Produto, 'id' | 'nome' | 'pesoReceita' | 'receitaId'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>)[],
   receitas: readonly Receita[],
   tarefas: readonly T[],
 ): ItemDaComposicao<T>[] {
@@ -520,7 +528,7 @@ export function composicaoDoPedido<T extends TarefaDeProducao>(
   return ids.map((produtoId) => {
     const itens = pedido.itens.filter((i) => i.produtoId === produtoId);
     const produto = produtos.find((p) => p.id === produtoId);
-    const unidades = unidadesDoItem(pedido, produtoId);
+    const unidades = unidadesDoItem(pedido, produtoId, produto, produto ? receitas.find((r) => r.id === produto.receitaId) : undefined);
     const doProduto = tarefas.filter((t) => t.pedidoId === pedido.id && t.produtoId === produtoId);
     const { etapas, semConta } = produto ? etapasDoProduto(produto, receitas.find((r) => r.id === produto.receitaId)) : etapasDoProduto({ nome: itens[0].nome, pesoReceita: 0 }, undefined);
     return {
