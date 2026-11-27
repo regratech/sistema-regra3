@@ -1,0 +1,142 @@
+/*
+ * Tema dos Cardápios (porta do gerador). Tudo aqui vale só dentro de `.tema-cardapios` (a moldura dos Cardápios);
+ * o resto do Regra+ não muda.
+ *
+ * No gerador, `bg-accent` é um destaque suave (âmbar bem claro), e `success` é verde. No Regra+, `--accent` é o âmbar
+ * cheio e `--success` é dourado; por isso as duas variáveis são redefinidas aqui, e só aqui.
+ */
+@layer components {
+  .tema-cardapios {
+    --accent: 38 92% 94%; /* âmbar bem claro */
+    --accent-foreground: 35 80% 26%; /* âmbar escuro */
+    --success: var(--lucro); /* o verde do Regra+ */
+    --success-foreground: 0 0% 100%;
+    --destaque-suave: 40 78% 94%; /* anel do passo atual na trilha */
+    --sombra: 30 25% 20%; /* sombras dos cartões */
+  }
+
+  /* As classes abaixo são as do `@layer components` do gerador. `:where` mantém a força de uma classe só, como no
+     gerador: uma classe de utilidade (`h-9`) na mesma tag continua mandando. */
+
+  /* Campo que parece texto e ganha borda ao passar o mouse ou focar ("clique em qualquer campo para editar"). */
+  :where(.tema-cardapios) .campo-editavel {
+    @apply w-full min-w-0 rounded-sm border border-transparent bg-transparent px-2 py-1 transition-colors;
+    @apply hover:border-input hover:bg-card focus:border-primary focus:bg-card focus:outline-none focus:ring-2 focus:ring-accent;
+  }
+
+  /* Campo de formulário (nome do cardápio, convidados): borda sempre visível. */
+  :where(.tema-cardapios) .campo-caixa {
+    @apply h-11 w-full min-w-0 rounded-md border border-input bg-card px-3.5 py-2 transition-[border-color,box-shadow] placeholder:text-fraca;
+    @apply hover:border-primary/50 focus:border-primary focus:outline-none focus:ring-[3px] focus:ring-accent disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-60;
+  }
+
+  /* Folha branca do app: borda quase imperceptível e sombra muito suave. */
+  :where(.tema-cardapios) .cartao {
+    @apply rounded-lg border border-border/80 bg-card shadow-cartao;
+  }
+
+  /* Rótulo pequeno em maiúsculas (títulos de grupos, colunas). */
+  :where(.tema-cardapios) .sobretitulo {
+    @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-fraca;
+  }
+
+  :where(.tema-cardapios) .campo-editavel[aria-invalid='true'],
+  :where(.tema-cardapios) .campo-caixa[aria-invalid='true'] {
+    @apply border-destructive ring-0;
+  }
+
+  :where(.tema-cardapios) .numeros {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Colunas dos itens na Estrutura: item · quantidade · unidade · preço · total · ações. */
+  :where(.tema-cardapios) .grade-itens {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 118px 96px 128px 128px 100px;
+    gap: 6px;
+    align-items: center;
+  }
+
+  :where(.tema-cardapios) .rotulo-celula {
+    display: none;
+  }
+
+  @media (max-width: 720px) {
+    :where(.tema-cardapios) .grade-itens {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      row-gap: 2px;
+    }
+
+    :where(.tema-cardapios) .grade-itens > .coluna-larga {
+      grid-column: 1 / -1;
+    }
+
+    :where(.tema-cardapios) .grade-itens.cabecalho-itens {
+      display: none;
+    }
+
+    :where(.tema-cardapios) .rotulo-celula {
+      display: block;
+      padding-left: 0.5rem;
+      font-size: 11px;
+      color: hsl(var(--fraca)); /* MUDANÇA NO REGRA+: no gerador era --tinta-3 */
+    }
+  }
+
+  /* Célula de tabela com o valor no meio da coluna (Planilha): o campo fica do tamanho do que está escrito */
+  :where(.tema-cardapios) .no-meio > span > span,
+  :where(.tema-cardapios) .no-meio > fieldset > span > span {
+    justify-content: center;
+  }
+  :where(.tema-cardapios) .no-meio input {
+    text-align: center;
+    field-sizing: content;
+    min-width: 3ch;
+    max-width: 100%;
+    flex: 0 1 auto;
+  }
+  @supports not (field-sizing: content) {
+    :where(.tema-cardapios) .no-meio input {
+      flex: 1 1 0;
+      width: 100%;
+    }
+  }
+  :where(.tema-cardapios) .no-meio > span,
+  :where(.tema-cardapios) .no-meio > fieldset > span {
+    align-items: center;
+  }
+
+  /* A amostra redonda de uma cor (o quadro de cores do navegador abre ao clicar) */
+  :where(.tema-cardapios) .amostra-de-cor::-webkit-color-swatch-wrapper {
+    padding: 0;
+  }
+  :where(.tema-cardapios) .amostra-de-cor::-webkit-color-swatch {
+    border: 0;
+    border-radius: 9999px;
+  }
+  :where(.tema-cardapios) .amostra-de-cor::-moz-color-swatch {
+    border: 0;
+    border-radius: 9999px;
+  }
+
+  /* Planilha da proposta: os valores são só para ver, com a mesma cara da Planilha do passo 4 */
+  :where(.tema-cardapios) .so-para-ver {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  :where(.tema-cardapios) .so-para-ver input,
+  :where(.tema-cardapios) .so-para-ver select {
+    opacity: 1;
+    color: inherit;
+    -webkit-text-fill-color: currentColor;
+    cursor: default;
+    border-color: transparent !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  :where(.tema-cardapios) .so-para-ver button {
+    display: none;
+  }
+}

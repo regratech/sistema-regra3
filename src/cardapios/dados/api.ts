@@ -47,6 +47,9 @@ function servidorAtual(): ServidorLigado {
   return servidorLigado;
 }
 
+/** O texto que o onError do servidor (servidor/app.ts) manda para um erro que não esperava. */
+const ERRO_GENERICO_DO_SERVIDOR = 'Erro inesperado no servidor (veja o terminal)';
+
 async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
   const cabecalhos = { ...(typeof opcoes.body === 'string' ? { 'Content-Type': 'application/json' } : {}), 'X-Versao-Do-App': VERSAO_DO_APP };
   let resposta: Response;
@@ -59,6 +62,12 @@ async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
   const corpo: unknown = await resposta.json().catch(() => null);
   if (!resposta.ok) {
     const mensagem = (corpo as { erro?: unknown } | null)?.erro;
+    // MUDANÇA NO REGRA+: o texto genérico do servidor manda olhar o terminal, que não existe no navegador. A pessoa vê
+    // uma mensagem que faz sentido aqui, e o erro original vai para o console.
+    if (resposta.status === 500 && mensagem === ERRO_GENERICO_DO_SERVIDOR) {
+      console.error(`Erro ${resposta.status} em ${caminho}: ${mensagem}`);
+      throw new ErroApi('Não foi possível concluir agora. Confira a sua conexão e tente de novo.', resposta.status); // TEXTO NOVO
+    }
     throw new ErroApi(typeof mensagem === 'string' ? mensagem : `Erro ${resposta.status} no servidor`, resposta.status);
   }
   return corpo as T;

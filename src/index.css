@@ -1,3 +1,6 @@
+/* Tema dos Cardápios (classes e cores só valem dentro de .tema-cardapios) */
+@import "./cardapios/tema-cardapios.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -70,6 +73,11 @@
       na mesma barra.
     */
     --lucro: 160 72% 34%;            /* #189462 — verde do resultado */
+
+    /* Usados pelos Cardápios (cores do gerador que o Regra+ não tinha). Nenhuma cor existente muda. */
+    --fraca: 220 9% 52%;             /* cinza de texto apagado */
+    --primary-forte: 35 80% 32%;     /* âmbar escuro */
+    --success-suave: 160 50% 94%;    /* verde claro do --lucro */
 
     --success: 36 72% 47%;           /* dourado — concluído / ativo */
     --success-foreground: 40 60% 12%;

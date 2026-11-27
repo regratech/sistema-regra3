@@ -15,6 +15,8 @@ export default {
     extend: {
       fontFamily: {
         sans: ["Montserrat", "sans-serif"],
+        // MUDANÇA NO REGRA+ (Cardápios): o gerador usa `font-titulo`; aqui é a mesma Montserrat do resto do app.
+        titulo: ["Montserrat", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -25,6 +27,7 @@ export default {
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
+          forte: "hsl(var(--primary-forte))",
         },
         secondary: {
           DEFAULT: "hsl(var(--secondary))",
@@ -53,6 +56,7 @@ export default {
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
+          suave: "hsl(var(--success-suave))",
         },
         warning: {
           DEFAULT: "hsl(var(--warning))",
@@ -62,6 +66,7 @@ export default {
         // index.css, mas sem entrada aqui só dava para usá-los por
         // `bg-[hsl(var(--petrol))]` — o que espalha a definição da marca por
         // arquivos de tela em vez de mantê-la num lugar só.
+        fraca: "hsl(var(--fraca))",
         petrol: "hsl(var(--petrol))",
         terracota: "hsl(var(--terracota))",
         lucro: "hsl(var(--lucro))",
@@ -75,6 +80,12 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+      },
+      // MUDANÇA NO REGRA+ (Cardápios): sombras do gerador (usam --sombra, definida em .tema-cardapios).
+      boxShadow: {
+        cartao: "0 1px 2px hsl(var(--sombra) / 0.04), 0 6px 20px -8px hsl(var(--sombra) / 0.08)",
+        elevado: "0 2px 4px hsl(var(--sombra) / 0.05), 0 14px 32px -12px hsl(var(--sombra) / 0.16)",
+        botao: "0 1px 2px hsl(var(--sombra) / 0.12)",
       },
       borderRadius: {
         lg: "var(--radius)",

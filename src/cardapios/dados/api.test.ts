@@ -2,7 +2,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CATALOGO_MINI } from '@/cardapios/testes/catalogo-mini';
 import { criarApp } from '@/cardapios/servidor/app';
 import {
@@ -56,5 +56,33 @@ describe('api ligada ao servidor no navegador', () => {
     ligarUrls(async (arquivos) => new Map(arquivos.map((arquivo) => [arquivo, `https://fotos.exemplo/${arquivo}`])));
     await prepararImagens(['x.png']);
     expect(urlDaImagem('x.png')).toBe('https://fotos.exemplo/x.png');
+  });
+});
+
+describe('mensagens de erro da api', () => {
+  const servidorQueResponde = (status: number, corpo: unknown) =>
+    ligarServidor({ request: async () => new Response(JSON.stringify(corpo), { status, headers: { 'Content-Type': 'application/json' } }) });
+
+  it('500 genérico do servidor vira uma mensagem que faz sentido no navegador, com o mesmo status', async () => {
+    const registro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    servidorQueResponde(500, { erro: 'Erro inesperado no servidor (veja o terminal)' });
+    const erro = await api.cardapios().catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ErroApi);
+    expect(erro).toMatchObject({ status: 500, message: 'Não foi possível concluir agora. Confira a sua conexão e tente de novo.' });
+    expect(registro).toHaveBeenCalled();
+    registro.mockRestore();
+  });
+
+  it('um 409 do servidor chega com a mensagem do gerador e o status 409', async () => {
+    servidorQueResponde(409, { erro: 'Este cardápio mudou em outra aba. Recarregue a página.' });
+    const erro = await api.cardapios().catch((e: unknown) => e);
+    expect(erro).toBeInstanceOf(ErroApi);
+    expect(erro).toMatchObject({ status: 409, message: 'Este cardápio mudou em outra aba. Recarregue a página.' });
+  });
+
+  it('um 500 com outra mensagem do servidor não é trocado', async () => {
+    servidorQueResponde(500, { erro: 'Arquivo corrompido' });
+    const erro = await api.cardapios().catch((e: unknown) => e);
+    expect(erro).toMatchObject({ status: 500, message: 'Arquivo corrompido' });
   });
 });
