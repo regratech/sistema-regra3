@@ -73,6 +73,7 @@
       na mesma barra.
     */
     --lucro: 160 72% 34%;            /* #189462 — verde do resultado */
+    --sombra: 30 25% 20%;            /* base das sombras dos Cardápios (shadow-cartao etc.) */
 
     /* Usados pelos Cardápios (cores do gerador que o Regra+ não tinha). Nenhuma cor existente muda. */
     --fraca: 220 9% 52%;             /* cinza de texto apagado */
