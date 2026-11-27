@@ -21,6 +21,7 @@
     "src/cardapios/nucleo/**/*",
     "src/cardapios/testes/**/*",
     "src/cardapios/modelos/**/*",
-    "src/cardapios/servidor/**/*"
+    "src/cardapios/servidor/**/*",
+    "src/cardapios/telas/cardapio/loja.ts"
   ]
 }

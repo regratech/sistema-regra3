@@ -22,6 +22,7 @@ const EventoFormPage = lazy(() => import("./pages/EventoFormPage"));
 const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
 const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
 const LayoutDosCardapios = lazy(() => import("./cardapios/telas/LayoutDosCardapios"));
+const MeusCardapiosPage = lazy(() => import("./pages/cardapios/MeusCardapiosPage"));
 const TelaEmAndamento = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.TelaEmAndamento })));
 const PropostaPendente = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.PropostaPendente })));
 const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
@@ -276,7 +277,7 @@ export function AppRoutes() {
           {/* Cardápios (parte 2): fora do menu até a parte 4. O layout monta o servidor dos cardápios uma vez só. As telas
               entram nas próximas tarefas; até lá abrem o aviso. */}
           <Route element={<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>}>
-            <Route path="/cardapios" element={<TelaEmAndamento />} />
+            <Route path="/cardapios" element={<MeusCardapiosPage />} />
             <Route path="/cardapios/:id" element={<TelaEmAndamento />} />
             <Route path="/cardapios/banco-de-itens" element={<TelaEmAndamento />} />
             <Route path="/cardapios/meu-buffet" element={<TelaEmAndamento />} />

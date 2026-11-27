@@ -1,0 +1,92 @@
+/**
+ * Apoio dos testes de tela: a mesma API do servidor, com dados em memória e o catálogo gravado;
+ * a api passa a responder por ela. O app abre com as rotas de verdade.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState, type ReactNode } from 'react';
+import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
+import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura';
+import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
+import { criarServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
+import { caminhos } from '../caminhos';
+import { MeusCardapios } from '../inicio/meus-cardapios';
+// MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
+import './preparar-telas';
+
+// MUDANÇA NO REGRA+: `ApiDeTeste` e `prepararApi` não ligam mais `fetch`: ligam o app em memória à api (`ligarServidor`),
+// porque a api chama `app.request`. Os repositórios em memória moraram em testes/repositorios-em-memoria.ts.
+export interface ApiDeTeste extends Omit<ServidorEmMemoria, 'app'> {
+  /** Pedidos que a tela fez, como "PUT /api/formatos". */
+  pedidos: string[];
+  /**
+   * Faz um pedido responder de outro jeito (falha de rede, upload): devolve a resposta no lugar da do app, `undefined`
+   * para seguir para o app, ou lança para simular o servidor fora do ar. No gerador os testes trocavam o `fetch` global.
+   */
+  interceptar: (resposta: (caminho: string, opcoes: RequestInit) => Response | Promise<Response | undefined> | undefined) => void;
+}
+
+/**
+ * Liga a api a um servidor em memória que começa com os cardápios, a biblioteca de formatos, os itens da equipe, as
+ * pastas, os conjuntos de cores e o Meu buffet pedidos.
+ */
+export function prepararApi(...iniciais: Parameters<typeof criarServidorEmMemoria>): ApiDeTeste {
+  const { app, ...estado } = criarServidorEmMemoria(...iniciais);
+  const pedidos: string[] = [];
+  let interceptador: Parameters<ApiDeTeste['interceptar']>[0] | null = null;
+  ligarServidor({
+    request: async (entrada, opcoes) => {
+      const caminho = String(entrada);
+      const resto: RequestInit = { ...(opcoes as RequestInit | undefined) };
+      pedidos.push(`${resto.method ?? 'GET'} ${new URL(caminho, 'http://localhost').pathname}`);
+      const trocada = await interceptador?.(caminho, resto);
+      return trocada ?? app.request(caminho, resto);
+    },
+  });
+  // As fotos enviadas aparecem no endereço que o gerador servia (/api/uploads/<arquivo>)
+  ligarUrls(async (arquivos) => new Map(arquivos.map((arquivo) => [arquivo, `/api/uploads/${arquivo}`])));
+  return { ...estado, pedidos, interceptar: (resposta) => (interceptador = resposta) };
+}
+
+/**
+ * MUDANÇA NO REGRA+: o lugar da ação da tela. No app, a moldura (LayoutDosCardapios) leva a ação ao cabeçalho do app;
+ * aqui ela aparece num cabeçalho de teste, para os botões do topo (ex.: "Criar novo cardápio") continuarem ao alcance.
+ */
+function MoldeDeTeste() {
+  const [acao, setAcao] = useState<ReactNode>(null);
+  return (
+    <AcoesDaMoldura.Provider value={setAcao}>
+      <header>{acao}</header>
+      <Outlet />
+    </AcoesDaMoldura.Provider>
+  );
+}
+
+/** As telas desta parte, nos mesmos endereços do app; o cardápio e a proposta só dizem onde chegaram. */
+const rotas = [
+  {
+    element: <MoldeDeTeste />,
+    children: [
+      { path: caminhos.inicio, element: <MeusCardapios /> },
+      { path: '/cardapios/propostas/:id', element: <p>Proposta aberta</p> },
+      { path: '/cardapios/:id', element: <p>Cardápio aberto</p> },
+    ],
+  },
+];
+
+/**
+ * Abre o app no endereço pedido, com as rotas desta parte e o roteador de dados do app, mas com o histórico na memória.
+ * `endereco()` devolve o caminho atual do roteador.
+ */
+export function abrirApp(enderecoInicial: string) {
+  const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const usuario = userEvent.setup();
+  const roteador = createMemoryRouter(rotas, { initialEntries: [enderecoInicial] });
+  const tela = render(
+    <QueryClientProvider client={cliente}>
+      <RouterProvider router={roteador} />
+    </QueryClientProvider>,
+  );
+  return { usuario, endereco: () => roteador.state.location.pathname, ...tela };
+}
