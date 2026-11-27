@@ -1,0 +1,131 @@
+/*
+ * Modelo 01 — A4 vertical, carta com fotos (feito do Word "18. Regra-3-Modelo-de-orçamento-com-fotos.docx").
+ * Medidas em mm, do Word (margens, tamanhos e espaços dos parágrafos) e das páginas dele renderizadas.
+ * A letra é a Calibri do Word quando o computador tem; senão, a Carlito (a gêmea livre, com as mesmas medidas).
+ */
+.folha.modelo-carta {
+  --cor-vazio: #e7e7e7;
+  color: var(--cor-texto);
+  font-family: Calibri, 'Carlito', sans-serif;
+  font-size: 12pt;
+}
+
+/* O fluxo da carta: começa a 61 mm do alto, entre as margens de 19 mm; os parágrafos correm um embaixo do outro. */
+.modelo-carta .mc-fluxo {
+  position: absolute;
+  left: 19mm;
+  top: 61mm;
+  width: 172mm;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Parágrafo do Word: 12 pt, linha simples (5,17 mm) e 8 pt (2,83 mm) depois. */
+.modelo-carta .mc-p {
+  flex: none;
+  margin: 0 0 2.83mm;
+  line-height: 5.17mm;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.modelo-carta .mc-14 {
+  font-size: 14pt;
+  line-height: 6.03mm;
+}
+
+.modelo-carta .mc-22 {
+  font-size: 22pt;
+  line-height: 9.48mm;
+}
+
+.modelo-carta .mc-momento {
+  color: var(--cor-momento);
+}
+
+.modelo-carta .mc-titulo {
+  color: var(--cor-titulo);
+}
+
+.modelo-carta .mc-cinza {
+  color: var(--cor-parte);
+}
+
+.modelo-carta .mc-negrito {
+  font-weight: 700;
+}
+
+.modelo-carta .mc-italico {
+  font-style: italic;
+}
+
+.modelo-carta .mc-direita {
+  text-align: right;
+}
+
+.modelo-carta .mc-vazio {
+  flex: none;
+}
+
+/* A faixa das três fotos de O evento (as fotos são posicionadas dentro dela). */
+.modelo-carta .mc-fotos {
+  position: relative;
+  flex: none;
+}
+
+/* Os selos de um item, depois do nome. */
+.modelo-carta .mc-selos {
+  display: inline-flex;
+  gap: 1mm;
+  margin-left: 1.5mm;
+  vertical-align: middle;
+}
+
+/* A frase do rodapé, centralizada, a 2,4 mm do pé. */
+.modelo-carta .mc-rodape {
+  position: absolute;
+  left: 19mm;
+  top: 290.2mm;
+  width: 172mm;
+  line-height: 5.17mm;
+  text-align: center;
+  color: var(--cor-rodape);
+}
+
+/* A foto de fundo do cardápio, esmaecida, no canto inferior direito (atrás do texto). */
+.modelo-carta .mc-marca-dagua {
+  position: absolute;
+  left: 127.9mm;
+  top: 180mm;
+  width: 73mm;
+  height: 103mm;
+  object-fit: contain;
+  object-position: right bottom;
+  opacity: 0.35;
+}
+
+/* Capa: o painel rosado semitransparente sobre a foto, com a borda branca por dentro. */
+.modelo-carta .mc-capa-painel {
+  position: absolute;
+  left: 86mm;
+  top: 47.6mm;
+  width: 107mm;
+  height: 245.4mm;
+  background: color-mix(in srgb, var(--cor-painel) 92%, transparent);
+}
+
+.modelo-carta .mc-capa-borda {
+  position: absolute;
+  inset: 6mm;
+  border: 1.3mm solid #ffffff;
+}
+
+.modelo-carta .mc-capa-logo {
+  position: absolute;
+  left: 122mm;
+  top: 62mm;
+  width: 37mm;
+  height: 42mm;
+  object-fit: contain;
+  opacity: 0.55;
+}

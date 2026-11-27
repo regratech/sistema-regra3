@@ -13,7 +13,7 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "strict": true,
-    "types": ["vitest/globals", "node"],
+    "types": ["vitest/globals", "node", "vite/client", "@testing-library/jest-dom/vitest"],
     "baseUrl": ".",
     "paths": { "@/*": ["./src/*"] }
   },
