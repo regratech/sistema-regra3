@@ -1,7 +1,8 @@
 // Acervo de materiais: preço de locação, filtro, agrupamento e validação.
 import { describe, it, expect } from 'vitest';
 import {
-  FATOR_DE_LOCACAO_PADRAO, SUBCATEGORIAS_ACERVO, agruparAcervo, filtrarAcervo, precoDeLocacao, validarAcervo,
+  FATOR_DE_LOCACAO_PADRAO, SUBCATEGORIAS_ACERVO, agruparAcervo, filtrarAcervo, precoDeLocacao, reais, rotuloDaQuantidade,
+  rotuloDoFator, validarAcervo,
   type ItemDeAcervo,
 } from '@/itens/dominio/acervo';
 
@@ -24,6 +25,16 @@ describe('o preço de locação', () => {
     expect(precoDeLocacao({ preco_compra: null, fator_locacao_pct: 15 })).toBeNull();
     expect(precoDeLocacao({ preco_compra: 0, fator_locacao_pct: 15 })).toBeNull();
     expect(precoDeLocacao({ preco_compra: 10, fator_locacao_pct: 0 })).toBeNull();
+  });
+});
+
+describe('os rótulos da tela', () => {
+  it('reais com o espaço comum, fator com vírgula e quantidade com traço quando vazia', () => {
+    expect(reais(79.19)).toBe('R$ 79,19');
+    expect(rotuloDoFator(12)).toBe('12%');
+    expect(rotuloDoFator(12.5)).toBe('12,5%');
+    expect(rotuloDaQuantidade(40)).toBe('40 un.');
+    expect(rotuloDaQuantidade(null)).toBe('—');
   });
 });
 

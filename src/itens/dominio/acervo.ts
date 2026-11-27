@@ -2,6 +2,7 @@
 //
 // Domínio puro, sem banco e sem tela. O preço guardado é o de COMPRA; o preço de
 // locação é calculado: compra × fator de locação (%).
+import { brl } from '@/lib/financeiro';
 import { chaveDeBusca } from '@/itens/dominio/itens';
 
 export const SUBCATEGORIAS_ACERVO = [
@@ -55,6 +56,18 @@ export function precoDeLocacao(i: Pick<ItemDeAcervo, 'preco_compra' | 'fator_loc
   if (!ehPositivo(i.preco_compra) || !ehPositivo(i.fator_locacao_pct)) return null;
   return Math.round(((i.preco_compra * i.fator_locacao_pct) / 100) * 100) / 100;
 }
+
+/** O Intl põe um espaço sem quebra depois do R$; na tela vale o espaço comum. */
+const ESPACO_FIXO = String.fromCharCode(160);
+
+/** "R$ 79,19", com o espaço comum. */
+export const reais = (n: number) => brl(n).split(ESPACO_FIXO).join(' ');
+
+/** "12%", "12,5%". */
+export const rotuloDoFator = (pct: number) => `${pct.toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
+
+/** "40 un."; sem quantidade, o traço. */
+export const rotuloDaQuantidade = (q: number | null) => (q == null ? '—' : `${q.toLocaleString('pt-BR')} un.`); // TEXTO NOVO
 
 export interface FiltroDoAcervo {
   busca: string;
