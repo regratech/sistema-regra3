@@ -1,0 +1,975 @@
+{
+  "fonte": "Meu Buffet",
+  "extraido_em": "2026-11-26",
+  "observacao": "Lido da biblioteca Acervo - Meu Buffet (Nossos modelos). No Meu Buffet todos usam fator de locação 12%, sem cor, material, diâmetro nem quantidade; 9 com preço R$ 0,00 entram sem preço; medidas copiadas como estão.",
+  "itens": [
+    {
+      "nome": "Balde de gelo em inox - pequeno",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 25,
+      "fator_locacao_pct": 12,
+      "medidas": "12",
+      "volume_l": 0.75
+    },
+    {
+      "nome": "Bandeja elegance redonda polipopileno",
+      "subcategoria": "Bandejas e Salvinhas",
+      "preco_compra": 27,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Bandeja em madeira teca",
+      "subcategoria": "Bandejas e Salvinhas",
+      "preco_compra": 112.9,
+      "fator_locacao_pct": 12,
+      "medidas": "50cmX29cmX4,5cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Bandeja redonda antiderrapante (preta)",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 37.4,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Bandeja redonda de inox",
+      "subcategoria": "Bandejas e Salvinhas",
+      "preco_compra": 29.59,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Bandeja redonda de inox",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 29.59,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Bandeja retangular branca",
+      "subcategoria": "Bandejas e Salvinhas",
+      "preco_compra": 32.4,
+      "fator_locacao_pct": 12,
+      "medidas": "19,7cmX14cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Bowl de porcelana branco",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 12.99,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura: 5",
+      "volume_l": 0.275
+    },
+    {
+      "nome": "Bowl de porcelana branco new lagos",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 12.99,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura: 6",
+      "volume_l": 0.33
+    },
+    {
+      "nome": "Bule de alumínio 3l",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 89.71,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 3.5
+    },
+    {
+      "nome": "Caminho de mesa jacquard 2,1x40",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 32,
+      "fator_locacao_pct": 12,
+      "medidas": "2100cmX40cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Caçarola de reposição grande",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 83.5,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 10
+    },
+    {
+      "nome": "Caçarola de reposição média",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 86.53,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 4.7
+    },
+    {
+      "nome": "Caçarola de reposição pequena",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 69.21,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 6
+    },
+    {
+      "nome": "Champanheira de inox para 1 garrafa",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 76,
+      "fator_locacao_pct": 12,
+      "medidas": "22",
+      "volume_l": 4
+    },
+    {
+      "nome": "Champanheira de inox para 3 garrafa",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 123,
+      "fator_locacao_pct": 12,
+      "medidas": "17",
+      "volume_l": 9
+    },
+    {
+      "nome": "Colher bailarina",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 14.9,
+      "fator_locacao_pct": 12,
+      "medidas": "27.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher chinesa",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 6.2,
+      "fator_locacao_pct": 12,
+      "medidas": "14cmX4,2cmX4,6cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de arroz inox hércules",
+      "subcategoria": "Talheres",
+      "preco_compra": 11.2,
+      "fator_locacao_pct": 12,
+      "medidas": "34.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de café decorada italy em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 10.44,
+      "fator_locacao_pct": 12,
+      "medidas": "10.9",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de café gourmet em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 4.2,
+      "fator_locacao_pct": 12,
+      "medidas": "13.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de chá decorada italy em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 11.16,
+      "fator_locacao_pct": 12,
+      "medidas": "13.8",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de chá mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 4.9,
+      "fator_locacao_pct": 12,
+      "medidas": "13.9",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de chá monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 2.5,
+      "fator_locacao_pct": 12,
+      "medidas": "12.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de mesa mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 7.3,
+      "fator_locacao_pct": 12,
+      "medidas": "20.8",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de mesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 3.85,
+      "fator_locacao_pct": 12,
+      "medidas": "19.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de sobremesa decorada italy em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 12.75,
+      "fator_locacao_pct": 12,
+      "medidas": "17.7",
+      "volume_l": null
+    },
+    {
+      "nome": "Colher de sobremesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 3.2,
+      "fator_locacao_pct": 12,
+      "medidas": "16.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Concha lyon brinox em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 32.25,
+      "fator_locacao_pct": 12,
+      "medidas": "21.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Concha mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 12.8,
+      "fator_locacao_pct": 12,
+      "medidas": "29.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Copo caipirinha modelo ilha bela nadir",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 9.74,
+      "fator_locacao_pct": 12,
+      "medidas": "9.85",
+      "volume_l": 0.35
+    },
+    {
+      "nome": "Copo chopp alto nadir",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 8.81,
+      "fator_locacao_pct": 12,
+      "medidas": "17",
+      "volume_l": 0.3
+    },
+    {
+      "nome": "Copo chopp caldereta",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 9.98,
+      "fator_locacao_pct": 12,
+      "medidas": "12",
+      "volume_l": 0.3
+    },
+    {
+      "nome": "Copo de suco amassadinho nadir",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 8.74,
+      "fator_locacao_pct": 12,
+      "medidas": "10.8",
+      "volume_l": 0.24
+    },
+    {
+      "nome": "Copo de suco lexington",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 5.15,
+      "fator_locacao_pct": 12,
+      "medidas": "9.7",
+      "volume_l": 0.186
+    },
+    {
+      "nome": "Copo de vidro stela",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 10.83,
+      "fator_locacao_pct": 12,
+      "medidas": "12.5",
+      "volume_l": 0.36
+    },
+    {
+      "nome": "Copo long drink storm",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 2.98,
+      "fator_locacao_pct": 12,
+      "medidas": "12",
+      "volume_l": 0.4
+    },
+    {
+      "nome": "Copo old fashioned nadir",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 7.9,
+      "fator_locacao_pct": 12,
+      "medidas": "9.1",
+      "volume_l": 0.22
+    },
+    {
+      "nome": "Copo santorini",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 7.09,
+      "fator_locacao_pct": 12,
+      "medidas": "12.5",
+      "volume_l": 0.48
+    },
+    {
+      "nome": "Copo tubo",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 6.44,
+      "fator_locacao_pct": 12,
+      "medidas": "15.5",
+      "volume_l": 0.3
+    },
+    {
+      "nome": "Copo whisky on the rock",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 11.55,
+      "fator_locacao_pct": 12,
+      "medidas": "8.5",
+      "volume_l": 0.21
+    },
+    {
+      "nome": "Cumbuca tigela capri",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 20.81,
+      "fator_locacao_pct": 12,
+      "medidas": "7cm",
+      "volume_l": 0.5
+    },
+    {
+      "nome": "Espátula de bolo em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 11.31,
+      "fator_locacao_pct": 12,
+      "medidas": "24.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Faca de mesa mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 11.9,
+      "fator_locacao_pct": 12,
+      "medidas": "22.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Faca de mesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 5.95,
+      "fator_locacao_pct": 12,
+      "medidas": "21.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Faca de peixe italy em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 17.56,
+      "fator_locacao_pct": 12,
+      "medidas": "20.9",
+      "volume_l": null
+    },
+    {
+      "nome": "Faca de sobremesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 5.25,
+      "fator_locacao_pct": 12,
+      "medidas": "18.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Fogão de indução 2 bocas",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 659.9,
+      "fator_locacao_pct": 12,
+      "medidas": "28,8cmX52cmX5,6cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Fogão industrial 2 bocas",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 534.04,
+      "fator_locacao_pct": 12,
+      "medidas": "71cmX83cmX40cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Forno a gás",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 1490.9,
+      "fator_locacao_pct": 12,
+      "medidas": "27cmX80cmX70cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Forno de bancada elétrico",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 958,
+      "fator_locacao_pct": 12,
+      "medidas": "49cmX52cmX42cm",
+      "volume_l": 46
+    },
+    {
+      "nome": "Forro de bandeja - tecido",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 17.9,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Frigideira hotel antiaderente",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 122.75,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Fritadeira elétrica 1 cuba de bancada",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 369,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 4.8
+    },
+    {
+      "nome": "Fruteira com pé em cristal",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 94.99,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 26",
+      "volume_l": null
+    },
+    {
+      "nome": "Garfo de mesa mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 6.4,
+      "fator_locacao_pct": 12,
+      "medidas": "17.8",
+      "volume_l": null
+    },
+    {
+      "nome": "Garfo de mesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 3.85,
+      "fator_locacao_pct": 12,
+      "medidas": "19.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Garfo de peixe italy em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 13.92,
+      "fator_locacao_pct": 12,
+      "medidas": "19.8",
+      "volume_l": null
+    },
+    {
+      "nome": "Garfo de sobremesa mimo style em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 6.4,
+      "fator_locacao_pct": 12,
+      "medidas": "17.8",
+      "volume_l": null
+    },
+    {
+      "nome": "Garfo de sobremesa monterrey hércules em inox",
+      "subcategoria": "Talheres",
+      "preco_compra": 3.15,
+      "fator_locacao_pct": 12,
+      "medidas": "16.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Garrafa térmica de inox 2,5l",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 91.41,
+      "fator_locacao_pct": 12,
+      "medidas": "30",
+      "volume_l": 2.5
+    },
+    {
+      "nome": "Gn 1/1",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 76.91,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 6,5",
+      "volume_l": 9.5
+    },
+    {
+      "nome": "Gn 1/2",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 36.9,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 6,5",
+      "volume_l": 4.3
+    },
+    {
+      "nome": "Gn redonda para chafing dish",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 163.28,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 7
+    },
+    {
+      "nome": "Guardanapo",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Jarra de inox",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 62,
+      "fator_locacao_pct": 12,
+      "medidas": "19",
+      "volume_l": 1.5
+    },
+    {
+      "nome": "Jarra de plástico com tampa",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 31.9,
+      "fator_locacao_pct": 12,
+      "medidas": "19,2cmX13,5cmX22,4cm",
+      "volume_l": 2
+    },
+    {
+      "nome": "Jarra de vidro nadir",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 27.9,
+      "fator_locacao_pct": 12,
+      "medidas": "21.7",
+      "volume_l": 1.5
+    },
+    {
+      "nome": "Mini caçarola oval com alça branca",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 22.6,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 4",
+      "volume_l": 0.12
+    },
+    {
+      "nome": "Mini copo de porcelana",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 10.99,
+      "fator_locacao_pct": 12,
+      "medidas": "5.5",
+      "volume_l": 0.055
+    },
+    {
+      "nome": "Mini forma canelada baixa (ramequim)",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 23.2,
+      "fator_locacao_pct": 12,
+      "medidas": "3.5",
+      "volume_l": 0.12
+    },
+    {
+      "nome": "Mini prato quadrado de porcelana",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 15.44,
+      "fator_locacao_pct": 12,
+      "medidas": "7cmX7cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Mini tigela canelada (ramequim)",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 9.6,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 4",
+      "volume_l": null
+    },
+    {
+      "nome": "Molheira de cristal pearl",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 8.46,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": 0.04
+    },
+    {
+      "nome": "Pegador pinça",
+      "subcategoria": "Talheres",
+      "preco_compra": 18.9,
+      "fator_locacao_pct": 12,
+      "medidas": "15.5",
+      "volume_l": null
+    },
+    {
+      "nome": "Pegador tipo tesoura",
+      "subcategoria": "Talheres",
+      "preco_compra": 16.95,
+      "fator_locacao_pct": 12,
+      "medidas": "20.0",
+      "volume_l": null
+    },
+    {
+      "nome": "Pranchão dobrável grande",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 399.99,
+      "fator_locacao_pct": 12,
+      "medidas": "2440",
+      "volume_l": null
+    },
+    {
+      "nome": "Pranchão dobrável pequeno",
+      "subcategoria": "Equipamentos",
+      "preco_compra": 339.9,
+      "fator_locacao_pct": 12,
+      "medidas": "1800",
+      "volume_l": null
+    },
+    {
+      "nome": "Prato de bolo com pé médio",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 63.4,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 9,5",
+      "volume_l": null
+    },
+    {
+      "nome": "Prato de bolo com pé grande",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 115.4,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 11,5",
+      "volume_l": null
+    },
+    {
+      "nome": "Prato de pão porcelana schimidt branco",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 10.6,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Prato de sobremesa porcelana schimidt branco",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 10.6,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Prato fundo porcelana schimidt branco",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 14.9,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Prato para massa/risoto disco voador",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 43.15,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Prato raso de jantar porcelana schimidt branco",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 14.9,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud banho maria + caçarola 10 litros",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud banho maria + caçarola 4 litros",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud banho maria + caçarola 6 litros",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud banho maria redondo - chafing dish",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud banho maria retangular - chafing dish",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud chapa redondo",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 340.05,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 13",
+      "volume_l": null
+    },
+    {
+      "nome": "Rechaud chapa retangular",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 271.71,
+      "fator_locacao_pct": 12,
+      "medidas": "380cmX240cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Roda gigante - porta cupcake",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 174.24,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 44",
+      "volume_l": null
+    },
+    {
+      "nome": "Saladeira aberta de madeira nobre",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 222.41,
+      "fator_locacao_pct": 12,
+      "medidas": "50cmX29cmX7cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Saladeira redonda em pedra sabão",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 75,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 6",
+      "volume_l": null
+    },
+    {
+      "nome": "Salvinha redonda gioia inox",
+      "subcategoria": "Bandejas e Salvinhas",
+      "preco_compra": 6,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura: 3,5cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Samovar com banho maria",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 6200,
+      "fator_locacao_pct": 12,
+      "medidas": "40",
+      "volume_l": 3
+    },
+    {
+      "nome": "Sousplat redondo de cristal wolff",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 60.65,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Sousplat redondo layers off white mimo style",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 17.95,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Sousplat redondo uny home em inox",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 18.95,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Suqueira de cristal brandon",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 210,
+      "fator_locacao_pct": 12,
+      "medidas": "51",
+      "volume_l": 4
+    },
+    {
+      "nome": "Taça chopp hanover",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 10.28,
+      "fator_locacao_pct": 12,
+      "medidas": "17",
+      "volume_l": 0.3
+    },
+    {
+      "nome": "Taça coquetel windsor",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 18.91,
+      "fator_locacao_pct": 12,
+      "medidas": "18",
+      "volume_l": 0.355
+    },
+    {
+      "nome": "Taça de cristal fluit gastro",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 24.06,
+      "fator_locacao_pct": 12,
+      "medidas": "24",
+      "volume_l": 0.23
+    },
+    {
+      "nome": "Taça de cristal vinho tinto gastro",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 16.65,
+      "fator_locacao_pct": 12,
+      "medidas": "22.5",
+      "volume_l": 0.45
+    },
+    {
+      "nome": "Taça de licor donna nadir",
+      "subcategoria": "Miniaturas e Finger Food",
+      "preco_compra": 11.65,
+      "fator_locacao_pct": 12,
+      "medidas": "13,5cm",
+      "volume_l": 0.065
+    },
+    {
+      "nome": "Taça fluit barone",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 7.99,
+      "fator_locacao_pct": 12,
+      "medidas": "22",
+      "volume_l": 0.18
+    },
+    {
+      "nome": "Taça martini",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": null,
+      "fator_locacao_pct": 12,
+      "medidas": "17.2",
+      "volume_l": 0.25
+    },
+    {
+      "nome": "Taça para gin tônica",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 12.34,
+      "fator_locacao_pct": 12,
+      "medidas": "20",
+      "volume_l": 0.63
+    },
+    {
+      "nome": "Taça vinho tinto barone",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 9.04,
+      "fator_locacao_pct": 12,
+      "medidas": "21",
+      "volume_l": 0.36
+    },
+    {
+      "nome": "Taça água barone",
+      "subcategoria": "Copos e Taças",
+      "preco_compra": 10.81,
+      "fator_locacao_pct": 12,
+      "medidas": "22",
+      "volume_l": 0.45
+    },
+    {
+      "nome": "Tina grande em alumínio",
+      "subcategoria": "Material Bebidas",
+      "preco_compra": 78,
+      "fator_locacao_pct": 12,
+      "medidas": "18",
+      "volume_l": 9
+    },
+    {
+      "nome": "Toalha branda redonda",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 84.55,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Toalha oxford branca",
+      "subcategoria": "Tecidos e Sousplat",
+      "preco_compra": 78,
+      "fator_locacao_pct": 12,
+      "medidas": "4200cmX3000cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Travessa redonda de cobre com alça",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 219.17,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Travessa redonda inox",
+      "subcategoria": "Buffet e Ilha - Itens Quentes",
+      "preco_compra": 39.99,
+      "fator_locacao_pct": 12,
+      "medidas": null,
+      "volume_l": null
+    },
+    {
+      "nome": "Tábua de madeira com pé teca",
+      "subcategoria": "Buffet e Ilha - Itens Frios",
+      "preco_compra": 130.99,
+      "fator_locacao_pct": 12,
+      "medidas": "50cmX18cmX5,6cm",
+      "volume_l": null
+    },
+    {
+      "nome": "Xícara de café clean com pires",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 14.9,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 6",
+      "volume_l": 0.11
+    },
+    {
+      "nome": "Xícara de café schimidt com filete em prata com pires",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 34.9,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 5,5",
+      "volume_l": 0.06
+    },
+    {
+      "nome": "Xícara de chá clean com pires",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 18.99,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 8",
+      "volume_l": 0.25
+    },
+    {
+      "nome": "Xícara de chá schimidt com filete em prata com pires",
+      "subcategoria": "Pratos e xícaras",
+      "preco_compra": 39.85,
+      "fator_locacao_pct": 12,
+      "medidas": "Altura 7",
+      "volume_l": 0.17
+    }
+  ]
+}
