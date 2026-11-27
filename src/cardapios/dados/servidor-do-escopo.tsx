@@ -2,7 +2,7 @@
 // A cada troca de dono (buffet, Regra 3 = nulo, ou o admin vendo como um buffet) monta UM app com UM par de
 // repositórios (o repositório guarda as versões lidas, que tornam o 409 entre janelas atômico) e limpa o cache do
 // React Query dos cardápios. O próprio componente põe o escopo do admin (`ComEscopoDoAdmin`) em volta.
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ComEscopoDoAdmin } from '@/hooks/use-precificacao-escopo';
 import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
@@ -45,15 +45,15 @@ function Spinner() {
   );
 }
 
-export function ServidorDosCardapios({ children }: { children: ReactNode }) {
+export function ServidorDosCardapios({ children, aoTrocarDeDono }: { children: ReactNode; aoTrocarDeDono?: () => void }) {
   return (
     <ComEscopoDoAdmin>
-      <ServidorDoEscopo>{children}</ServidorDoEscopo>
+      <ServidorDoEscopo aoTrocarDeDono={aoTrocarDeDono}>{children}</ServidorDoEscopo>
     </ComEscopoDoAdmin>
   );
 }
 
-function ServidorDoEscopo({ children }: { children: ReactNode }) {
+function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; aoTrocarDeDono?: () => void }) {
   const { dono: empresaId, pronto, erro } = useCardapiosEscopo();
   const qc = useQueryClient();
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
@@ -71,11 +71,26 @@ function ServidorDoEscopo({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Um app (e um par de repositórios) por dono, nunca por pedido.
+  // Um app (e um par de repositórios) por [catalogo, dono], nunca por pedido nem por `pronto`. MUDANÇA NO REGRA+
+  // (pendência da parte 1): antes `pronto` entrava aqui e um `pronto` que piscava recriava o app e os repositórios (e a
+  // versão que eles guardam para o 409). Agora `pronto` só decide se os filhos aparecem.
   const app = useMemo(() => {
-    if (!pronto || !catalogo) return null;
+    if (!catalogo) return null;
     return criarApp({ catalogo, ...repositoriosNoSupabase(empresaId) });
-  }, [pronto, catalogo, empresaId]);
+  }, [catalogo, empresaId]);
+
+  // O admin trocou de buffet no seletor com algo aberto: as telas já foram desmontadas (abaixo), e quem montou o
+  // servidor decide para onde ir. Só conta a troca entre dois donos já prontos (o dono nulo de antes de carregar não é troca).
+  const ultimoDono = useRef<{ dono: string | null } | null>(null);
+  const aoTrocar = useRef(aoTrocarDeDono);
+  useEffect(() => {
+    aoTrocar.current = aoTrocarDeDono;
+  }, [aoTrocarDeDono]);
+  useEffect(() => {
+    if (!pronto) return;
+    if (ultimoDono.current && ultimoDono.current.dono !== empresaId) aoTrocar.current?.();
+    ultimoDono.current = { dono: empresaId };
+  }, [pronto, empresaId]);
 
   // Os filhos só aparecem depois de o app do dono atual estar ligado e o cache do dono anterior, limpo.
   useEffect(() => {
@@ -93,6 +108,6 @@ function ServidorDoEscopo({ children }: { children: ReactNode }) {
       </p>
     );
   }
-  if (!app || ligado !== app) return <Spinner />;
+  if (!pronto || !app || ligado !== app) return <Spinner />;
   return <>{children}</>;
 }

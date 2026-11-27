@@ -1,19 +1,35 @@
 import { AlertTriangle, Info, Loader2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import InfoDica from '@/components/InfoDica';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import { cn } from '@/lib/utils';
+import { AcoesDaMoldura, useAcaoNaMoldura } from './acoes-da-moldura';
 
 // MUDANÇA NO REGRA+: o título da tela vem do page-title.ts (cabeçalho do app), então não há <h1> aqui; `texto` vira uma
 // InfoDica e `acao` vai para o cabeçalho do app (useSetHeaderActions). `titulo` só nomeia a InfoDica.
+// Dentro da moldura dos Cardápios a ação passa por ela (que a junta com o seletor do admin); fora, vai direto ao
+// cabeçalho do app. São dois componentes porque cada caminho usa um hook diferente.
+function AcaoNoCabecalho({ acao }: { acao: ReactNode }) {
+  useSetHeaderActions(acao, [acao]);
+  return null;
+}
+function AcaoNaMoldura({ acao }: { acao: ReactNode }) {
+  useAcaoNaMoldura(acao);
+  return null;
+}
+
 export function Cabecalho({ titulo, texto, acao }: { titulo: string; texto?: ReactNode; acao?: ReactNode }) {
-  useSetHeaderActions(acao ?? null, [acao]);
-  if (!texto) return null;
+  const Acao = useContext(AcoesDaMoldura) ? AcaoNaMoldura : AcaoNoCabecalho;
   return (
-    <div className="mb-4 mt-6 flex items-center">
-      {/* TEXTO NOVO: o rótulo do botão da InfoDica */}
-      <InfoDica rotulo={`Sobre ${titulo}`}>{texto}</InfoDica>
-    </div>
+    <>
+      <Acao acao={acao ?? null} />
+      {texto && (
+        <div className="mb-4 mt-6 flex items-center">
+          {/* TEXTO NOVO: o rótulo do botão da InfoDica */}
+          <InfoDica rotulo={`Sobre ${titulo}`}>{texto}</InfoDica>
+        </div>
+      )}
+    </>
   );
 }
 

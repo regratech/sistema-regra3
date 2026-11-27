@@ -7,7 +7,7 @@ import {
 } from '@/components/ui/command';
 import { Building2, ChevronDown, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { MEU, useEscopo } from '@/contexts/CrmEscopoContext';
+import { MEU, TODOS, useEscopo } from '@/contexts/CrmEscopoContext';
 import { useCrm } from '@/hooks/use-crm-empresa';
 import type { Buffet } from '@/lib/crm';
 import { filtroCmdk } from '@/lib/texto';
@@ -20,9 +20,11 @@ import { BotaoDaEquipe, MembrosDoBuffet } from '@/components/MembrosNoSeletor';
  * saber em qual cliente se está.
  */
 export default function BuffetPicker({
-  compacto = false, onMembro, membroFiltrado = null,
+  compacto = false, onMembro, membroFiltrado = null, rotuloMeu,
 }: {
   compacto?: boolean;
+  /** Como a opção do próprio admin se chama (padrão: "Meu buffet"). Os Cardápios a chamam de "Regra 3". */
+  rotuloMeu?: string;
   /** A tela filtra por pessoa: cada buffet abre a equipe dele (ver MembrosNoSeletor). */
   onMembro?: (empresaId: string, usuarioId: string) => void;
   membroFiltrado?: string | null;
@@ -37,7 +39,7 @@ export default function BuffetPicker({
 
   // O próprio buffet do admin entra como "Meu buffet", sem duplicar na lista.
   const outros = buffets.filter((b) => b.empresa_id !== empresaId);
-  const rotulo = nomeEscopo ?? 'Carregando…';
+  const rotulo = rotuloMeu && (valor === MEU || valor === TODOS) ? rotuloMeu : nomeEscopo ?? 'Carregando…';
 
   const avatar = (b: Buffet, size: string) =>
     b.avatar_url ? (
@@ -130,10 +132,10 @@ export default function BuffetPicker({
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-muted">
                     <Building2 className="h-4 w-4 text-muted-foreground" />
                   </span>
-                  <span className="min-w-0 flex-1 truncate">Meu buffet</span>
+                  <span className="min-w-0 flex-1 truncate">{rotuloMeu ?? 'Meu buffet'}</span>
                 </>,
                 'meu buffet',
-                empresaId ? { id: empresaId, nome: 'Meu buffet' } : undefined)}
+                empresaId ? { id: empresaId, nome: rotuloMeu ?? 'Meu buffet' } : undefined)}
             </CommandGroup>
 
             {outros.length > 0 && (
