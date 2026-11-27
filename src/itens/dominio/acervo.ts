@@ -111,6 +111,12 @@ export function validarAcervo(d: Partial<DadosDoAcervo>): string[] {
   if (d.preco_compra != null && !ehPositivo(d.preco_compra)) erros.push('O preço precisa ser maior que zero.'); // TEXTO NOVO
   if (d.quantidade != null && !(Number.isFinite(d.quantidade) && d.quantidade >= 0)) {
     erros.push('A quantidade não pode ser negativa.'); // TEXTO NOVO
+  } else if (d.quantidade != null && !Number.isInteger(d.quantidade)) {
+    // A coluna do banco é integer: 2,5 unidades não existe.
+    erros.push('A quantidade precisa ser um número inteiro.'); // TEXTO NOVO
   }
+  // Diâmetro e volume vazios valem; o que vier segue o check do banco (> 0).
+  if (d.diametro_cm != null && !ehPositivo(d.diametro_cm)) erros.push('O diâmetro precisa ser maior que zero.'); // TEXTO NOVO
+  if (d.volume_l != null && !ehPositivo(d.volume_l)) erros.push('O volume precisa ser maior que zero.'); // TEXTO NOVO
   return erros;
 }

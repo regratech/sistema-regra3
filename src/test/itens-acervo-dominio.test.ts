@@ -76,6 +76,19 @@ describe('validar o acervo', () => {
     expect(validarAcervo({ ...ok, preco_compra: -1 })).toContain('O preço precisa ser maior que zero.');
     expect(validarAcervo({ ...ok, quantidade: -1 })).toContain('A quantidade não pode ser negativa.');
   });
+  it('a quantidade é um número inteiro (a coluna do banco é integer)', () => {
+    expect(validarAcervo({ ...ok, quantidade: 2.5 })).toEqual(['A quantidade precisa ser um número inteiro.']);
+    expect(validarAcervo({ ...ok, quantidade: 0 })).toEqual([]);
+    expect(validarAcervo({ ...ok, quantidade: null })).toEqual([]);
+    // Negativa e quebrada: só a mensagem de negativa.
+    expect(validarAcervo({ ...ok, quantidade: -1.5 })).toEqual(['A quantidade não pode ser negativa.']);
+  });
+  it('diâmetro e volume: vazios valem; o que vier precisa ser maior que zero', () => {
+    expect(validarAcervo({ ...ok, diametro_cm: null, volume_l: null })).toEqual([]);
+    expect(validarAcervo({ ...ok, diametro_cm: 27.5, volume_l: 0.35 })).toEqual([]);
+    expect(validarAcervo({ ...ok, diametro_cm: 0 })).toEqual(['O diâmetro precisa ser maior que zero.']);
+    expect(validarAcervo({ ...ok, volume_l: NaN })).toEqual(['O volume precisa ser maior que zero.']);
+  });
   it('NaN de uma leitura ruim cai na mesma mensagem do campo', () => {
     expect(validarAcervo({ ...ok, fator_locacao_pct: NaN })).toContain('O fator de locação precisa ser maior que zero.');
     expect(validarAcervo({ ...ok, preco_compra: NaN })).toContain('O preço precisa ser maior que zero.');
