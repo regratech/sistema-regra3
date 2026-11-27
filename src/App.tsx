@@ -23,6 +23,7 @@ const EventoDetalhePage = lazy(() => import("./pages/EventoDetalhePage"));
 const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
 const LayoutDosCardapios = lazy(() => import("./cardapios/telas/LayoutDosCardapios"));
 const MeusCardapiosPage = lazy(() => import("./pages/cardapios/MeusCardapiosPage"));
+const CardapioPage = lazy(() => import("./pages/cardapios/CardapioPage"));
 const TelaEmAndamento = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.TelaEmAndamento })));
 const PropostaPendente = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.PropostaPendente })));
 const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
@@ -278,7 +279,7 @@ export function AppRoutes() {
               entram nas próximas tarefas; até lá abrem o aviso. */}
           <Route element={<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>}>
             <Route path="/cardapios" element={<MeusCardapiosPage />} />
-            <Route path="/cardapios/:id" element={<TelaEmAndamento />} />
+            <Route path="/cardapios/:id" element={<CardapioPage />} />
             <Route path="/cardapios/banco-de-itens" element={<TelaEmAndamento />} />
             <Route path="/cardapios/meu-buffet" element={<TelaEmAndamento />} />
             <Route path="/cardapios/propostas/:id" element={<PropostaPendente />} />

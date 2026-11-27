@@ -3,15 +3,17 @@
  * a api passa a responder por ela. O app abre com as rotas de verdade.
  */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { expect } from 'vitest';
 import { useState, type ReactNode } from 'react';
-import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom';
+import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
 import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura';
 import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
 import { criarServidorEmMemoria, type OpcoesDoServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
 import { catalogoGravado } from '@/cardapios/testes/catalogo-gravado';
 import { caminhos } from '../caminhos';
+import { RotaDoCardapio } from '../cardapio/pagina-cardapio';
 import { MeusCardapios } from '../inicio/meus-cardapios';
 // MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
 import './preparar-telas';
@@ -72,20 +74,25 @@ function MoldeDeTeste() {
   const [acao, setAcao] = useState<ReactNode>(null);
   return (
     <AcoesDaMoldura.Provider value={setAcao}>
-      <header>{acao}</header>
+      <header>
+        {/* A aba "Meus cardápios" da moldura (LayoutDosCardapios): era o link do topo do gerador, por onde os testes saem do cardápio */}
+        <Link to={caminhos.inicio}>Meus cardápios</Link>
+        {acao}
+      </header>
       <Outlet />
     </AcoesDaMoldura.Provider>
   );
 }
 
-/** As telas desta parte, nos mesmos endereços do app; o cardápio e a proposta só dizem onde chegaram. */
+/** As telas desta parte, nos mesmos endereços do app; a proposta só diz onde chegou. */
 const rotas = [
   {
     element: <MoldeDeTeste />,
     children: [
       { path: caminhos.inicio, element: <MeusCardapios /> },
       { path: '/cardapios/propostas/:id', element: <p>Proposta aberta</p> },
-      { path: '/cardapios/:id', element: <p>Cardápio aberto</p> },
+      // MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou
+      { path: '/cardapios/:id', element: <RotaDoCardapio /> },
     ],
   },
 ];
@@ -105,4 +112,12 @@ export function abrirApp(enderecoInicial: string) {
     </QueryClientProvider>,
   );
   return { usuario, endereco: () => roteador.state.location.pathname, ...tela };
+}
+
+/**
+ * MUDANÇA NO REGRA+: o gerador achava o passo aberto pelo título do corpo (`heading`); no Regra+ o título vai para o cabeçalho
+ * do app e o corpo não o repete. O passo aberto é o da trilha de passos ("3. Formato"), o que está com `aria-current="step"`.
+ */
+export async function passoAberto(rotulo: string): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name: rotulo })).toHaveAttribute('aria-current', 'step'));
 }
