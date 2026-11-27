@@ -122,7 +122,8 @@ export default function AcervoPage() {
             title="Filtrar por subcategoria" // TEXTO NOVO
             className="shrink-0 sm:w-[220px]"
           />
-          {semPreco > 0 && (
+          {/* Ligada, a etiqueta fica mesmo com a contagem em zero: senão o filtro prende a lista vazia. */}
+          {(semPreco > 0 || soSemPreco) && (
             <Etiqueta
               ligada={soSemPreco}
               rotulo={`${semPreco} sem preço`} // TEXTO NOVO
@@ -130,7 +131,7 @@ export default function AcervoPage() {
               onClick={() => setSoSemPreco((v) => !v)}
             />
           )}
-          {semFoto > 0 && (
+          {(semFoto > 0 || soSemFoto) && (
             <Etiqueta
               ligada={soSemFoto}
               rotulo={`${semFoto} sem foto`} // TEXTO NOVO

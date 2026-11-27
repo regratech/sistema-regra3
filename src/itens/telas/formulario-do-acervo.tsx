@@ -180,6 +180,8 @@ export function FormularioDoAcervo({
     e.target.value = ''; // escolher o mesmo arquivo de novo também dispara a troca
     if (!escolhido) return;
     if (!TIPOS_DA_FOTO.includes(escolhido.type) || escolhido.size > LIMITE_DA_FOTO) {
+      // A escolha anterior sai também (e a prévia é revogada): o que aparece é o que vai subir.
+      setArquivo(null);
       setErroDaFoto(FOTO_RECUSADA);
       return;
     }
@@ -286,7 +288,8 @@ export function FormularioDoAcervo({
 
   return (
     <>
-      <Dialog open={aberto} onOpenChange={(v) => !v && onFechar()}>
+      {/* Enquanto salva (a foto pode demorar a subir), o diálogo não fecha: um fechar atrasado pegaria outro material. */}
+      <Dialog open={aberto} onOpenChange={(v) => { if (!v && !salvando) onFechar(); }}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <TituloComDica
@@ -451,7 +454,7 @@ export function FormularioDoAcervo({
               </Button>
             ) : <span className="hidden sm:block" />}
             <div className="flex gap-2 sm:justify-end">
-              <Button variant="ghost" className="flex-1 sm:flex-none" onClick={onFechar}>Cancelar</Button>
+              <Button variant="ghost" className="flex-1 sm:flex-none" onClick={onFechar} disabled={salvando}>Cancelar</Button>
               <Button className="flex-1 sm:flex-none" onClick={salvar} disabled={salvando || excluindo}>
                 {salvando ? 'Salvando…' : 'Salvar'}
               </Button>

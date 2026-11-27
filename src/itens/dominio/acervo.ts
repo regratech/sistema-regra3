@@ -122,10 +122,10 @@ export function validarAcervo(d: Partial<DadosDoAcervo>): string[] {
   if (!ehPositivo(d.fator_locacao_pct)) erros.push('O fator de locação precisa ser maior que zero.'); // TEXTO NOVO
   // Preço vazio (null/undefined) é permitido; o que vier precisa ser positivo e finito.
   if (d.preco_compra != null && !ehPositivo(d.preco_compra)) erros.push('O preço precisa ser maior que zero.'); // TEXTO NOVO
-  if (d.quantidade != null && !(Number.isFinite(d.quantidade) && d.quantidade >= 0)) {
+  // "Negativa" só para um número negativo de verdade; letras (NaN) e 2,5 caem no "inteiro" (a coluna é integer).
+  if (d.quantidade != null && Number.isFinite(d.quantidade) && d.quantidade < 0) {
     erros.push('A quantidade não pode ser negativa.'); // TEXTO NOVO
   } else if (d.quantidade != null && !Number.isInteger(d.quantidade)) {
-    // A coluna do banco é integer: 2,5 unidades não existe.
     erros.push('A quantidade precisa ser um número inteiro.'); // TEXTO NOVO
   }
   // Diâmetro e volume vazios valem; o que vier segue o check do banco (> 0).

@@ -230,6 +230,34 @@ describe('a lista do acervo', () => {
     expect(screen.queryByText('Bandeja redonda de inox')).not.toBeInTheDocument();
   });
 
+  it('a etiqueta ligada não some quando a contagem zera: dá para desligar e a lista volta', async () => {
+    // Só o garfo está sem foto; a lista é a do "banco" falso, que a gravação muda.
+    let banco = DO_BUFFET.filter((i) => i.id !== 'taca');
+    m.listar.mockImplementation(async () => banco);
+    m.salvar.mockImplementation(async (d: DadosDoAcervo) => {
+      const gravado = item({ ...d, id: d.id ?? 'novo' });
+      banco = banco.map((i) => (i.id === gravado.id ? gravado : i));
+      return gravado;
+    });
+    abrir();
+    await linhaDe('Fogão industrial');
+    fireEvent.click(screen.getByRole('button', { name: '1 sem foto' }));
+    await waitFor(() => expect(screen.queryByText('Fogão industrial')).not.toBeInTheDocument(), ESPERA);
+
+    await editar('Garfo de mesa');
+    escolherFoto(arquivo('garfo.jpg', 'image/jpeg'));
+    salvar();
+    expect(await screen.findByText('Nenhum material encontrado.', {}, ESPERA)).toBeInTheDocument();
+    const etiqueta = screen.getByRole('button', { name: '0 sem foto' });
+    expect(etiqueta).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(etiqueta);
+    expect(await screen.findByText('Fogão industrial', {}, ESPERA)).toBeInTheDocument();
+    // O garfo volta à lista (o painel dele segue aberto ao lado, com o mesmo nome).
+    expect(screen.getAllByText('Garfo de mesa').some((el) => el.closest('[data-linha]'))).toBe(true);
+    // Desligada e com contagem zero, a etiqueta sai.
+    expect(screen.queryByRole('button', { name: /sem foto$/ })).not.toBeInTheDocument();
+  });
+
   it('o dono vê "Novo material"; o membro só de leitura, não', async () => {
     const { unmount } = abrir();
     await linhaDe('Fogão industrial');
@@ -327,6 +355,41 @@ describe('o formulário do material', () => {
     await waitFor(() => expect(m.salvar).toHaveBeenCalledTimes(1), ESPERA);
     expect(m.enviar).not.toHaveBeenCalled();
     expect(gravado().foto_caminho).toBeNull();
+  });
+
+  it('uma foto válida e depois um arquivo recusado: a escolhida sai e nada é enviado', async () => {
+    abrir();
+    await linhaDe('Fogão industrial');
+    await abrirNovo();
+    escolherFoto(arquivo('boa.jpg', 'image/jpeg'));
+    expect(await screen.findByRole('img', { name: 'Prévia da foto' }, ESPERA)).toHaveAttribute('src', 'blob:previa');
+    escolherFoto(arquivo('animada.gif', 'image/gif'));
+    expect(screen.getByText('A foto precisa ser JPG, PNG ou WEBP de até 5 MB.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('img', { name: 'Prévia da foto' })).not.toBeInTheDocument(), ESPERA);
+    expect(revogarUrl).toHaveBeenCalledWith('blob:previa');
+    expect(screen.getByRole('button', { name: /Escolher foto/ })).toBeInTheDocument();
+
+    digitar('Nome *', 'Taça de vinho');
+    escolher('Escolher a subcategoria', 'Copos e Taças');
+    salvar();
+    await waitFor(() => expect(m.salvar).toHaveBeenCalledTimes(1), ESPERA);
+    expect(m.enviar).not.toHaveBeenCalled();
+    expect(gravado().foto_caminho).toBeNull();
+  });
+
+  it('enquanto salva, "Cancelar" fica desligado e o diálogo não fecha', async () => {
+    let terminar: (v: ItemDeAcervo) => void = () => {};
+    m.salvar.mockImplementation(() => new Promise<ItemDeAcervo>((ok) => { terminar = ok; }));
+    abrir();
+    const dialogo = await editar('Fogão industrial');
+    salvar();
+    await waitFor(() => expect(m.salvar).toHaveBeenCalledTimes(1), ESPERA);
+    const cancelar = within(dialogo).getByRole('button', { name: 'Cancelar' });
+    expect(cancelar).toBeDisabled();
+    fireEvent.keyDown(dialogo, { key: 'Escape' });
+    expect(screen.getByRole('dialog', { name: /^Editar material/ })).toBeInTheDocument();
+    terminar(item({ id: 'fogao' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: /^Editar material/ })).not.toBeInTheDocument(), ESPERA);
   });
 
   it('trocar a foto: envia a nova, grava, e só depois remove a antiga', async () => {

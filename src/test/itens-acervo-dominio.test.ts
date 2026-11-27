@@ -103,6 +103,8 @@ describe('validar o acervo', () => {
   it('NaN de uma leitura ruim cai na mesma mensagem do campo', () => {
     expect(validarAcervo({ ...ok, fator_locacao_pct: NaN })).toContain('O fator de locação precisa ser maior que zero.');
     expect(validarAcervo({ ...ok, preco_compra: NaN })).toContain('O preço precisa ser maior que zero.');
-    expect(validarAcervo({ ...ok, quantidade: NaN })).toContain('A quantidade não pode ser negativa.');
+    // Letras na quantidade não são "negativa": a mensagem é a do inteiro.
+    expect(validarAcervo({ ...ok, quantidade: NaN })).toEqual(['A quantidade precisa ser um número inteiro.']);
+    expect(validarAcervo({ ...ok, quantidade: Infinity })).toEqual(['A quantidade precisa ser um número inteiro.']);
   });
 });
