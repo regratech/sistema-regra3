@@ -16,6 +16,10 @@
 -- As fotos NÃO são apagadas por aqui: apague-as pelo painel do Storage antes
 -- (o Supabase não apaga bucket cheio). Com fotos dentro, o bucket fica e o
 -- aviso abaixo diz isso; depois de esvaziar, rode este arquivo de novo.
+--
+-- Neste projeto o Supabase também não deixa apagar bucket por SQL (testado em
+-- 30/11/2026): o resto é desfeito, o bucket vazio fica e um aviso pede para
+-- removê-lo pelo painel do Storage.
 set local lock_timeout = '5s';
 
 drop policy if exists acervo_fotos_leitura on storage.objects;
