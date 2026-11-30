@@ -7,7 +7,7 @@ import type { BibliotecaDeServicos } from '@/cardapios/nucleo/servicos-proprios'
 import { comEscritaBrasileira, type BibliotecaDeAdicionais } from '@/cardapios/nucleo/adicionais';
 import type { BibliotecaDePaletas } from '@/cardapios/nucleo/paletas-salvas';
 import type { BibliotecaDePastas } from '@/cardapios/nucleo/pastas';
-import { api, ErroApi } from '@/cardapios/dados/api';
+import { api, ErroApi, prepararImagens } from '@/cardapios/dados/api';
 
 export const chaves = {
   catalogo: ['catalogo'] as const,
@@ -148,13 +148,33 @@ export function useSalvarPastas() {
   });
 }
 
+// MUDANÇA NO REGRA+: depois do envio, a url assinada da imagem nova é preparada (`prepararImagens`) antes de a mutação
+// terminar. No gerador o servidor servia /api/uploads/<arquivo> e a url já existia; aqui o bucket é privado e a url vem
+// de `resolverUrlsDasFotos`, então sem isto a foto ou o logo recém-enviados ficavam sem imagem até recarregar.
+// Se preparar falhar, o envio já deu certo: a imagem fica sem url até a próxima abertura, e o envio não é dado como falho.
 export function useEnviarImagem() {
-  return useMutation({ mutationFn: api.enviarImagem });
+  return useMutation({
+    mutationFn: async (arquivo: File) => {
+      const enviada = await api.enviarImagem(arquivo);
+      await prepararImagens([enviada.arquivo]).catch(() => undefined);
+      return enviada;
+    },
+  });
 }
 
 /** Meu buffet: o nome, os contatos e os logos, os mesmos em todos os cardápios (pedido de 01/10/2026). */
+// MUDANÇA NO REGRA+: ao abrir o buffet, a url do logo guardado é preparada antes de a tela desenhar (o bucket é privado e
+// a url assinada vence em 2 h; cada leitura renova). Sem a url, o logo some como num buffet sem logo.
 export function useBuffet() {
-  return useQuery({ queryKey: chaves.buffet, queryFn: api.buffet, staleTime: 60_000 });
+  return useQuery({
+    queryKey: chaves.buffet,
+    queryFn: async () => {
+      const perfil = await api.buffet();
+      if (perfil.logoClaro) await prepararImagens([perfil.logoClaro]).catch(() => undefined);
+      return perfil;
+    },
+    staleTime: 60_000,
+  });
 }
 
 export function useSalvarBuffet() {

@@ -14,7 +14,9 @@ import { criarServidorEmMemoria, type OpcoesDoServidorEmMemoria, type ServidorEm
 import { catalogoGravado } from '@/cardapios/testes/catalogo-gravado';
 import { caminhos } from '../caminhos';
 import { RotaDoCardapio } from '../cardapio/pagina-cardapio';
+import { MeuBuffet } from '../buffet/meu-buffet'; // MUDANÇA NO REGRA+
 import { MeusCardapios } from '../inicio/meus-cardapios';
+import { BancoDeItens } from '../itens/banco-de-itens'; // MUDANÇA NO REGRA+
 // MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
 import './preparar-telas';
 
@@ -90,6 +92,9 @@ const rotas = [
     element: <MoldeDeTeste />,
     children: [
       { path: caminhos.inicio, element: <MeusCardapios /> },
+      // MUDANÇA NO REGRA+: o Banco de itens e o Meu buffet (Task 8) nos endereços do app
+      { path: caminhos.bancoDeItens, element: <BancoDeItens /> },
+      { path: caminhos.meuBuffet, element: <MeuBuffet /> },
       { path: '/cardapios/propostas/:id', element: <p>Proposta aberta</p> },
       // MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou
       { path: '/cardapios/:id', element: <RotaDoCardapio /> },

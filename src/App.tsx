@@ -24,7 +24,8 @@ const ProximasAcoesPage = lazy(() => import("./pages/ProximasAcoesPage"));
 const LayoutDosCardapios = lazy(() => import("./cardapios/telas/LayoutDosCardapios"));
 const MeusCardapiosPage = lazy(() => import("./pages/cardapios/MeusCardapiosPage"));
 const CardapioPage = lazy(() => import("./pages/cardapios/CardapioPage"));
-const TelaEmAndamento = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.TelaEmAndamento })));
+const BancoDeItensPage = lazy(() => import("./pages/cardapios/BancoDeItensPage"));
+const MeuBuffetPage = lazy(() => import("./pages/cardapios/MeuBuffetPage"));
 const PropostaPendente = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.PropostaPendente })));
 const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
 const EncomendasPage = lazy(() => import("./pages/encomendas/EncomendasPage"));
@@ -276,12 +277,12 @@ export function AppRoutes() {
           <Route path="/itens/preparos" element={<ProtectedRoute feature="produtos"><FichasPage key="preparo" tipo="preparo" /></ProtectedRoute>} />
           <Route path="/itens/fichas/:id" element={<ProtectedRoute feature="produtos"><FichaPage /></ProtectedRoute>} />
           {/* Cardápios (parte 2): fora do menu até a parte 4. O layout monta o servidor dos cardápios uma vez só. As telas
-              entram nas próximas tarefas; até lá abrem o aviso. */}
+              entram nas próximas tarefas; as que faltam abrem o aviso. */}
           <Route element={<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>}>
             <Route path="/cardapios" element={<MeusCardapiosPage />} />
             <Route path="/cardapios/:id" element={<CardapioPage />} />
-            <Route path="/cardapios/banco-de-itens" element={<TelaEmAndamento />} />
-            <Route path="/cardapios/meu-buffet" element={<TelaEmAndamento />} />
+            <Route path="/cardapios/banco-de-itens" element={<BancoDeItensPage />} />
+            <Route path="/cardapios/meu-buffet" element={<MeuBuffetPage />} />
             <Route path="/cardapios/propostas/:id" element={<PropostaPendente />} />
           </Route>
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
