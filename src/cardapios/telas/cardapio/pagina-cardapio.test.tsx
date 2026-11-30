@@ -119,7 +119,7 @@ describe('página do cardápio', () => {
     expect(api.cardapios.get('cardapio-novo-1')?.ultimoCalculo?.porConvidado).toBeCloseTo(63.391833, 5);
     await waitFor(() => expect(estado()).toHaveTextContent(/^Salvo$/));
     expect(new Set(pedidosDeGravacao(api.pedidos))).toEqual(new Set(['PUT /api/cardapios/cardapio-novo-1']));
-  }, 30_000);
+  }, 90_000); // MUDANÇA NO REGRA+: 7 s sozinho; sob a carga da suíte inteira chegou a estourar os 30 s do gerador
 
   it('desfazer e refazer só pelo teclado (Ctrl+Z e Ctrl+Y), sem botões no topo e sem mudar a etapa aberta', async () => {
     prepararApi([

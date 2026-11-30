@@ -164,7 +164,7 @@ export const api = {
   cardapios: () => pedir<ListaDeCardapios>('/api/cardapios'),
   cardapio: async (id: string) => {
     while (envios.has(id)) await envios.get(id);
-    return atualizarFluxo(await pedir<Cardapio>(enderecoDoCardapio(id)));
+    return atualizarFluxo(await prepararAsImagensDo(await pedir<Cardapio>(enderecoDoCardapio(id))));
   },
   criarCardapio: (dados: { nome: string; convidados: number | null }) =>
     pedir<Cardapio>('/api/cardapios', { method: 'POST', body: JSON.stringify(dados) }),
@@ -173,7 +173,11 @@ export const api = {
   salvarCardapio,
   renomearCardapio,
   arquivarCardapio: (id: string) => pedir<void>(enderecoDoCardapio(id), { method: 'DELETE' }),
-  lixeira: () => pedir<{ itens: CardapioNaLixeira[] }>('/api/lixeira'),
+  lixeira: async () => {
+    const { itens } = await pedir<{ itens: CardapioNaLixeira[] }>('/api/lixeira');
+    for (const item of itens) if (item.cardapio) await prepararAsImagensDo(item.cardapio);
+    return { itens };
+  },
   restaurarCardapio: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}/restaurar`, { method: 'POST' }),
   apagarDeVez: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}`, { method: 'DELETE' }),
   formatos: () => pedir<BibliotecaDeFormatos>('/api/formatos'),
@@ -215,3 +219,17 @@ export async function prepararImagens(arquivos: string[]): Promise<void> {
 }
 
 export const urlDaImagem = (arquivo: string) => urlsDasImagens.get(arquivo) ?? '';
+
+// MUDANÇA NO REGRA+: toda imagem guardada num cardápio (logo e fotos da proposta, fotos dos momentos, foto dos adicionais) só
+// tem url depois de `prepararImagens` (o bucket é privado). O cardápio lido (tela, capa do cartão, impressão) e os da Lixeira
+// passam por aqui antes de chegar às telas. Se o resolvedor falhar, o cardápio abre do mesmo jeito, sem as imagens.
+async function prepararAsImagensDo(cardapio: Cardapio): Promise<Cardapio> {
+  const { fotos, momentos, adicionais } = cardapio.proposta;
+  const nomes = [
+    ...Object.values(fotos),
+    ...momentos.flatMap((momento) => momento.fotos),
+    ...Object.values(adicionais).flatMap((adicional) => (adicional.foto ? [adicional.foto] : [])),
+  ].filter((nome) => nome !== '');
+  if (nomes.length > 0) await prepararImagens([...new Set(nomes)]).catch(() => undefined);
+  return cardapio;
+}

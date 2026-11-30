@@ -7,6 +7,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ComEscopoDoAdmin } from '@/hooks/use-precificacao-escopo';
 import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
 import { criarApp } from '@/cardapios/servidor/app';
+import { consultaDoDono } from '@/cardapios/lib/consultas';
 import { aguardarPedidos, ligarServidor, ligarUrls } from '@/cardapios/dados/api';
 import { repositoriosNoSupabase, resolverUrlsDasFotos } from '@/cardapios/dados/repositorios-supabase';
 import { PARTES_DO_CATALOGO, validarCatalogo } from '@/cardapios/nucleo/validar-catalogo';
@@ -105,7 +106,7 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
       if (!vivo) return;
       ligarServidor(app);
       ligarUrls(resolverUrlsDasFotos);
-      qc.removeQueries({ queryKey: ['cardapios'] });
+      qc.removeQueries({ predicate: (consulta) => consultaDoDono(consulta.queryKey) }); // MUDANÇA NO REGRA+: todas as consultas do dono (buffet, itens, pastas...), não só a lista
       setLigado(app);
     });
     return () => {

@@ -160,9 +160,32 @@ describe('tela "Meu buffet" (pedido de 01/10/2026)', () => {
     expect(await screen.findByRole('img', { name: 'Logo' })).toHaveAttribute('src', url);
   });
 
-  it('o nome e o logo do Meu buffet entram na prévia da proposta de um cardápio, no lugar dos do cardápio', async () => {
-    // MUDANÇA NO REGRA+: o passo Finalizar (a prévia grande) ainda não chegou; a prévia é a da galeria do passo Modelo (passo 1),
-    // que monta a proposta com o mesmo Meu buffet. Volta para o passo 6 quando o Finalizar for portado.
+  // Volta na parte 3 (Finalizar): o passo 6 ainda é um aviso, então o corpo original do gerador fica aqui, sem rodar.
+  it.skip('o nome e o logo do Meu buffet entram na prévia da proposta de um cardápio, no lugar dos do cardápio', async () => {
+    const cardapio = cardapioDeTeste(
+      [
+        ...ALMOCO_TIPO_2,
+        { tipo: 'adicionarItem', secaoId: 'id-1', produtoId: 'aj-141' },
+        { tipo: 'escolherTemplate', templateId: 'modelo-01', buffet: BUFFET_PADRAO },
+        { tipo: 'definirTextoProposta', chave: 'buffet.nome', valor: 'Buffet do cardápio' },
+        { tipo: 'definirFotoProposta', espaco: 'logo', arquivo: 'do-cardapio.png' },
+        { tipo: 'irParaEtapa', etapa: 6 },
+      ],
+      { id: 'cardapio-1' },
+    );
+    prepararApi([cardapio], undefined, undefined, undefined, undefined, { ...PERFIL_DO_BUFFET_VAZIO, nome: 'Regra 3', logoClaro: 'unico.png' });
+    abrirApp('/cardapios/cardapio-1');
+
+    expect(await screen.findByRole('heading', { name: 'Finalizar proposta' })).toBeInTheDocument();
+    const previa = screen.getByRole('region', { name: 'Prévia da proposta' });
+    // A capa do Modelo 02 (id modelo-01) é verde: o logo único entra nela também (não há mais logo para fundo escuro)
+    await waitFor(() => expect(previa.querySelector('[data-campo="buffet.nome"]')).toHaveTextContent('Regra 3'));
+    expect(within(previa).getByAltText('Logo')).toHaveAttribute('src', '/api/uploads/unico.png');
+    expect(previa).not.toHaveTextContent('Buffet do cardápio');
+  });
+
+  // TEXTO NOVO: o mesmo na galeria do passo Modelo (passo 1), que já existe e monta a proposta com o mesmo Meu buffet.
+  it('o nome e o logo do Meu buffet aparecem na galeria do passo Modelo, no lugar dos do cardápio', async () => {
     const cardapio = cardapioDeTeste(
       [
         ...ALMOCO_TIPO_2,
@@ -178,7 +201,6 @@ describe('tela "Meu buffet" (pedido de 01/10/2026)', () => {
     abrirApp('/cardapios/cardapio-1');
 
     await passoAberto('1. Modelo');
-    // A capa do Modelo 02 (id modelo-01) é verde: o logo único entra nela também (não há mais logo para fundo escuro)
     await waitFor(() => expect(document.querySelector('[data-campo="buffet.nome"]')).toHaveTextContent('Regra 3'));
     expect(screen.getAllByAltText('Logo')[0]).toHaveAttribute('src', '/api/uploads/unico.png');
     expect(document.body).not.toHaveTextContent('Buffet do cardápio');

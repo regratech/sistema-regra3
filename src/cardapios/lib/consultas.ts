@@ -231,3 +231,16 @@ export function useSalvarPaletas() {
     onSuccess: (biblioteca) => cliente.setQueryData(chaves.paletas, biblioteca),
   });
 }
+
+// MUDANÇA NO REGRA+: o QueryClient é o do app inteiro, então a troca de dono não pode apagar tudo. Estas são as consultas dos
+// Cardápios que dependem do dono (tudo menos o catálogo, que é o mesmo para todos). O Regra+ também usa ['itens', tipo]
+// (duas posições), por isso as chaves de uma posição só valem com uma posição.
+const CHAVES_DO_DONO = ['cardapios', 'lixeira', 'formatos', 'itens', 'pastas', 'paletas', 'buffet', 'servicos', 'adicionais'];
+const CHAVES_DO_DONO_COM_ID = ['cardapio', 'impressao', 'capa-do-cartao'];
+
+/** A consulta é dos Cardápios e guarda dados do dono atual (some quando o dono muda). */
+export function consultaDoDono(chave: readonly unknown[]): boolean {
+  const [primeira] = chave;
+  if (typeof primeira !== 'string') return false;
+  return (chave.length === 1 && CHAVES_DO_DONO.includes(primeira)) || CHAVES_DO_DONO_COM_ID.includes(primeira);
+}
