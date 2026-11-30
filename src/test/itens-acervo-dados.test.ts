@@ -128,6 +128,11 @@ describe('salvarAcervo', () => {
     respostas = [{ data: null, error: new Error('negado') }];
     await expect(salvarAcervo(dados)).rejects.toThrow('negado');
   });
+
+  it('update sem linha (PGRST116) vira "Material não encontrado ou sem permissão."', async () => {
+    respostas = [{ data: null, error: Object.assign(new Error('0 rows'), { code: 'PGRST116' }) }];
+    await expect(salvarAcervo({ ...dados, id: 'a1' })).rejects.toThrow('Material não encontrado ou sem permissão.');
+  });
 });
 
 describe('pastaDoDono', () => {

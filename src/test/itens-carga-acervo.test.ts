@@ -97,6 +97,7 @@ describe('a migração do acervo do Meu Buffet', () => {
 describe('o ROLLBACK do acervo do Meu Buffet', () => {
   it('é exatamente o que o gerador produz', () => {
     expect(gerado('--stdout-rollback')).toBe(rollback);
+    expect(rollback).toContain('Aplicar o arquivo inteiro numa transação só');
   });
 
   it('apaga da biblioteca os pares nome + subcategoria da carga, com o aviso', () => {

@@ -50,7 +50,11 @@ export async function salvarAcervo(d: DadosDoAcervo): Promise<ItemDeAcervo> {
     ? t('cad_acervo').update(campos).eq('id', id)
     : t('cad_acervo').insert(campos);
   const { data, error } = await q.select().single();
-  if (error) throw error;
+  if (error) {
+    // Update sem linha (id inexistente ou recusado pela RLS): o .single() devolve PGRST116.
+    if ((error as { code?: string }).code === 'PGRST116') throw new Error('Material não encontrado ou sem permissão.'); // TEXTO NOVO
+    throw error;
+  }
   return acervoDoBanco(data);
 }
 

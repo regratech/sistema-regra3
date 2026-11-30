@@ -30,7 +30,13 @@ begin
   end if;
 end
 $aviso$;
-delete from storage.buckets where id = 'acervo-fotos' and not exists (select 1 from storage.objects where bucket_id = 'acervo-fotos');
+do $bucket$
+begin
+  delete from storage.buckets where id = 'acervo-fotos' and not exists (select 1 from storage.objects where bucket_id = 'acervo-fotos');
+exception when others then
+  raise warning 'Não deu para apagar o bucket acervo-fotos (%): remova o bucket pelo painel do Storage.', sqlerrm;
+end
+$bucket$;
 
 -- Os gatilhos saem com a tabela.
 drop table if exists public.cad_acervo;

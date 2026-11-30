@@ -25,6 +25,8 @@ describe('o preço de locação', () => {
     expect(precoDeLocacao({ preco_compra: null, fator_locacao_pct: 15 })).toBeNull();
     expect(precoDeLocacao({ preco_compra: 0, fator_locacao_pct: 15 })).toBeNull();
     expect(precoDeLocacao({ preco_compra: 10, fator_locacao_pct: 0 })).toBeNull();
+    // resultado que arredondaria para 0 vira o mínimo de R$ 0,01
+    expect(precoDeLocacao({ preco_compra: 0.01, fator_locacao_pct: 12 })).toBe(0.01);
   });
 });
 
@@ -82,6 +84,8 @@ describe('validar o acervo', () => {
   });
   it('recusa com as mensagens novas', () => {
     expect(validarAcervo({ ...ok, nome: ' ' })).toContain('Informe o nome.');
+    expect(validarAcervo({ ...ok, quantidade: 1_000_000 })).toEqual([]);
+    expect(validarAcervo({ ...ok, quantidade: 1_000_001 })).toContain('A quantidade pode ir até 1.000.000.');
     expect(validarAcervo({ ...ok, subcategoria: '' })).toContain('Escolha a subcategoria.');
     expect(validarAcervo({ ...ok, fator_locacao_pct: 0 })).toContain('O fator de locação precisa ser maior que zero.');
     expect(validarAcervo({ ...ok, preco_compra: -1 })).toContain('O preço precisa ser maior que zero.');

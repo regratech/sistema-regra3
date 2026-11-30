@@ -293,7 +293,9 @@ describe('o painel do material', () => {
     expect(within(taca).getAllByText('sem preço')).toHaveLength(2);
   });
 
-  it('material da biblioteca visto pelo buffet: "da Regra 3", sem "Editar"', async () => {
+  // Defesa em profundidade: hoje a lista do buffet nunca traz linha da biblioteca (listarAcervo filtra por empresa_id),
+  // mas se um dia trouxer, a tela não pode oferecer "Editar".
+  it('defesa em profundidade: linha da biblioteca no buffet mostra "da Regra 3", sem "Editar"', async () => {
     m.listar.mockImplementation(async () => [...DO_BUFFET, SOUSPLAT]);
     abrir();
     fireEvent.click(await linhaDe('Sousplat dourado'));

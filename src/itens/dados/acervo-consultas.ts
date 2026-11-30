@@ -1,7 +1,7 @@
 // Consultas (TanStack Query) do acervo de materiais. O escopo é o do módulo Produtos:
 // o admin cuida da biblioteca (`empresaId` null), o buffet, dos próprios materiais.
 import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ProdutosEscopo } from '@/hooks/use-produtos';
 import type { DadosDoAcervo, ItemDeAcervo } from '@/itens/dominio/acervo';
 import { excluirAcervo, listarAcervo, salvarAcervo, urlsDasFotos } from './acervo-store';
@@ -36,6 +36,8 @@ export function useFotosDoAcervo(escopo: ProdutosEscopo, itens: ItemDeAcervo[]):
     queryKey: [...chavesDoAcervo.fotos(donoDe(escopo)), caminhos],
     enabled: escopo.pronto && caminhos.length > 0,
     staleTime: UMA_HORA,
+    refetchInterval: UMA_HORA, // aba esquecida aberta: renova antes de os links (2 h) vencerem
+    placeholderData: keepPreviousData, // a chave muda ao salvar uma foto: as miniaturas não piscam
     queryFn: () => urlsDasFotos(caminhos),
   });
   return q.data ?? SEM_FOTOS;

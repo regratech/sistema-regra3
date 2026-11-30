@@ -5,6 +5,8 @@
 -- GERADO por scripts/gerar-carga-acervo.mjs junto com a migração: os pares nome +
 -- subcategoria vêm do mesmo JSON. Não edite à mão.
 --
+-- Aplicar o arquivo inteiro numa transação só (no SQL Editor, de uma vez): ou desfaz tudo ou nada.
+--
 -- APAGA DADO: todo material da biblioteca com um destes pares nome + subcategoria,
 -- inclusive o que o admin corrigiu depois da carga (preço ou fator mudados, foto
 -- enviada) e um material criado à mão com o mesmo nome e subcategoria. Se já houve

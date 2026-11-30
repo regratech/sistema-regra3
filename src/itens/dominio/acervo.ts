@@ -54,7 +54,8 @@ const ehPositivo = (n: unknown): n is number => typeof n === 'number' && Number.
 /** Compra × fator / 100, com 2 casas; null quando falta preço (nunca 0) ou o fator não é positivo. */
 export function precoDeLocacao(i: Pick<ItemDeAcervo, 'preco_compra' | 'fator_locacao_pct'>): number | null {
   if (!ehPositivo(i.preco_compra) || !ehPositivo(i.fator_locacao_pct)) return null;
-  return Math.round(((i.preco_compra * i.fator_locacao_pct) / 100) * 100) / 100;
+  // Preço e fator pequenos arredondariam para 0: o mínimo é R$ 0,01 ("R$ 0,00" seria enganoso).
+  return Math.max(0.01, Math.round(((i.preco_compra * i.fator_locacao_pct) / 100) * 100) / 100);
 }
 
 /** O Intl põe um espaço sem quebra depois do R$; na tela vale o espaço comum. */
@@ -127,6 +128,8 @@ export function validarAcervo(d: Partial<DadosDoAcervo>): string[] {
     erros.push('A quantidade não pode ser negativa.'); // TEXTO NOVO
   } else if (d.quantidade != null && !Number.isInteger(d.quantidade)) {
     erros.push('A quantidade precisa ser um número inteiro.'); // TEXTO NOVO
+  } else if (d.quantidade != null && d.quantidade > 1_000_000) {
+    erros.push('A quantidade pode ir até 1.000.000.'); // TEXTO NOVO
   }
   // Diâmetro e volume vazios valem; o que vier segue o check do banco (> 0).
   if (d.diametro_cm != null && !ehPositivo(d.diametro_cm)) erros.push('O diâmetro precisa ser maior que zero.'); // TEXTO NOVO

@@ -187,8 +187,9 @@ describe('o ROLLBACK do acervo', () => {
     for (const p of ['acervo_fotos_leitura', 'acervo_fotos_insert', 'acervo_fotos_update', 'acervo_fotos_delete']) {
       expect(tudoR, p).toContain(`drop policy if exists ${p} on storage.objects;`);
     }
+    // protegido: o Storage novo recusa delete direto e isso não pode derrubar a transação inteira
     expect(tudoR).toContain(
-      "delete from storage.buckets where id = 'acervo-fotos' and not exists (select 1 from storage.objects where bucket_id = 'acervo-fotos');",
+      "do $bucket$ begin delete from storage.buckets where id = 'acervo-fotos' and not exists (select 1 from storage.objects where bucket_id = 'acervo-fotos'); exception when others then raise warning 'Não deu para apagar o bucket acervo-fotos (%): remova o bucket pelo painel do Storage.', sqlerrm; end $bucket$;",
     );
     expect(tudoR).toContain('raise notice');
     // nunca apaga as fotos por SQL
