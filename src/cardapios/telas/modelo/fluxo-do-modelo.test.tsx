@@ -512,17 +512,18 @@ describe('passo 3 — Formato de cada serviço', () => {
     expect(await screen.findByRole('heading', { name: 'Formato de Jantar · família Almoço/Jantar' })).toBeInTheDocument();
     await outro.usuario.click(await screen.findByRole('button', { name: 'Jantar Premium' }));
     expect(chips()).toEqual(['JantarJantar Premium (aberto)']);
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram; as quantidades do formato conferem-se no cardápio salvo (Entradas 2, Massas 1).
-    // Volta com a Task 6 (Itens): as partes "Entradas" (escolha 2, "Falta escolher 2") e "Massas" (escolha 1) na página do Jantar.
-    await waitFor(() => expect(api.cardapios.get('outro')?.servicos[0]?.grupos.map((grupo) => grupo.quantidade)).toEqual([2, 1]), {
-      timeout: 3_000,
-    });
+    await outro.usuario.click(screen.getByRole('button', { name: '4. Itens' }));
+    const entradas = await screen.findByRole('region', { name: 'Entradas' });
+    expect(entradas).toHaveTextContent('escolha 2');
+    expect(within(entradas).getByText('Falta escolher 2')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Massas' })).toHaveTextContent('escolha 1');
+    expect(within(screen.getByRole('region', { name: 'Título: Jantar' })).getAllByRole('region').map((parte) => parte.getAttribute('aria-label'))).toEqual(['Entradas', 'Massas']);
     await waitFor(() => expect(api.cardapios.get('outro')?.servicos[0]).toMatchObject({ formatoNome: 'Jantar Premium' }), { timeout: 3_000 });
   }, 40_000);
 });
 
 describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o passo Estrutura)', () => {
-  // MUDANÇA NO REGRA+: percorre os passos 4 a 6 (Itens, Planilha e Finalizar), que ainda não vieram: volta com a Task 6 (Itens), a Task 7 (Planilha) e a parte 3 (Finalizar).
+  // MUDANÇA NO REGRA+: percorre os passos 5 e 6 (Planilha e Finalizar), que ainda não vieram: volta com a Task 7 (Planilha) e a parte 3 (Finalizar).
   it.skip('Modelo 02 → Coquetel, Almoço/Jantar e Sobremesas (os serviços da base) → formato do Almoço/Jantar (só os dele) → itens → Planilha → Finalizar, cada serviço com itens numa página própria', async () => {
     const api = prepararApi();
     const { usuario, endereco } = abrirApp(caminhos.inicio);

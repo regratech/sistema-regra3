@@ -95,11 +95,20 @@ describe('página do cardápio', () => {
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
     await passoAberto('4. Itens'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram: o teste para aqui, no cardápio salvo ao chegar nele.
-    // Volta com a Task 6 (Itens): convidados "100", adicionar "Salada Caprese" nas Entradas e conferir o preço por convidado.
-    await waitFor(() => expect(api.cardapios.get('cardapio-novo-1')?.etapa).toBe(4), { timeout: 3_000 });
+    const jantar = screen.getByRole('region', { name: 'Título: Almoço/Jantar' });
+    const entradas = within(jantar).getByRole('region', { name: 'Entradas' });
+    // Nos Itens, os convidados servem para simular as quantidades e os custos
+    expect(screen.getByText('Convidados (para simular)')).toBeInTheDocument();
+    await usuario.type(screen.getByRole('textbox', { name: 'Convidados' }), '100');
+    await usuario.tab();
+    await usuario.click(within(entradas).getByRole('button', { name: 'Adicionar item' }));
+    await usuario.click(within(entradas).getByRole('button', { name: 'Adicionar: Salada Caprese' }));
+    expect(screen.queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument();
+
+    await waitFor(() => expect(api.cardapios.get('cardapio-novo-1')?.secoes[0]?.itens).toHaveLength(1), { timeout: 3_000 });
     expect(api.cardapios.get('cardapio-novo-1')).toMatchObject({
       nome: 'Almoço da diretoria',
+      convidados: 100,
       fluxo: 3,
       servicoId: null,
       tipoId: null,
@@ -269,7 +278,9 @@ describe('página do cardápio', () => {
     expect(within(screen.getByRole('navigation', { name: 'Serviços do cardápio' })).getAllByRole('button').map((botao) => botao.textContent)).toEqual([
       'Coffee break / Welcome coffeeTipo 1',
     ]);
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com a Task 6 (Itens): a página "Coffee break / Welcome coffee" e a parte "Café, leite, chá".
+    await usuario.click(screen.getByRole('button', { name: '4. Itens' }));
+    expect(await screen.findByRole('region', { name: 'Página 1: Coffee break / Welcome coffee' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Café, leite, chá' })).toBeInTheDocument();
   });
 
   it('clicar de novo no tipo já escolhido não faz nada', async () => {
@@ -307,8 +318,12 @@ describe('página do cardápio', () => {
     expect(risotos.parentElement).toHaveTextContent('Incluída');
     expect(screen.getByRole('button', { name: 'Bolos' }).parentElement).toHaveTextContent('13 produtos · 100 g por pessoa');
 
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com a Task 6 (Itens): a parte "Risotos" com "Falta escolher 1", antes de tirá-la aqui.
-    await doZero.usuario.click(screen.getByRole('button', { name: 'Risotos' }));
+    await doZero.usuario.click(screen.getByRole('button', { name: '4. Itens' }));
+    const parte = await screen.findByRole('region', { name: 'Risotos' });
+    expect(within(parte).getByText('Falta escolher 1')).toBeInTheDocument();
+
+    await doZero.usuario.click(screen.getByRole('button', { name: '3. Formato' }));
+    await doZero.usuario.click(await screen.findByRole('button', { name: 'Risotos' }));
     expect(screen.getByRole('button', { name: 'Risotos' })).toHaveAttribute('aria-pressed', 'false');
     doZero.unmount();
 
@@ -591,8 +606,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
   /** Almoço Tipo 2 com uma salada, gravado no fluxo de antes (Criar, Formato, Estrutura, Planilha, Layout, Finalizar). */
   const gravadoAntes = (etapa: Etapa) => ({ ...almocoNoPasso(etapa, true, 'antigo'), fluxo: 1 as const });
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta com a Task 6 (Itens).
-  it.skip('gravado na Estrutura (passo 3 de antes), abre nos Itens (passo 4) com as partes e os itens, e continua a ser editado', async () => {
+  it('gravado na Estrutura (passo 3 de antes), abre nos Itens (passo 4) com as partes e os itens, e continua a ser editado', async () => {
     const api = prepararApi([gravadoAntes(3)]);
     const { usuario } = abrirApp('/cardapios/antigo');
 
