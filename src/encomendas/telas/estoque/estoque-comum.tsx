@@ -4,6 +4,7 @@ import { useId, useState, type ComponentProps, type FormEvent, type ReactNode } 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { invalidarEstoque } from '@/encomendas/dados/consultas-da-producao';
 import { chamarRepositorio } from '@/encomendas/dados/repositorio';
 import { lerNumero } from '@/encomendas/dominio/dinheiro';
@@ -138,12 +139,14 @@ interface PropsDaMovimentacao {
  *    o saldo (a regra recusa e diz quanto há).
  *  - Ajuste: a pessoa digita a quantidade FINAL contada; a tela mostra Saldo Atual → Novo Saldo e a diferença, e quem
  *    lança a diferença é o servidor (`saldoContado`), pelo saldo de agora. O motivo é obrigatório.
- * O responsável é o nome digitado: a ponte do Regra+ não traz o nome de quem entrou (na origem, o servidor o põe no
- * lugar do digitado e a tela mostra "Responsável: <nome> (quem entrou)"). A chave da operação nasce quando o painel
+ * O responsável é quem entrou (o nome do perfil do Regra+); sem ele, o nome digitado. A chave da operação nasce quando o painel
  * abre: clicar duas vezes, ou tentar de novo depois de uma falha, nunca lança duas vezes.
  */
 export function PainelDeMovimentacao({ alvo, item, tipo, id, aoFechar, aoLancar }: PropsDaMovimentacao) {
   const consultas = useQueryClient();
+  // quem entrou: o nome do perfil do Regra+ (o `useNomeDoAdm` da origem); sem nome, o digitado é a reserva
+  const { nome, carregando: lendoOPerfil } = useMeuPerfil();
+  const nomeDaSessao = nome.trim() || undefined;
   const [chaveDaOperacao] = useState(() => globalThis.crypto.randomUUID());
   const [quantidade, setQuantidade] = useState('');
   const [unidade, setUnidade] = useState<Unidade>(item.unidade);
@@ -171,7 +174,7 @@ export function PainelDeMovimentacao({ alvo, item, tipo, id, aoFechar, aoLancar 
     e.preventDefault();
     if (lancar.isPending) return;
     setErroDoCampo('');
-    const comum = { alvo, alvoId: item.id, tipo, chaveDaOperacao, responsavel, observacao, ...(motivo ? { motivo } : {}) };
+    const comum = { alvo, alvoId: item.id, tipo, chaveDaOperacao, responsavel: nomeDaSessao ?? responsavel, observacao, ...(motivo ? { motivo } : {}) };
     if (!ehAjuste) return lancar.mutate({ ...comum, quantidade: numero ?? Number.NaN, unidade });
     if (numero === null || numero < 0) return setErroDoCampo('Informe a quantidade contada.');
     if (!ajusteParaSaldo(item.saldo, converter(numero, unidade, item.unidade))) return setErroDoCampo('O saldo contado é igual ao saldo atual.');
@@ -245,7 +248,14 @@ export function PainelDeMovimentacao({ alvo, item, tipo, id, aoFechar, aoLancar 
           </div>
         )}
         {ehAjuste && <Campo rotulo="Motivo do ajuste" autoComplete="off" placeholder="Ex.: contagem do estoque" value={motivoTexto} onChange={(e) => setMotivoTexto(e.target.value)} />}
-        <Campo rotulo={exigeResponsavel ? 'Responsável' : 'Responsável (opcional)'} autoComplete="name" value={responsavel} onChange={(e) => setResponsavel(e.target.value)} />
+        {nomeDaSessao ? (
+          <p className="text-[13px] text-muted-foreground">
+            Responsável: <span className="font-semibold text-foreground">{nomeDaSessao}</span> (quem entrou).
+          </p>
+        ) : (
+          // enquanto o perfil é lido, o campo não pisca na tela
+          !lendoOPerfil && <Campo rotulo={exigeResponsavel ? 'Responsável' : 'Responsável (opcional)'} autoComplete="name" value={responsavel} onChange={(e) => setResponsavel(e.target.value)} />
+        )}
         <Campo rotulo="Observação (opcional)" autoComplete="off" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
         {erro && <Alerta className="mb-0">{erro}</Alerta>}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

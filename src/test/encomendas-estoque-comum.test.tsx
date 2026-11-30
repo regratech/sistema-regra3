@@ -9,10 +9,13 @@ import type { PreparoCalculado } from '@/encomendas/dominio/custos';
 
 vi.setConfig({ testTimeout: 20_000 });
 
+// quem entrou: o perfil do Regra+ (calendario.profiles.name) lido por useMeuPerfil; o metadata da sessão é só a reserva
+const sessao = vi.hoisted(() => ({ perfil: null as string | null, metadata: '' }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } },
+  cal: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: sessao.perfil === null ? null : { name: sessao.perfil, avatar_url: null }, error: null }) }) }) }) }),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', user_metadata: { nome: sessao.metadata } } }) }));
 
 const regras = await import('@/encomendas/telas/estoque/estoque-regras');
 const { BotoesDeLancamento, Dado, ListaDeMovimentacoes, PainelDeMovimentacao, SeloDoEstoque, SeloNaoUso } = await import('@/encomendas/telas/estoque/estoque-comum');
@@ -28,6 +31,8 @@ const chamadasDe = (grupo: string, metodo: string) => chamadas().filter((c) => c
 beforeEach(() => {
   respostas = {};
   recusa = null;
+  sessao.perfil = null;
+  sessao.metadata = '';
   fetchFalso.mockReset();
   fetchFalso.mockImplementation(async (_url: string, init: { body: string }) => {
     const { grupo, metodo } = JSON.parse(init.body);
@@ -145,11 +150,18 @@ const painel = (tipo: 'compra' | 'perda' | 'ajuste', extra: { aoLancar?: () => v
   <PainelDeMovimentacao alvo="insumo" item={ITEM} tipo={tipo} aoFechar={extra.aoFechar ?? (() => undefined)} aoLancar={extra.aoLancar ?? (() => undefined)} />
 );
 
+/** Monta o painel e espera o perfil chegar: o campo "Responsável" não pisca enquanto ele é lido. */
+async function montarPainel(...args: Parameters<typeof painel>) {
+  const montado = montar(painel(...args));
+  await screen.findByText(/Responsável/);
+  return montado;
+}
+
 describe('PainelDeMovimentacao', () => {
   it('Entrada: grava estoque.lancar com os argumentos de origem, invalida o estoque e avisa a tela', async () => {
     respostas = { 'estoque.lancar': MOVIMENTACAO_DEVOLVIDA };
     const aoLancar = vi.fn();
-    const { qc } = montar(painel('compra', { aoLancar }));
+    const { qc } = await montarPainel('compra', { aoLancar });
     semearConsultas(qc);
     expect(screen.getByText('Novo saldo').parentElement).toHaveTextContent('Sem valor');
     digitar(screen.getByLabelText('Quantidade recebida'), '2,5');
@@ -173,7 +185,7 @@ describe('PainelDeMovimentacao', () => {
   it('Entrada: a quantidade pode ser dada em outra unidade da mesma medida', async () => {
     respostas = { 'estoque.lancar': MOVIMENTACAO_DEVOLVIDA };
     const aoLancar = vi.fn();
-    montar(painel('compra', { aoLancar }));
+    await montarPainel('compra', { aoLancar });
     abrirMenu(within(screen.getByRole('group', { name: 'Unidade' })).getByRole('button'));
     expect(screen.getAllByRole('menuitemcheckbox').map((o) => o.textContent)).toEqual(['g', 'kg']);
     escolherNoMenu('g');
@@ -187,7 +199,7 @@ describe('PainelDeMovimentacao', () => {
   it('Perda: o motivo é escolhido na lista e vai junto com o detalhe', async () => {
     respostas = { 'estoque.lancar': { ...MOVIMENTACAO_DEVOLVIDA, tipo: 'perda', quantidade: -1 } };
     const aoLancar = vi.fn();
-    montar(painel('perda', { aoLancar }));
+    await montarPainel('perda', { aoLancar });
     digitar(screen.getByLabelText('Quantidade perdida'), '1');
     abrirMenu(within(screen.getByRole('group', { name: 'Motivo da perda' })).getByRole('button'));
     escolherNoMenu('Vencimento');
@@ -198,15 +210,15 @@ describe('PainelDeMovimentacao', () => {
     expect(chamadasDe('estoque', 'lancar')[0].args[0]).toMatchObject({ tipo: 'perda', quantidade: 1, motivo: 'Vencimento: lote de 10/10', responsavel: 'Ana' });
   });
 
-  it('Perda: em "Outro Motivo" o campo passa a pedir qual motivo', () => {
-    montar(painel('perda'));
+  it('Perda: em "Outro Motivo" o campo passa a pedir qual motivo', async () => {
+    await montarPainel('perda');
     abrirMenu(within(screen.getByRole('group', { name: 'Motivo da perda' })).getByRole('button'));
     escolherNoMenu('Outro motivo');
     expect(screen.getByLabelText('Qual motivo')).toBeInTheDocument();
   });
 
-  it('Perda maior que o saldo: a prévia recusa e o saldo novo fica sem valor', () => {
-    montar(painel('perda'));
+  it('Perda maior que o saldo: a prévia recusa e o saldo novo fica sem valor', async () => {
+    await montarPainel('perda');
     digitar(screen.getByLabelText('Quantidade perdida'), '5');
     expect(screen.getByText('Novo saldo').parentElement).toHaveTextContent('Sem valor');
     expect(screen.getByText('Novo saldo').parentElement?.parentElement).toHaveTextContent(/2 kg/);
@@ -215,7 +227,7 @@ describe('PainelDeMovimentacao', () => {
   it('Ajuste: manda o saldo contado (o servidor lança a diferença) e o motivo', async () => {
     respostas = { 'estoque.lancar': { ...MOVIMENTACAO_DEVOLVIDA, tipo: 'ajuste', quantidade: 3 } };
     const aoLancar = vi.fn();
-    montar(painel('ajuste', { aoLancar }));
+    await montarPainel('ajuste', { aoLancar });
     digitar(screen.getByLabelText('Quantidade contada (final)'), '5');
     digitar(screen.getByLabelText('Motivo do ajuste'), 'contagem do estoque');
     digitar(screen.getByLabelText('Responsável'), 'Ana');
@@ -224,16 +236,16 @@ describe('PainelDeMovimentacao', () => {
     expect(chamadasDe('estoque', 'lancar')[0].args[0]).toMatchObject({ tipo: 'ajuste', quantidade: 5, saldoContado: 5, unidade: 'kg', motivo: 'contagem do estoque', responsavel: 'Ana' });
   });
 
-  it('Ajuste igual ao saldo: recusa antes de chamar o servidor', () => {
-    montar(painel('ajuste'));
+  it('Ajuste igual ao saldo: recusa antes de chamar o servidor', async () => {
+    await montarPainel('ajuste');
     digitar(screen.getByLabelText('Quantidade contada (final)'), '2');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar ajuste' }));
     expect(screen.getByRole('alert')).toHaveTextContent('O saldo contado é igual ao saldo atual.');
     expect(chamadasDe('estoque', 'lancar')).toHaveLength(0);
   });
 
-  it('Ajuste sem a quantidade: pede a quantidade contada', () => {
-    montar(painel('ajuste'));
+  it('Ajuste sem a quantidade: pede a quantidade contada', async () => {
+    await montarPainel('ajuste');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar ajuste' }));
     expect(screen.getByRole('alert')).toHaveTextContent('Informe a quantidade contada.');
     expect(chamadasDe('estoque', 'lancar')).toHaveLength(0);
@@ -242,7 +254,7 @@ describe('PainelDeMovimentacao', () => {
   it('a regra recusada pelo servidor aparece, nada é invalidado e a tela não é avisada', async () => {
     recusa = { chave: 'estoque.lancar', status: 409, erro: 'saldo insuficiente.' };
     const aoLancar = vi.fn();
-    const { qc } = montar(painel('compra', { aoLancar }));
+    const { qc } = await montarPainel('compra', { aoLancar });
     semearConsultas(qc);
     digitar(screen.getByLabelText('Quantidade recebida'), '1');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
@@ -253,7 +265,7 @@ describe('PainelDeMovimentacao', () => {
 
   it('uma falha qualquer fica com o texto de sempre', async () => {
     recusa = { chave: 'estoque.lancar', status: 500, erro: 'x' };
-    montar(painel('compra'));
+    await montarPainel('compra');
     digitar(screen.getByLabelText('Quantidade recebida'), '1');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível lançar a movimentação.');
@@ -261,7 +273,7 @@ describe('PainelDeMovimentacao', () => {
 
   it('tentar de novo depois da falha usa a mesma chave da operação (nunca lança duas vezes)', async () => {
     recusa = { chave: 'estoque.lancar', status: 500, erro: 'x' };
-    montar(painel('compra'));
+    await montarPainel('compra');
     digitar(screen.getByLabelText('Quantidade recebida'), '1');
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
     await screen.findByRole('alert');
@@ -271,12 +283,62 @@ describe('PainelDeMovimentacao', () => {
     expect(a).toBe(b);
   });
 
-  it('Cancelar fecha sem gravar', () => {
+  it('Cancelar fecha sem gravar', async () => {
     const aoFechar = vi.fn();
-    montar(painel('compra', { aoFechar }));
+    await montarPainel('compra', { aoFechar });
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(aoFechar).toHaveBeenCalled();
     expect(chamadas()).toEqual([]);
+  });
+});
+
+describe('PainelDeMovimentacao: quem entrou', () => {
+  it('mostra o nome de quem entrou e não pede o responsável', async () => {
+    sessao.perfil = 'Dona Regra';
+    await montarPainel('compra');
+    expect(screen.getByText('Dona Regra')).toBeInTheDocument();
+    expect(screen.getByText(/Responsável:/)).toHaveTextContent('Responsável: Dona Regra (quem entrou).');
+    expect(screen.queryByLabelText(/^Responsável/)).toBeNull();
+  });
+
+  it('Perda e Ajuste gravam sem digitar o responsável, com o nome da sessão', async () => {
+    sessao.perfil = 'Dona Regra';
+    respostas = { 'estoque.lancar': MOVIMENTACAO_DEVOLVIDA };
+    const aoLancar = vi.fn();
+    const { unmount } = await montarPainel('perda', { aoLancar });
+    digitar(screen.getByLabelText('Quantidade perdida'), '1');
+    abrirMenu(within(screen.getByRole('group', { name: 'Motivo da perda' })).getByRole('button'));
+    escolherNoMenu('Descarte');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar perda' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(1));
+    expect(chamadasDe('estoque', 'lancar')[0].args[0]).toMatchObject({ tipo: 'perda', responsavel: 'Dona Regra' });
+    unmount();
+    await montarPainel('ajuste', { aoLancar });
+    digitar(screen.getByLabelText('Quantidade contada (final)'), '5');
+    digitar(screen.getByLabelText('Motivo do ajuste'), 'contagem do estoque');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar ajuste' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalledTimes(2));
+    expect(chamadasDe('estoque', 'lancar')[1].args[0]).toMatchObject({ tipo: 'ajuste', saldoContado: 5, responsavel: 'Dona Regra' });
+  });
+
+  it('o nome do perfil vale mais que o digitado; o do metadata cobre o perfil sem nome', async () => {
+    sessao.perfil = '';
+    sessao.metadata = 'Nome do metadata';
+    respostas = { 'estoque.lancar': MOVIMENTACAO_DEVOLVIDA };
+    const aoLancar = vi.fn();
+    await montarPainel('compra', { aoLancar });
+    expect(screen.getByText(/Responsável:/)).toHaveTextContent('Nome do metadata');
+    digitar(screen.getByLabelText('Quantidade recebida'), '1');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar entrada' }));
+    await waitFor(() => expect(aoLancar).toHaveBeenCalled());
+    expect(chamadasDe('estoque', 'lancar')[0].args[0]).toMatchObject({ responsavel: 'Nome do metadata' });
+  });
+
+  it('sem nome nenhum, o campo aparece como antes (só depois de o perfil ser lido)', async () => {
+    montar(painel('perda'));
+    expect(screen.queryByLabelText('Responsável')).toBeNull();
+    expect(await screen.findByLabelText('Responsável')).toBeInTheDocument();
+    expect(screen.queryByText(/quem entrou/)).toBeNull();
   });
 });
 
