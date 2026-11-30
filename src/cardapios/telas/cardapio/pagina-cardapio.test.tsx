@@ -94,7 +94,7 @@ describe('página do cardápio', () => {
     expect(within(servicos).getAllByRole('button').map((botao) => botao.textContent)).toEqual(['Almoço/JantarTipo 2']);
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
-    await passoAberto('4. Itens'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('4. Itens', 'Itens do cardápio'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     const jantar = screen.getByRole('region', { name: 'Título: Almoço/Jantar' });
     const entradas = within(jantar).getByRole('region', { name: 'Entradas' });
     // Nos Itens, os convidados servem para simular as quantidades e os custos
@@ -116,6 +116,7 @@ describe('página do cardápio', () => {
       proposta: expect.objectContaining({ templateId: 'modelo-01' }),
       etapa: 4,
     });
+    expect(api.cardapios.get('cardapio-novo-1')?.ultimoCalculo?.porConvidado).toBeCloseTo(63.391833, 5);
     await waitFor(() => expect(estado()).toHaveTextContent(/^Salvo$/));
     expect(new Set(pedidosDeGravacao(api.pedidos))).toEqual(new Set(['PUT /api/cardapios/cardapio-novo-1']));
   }, 30_000);
@@ -610,7 +611,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
     const api = prepararApi([gravadoAntes(3)]);
     const { usuario } = abrirApp('/cardapios/antigo');
 
-    await passoAberto('4. Itens'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('4. Itens', 'Itens do cardápio'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '4. Itens' })).toHaveAttribute('aria-current', 'step');
     // O conteúdo está inteiro: a página com o nome do serviço da base, as partes do Tipo 2 e o item
     expect(screen.getByRole('region', { name: 'Página 1: Almoço/Jantar' })).toBeInTheDocument();
@@ -650,7 +651,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
     };
     for (const [etapa, [passo]] of Object.entries(esperado)) {
       const tela = abrirApp(`/cardapios/antigo-${etapa}`);
-      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 4 a 6 ainda não vieram): vale o passo aberto da trilha
+      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 5 e 6 ainda não vieram): vale o passo aberto da trilha
       await passoAberto(passo);
       tela.unmount();
     }
@@ -665,10 +666,10 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
       6: ['5. Planilha', 'Planilha final'],
       7: ['6. Finalizar', 'Finalizar proposta'],
     };
-    for (const [etapa, [passo]] of Object.entries(esperado)) {
+    for (const [etapa, [passo, infoDica]] of Object.entries(esperado)) {
       const tela = abrirApp(`/cardapios/fluxo2-${etapa}`);
-      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 4 a 6 ainda não vieram): vale o passo aberto da trilha
-      await passoAberto(passo);
+      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 5 e 6 ainda não vieram): vale o passo aberto da trilha
+      await passoAberto(passo, etapa === '4' ? infoDica : undefined);
       // A trilha não tem a Estrutura
       expect(screen.queryByRole('button', { name: /Estrutura/ })).not.toBeInTheDocument();
       tela.unmount();

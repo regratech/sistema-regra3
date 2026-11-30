@@ -573,7 +573,7 @@ describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o pas
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
     // 4. Itens: os títulos dos três serviços, na ordem da lista; as partes do Tipo 2 no Almoço/Jantar
-    await passoAberto('4. Itens'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('4. Itens', 'Itens do cardápio'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getAllByRole('region').map((parte) => parte.getAttribute('aria-label'))).toEqual([
       'Título: Coquetel',
       'Título: Almoço/Jantar',
