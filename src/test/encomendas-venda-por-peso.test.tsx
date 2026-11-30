@@ -260,6 +260,32 @@ describe('Cadastro do produto: "Por unidade" / "Por peso"', () => {
     for (const c of janela.getAllByRole('checkbox')) expect(c).toBeDisabled();
     expect(janela.getByLabelText('Preço do kg (R$)')).toBeDisabled();
   });
+
+  // pedido da dona (30/11/2026): por peso, "Custo e margem" e "Valor sugerido de venda" somem; por unidade continuam
+  it('"Por peso" esconde "Custo e margem" e "Valor sugerido de venda"; voltar a "Por unidade" os traz de volta', async () => {
+    const janela = await abrirJanela(ALHO_NOME);
+    expect(janela.getByRole('region', { name: 'Custo e margem' })).toBeInTheDocument();
+    expect(janela.getByText('Valor sugerido de venda')).toBeInTheDocument();
+    clicar(janela.getByRole('radio', { name: 'Por peso' }));
+    expect(janela.queryByRole('region', { name: 'Custo e margem' })).toBeNull();
+    expect(janela.queryByText('Valor sugerido de venda')).toBeNull();
+    expect(janela.getByRole('region', { name: 'Quantidades' })).toBeInTheDocument();
+    expect(janela.getByRole('region', { name: 'Venda' })).toBeInTheDocument();
+    clicar(janela.getByRole('radio', { name: 'Por unidade' }));
+    expect(janela.getByRole('region', { name: 'Custo e margem' })).toBeInTheDocument();
+    expect(janela.getByText('Valor sugerido de venda')).toBeInTheDocument();
+  });
+
+  it('na página do produto: o por peso não mostra as duas; o por unidade mostra', async () => {
+    montar(`/encomendas/produtos/${LIMAO_ID}`);
+    await screen.findByText('Peso da receita');
+    expect(screen.queryByText('Custo e margem')).toBeNull();
+    expect(screen.queryByText('Valor sugerido de venda')).toBeNull();
+    cleanup();
+    montar('/encomendas/produtos/torta-mousse-de-alho-poro');
+    expect(await screen.findByText('Custo e margem')).toBeInTheDocument();
+    expect(screen.getByText('Valor sugerido de venda')).toBeInTheDocument();
+  });
 });
 
 // ================= pedidos e produção =================
@@ -331,7 +357,7 @@ describe('O item por peso nas telas de pedidos e de produção', () => {
 
     clicar(within(screen.getByRole('group', { name: 'Ver a produção' })).getByRole('button', { name: 'Por item' }));
     const item = within(within(await screen.findByRole('list', { name: 'Produtos em produção' })).getByRole('listitem', { name: LIMAO_NOME }));
-    expect(item.getByRole('heading', { name: `${LIMAO_NOME} · 4 unidades` })).toBeInTheDocument();
+    expect(item.getByRole('heading', { name: `${LIMAO_NOME} · 4 unidades (2 × 1 kg)` })).toBeInTheDocument();
     expect(item.getByText(`Pedido: #${String(p.numero).padStart(4, '0')} (4)`)).toBeInTheDocument();
   });
 });

@@ -198,6 +198,15 @@ describe('itensDaProducao (Ordem de produção "Por item", 16/10/2026)', () => {
     );
   });
 
+  it('por peso: lista cada linha pedida ("2 × 1 kg", "1 × 500 g") somando os pedidos; por unidade não traz a lista', () => {
+    const porPeso = (q: number, g: 500 | 1000) => ({ ...item(LIMAO, limao.nome, q), pesoEscolhido: g });
+    const a = pedido({ id: 'a', numero: 1, itens: [porPeso(2, 1000), item(ALHO, alho.nome, 2)] });
+    const b = pedido({ id: 'b', numero: 2, itens: [porPeso(1, 500)] });
+    const itens = itensDaProducao([a, b], PRODUTOS_DA_PLANILHA, RECEITAS, {});
+    expect(itens.find((i) => i.produtoId === LIMAO)!.pesosDoPedido).toEqual(['2 × 1 kg', '1 × 500 g']);
+    expect(itens.find((i) => i.produtoId === ALHO)!.pesosDoPedido).toBeUndefined();
+  });
+
   it('os ingredientes do produto são a mesma conta para o total de unidades: a soma do que cada pedido pede dele, sem contar nada duas vezes', () => {
     const a = pedido({ id: 'a', numero: 1, itens: [item(LIMAO, limao.nome, 1), item(ALHO, alho.nome, 1)] });
     const b = pedido({ id: 'b', numero: 2, itens: [item(LIMAO, limao.nome, 2)] });

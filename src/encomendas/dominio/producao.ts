@@ -1,5 +1,5 @@
 import { normalizarNome, pesoDoPreparo, porUnidade, type TabelaDePrecos } from './custos';
-import type { ItemDoPedido, Pedido } from './pedidos';
+import { rotuloDaQuantidade, type ItemDoPedido, type Pedido } from './pedidos';
 import type { Produto, Receita } from './produtos';
 import { gramasPorUnidadeDeProducao, unidadesEquivalentes } from './unidade-de-producao';
 
@@ -195,6 +195,8 @@ export interface ItemDaProducao {
   nome: string;
   unidades: number;
   pessoas: number;
+  /** Só nos produtos por peso: cada linha pedida ("2 × 1 kg"), na ordem dos pedidos (a mesma forma da cozinha). */
+  pesosDoPedido?: string[];
   /** Na ordem em que os pedidos chegam (a da lista recebida). */
   pedidos: PedidoDoItem[];
   /** A mesma conta de `ingredientesParaComprar`, para o total de unidades (é a soma do que cada pedido pede dele). */
@@ -219,6 +221,7 @@ export function itensDaProducao(pedidos: readonly Pedido[], produtos: readonly P
         item.pessoas += i.quantidade;
         doPedido.pessoas += i.quantidade;
       } else {
+        if (i.pesoEscolhido !== undefined) item.pesosDoPedido = [...(item.pesosDoPedido ?? []), rotuloDaQuantidade(i)];
         const unidades = unidadesDe(i, produtos, receitas);
         item.unidades += unidades;
         doPedido.unidades += unidades;
