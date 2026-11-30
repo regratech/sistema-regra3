@@ -146,7 +146,7 @@ describe('passo 3 — Formato (cardápio com o serviço da base e um formato só
     await usuario.click(screen.getByRole('button', { name: 'Almoço executivo' }));
     expect(screen.getByRole('button', { name: 'Almoço executivo' })).toHaveAttribute('aria-pressed', 'true');
     // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram; a quantidade do formato, que o passo 4 cobra, confere-se no cardápio salvo.
-    // Volta com o passo 4: abrir os Itens e ver as partes "Entradas" (escolha 2) e "Proteína" (escolha 1).
+    // Volta com a Task 6 (Itens): abrir os Itens e ver as partes "Entradas" (escolha 2) e "Proteína" (escolha 1).
     await waitFor(
       () => expect(api.cardapios.get('cardapio-1')?.formatoProprio?.partes.map((parte) => [parte.nome, parte.quantidade])).toEqual([['Entradas', 2], ['Proteína', 1]]),
       { timeout: 3_000 },

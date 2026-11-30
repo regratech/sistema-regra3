@@ -2,10 +2,10 @@
 // `/propostas/:id`); aqui tudo mora sob `/cardapios`. Todo link copiado do gerador usa estes caminhos.
 export const caminhos = {
   inicio: '/cardapios',
-  cardapio: (id: string) => `/cardapios/${id}`,
+  cardapio: (id: string) => `/cardapios/${encodeURIComponent(id)}`,
   bancoDeItens: '/cardapios/banco-de-itens',
   meuBuffet: '/cardapios/meu-buffet',
-  proposta: (id: string) => `/cardapios/propostas/${id}`,
-  impressao: (id: string) => `/cardapios/${id}/imprimir`,
-  resumo: (id: string) => `/cardapios/propostas/${id}/resumo`,
+  proposta: (id: string) => `/cardapios/propostas/${encodeURIComponent(id)}`,
+  impressao: (id: string) => `/cardapios/${encodeURIComponent(id)}/imprimir`,
+  resumo: (id: string) => `/cardapios/propostas/${encodeURIComponent(id)}/resumo`,
 } as const;

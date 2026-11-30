@@ -118,6 +118,8 @@ export function abrirApp(enderecoInicial: string) {
  * MUDANÇA NO REGRA+: o gerador achava o passo aberto pelo título do corpo (`heading`); no Regra+ o título vai para o cabeçalho
  * do app e o corpo não o repete. O passo aberto é o da trilha de passos ("3. Formato"), o que está com `aria-current="step"`.
  */
-export async function passoAberto(rotulo: string): Promise<void> {
+export async function passoAberto(rotulo: string, infoDica?: string): Promise<void> {
   await waitFor(() => expect(screen.getByRole('button', { name: rotulo })).toHaveAttribute('aria-current', 'step'));
+  // Onde a tela tem `texto`, o título virou o "i" (InfoDica): ele distingue as telas que a trilha sozinha não distingue
+  if (infoDica) expect(await screen.findByRole('button', { name: `Sobre ${infoDica}` })).toBeInTheDocument();
 }

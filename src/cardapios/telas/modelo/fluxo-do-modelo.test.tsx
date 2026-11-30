@@ -99,7 +99,7 @@ describe('passo 1 — Modelo', () => {
     prepararApi([cardapioDeTeste([usar('servico-jantar', 'Jantar')], { id: 'cardapio-1' })]);
     const { usuario } = abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '1. Modelo' })).toHaveAttribute('aria-current', 'step');
     expect(screen.getAllByRole('button', { pressed: false }).map((botao) => botao.textContent)).toEqual(['Modelo 01', 'Modelo 02', 'Modelo 03', 'Modelo Bar', 'Modelo 04']);
     expect(screen.getByText('Escolha um modelo para seguir.')).toBeInTheDocument();
@@ -121,7 +121,7 @@ describe('passo 1 — Modelo', () => {
   it('o cardápio novo, sem serviços, não tem o rodapé', async () => {
     prepararApi([cardapioDeTeste([MODELO_02], { id: 'cardapio-1' })]);
     abrirApp('/cardapios/cardapio-1');
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.queryByRole('list', { name: 'Serviços deste cardápio' })).not.toBeInTheDocument();
     expect(screen.queryByText('Escolha um modelo para seguir.')).not.toBeInTheDocument();
   });
@@ -132,7 +132,7 @@ describe('passo 2 — Serviços', () => {
     prepararApi([cardapioDeTeste([MODELO_02, { tipo: 'irParaEtapa', etapa: 2 }], { id: 'cardapio-1', nome: 'Casamento' })]);
     const { usuario } = abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     // MUDANÇA NO REGRA+: o texto de apoio virou uma InfoDica no lugar do parágrafo (convenção do Regra+); abre-se o "i"
     await usuario.click(screen.getByRole('button', { name: 'Sobre Dados e serviços' }));
     expect(await screen.findByText('Dê um nome ao cardápio e marque os serviços que ele usa.')).toBeInTheDocument();
@@ -242,7 +242,7 @@ describe('passo 2 — Serviços', () => {
     expect(screen.getByText('Marque os serviços que entram neste cardápio.')).toBeInTheDocument();
     expect(caixas()).toEqual(DA_BASE);
     await usuario.click(screen.getByRole('button', { name: 'Ir para Modelo' }));
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
   });
 
   it('marcar um serviço da base (Almoço/Jantar) deixa o cardápio com o id do catálogo e a família igual a ele; no passo 3, o título não repete a família', async () => {
@@ -254,7 +254,7 @@ describe('passo 2 — Serviços', () => {
     expect(atual()?.servicos[0]).toMatchObject({ id: 'almoco-jantar', nome: 'Almoço/Jantar', familia: 'almoco-jantar', formatoId: null });
 
     await usuario.click(screen.getByRole('button', { name: '3. Formato' }));
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(chips()).toEqual(['Almoço/Jantara escolher (aberto)']);
     expect(screen.getByRole('heading', { name: 'Formato de Almoço/Jantar' })).toBeInTheDocument();
     expect(screen.queryByText(/· família/)).not.toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('passo 2 — Serviços', () => {
 
     // No passo 3, o serviço criado não tem formato para escolher ("sem formato"); as categorias dele são do passo 4
     await usuario.click(screen.getByRole('button', { name: '3. Formato' }));
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(chips()).toEqual(['Almoço/Jantara escolher (aberto)', 'Café colonialsem formato']);
     await usuario.click(within(screen.getByRole('navigation', { name: 'Serviços do cardápio' })).getByRole('button', { name: /^Café colonial/ }));
     expect(screen.getByText('Café colonial ainda não tem uma família de formatos: as categorias dele se escolhem no passo 4, com "Adicionar categoria".')).toBeInTheDocument();
@@ -382,7 +382,7 @@ describe('passo 3 — Formato de cada serviço', () => {
     );
     const { usuario } = abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '3. Formato' })).toHaveAttribute('aria-current', 'step');
     expect(chips()).toEqual(['Coquetel volantesem formato (aberto)', 'Jantara escolher']);
     // O Coquetel volante é da família Coquetel, que ainda não tem produtos na base: sem formatos da Regra 3, sem aviso, só "Criar formato"
@@ -427,7 +427,7 @@ describe('passo 3 — Formato de cada serviço', () => {
     });
     abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(chips()).toEqual(['Bebidassem formato (aberto)', 'Jantara escolher']);
     expect(atual()?.servicos[0]).toMatchObject({ id: 'servico-bebidas', familia: null });
     expect(screen.getByText('Bebidas ainda não tem uma família de formatos: as categorias dele se escolhem no passo 4, com "Adicionar categoria".')).toBeInTheDocument();
@@ -444,7 +444,7 @@ describe('passo 3 — Formato de cada serviço', () => {
     prepararApi([cardapioSchema.parse({ ...gravadoAntes, servicos: [semFamilia] })], { formatos: [EXECUTIVO], nomes: {} });
     abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(atual()?.servicos[0].familia).toBeNull();
     expect(screen.getByText('Jantar ainda não tem uma família de formatos: as categorias dele se escolhem no passo 4, com "Adicionar categoria".')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Almoço executivo' })).not.toBeInTheDocument();
@@ -459,7 +459,7 @@ describe('passo 3 — Formato de cada serviço', () => {
     ]);
     const primeiro = abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(chips()).toEqual(['Jantara escolher (aberto)', 'Almoço de domingoa escolher']);
     await primeiro.usuario.click(await screen.findByRole('button', { name: 'Criar formato' }));
     const janela = screen.getByRole('dialog', { name: 'Criar formato' });
@@ -512,15 +512,17 @@ describe('passo 3 — Formato de cada serviço', () => {
     expect(await screen.findByRole('heading', { name: 'Formato de Jantar · família Almoço/Jantar' })).toBeInTheDocument();
     await outro.usuario.click(await screen.findByRole('button', { name: 'Jantar Premium' }));
     expect(chips()).toEqual(['JantarJantar Premium (aberto)']);
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram; as quantidades do formato conferem-se no cardápio salvo.
-    // Volta com o passo 4: as partes "Entradas" (escolha 2, "Falta escolher 2") e "Massas" (escolha 1) na página do Jantar.
-    await waitFor(() => expect(api.cardapios.get('outro')?.servicos[0]?.formatoId).toBeTruthy(), { timeout: 3_000 });
+    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram; as quantidades do formato conferem-se no cardápio salvo (Entradas 2, Massas 1).
+    // Volta com a Task 6 (Itens): as partes "Entradas" (escolha 2, "Falta escolher 2") e "Massas" (escolha 1) na página do Jantar.
+    await waitFor(() => expect(api.cardapios.get('outro')?.servicos[0]?.grupos.map((grupo) => grupo.quantidade)).toEqual([2, 1]), {
+      timeout: 3_000,
+    });
     await waitFor(() => expect(api.cardapios.get('outro')?.servicos[0]).toMatchObject({ formatoNome: 'Jantar Premium' }), { timeout: 3_000 });
   }, 40_000);
 });
 
 describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o passo Estrutura)', () => {
-  // MUDANÇA NO REGRA+: percorre os passos 4 a 6 (Itens, Planilha e Finalizar), que ainda não vieram: volta com eles.
+  // MUDANÇA NO REGRA+: percorre os passos 4 a 6 (Itens, Planilha e Finalizar), que ainda não vieram: volta com a Task 6 (Itens), a Task 7 (Planilha) e a parte 3 (Finalizar).
   it.skip('Modelo 02 → Coquetel, Almoço/Jantar e Sobremesas (os serviços da base) → formato do Almoço/Jantar (só os dele) → itens → Planilha → Finalizar, cada serviço com itens numa página própria', async () => {
     const api = prepararApi();
     const { usuario, endereco } = abrirApp(caminhos.inicio);
@@ -533,7 +535,7 @@ describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o pas
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
     // 2. Serviços: três da lista (os do modelo com família já são os da base)
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     const nome = screen.getByRole('textbox', { name: 'Nome do cardápio' });
     await usuario.clear(nome);
     await usuario.type(nome, 'Casamento da Ana');
@@ -555,7 +557,7 @@ describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o pas
 
     // 3. Formato: o Coquetel (ainda sem produtos na base) não tem formatos; só o Almoço/Jantar ganha formato, entre os dele
     // (ele é a própria família: o título não a repete)
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(chips()).toEqual(['Coquetelsem formato (aberto)', 'Almoço/Jantara escolher', 'Sobremesassem formato']);
     expect(screen.queryByText(/Ainda não há formatos/)).not.toBeInTheDocument();
     expect(tiposNaTela()).toEqual([]);

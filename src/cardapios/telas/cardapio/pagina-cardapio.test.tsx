@@ -49,7 +49,7 @@ describe('página do cardápio', () => {
     const { usuario, endereco } = abrirApp(caminhos.inicio);
 
     await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(endereco()).toBe('/cardapios/cardapio-novo-1');
     expect(screen.getByRole('navigation', { name: 'Etapas do cardápio' })).toBeInTheDocument();
     expect(within(screen.getByRole('navigation', { name: 'Etapas do cardápio' })).getAllByRole('button').map((botao) => botao.textContent)).toEqual(PASSOS);
@@ -63,7 +63,7 @@ describe('página do cardápio', () => {
     expect(screen.queryByRole('list', { name: 'Serviços deste cardápio' })).not.toBeInTheDocument();
 
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     const nome = screen.getByRole('textbox', { name: 'Nome do cardápio' });
     await usuario.clear(nome);
     await usuario.type(nome, 'Almoço da diretoria');
@@ -79,7 +79,7 @@ describe('página do cardápio', () => {
     expect(screen.getByRole('checkbox', { name: 'Almoço/Jantar' }).closest('li')).toHaveTextContent('Ainda sem formato');
 
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    await passoAberto('3. Formato'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('3. Formato', 'Formato de cada serviço'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     const servicos = screen.getByRole('navigation', { name: 'Serviços do cardápio' });
     expect(within(servicos).getAllByRole('button').map((botao) => botao.textContent)).toEqual(['Almoço/Jantara escolher']);
     // Só os formatos de Almoço/Jantar (pedido de 01/10/2026): um "Tipo 2" só, o de Almoço/Jantar; o serviço é a própria família, e o título não a repete
@@ -96,7 +96,7 @@ describe('página do cardápio', () => {
 
     await passoAberto('4. Itens'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram: o teste para aqui, no cardápio salvo ao chegar nele.
-    // Volta com o passo 4: convidados "100", adicionar "Salada Caprese" nas Entradas e conferir o preço por convidado.
+    // Volta com a Task 6 (Itens): convidados "100", adicionar "Salada Caprese" nas Entradas e conferir o preço por convidado.
     await waitFor(() => expect(api.cardapios.get('cardapio-novo-1')?.etapa).toBe(4), { timeout: 3_000 });
     expect(api.cardapios.get('cardapio-novo-1')).toMatchObject({
       nome: 'Almoço da diretoria',
@@ -111,7 +111,7 @@ describe('página do cardápio', () => {
     expect(new Set(pedidosDeGravacao(api.pedidos))).toEqual(new Set(['PUT /api/cardapios/cardapio-novo-1']));
   }, 30_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta com a Task 7 (Planilha).
   it.skip('desfazer e refazer só pelo teclado (Ctrl+Z e Ctrl+Y), sem botões no topo e sem mudar a etapa aberta', async () => {
     prepararApi([
       cardapioDeTeste([...ALMOCO_TIPO_2, { tipo: 'adicionarItem', secaoId: 'id-1', produtoId: 'aj-141' }, { tipo: 'irParaEtapa', etapa: 4 }], {
@@ -154,7 +154,7 @@ describe('página do cardápio', () => {
     expect(screen.getByRole('textbox', { name: 'Quantidade de Salada Caprese' })).toHaveValue('4');
   });
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('"Salvar e concluir" no passo 6 de um cardápio pronto salva, fecha a tela e volta para a lista dos cardápios', async () => {
     const api = prepararApi([almocoNoPasso(6)]);
     expect(api.cardapios.get('cardapio-1')?.status).toBe('rascunho');
@@ -173,7 +173,7 @@ describe('página do cardápio', () => {
     expect(api.lixeira.size).toBe(0);
   }, 20_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('"Concluir" no rodapé do passo 6 faz o mesmo que o "Salvar e concluir" do alto: conclui, salva, fecha a tela e volta para a lista dos cardápios', async () => {
     const api = prepararApi([almocoNoPasso(6)]);
     expect(api.cardapios.get('cardapio-1')?.status).toBe('rascunho');
@@ -194,7 +194,7 @@ describe('página do cardápio', () => {
     expect(api.lixeira.size).toBe(0);
   }, 20_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('"Concluir" no rodapé da proposta de um cliente pede o nome dele, como o do alto: sem o nome, avisa, não conclui e não sai da tela; com o nome, conclui e vai para a lista das propostas', async () => {
     const doCliente = { ...almocoNoPasso(6), id: 'p1', uso: 'cliente' as const, baseId: 'festa', baseNome: 'Festa de 15 anos' };
     const api = prepararApi([doCliente]);
@@ -225,7 +225,7 @@ describe('página do cardápio', () => {
     expect(await screen.findByRole('tab', { name: 'Propostas de clientes (1)' })).toHaveAttribute('aria-selected', 'true');
   }, 30_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('o rodapé só tem "Concluir" no passo 6, e com o modelo escolhido: nos passos 1 a 5 e no passo 6 sem modelo, não', async () => {
     prepararApi([almocoNoPasso(1), almocoNoPasso(6, false, 'sem-modelo')]);
     const comModelo = abrirApp('/cardapios/cardapio-1');
@@ -269,7 +269,7 @@ describe('página do cardápio', () => {
     expect(within(screen.getByRole('navigation', { name: 'Serviços do cardápio' })).getAllByRole('button').map((botao) => botao.textContent)).toEqual([
       'Coffee break / Welcome coffeeTipo 1',
     ]);
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com o passo 4: a página "Coffee break / Welcome coffee" e a parte "Café, leite, chá".
+    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com a Task 6 (Itens): a página "Coffee break / Welcome coffee" e a parte "Café, leite, chá".
   });
 
   it('clicar de novo no tipo já escolhido não faz nada', async () => {
@@ -307,7 +307,7 @@ describe('página do cardápio', () => {
     expect(risotos.parentElement).toHaveTextContent('Incluída');
     expect(screen.getByRole('button', { name: 'Bolos' }).parentElement).toHaveTextContent('13 produtos · 100 g por pessoa');
 
-    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com o passo 4: a parte "Risotos" com "Falta escolher 1", antes de tirá-la aqui.
+    // MUDANÇA NO REGRA+: os Itens (passo 4) ainda não vieram. Volta com a Task 6 (Itens): a parte "Risotos" com "Falta escolher 1", antes de tirá-la aqui.
     await doZero.usuario.click(screen.getByRole('button', { name: 'Risotos' }));
     expect(screen.getByRole('button', { name: 'Risotos' })).toHaveAttribute('aria-pressed', 'false');
     doZero.unmount();
@@ -318,11 +318,11 @@ describe('página do cardápio', () => {
     expect(screen.getByText(/Escolha os serviços deste cardápio no passo 2/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Sobre Escolher as partes' })).not.toBeInTheDocument(); // MUDANÇA NO REGRA+
     await usuario.click(screen.getByRole('button', { name: 'Ir para Serviços' }));
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '2. Serviços' })).toHaveAttribute('aria-current', 'step');
   });
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('passo 6 sem modelo manda escolher no passo 1; escolhido o modelo, o passo 6 abre o editor da proposta', async () => {
     const api = prepararApi([cardapioDeTeste([...ALMOCO_TIPO_2, { tipo: 'irParaEtapa', etapa: 6 }], { id: 'cardapio-1' })]);
     const { usuario } = abrirApp('/cardapios/cardapio-1');
@@ -332,7 +332,7 @@ describe('página do cardápio', () => {
     expect(screen.queryByRole('button', { name: 'Continuar' })).not.toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Escolher o modelo' }));
 
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '1. Modelo' })).toHaveAttribute('aria-current', 'step');
     const modelo01 = screen.getByRole('button', { name: 'Modelo 01' });
     expect(modelo01).toHaveAttribute('aria-pressed', 'false');
@@ -353,7 +353,7 @@ describe('página do cardápio', () => {
     const api = prepararApi([cardapioDeTeste([], { id: 'cardapio-1' })]);
     const { usuario, endereco } = abrirApp('/cardapios/cardapio-1');
 
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(estado()).toHaveTextContent(/^Salvo$/);
     // O salvamento é automático: não há botão "Salvar" no topo
     expect(screen.queryByRole('button', { name: 'Salvar' })).not.toBeInTheDocument();
@@ -405,7 +405,7 @@ describe('página do cardápio', () => {
     const { usuario, endereco } = abrirApp(caminhos.inicio);
 
     await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(api.cardapios.has('cardapio-novo-1')).toBe(true);
     expect(estado()).toHaveTextContent(/^Salvo$/);
 
@@ -416,7 +416,7 @@ describe('página do cardápio', () => {
     await usuario.click(within(aviso).getByRole('button', { name: 'Continuar aqui' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(endereco()).toBe('/cardapios/cardapio-novo-1');
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(api.cardapios.has('cardapio-novo-1')).toBe(true);
     expect(api.pedidos).not.toContain('DELETE /api/cardapios/cardapio-novo-1');
 
@@ -463,9 +463,9 @@ describe('página do cardápio', () => {
     const { usuario, endereco } = abrirApp(caminhos.inicio);
 
     await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
-    await passoAberto('1. Modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('1. Modelo', 'Escolher o modelo'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     await waitFor(() => expect(api.cardapios.get('cardapio-novo-1')?.etapa).toBe(2), { timeout: 3_000 });
 
     await usuario.click(screen.getByRole('link', { name: 'Meus cardápios' }));
@@ -476,7 +476,7 @@ describe('página do cardápio', () => {
     await waitFor(() => expect(api.lixeira.size).toBe(0));
   });
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('depois de "Concluir", o cardápio recém-criado fica na lista e sair não pergunta mais, nem ao abri-lo de novo', async () => {
     const api = prepararApi();
     const { usuario, endereco } = abrirApp(caminhos.inicio);
@@ -502,7 +502,7 @@ describe('página do cardápio', () => {
     expect(api.cardapios.get('cardapio-novo-1')?.status).toBe('pronto');
   }, 20_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta na parte 3 (Finalizar).
   it.skip('"Baixar PDF" do cardápio recém-criado não é barrado nem o descarta', async () => {
     const api = prepararApi();
     vi.stubGlobal('print', vi.fn());
@@ -542,7 +542,7 @@ describe('página do cardápio', () => {
     await usuario.click(within(dialogo).getByRole('button', { name: 'Continuar aqui' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(endereco()).toBe('/cardapios/cardapio-1');
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('textbox', { name: 'Nome do cardápio' })).toHaveValue('Almoço da diretoria');
 
     // Com a conexão de volta, o botão tenta de novo
@@ -591,7 +591,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
   /** Almoço Tipo 2 com uma salada, gravado no fluxo de antes (Criar, Formato, Estrutura, Planilha, Layout, Finalizar). */
   const gravadoAntes = (etapa: Etapa) => ({ ...almocoNoPasso(etapa, true, 'antigo'), fluxo: 1 as const });
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio (Itens, Planilha ou Finalizar): volta com ele.
+  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta com a Task 6 (Itens).
   it.skip('gravado na Estrutura (passo 3 de antes), abre nos Itens (passo 4) com as partes e os itens, e continua a ser editado', async () => {
     const api = prepararApi([gravadoAntes(3)]);
     const { usuario } = abrirApp('/cardapios/antigo');
@@ -664,7 +664,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
   it('no passo 2, o cardápio de antes mostra os serviços para marcar (os do modelo, com as famílias trocadas pelos da base, e o resto da base) e diz que as partes do serviço da base continuam', async () => {
     prepararApi([gravadoAntes(1)]);
     abrirApp('/cardapios/antigo');
-    await passoAberto('2. Serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
+    await passoAberto('2. Serviços', 'Dados e serviços'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('textbox', { name: 'Nome do cardápio' })).toHaveValue('Festa de 15 anos');
     expect(screen.getAllByRole('checkbox').map((caixa) => caixa.getAttribute('aria-label'))).toEqual([
       'Bebidas',
