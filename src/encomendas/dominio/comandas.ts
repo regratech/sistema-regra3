@@ -1,6 +1,6 @@
 import type { Preparo } from '@/encomendas/dominio/estoque';
 import { converter, mesmaGrandeza } from '@/encomendas/dominio/insumos';
-import type { Pedido } from '@/encomendas/dominio/pedidos';
+import { rotuloDaQuantidade, type Pedido } from '@/encomendas/dominio/pedidos';
 import type { Produto, Receita } from '@/encomendas/dominio/produtos';
 import {
   etapasDoProduto,
@@ -86,6 +86,11 @@ export interface ItemDaComanda<T extends TarefaDeProducao = TarefaDeProducao> {
   /** Pedido antigo por pessoa: fica fora da cozinha (REGRA PENDENTE). */
   pessoas: number;
   semConta?: MotivoSemConta;
+  /**
+   * O que o cliente pediu, no item por peso (revisão final de 27/11/2026): "2 × 1 kg", cada peso do pedido. A cozinha
+   * conta em unidades de produção (500 g) e mostra isto ao lado. Ausente no item por unidade.
+   */
+  pesosDoPedido?: string[];
   situacao: SituacaoDoItem;
   /** As etapas na ordem em que são feitas: as que vêm antes primeiro, a montagem por último. */
   etapas: EtapaDaComanda<T>[];
@@ -122,7 +127,9 @@ export function itensDaComanda<T extends TarefaDeProducao>(
     const receita = produto ? receitas.find((r) => r.id === produto.receitaId) : undefined;
     const { etapas, semConta } = etapasDoProduto(produto ?? { nome, pesoReceita: 0 }, receita);
     const tarefasDoItem = tarefas.filter((t) => t.pedidoId === pedido.id && t.produtoId === produtoId);
-    if (!(unidades > 0)) return { produtoId, nome, unidades, pessoas, ...(semConta ? { semConta } : {}), situacao: 'A Fazer', etapas: [] };
+    const porPeso = doItem.filter((i) => i.pesoEscolhido !== undefined && i.modo !== 'pessoas').map(rotuloDaQuantidade);
+    const pesos = porPeso.length > 0 ? { pesosDoPedido: porPeso } : {};
+    if (!(unidades > 0)) return { produtoId, nome, unidades, pessoas, ...(semConta ? { semConta } : {}), ...pesos, situacao: 'A Fazer', etapas: [] };
 
     const blocos = new Set(etapas.map((e) => e.bloco));
     const filhos = (bloco: number) => (receita && !semConta ? etapasUsadasPor(receita, bloco).filter((b) => blocos.has(b)) : []);
@@ -197,7 +204,7 @@ export function itensDaComanda<T extends TarefaDeProducao>(
     });
     const montagem = etapasDaComanda.find((e) => e.principal);
     const situacao: SituacaoDoItem = montagem?.situacao === 'Pronta' ? 'Pronto' : tarefasDoItem.some((t) => t.estado !== 'Cancelada') ? 'Em Andamento' : 'A Fazer';
-    return { produtoId, nome, unidades, pessoas, ...(semConta ? { semConta } : {}), situacao, etapas: etapasDaComanda };
+    return { produtoId, nome, unidades, pessoas, ...(semConta ? { semConta } : {}), ...pesos, situacao, etapas: etapasDaComanda };
   });
 }
 
@@ -274,6 +281,10 @@ export function pendenciasDaComanda(itens: readonly Pick<ItemDaComanda, 'nome' |
         .map((e) => ({ produto: i.nome, etapa: e.nome, situacao: e.situacao, aguardando: e.aguardando })),
     );
 }
+
+/** O que o cliente pediu, ao lado da contagem do item por peso: " (2 × 1 kg)"; no item por unidade, nada. */
+export const pesosDoPedidoNaComanda = (item: Pick<ItemDaComanda, 'pesosDoPedido'>): string =>
+  item.pesosDoPedido?.length ? ` (${item.pesosDoPedido.join(', ')})` : ''; // TEXTO NOVO
 
 /** "Ana Souza" → "Ana": a cozinha vê só o primeiro nome do cliente. */
 export const primeiroNome = (nomeCompleto: string | undefined): string => (nomeCompleto ?? '').trim().split(/\s+/)[0] ?? '';

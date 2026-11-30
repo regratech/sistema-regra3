@@ -28,6 +28,7 @@ const { default: ProdutoPage } = await import('@/pages/encomendas/ProdutoPage');
 const { default: PedidoPage } = await import('@/pages/encomendas/PedidoPage');
 const { default: ComandaPage } = await import('@/pages/encomendas/ComandaPage');
 const { default: ProducaoPage } = await import('@/pages/encomendas/ProducaoPage');
+const { default: CozinhaPage } = await import('@/pages/encomendas/CozinhaPage');
 
 const LIMAO_ID = 'torta-de-limao-com-merengue-tostado-20cm';
 const LIMAO_NOME = 'Torta de Limão com Merengue Tostado - 20cm';
@@ -84,6 +85,7 @@ function repositorio(grupo: string, metodo: string, args: unknown[]): Response {
   if (quem === 'veiculos.listar' || quem === 'entregadores.listar') return resposta([]);
   if (quem === 'notificacoes.doPedido') return resposta([]);
   if (quem === 'tarefas.comandas') return resposta(comandas());
+  if (quem === 'tarefas.listar' || quem === 'equipeDaCozinha.listar') return resposta([]);
   if (quem === 'compras.listar') return resposta([]);
   if (quem === 'compras.faltas') return resposta({});
   return json({ erro: `Método desconhecido: ${quem}` }, 404);
@@ -139,6 +141,7 @@ function montar(caminho: string) {
           <Route path="/encomendas/pedidos/:id" element={<PedidoPage />} />
           <Route path="/encomendas/pedidos/:id/comanda" element={<ComandaPage />} />
           <Route path="/encomendas/producao" element={<ProducaoPage />} />
+          <Route path="/encomendas/cozinha" element={<CozinhaPage />} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -229,6 +232,24 @@ describe('Cadastro do produto: "Por unidade" / "Por peso"', () => {
     expect('vendaPorPeso' in salvos()[0]).toBe(false);
   });
 
+  // da prévia (27/11/2026): o "Valor calculado" é o preço de uma unidade pela receita e confundia no produto por peso
+  it('"Por peso" esconde a linha "Valor calculado"; voltar a "Por unidade" a mostra de novo', async () => {
+    const janela = await abrirJanela(ALHO_NOME);
+    expect(janela.getByText(/Valor calculado:/)).toBeInTheDocument();
+    clicar(janela.getByRole('radio', { name: 'Por peso' }));
+    expect(janela.queryByText(/Valor calculado:/)).toBeNull();
+    clicar(janela.getByRole('radio', { name: 'Por unidade' }));
+    expect(janela.getByText(/Valor calculado:/)).toBeInTheDocument();
+  });
+
+  // revisão final (27/11/2026): na lista, o preço do produto por peso é o do kg e diz isso, como na vitrine
+  it('a lista de produtos mostra "R$ 200,00 / kg" no produto por peso; o por unidade fica sem unidade', async () => {
+    montar('/encomendas/produtos');
+    const limao = await screen.findByRole('button', { name: new RegExp(`^${LIMAO_NOME}(?!.*: disponibilidade$)`) });
+    expect(limao).toHaveTextContent(/R\$\s200,00 \/ kg/);
+    expect(screen.getByRole('button', { name: new RegExp(`^${ALHO_NOME}(?!.*: disponibilidade$)`) })).not.toHaveTextContent('/ kg');
+  });
+
   it('quem só lê vê o "Por peso", sem poder mudar', async () => {
     servidor.papel = 'leitura';
     const janela = await abrirJanela(LIMAO_NOME);
@@ -256,6 +277,42 @@ describe('O item por peso nas telas de pedidos e de produção', () => {
     const comanda = within(await screen.findByRole('article', { name: 'Comanda' }));
     expect(await comanda.findByText('2 × 1 kg')).toBeInTheDocument();
     expect(comanda.queryByText(/unidades/)).toBeNull();
+  });
+
+  // revisão final (27/11/2026): a chave das linhas era produto + modo e repetia com dois pesos do mesmo produto
+  it('dois pesos do mesmo produto: o detalhe e a comanda mostram cada um na sua linha, sem chave repetida', async () => {
+    const avisos = vi.spyOn(console, 'error');
+    const p = pedido({
+      itens: [
+        { produtoId: LIMAO_ID, nome: LIMAO_NOME, modo: 'unidades', quantidade: 2, pesoEscolhido: 1000, precoAplicado: 200, valor: 400 },
+        { produtoId: LIMAO_ID, nome: LIMAO_NOME, modo: 'unidades', quantidade: 1, pesoEscolhido: 500, precoAplicado: 100, valor: 100 },
+      ],
+    });
+    montar(`/encomendas/pedidos/${p.id}`);
+    expect(await screen.findByText('2 × 1 kg')).toBeInTheDocument();
+    expect(screen.getByText('1 × 500 g')).toBeInTheDocument();
+    cleanup();
+    montar(`/encomendas/pedidos/${p.id}/comanda`);
+    const comanda = within(await screen.findByRole('article', { name: 'Comanda' }));
+    expect(await comanda.findByText('2 × 1 kg')).toBeInTheDocument();
+    expect(comanda.getByText('1 × 500 g')).toBeInTheDocument();
+    expect(avisos.mock.calls.flat().join(' ')).not.toMatch(/same key/);
+    avisos.mockRestore();
+  });
+
+  // revisão final (27/11/2026): a cozinha conta em unidades de 500 g e mostra, ao lado, o que o cliente pediu
+  it('a cozinha mostra "4 × Torta (2 × 1 kg)" no cartão e "4 unidades (2 × 1 kg)" na comanda aberta; o item por unidade não muda', async () => {
+    const alho = PRODUTOS_DA_PLANILHA.find((x) => x.nome === ALHO_NOME)!;
+    const p = pedido();
+    const q = pedido({ itens: [{ produtoId: alho.id, nome: ALHO_NOME, modo: 'unidades', quantidade: 1, precoAplicado: 100, valor: 100 }] });
+    montar('/encomendas/cozinha');
+    const cartao = await screen.findByRole('button', { name: `Abrir a comanda do pedido #${String(p.numero).padStart(4, '0')}` });
+    expect(cartao).toHaveTextContent(`4 × ${LIMAO_NOME} (2 × 1 kg)`);
+    const outro = screen.getByRole('button', { name: `Abrir a comanda do pedido #${String(q.numero).padStart(4, '0')}` });
+    expect(outro).toHaveTextContent(`1 × ${ALHO_NOME}`);
+    expect(outro).not.toHaveTextContent('(');
+    clicar(cartao);
+    expect(await screen.findByRole('region', { name: LIMAO_NOME })).toHaveTextContent('4 unidades (2 × 1 kg)');
   });
 
   it('a Ordem de produção mostra "2 × 1 kg" e conta 4 unidades de 500 g; "Por item" conta as mesmas 4', async () => {

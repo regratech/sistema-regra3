@@ -1,7 +1,7 @@
 import { ArrowLeft, Check, Package, PackageCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import type { EtapaDaComanda, ItemDaComanda } from '@/encomendas/dominio/comandas';
+import { pesosDoPedidoNaComanda, type EtapaDaComanda, type ItemDaComanda } from '@/encomendas/dominio/comandas';
 import type { ComandaDaCozinha, TarefaNoQuadro } from '@/encomendas/dominio/cozinha';
 import { numeroDoPedido } from '@/encomendas/dominio/pedidos';
 import { rotuloDoHorario } from '@/encomendas/dominio/recebimento';
@@ -143,6 +143,7 @@ function ItemDaComandaAberta({ pedidoId, item, podeMexer, aoAbrir }: { pedidoId:
           <h2 className="break-words text-xl font-semibold leading-tight">{emFrase(item.nome)}</h2>
           <p className="mt-0.5 text-sm tabular-nums text-muted-foreground">
             {item.unidades > 0 ? rotuloDasUnidades(item.unidades) : `${item.pessoas} pessoas`}
+            {item.unidades > 0 && pesosDoPedidoNaComanda(item)}
             {item.unidades > 0 && feitas.length > 0 && ` · ${feitas.length === 1 ? 'Feito de uma vez' : `Feito em ${feitas.length} etapas, uma depois da outra`}`}
           </p>
         </div>

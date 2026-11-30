@@ -286,7 +286,8 @@ export function CamposDoCadastro({ rascunho: r, aoMudar, erros, mostrarErros, cr
           />
           {erro('disponibilidade') && <p id={`${id}-disponibilidade-erro`} className="text-[13px] text-destructive">{erro('disponibilidade')}</p>}
         </div>
-        {r.disponibilidade !== 'oculto' && <AvisoDoCusto valor={valorCalculado} temReceita={!!receita} daPlanilha={!criadoNoAdm} />}
+        {/* "Por peso" (27/11/2026): o valor calculado é o de uma unidade pela receita e confunde; a linha some */}
+        {r.disponibilidade !== 'oculto' && <AvisoDoCusto valor={r.porPeso ? null : valorCalculado} temReceita={!!receita} daPlanilha={!criadoNoAdm} />}
         {embalagem && (
           <div role="group" aria-labelledby={`${id}-embalagem-rotulo`} className="space-y-1.5">
             <Label id={`${id}-embalagem-rotulo`}>Embalagem</Label>

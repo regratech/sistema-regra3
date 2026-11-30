@@ -92,8 +92,8 @@ export interface Produto {
   origemNoRegra3?: string;
   /**
    * Venda por peso (26/11/2026): os pesos que o produto oferece (gramas, de `PESOS_DE_VENDA`). Ausente = "Por unidade",
-   * como sempre. No produto por peso, o preço do produto é o do kg, e `pesoUnitario` (obrigatório) é o que a produção
-   * conta como 1 unidade.
+   * como sempre. No produto por peso, o preço é sempre o informado, que é o do kg (a embalagem não soma), e a produção
+   * conta em unidades de 500 g (`gramasPorUnidadeDeProducao`): `pesoUnitario` não é exigido.
    */
   vendaPorPeso?: { pesos: PesoDeVenda[] };
 }

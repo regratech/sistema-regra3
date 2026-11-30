@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useComandas } from '@/encomendas/dados/consultas-da-producao';
 import { usePapelNasEncomendas } from '@/encomendas/dados/repositorio';
+import { pesosDoPedidoNaComanda } from '@/encomendas/dominio/comandas';
 import type { ComandaDaCozinha } from '@/encomendas/dominio/cozinha';
 import { numeroDoPedido } from '@/encomendas/dominio/pedidos';
 import { rotuloDoHorario } from '@/encomendas/dominio/recebimento';
@@ -136,6 +137,7 @@ function CartaoDaComanda({ comanda: c, aoAbrir }: { comanda: ComandaDaCozinha; a
             {c.itens.map((i) => (
               <span key={i.produtoId} className="break-words tabular-nums">
                 <span className="font-semibold">{i.unidades > 0 ? `${i.unidades} ×` : `${i.pessoas} pessoas ·`}</span> {emFrase(i.nome)}
+                {pesosDoPedidoNaComanda(i)}
               </span>
             ))}
           </span>
