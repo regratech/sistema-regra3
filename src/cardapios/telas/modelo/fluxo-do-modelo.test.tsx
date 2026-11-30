@@ -523,7 +523,7 @@ describe('passo 3 — Formato de cada serviço', () => {
 });
 
 describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o passo Estrutura)', () => {
-  // MUDANÇA NO REGRA+: percorre os passos 5 e 6 (Planilha e Finalizar), que ainda não vieram: volta com a Task 7 (Planilha) e a parte 3 (Finalizar).
+  // MUDANÇA NO REGRA+: percorre os passos 5 e 6 (Planilha e Finalizar), que ainda não vieram: a Planilha já veio (Task 7); falta o Finalizar, que volta na parte 3.
   it.skip('Modelo 02 → Coquetel, Almoço/Jantar e Sobremesas (os serviços da base) → formato do Almoço/Jantar (só os dele) → itens → Planilha → Finalizar, cada serviço com itens numa página própria', async () => {
     const api = prepararApi();
     const { usuario, endereco } = abrirApp(caminhos.inicio);

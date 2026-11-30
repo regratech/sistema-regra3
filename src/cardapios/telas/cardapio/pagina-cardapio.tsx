@@ -12,8 +12,8 @@ import { useCardapio, useCatalogo, useFormatos } from '@/cardapios/lib/consultas
 import { EtapaModelo } from '../modelo/etapa-modelo';
 import { EtapaServicos } from '../modelo/etapa-servicos';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
-import { TelaEmAndamento } from '../em-andamento'; // MUDANÇA NO REGRA+
 import { EtapaItens } from '../estrutura/etapa-estrutura';
+import { EtapaPlanilha } from '../planilha/etapa-planilha';
 import { EtapaFormatos } from '../tipo/etapa-formatos';
 import { ProvedorDoEditor, useEditor } from './editor';
 import { useLojaCardapio } from './loja';
@@ -32,7 +32,7 @@ const TELAS: Record<Etapa, ComponentType> = {
   2: EtapaServicos,
   3: EtapaFormatos,
   4: EtapaItens,
-  5: TelaEmAndamento, // MUDANÇA NO REGRA+: a Planilha chega numa próxima tarefa
+  5: EtapaPlanilha,
   6: EtapaFinalizar,
   // O 7 só existe nos cardápios gravados no fluxo 2 (trazidos ao 6 ao abrir)
   7: EtapaFinalizar,

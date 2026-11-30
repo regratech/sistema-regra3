@@ -121,8 +121,7 @@ describe('página do cardápio', () => {
     expect(new Set(pedidosDeGravacao(api.pedidos))).toEqual(new Set(['PUT /api/cardapios/cardapio-novo-1']));
   }, 30_000);
 
-  // MUDANÇA NO REGRA+: precisa de um passo que ainda não veio. Volta com a Task 7 (Planilha).
-  it.skip('desfazer e refazer só pelo teclado (Ctrl+Z e Ctrl+Y), sem botões no topo e sem mudar a etapa aberta', async () => {
+  it('desfazer e refazer só pelo teclado (Ctrl+Z e Ctrl+Y), sem botões no topo e sem mudar a etapa aberta', async () => {
     prepararApi([
       cardapioDeTeste([...ALMOCO_TIPO_2, { tipo: 'adicionarItem', secaoId: 'id-1', produtoId: 'aj-141' }, { tipo: 'irParaEtapa', etapa: 4 }], {
         id: 'cardapio-1',
@@ -141,12 +140,12 @@ describe('página do cardápio', () => {
     await usuario.type(quantidade, '4');
     await usuario.tab();
     await usuario.click(screen.getByRole('button', { name: '5. Planilha' }));
-    expect(await screen.findByRole('heading', { name: 'Planilha final' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sobre Planilha final' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
 
     expect(screen.queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Refazer' })).not.toBeInTheDocument();
     await usuario.keyboard('{Control>}z{/Control}');
-    expect(screen.getByRole('heading', { name: 'Planilha final' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sobre Planilha final' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(screen.getByRole('textbox', { name: 'Quantidade de Salada Caprese' })).toHaveValue('3');
     await usuario.keyboard('{Control>}y{/Control}');
     expect(screen.getByRole('textbox', { name: 'Quantidade de Salada Caprese' })).toHaveValue('4');
@@ -252,7 +251,7 @@ describe('página do cardápio', () => {
     expect(botoesDoRodape()).toEqual(['Voltar', 'Concluir']);
     // Voltar ao passo 5 tira o "Concluir" de novo
     await comModelo.usuario.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Voltar' }));
-    expect(await screen.findByRole('heading', { name: 'Planilha final' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sobre Planilha final' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(screen.getByRole('button', { name: '5. Planilha' })).toHaveAttribute('aria-current', 'step');
     expect(botoesDoRodape()).toEqual(['Voltar', 'Continuar']);
     comModelo.unmount();
@@ -651,7 +650,7 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
     };
     for (const [etapa, [passo]] of Object.entries(esperado)) {
       const tela = abrirApp(`/cardapios/antigo-${etapa}`);
-      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 5 e 6 ainda não vieram): vale o passo aberto da trilha
+      // MUDANÇA NO REGRA+: o título saiu do corpo (e o passo 6 ainda não veio): vale o passo aberto da trilha
       await passoAberto(passo);
       tela.unmount();
     }
@@ -668,8 +667,8 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
     };
     for (const [etapa, [passo, infoDica]] of Object.entries(esperado)) {
       const tela = abrirApp(`/cardapios/fluxo2-${etapa}`);
-      // MUDANÇA NO REGRA+: o título saiu do corpo (e os passos 5 e 6 ainda não vieram): vale o passo aberto da trilha
-      await passoAberto(passo, etapa === '4' ? infoDica : undefined);
+      // MUDANÇA NO REGRA+: o título saiu do corpo (e o passo 6 ainda não veio): vale o passo aberto da trilha
+      await passoAberto(passo, etapa !== '7' ? infoDica : undefined);
       // A trilha não tem a Estrutura
       expect(screen.queryByRole('button', { name: /Estrutura/ })).not.toBeInTheDocument();
       tela.unmount();
