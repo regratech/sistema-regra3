@@ -7,7 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect } from 'vitest';
 import { useState, type ReactNode } from 'react';
-import { createMemoryRouter, Link, Outlet, RouterProvider } from 'react-router-dom';
+import { Link, MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura';
 import { ligarServidor, ligarUrls } from '@/cardapios/dados/api';
 import { criarServidorEmMemoria, type OpcoesDoServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
@@ -87,36 +87,45 @@ function MoldeDeTeste() {
 }
 
 /** As telas desta parte, nos mesmos endereços do app; a proposta só diz onde chegou. */
-const rotas = [
-  {
-    element: <MoldeDeTeste />,
-    children: [
-      { path: caminhos.inicio, element: <MeusCardapios /> },
-      // MUDANÇA NO REGRA+: o Banco de itens e o Meu buffet (Task 8) nos endereços do app
-      { path: caminhos.bancoDeItens, element: <BancoDeItens /> },
-      { path: caminhos.meuBuffet, element: <MeuBuffet /> },
-      { path: '/cardapios/propostas/:id', element: <p>Proposta aberta</p> },
-      // MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou
-      { path: '/cardapios/:id', element: <RotaDoCardapio /> },
-    ],
-  },
-];
+// MUDANÇA NO REGRA+: em JSX (e não numa lista de rotas) porque o roteador é o comum, como o do app (ver abrirApp)
+const rotas = (
+  <Routes>
+    <Route element={<MoldeDeTeste />}>
+      <Route path={caminhos.inicio} element={<MeusCardapios />} />
+      {/* MUDANÇA NO REGRA+: o Banco de itens e o Meu buffet (Task 8) nos endereços do app */}
+      <Route path={caminhos.bancoDeItens} element={<BancoDeItens />} />
+      <Route path={caminhos.meuBuffet} element={<MeuBuffet />} />
+      <Route path="/cardapios/propostas/:id" element={<p>Proposta aberta</p>} />
+      {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou */}
+      <Route path="/cardapios/:id" element={<RotaDoCardapio />} />
+    </Route>
+  </Routes>
+);
 
 /**
- * Abre o app no endereço pedido, com as rotas desta parte e o roteador de dados do app, mas com o histórico na memória.
+ * Abre o app no endereço pedido, com as rotas desta parte e o roteador comum do app, mas com o histórico na memória.
  * `endereco()` devolve o caminho atual do roteador.
  */
 export function abrirApp(enderecoInicial: string) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const usuario = userEvent.setup();
   // MUDANÇA NO REGRA+: sem `FUTURO_DO_ROTEADOR` nem `v7_startTransition` do gerador: o Regra+ não liga flags futuras do roteador.
-  const roteador = createMemoryRouter(rotas, { initialEntries: [enderecoInicial] });
+  // MUDANÇA NO REGRA+: o roteador é o comum (MemoryRouter), o mesmo tipo do BrowserRouter do app; o do gerador era um roteador
+  // de dados, onde `useBlocker` funciona e que o Regra+ não usa.
+  let caminhoAtual = enderecoInicial.split('?')[0];
+  function Local() {
+    caminhoAtual = useLocation().pathname;
+    return null;
+  }
   const tela = render(
     <QueryClientProvider client={cliente}>
-      <RouterProvider router={roteador} />
+      <MemoryRouter initialEntries={[enderecoInicial]}>
+        <Local />
+        {rotas}
+      </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { usuario, endereco: () => roteador.state.location.pathname, ...tela };
+  return { usuario, endereco: () => caminhoAtual, ...tela };
 }
 
 /**

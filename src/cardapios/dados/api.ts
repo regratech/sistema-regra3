@@ -244,6 +244,6 @@ function nomesDasImagens(cardapio: Cardapio): string[] {
 
 async function prepararAsImagensDo(cardapio: Cardapio): Promise<Cardapio> {
   const nomes = nomesDasImagens(cardapio);
-  if (nomes.length > 0) await prepararImagens([...new Set(nomes)]).catch(() => undefined);
+  if (nomes.length > 0) await prepararImagens(nomes).catch(() => undefined);
   return cardapio;
 }

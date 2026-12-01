@@ -10,6 +10,7 @@ import '@/cardapios/telas/testes-apoio/preparar-telas';
 const estado = vi.hoisted(() => ({
   dono: 'A' as string | null,
   gravados: [] as { dono: string | null; perfil: { nome: string } }[],
+  uploads: [] as (string | null)[],
 }));
 
 vi.mock('@/hooks/use-is-admin', () => ({ useIsAdmin: () => ({ isAdmin: false, loading: false }) }));
@@ -30,7 +31,10 @@ vi.mock('@/cardapios/servidor/app', () => ({
         return Response.json(perfil);
       }
       // TEXTO NOVO: o envio do logo (FormData pelo app) guarda a foto e devolve o nome dela
-      if (caminho === '/api/uploads' && opcoes.method === 'POST') return Response.json({ arquivo: 'logo-de-b.png', url: '/api/uploads/logo-de-b.png' }, { status: 201 });
+      if (caminho === '/api/uploads' && opcoes.method === 'POST') {
+        estado.uploads.push(dono);
+        return Response.json({ arquivo: 'logo-de-b.png', url: '/api/uploads/logo-de-b.png' }, { status: 201 });
+      }
       if (caminho === '/api/buffet') return Response.json({ nome: `Buffet ${dono}`, instagram: '', telefone: '', logoClaro: null });
       return Response.json({});
     },
@@ -53,6 +57,7 @@ const arvore = (cliente: QueryClient) => (
 beforeEach(() => {
   estado.dono = 'A';
   estado.gravados.length = 0;
+  estado.uploads.length = 0;
 });
 
 describe('Meu buffet ao trocar de dono', () => {
@@ -81,6 +86,7 @@ describe('Meu buffet ao trocar de dono', () => {
     await usuario.upload(screen.getByLabelText('Enviar logo: Logo'), new File(['png'], 'logo.png', { type: 'image/png' }));
     await waitFor(() => expect(estado.gravados).toHaveLength(2));
     expect(estado.gravados[1]).toEqual({ dono: 'B', perfil: expect.objectContaining({ nome: 'Buffet B', instagram: '@b', logoClaro: 'logo-de-b.png' }) });
+    expect(estado.uploads).toEqual(['B']); // o envio foi para o app do dono novo
     expect(estado.gravados.some((g) => g.dono !== 'B' || g.perfil.nome === 'Buffet A')).toBe(false);
   });
 });
