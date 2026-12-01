@@ -15,7 +15,8 @@ import { arredondar, formatarReais } from '@/encomendas/dominio/dinheiro';
 import { faltasDaReceita } from '@/encomendas/dominio/fichas';
 import type { Insumo } from '@/encomendas/dominio/insumos';
 import type { Preparo } from '@/encomendas/dominio/estoque';
-import type { ItemDaLista } from '@/encomendas/dominio/compras';
+import { adicionarNaLista, origemDaReceita, type ItemDaLista } from '@/encomendas/dominio/compras';
+import { insumoSemUso } from '@/encomendas/dominio/insumos';
 import type { Receita } from '@/encomendas/dominio/produtos';
 import type { TabelaDePrecos } from '@/encomendas/dominio/custos';
 
@@ -108,14 +109,11 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
     const receita = guardada(String(args[0]));
     const fator = Number(args[1]);
     const todas = faltasDaReceita(receita, { insumos: servidor.insumos, preparos: servidor.preparos, receitas: servidor.receitas }, fator);
+    // como o repositório: só insumos em falta e que não são "Não uso", pela `adicionarNaLista` do domínio
     servidor.compras = todas
       .filter((f) => f.tipo === 'insumo' && f.falta > 0)
-      .map((f) => ({
-        chave: f.nome.toLowerCase(),
-        nome: f.nome,
-        unidade: f.unidade,
-        partes: [{ origem: `receita:${receita.id}`, quantidade: f.falta }],
-      })) as unknown as ItemDaLista[];
+      .filter((f) => !insumoSemUso(servidor.insumos, f.nome))
+      .reduce<ItemDaLista[]>((l, f) => adicionarNaLista(l, { nome: f.nome, unidade: f.unidade, quantidade: f.falta }, origemDaReceita(receita.id)), servidor.compras);
     return resposta(todas);
   }
   return erro(`Método desconhecido: ${quem}`, 404);
@@ -293,6 +291,24 @@ describe('Receita da planilha', () => {
     expect(guardada(TORTA).blocos[0].passos).toEqual(['3 - Cobrir', '2) Rechear']);
   });
 
+  it('os passos juntos num só aparecem um por passo no preparo e editar um deles guarda a lista já separada', async () => {
+    const original = guardada(TORTA);
+    const juntos = ['Levar as frutas para descongelar.', 'Mexer e deixar apurar.' + ' '.repeat(40) + '4. Bater metade do preparo. Levar para refrigerar.'];
+    servidor.receitas = servidor.receitas.map((r) => (r.id === TORTA ? { ...original, blocos: original.blocos.map((b, i) => (i === 0 ? { ...b, passos: juntos } : b)) } : r));
+    await abrirTorta();
+    const principal = screen.getByRole('region', { name: TITULO_DA_TORTA });
+    const lista = within(principal).getByRole('list', { name: 'Passo a passo' });
+    expect(within(lista).getAllByRole('listitem').map((li) => li.querySelector('span.min-w-0')?.textContent)).toEqual([
+      'Levar as frutas para descongelar.',
+      'Mexer e deixar apurar.',
+      'Bater metade do preparo. Levar para refrigerar.',
+    ]);
+    clicar(within(lista).getByRole('button', { name: 'Editar passo 3' }));
+    digitar(within(lista).getByRole('textbox', { name: 'Passo 3' }), 'Bater tudo.');
+    clicar(within(lista).getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(guardada(TORTA).blocos[0].passos).toEqual(['Levar as frutas para descongelar.', 'Mexer e deixar apurar.', 'Bater tudo.']));
+  });
+
   it('um passo recusado pelo servidor mostra o motivo e não troca nada', async () => {
     await abrirTorta();
     const principal = screen.getByRole('region', { name: TITULO_DA_TORTA });
@@ -458,8 +474,10 @@ describe('Receita nova (ficha técnica)', () => {
 
     clicar(screen.getByRole('button', { name: '3×' }));
     expect(celulas(/Chocolate do teste/)).toEqual(['Chocolate do teste', '300 g', 'R$ 0,02/g', 'R$ 6,00', '0,15 kg', '0,15 kg']);
+    expect(celulas(/Ovo do teste/)).toEqual(['Ovo do teste', '6 und', 'R$ 1,00/und', 'R$ 6,00', '0 und', '6 und']);
     expect(numeros().getByText('R$ 12,00')).toBeInTheDocument();
     expect(numeros().getByText('3 kg')).toBeInTheDocument();
+    expect(numeros().getByText('R$ 4,00/kg')).toBeInTheDocument();
     // fora da escala 1× os passos não se editam
     expect(screen.queryByRole('button', { name: /^Editar passo/ })).toBeNull();
     expect(guardada(BRIGADEIRO.id)).toEqual(BRIGADEIRO);
@@ -473,9 +491,9 @@ describe('Receita nova (ficha técnica)', () => {
     clicar(screen.getByRole('button', { name: 'Enviar para a lista de compras' }));
     expect(await screen.findByText('Itens enviados para a lista de compras')).toBeInTheDocument();
     expect(chamadasDe('compras', 'adicionarFaltasDaReceita').map((c) => c.args)).toEqual([[BRIGADEIRO.id, 3]]);
-    expect(servidor.compras.map((i) => [i.nome, i.partes.map((p) => p.quantidade)])).toEqual([
-      ['Chocolate do teste', [0.15]],
-      ['Ovo do teste', [6]],
+    expect(servidor.compras.map((i) => [i.nome, i.partes.map((p) => [p.quantidade, p.unidade])])).toEqual([
+      ['Chocolate do teste', [[0.15, 'kg']]],
+      ['Ovo do teste', [[6, 'und']]],
     ]);
     expect(screen.getByRole('link', { name: 'Ver lista de compras' })).toHaveAttribute('href', '/encomendas/compras');
     // as compras foram invalidadas: a lista é lida de novo e a ficha marca o que já está nela
@@ -523,6 +541,11 @@ describe('Papéis', () => {
     expect(qc.getQueryData(['encomendas', 'entrada', 'u1'])).toMatchObject({ papel: 'leitura' });
     expect(within(screen.getByRole('region', { name: 'Números da receita' })).getByText('R$ 31,38')).toBeInTheDocument();
     expect(screen.queryAllByRole('textbox')).toHaveLength(0);
+    // preço e custo continuam à vista, como texto
+    const farinha = screen.getAllByRole('row', { name: /Farinha de trigo/ })[0];
+    const [precoKg, custo] = [...farinha.querySelectorAll('td')].slice(5).map(limpo);
+    expect(precoKg).toMatch(/^R\$ \d/);
+    expect(custo).toMatch(/^R\$ \d/);
     expect(screen.queryByRole('button', { name: 'Excluir receita' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Adicionar passo' })).toBeNull();
     expect(screen.queryByRole('button', { name: /passo \d/ })).toBeNull();
