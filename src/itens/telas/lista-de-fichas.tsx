@@ -10,6 +10,7 @@ import { Card } from '@/components/ui/card';
 import { brl } from '@/lib/financeiro';
 import { cn } from '@/lib/utils';
 import { MarcaDeAtualizado } from '@/itens/telas/atualizacao-da-regra3';
+import { LinhaSelecionavel, MarcaJaTem, type SelecaoNaLista } from '@/itens/telas/selecao-da-biblioteca';
 import type { Unidade } from '@/encomendas/dominio/insumos';
 import {
   agruparFichas, custoPorUnidadeDeExibicao, porcaoDeExibicao, quantidadeDeExibicao, type FichaCalculada, type FichaTecnica,
@@ -59,7 +60,7 @@ function Etiqueta({ children, className }: { children: ReactNode; className?: st
 }
 
 export function ListaDeFichas({
-  fichas, calculo, daRegra3, onAbrir, atualizado,
+  fichas, calculo, daRegra3, onAbrir, atualizado, jaTem, selecao,
 }: {
   fichas: FichaTecnica[];
   calculo: (id: string) => FichaCalculada;
@@ -68,6 +69,10 @@ export function ListaDeFichas({
   onAbrir: (id: string) => void;
   /** A Regra 3 atualizou a ficha de que esta cópia veio (a linha leva a marca). */
   atualizado?: (id: string) => boolean;
+  /** Na biblioteca: o buffet já copiou (a linha leva "Já está no seu cadastro"). */
+  jaTem?: (id: string) => boolean;
+  /** Na biblioteca: a caixa de seleção de cada linha (sem ela, a lista fica como sempre). */
+  selecao?: SelecaoNaLista;
 }) {
   const grupos = agruparFichas(fichas);
 
@@ -84,46 +89,48 @@ export function ListaDeFichas({
               const custo = custoDaLinha(f, calculo(f.id));
               const prato = f.tipo === 'prato';
               return (
-                <button
-                  key={f.id}
-                  type="button"
-                  data-linha
-                  onClick={() => onAbrir(f.id)}
-                  className={cn(
-                    'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-2 text-left text-[13px] transition-colors',
-                    'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    !f.ativo && 'opacity-50',
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-medium text-foreground" title={f.nome}>{f.nome}</span>
-                      {f.estimada && <Etiqueta>estimada{/* TEXTO NOVO */}</Etiqueta>}
-                      {atualizado?.(f.id) && <MarcaDeAtualizado />}
-                      {daRegra3(f) && <Etiqueta className="bg-primary/10 text-primary">da Regra 3{/* TEXTO NOVO */}</Etiqueta>}
-                      {!f.ativo && <Etiqueta>Inativa{/* TEXTO NOVO */}</Etiqueta>}
+                <LinhaSelecionavel key={f.id} selecao={selecao} id={f.id} nome={f.nome}>
+                  <button
+                    type="button"
+                    data-linha
+                    onClick={() => onAbrir(f.id)}
+                    className={cn(
+                      'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 px-4 py-2 text-left text-[13px] transition-colors',
+                      'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                      !f.ativo && 'opacity-50',
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-medium text-foreground" title={f.nome}>{f.nome}</span>
+                        {f.estimada && <Etiqueta>estimada{/* TEXTO NOVO */}</Etiqueta>}
+                        {atualizado?.(f.id) && <MarcaDeAtualizado />}
+                        {jaTem?.(f.id) && <MarcaJaTem />}
+                        {daRegra3(f) && <Etiqueta className="bg-primary/10 text-primary">da Regra 3{/* TEXTO NOVO */}</Etiqueta>}
+                        {!f.ativo && <Etiqueta>Inativa{/* TEXTO NOVO */}</Etiqueta>}
+                      </span>
+                      <span className="flex min-w-0 flex-wrap gap-x-1.5 text-[11.5px] text-muted-foreground">
+                        <span>{`rende ${rotuloDaQuantidade(f.rendimento_quantidade, f.rendimento_unidade)}` /* TEXTO NOVO */}</span>
+                        {prato && f.porcao_quantidade != null && (
+                          <>
+                            <span aria-hidden>·</span>
+                            <span>{`${rotuloDaPorcao(f.porcao_quantidade, f.rendimento_unidade)} por convidado` /* TEXTO NOVO */}</span>
+                          </>
+                        )}
+                      </span>
                     </span>
-                    <span className="flex min-w-0 flex-wrap gap-x-1.5 text-[11.5px] text-muted-foreground">
-                      <span>{`rende ${rotuloDaQuantidade(f.rendimento_quantidade, f.rendimento_unidade)}` /* TEXTO NOVO */}</span>
-                      {prato && f.porcao_quantidade != null && (
+                    <span className="text-right tabular-nums leading-tight">
+                      {custo == null ? (
+                        <span className="font-medium text-warning">sem preço</span>
+                      ) : (
                         <>
-                          <span aria-hidden>·</span>
-                          <span>{`${rotuloDaPorcao(f.porcao_quantidade, f.rendimento_unidade)} por convidado` /* TEXTO NOVO */}</span>
+                          <span className="block whitespace-nowrap font-medium text-foreground">{custo.valor}</span>
+                          {custo.porConvidado && <span className="block text-[11px] text-muted-foreground">por convidado{/* TEXTO NOVO */}</span>}
                         </>
                       )}
                     </span>
-                  </span>
-                  <span className="text-right tabular-nums leading-tight">
-                    {custo == null ? (
-                      <span className="font-medium text-warning">sem preço</span>
-                    ) : (
-                      <>
-                        <span className="block whitespace-nowrap font-medium text-foreground">{custo.valor}</span>
-                        {custo.porConvidado && <span className="block text-[11px] text-muted-foreground">por convidado{/* TEXTO NOVO */}</span>}
-                      </>
-                    )}
-                  </span>
-                </button>
+                  </button>
+                </LinhaSelecionavel>
               );
             })}
           </div>

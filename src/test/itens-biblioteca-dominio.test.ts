@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   PREFIXO_DA_FOTO_COPIADA, contarAtualizados, custoDoAcervoEhDoBuffet, custoEhDoBuffet, diferencasDaFicha, diferencasDoAcervo, diferencasDoItem,
-  estaAtualizadoNaRegra3, fotoMudouNaRegra3, fotoVeioDaRegra3, mudancaDosComponentes, nomeDaFotoCopiada, type Versionado,
+  dependenciasQueVemJunto, estaAtualizadoNaRegra3, fotoMudouNaRegra3, fotoVeioDaRegra3, mudancaDosComponentes, nomeDaFotoCopiada,
+  textoDaCopia, textoDasDependencias, textoDasFotosQueFalharam, type Versionado,
 } from '@/itens/dominio/biblioteca';
 import type { ItemComprado } from '@/itens/dominio/itens';
 import type { ItemDeAcervo } from '@/itens/dominio/acervo';
@@ -187,5 +188,83 @@ describe('a foto copiada da Regra 3', () => {
     expect(fotoMudouNaRegra3(null, 'regra3/def.webp')).toBe(true);
     expect(fotoMudouNaRegra3('emp1/r3-abc.webp', null)).toBe(true);
     expect(fotoMudouNaRegra3(null, null)).toBe(false);
+  });
+});
+
+describe('o que vem junto ao copiar uma ficha', () => {
+  let seq = 0;
+  const linha = (ficha_id: string, p: Partial<ComponenteDaFicha>): ComponenteDaFicha => ({
+    id: `c${++seq}`, ficha_id, ordem: seq, item_id: null, preparo_id: null, quantidade: 1, unidade: 'kg', ...p,
+  });
+  // Risoto usa arroz, leite e o caldo; o caldo usa cebola e o tempero; o tempero usa sal e cebola.
+  const fichas = new Map<string, FichaTecnica>([
+    ['risoto', ficha({ id: 'risoto', empresa_id: null, tipo: 'prato', nome: 'Risoto' })],
+    ['caldo', ficha({ id: 'caldo', empresa_id: null, nome: 'Caldo' })],
+    ['tempero', ficha({ id: 'tempero', empresa_id: null, nome: 'Tempero' })],
+    ['bolo', ficha({ id: 'bolo', empresa_id: null, tipo: 'prato', nome: 'Bolo' })],
+  ]);
+  const componentes: ComponenteDaFicha[] = [
+    linha('risoto', { item_id: 'arroz' }),
+    linha('risoto', { item_id: 'leite' }),
+    linha('risoto', { preparo_id: 'caldo' }),
+    linha('caldo', { item_id: 'cebola' }),
+    linha('caldo', { preparo_id: 'tempero' }),
+    linha('tempero', { item_id: 'sal' }),
+    linha('tempero', { item_id: 'cebola' }),
+    linha('bolo', { item_id: 'leite' }),
+    linha('bolo', { item_id: 'farinha' }),
+  ];
+  const nada = new Set<string>();
+
+  it('desce pelos preparos dentro de preparos e conta cada um uma vez', () => {
+    expect(dependenciasQueVemJunto(['risoto'], componentes, fichas, nada, nada)).toEqual({ itens: 4, preparos: 2 });
+  });
+
+  it('o que o buffet já tem não conta; o preparo que ele já tem não traz o que está dentro', () => {
+    const origens = new Set(['arroz', 'caldo']);
+    expect(dependenciasQueVemJunto(['risoto'], componentes, fichas, origens, nada)).toEqual({ itens: 1, preparos: 0 });
+  });
+
+  it('o que já está selecionado não conta (mas o que ele usa, sim)', () => {
+    const selecionados = new Set(['risoto', 'leite', 'caldo']);
+    expect(dependenciasQueVemJunto(['risoto', 'caldo'], componentes, fichas, nada, selecionados))
+      .toEqual({ itens: 3, preparos: 1 });
+  });
+
+  it('duas fichas que usam o mesmo item contam o item uma vez', () => {
+    expect(dependenciasQueVemJunto(['risoto', 'bolo'], componentes, fichas, nada, nada)).toEqual({ itens: 5, preparos: 2 });
+  });
+
+  it('termina com ciclo (preparo que usa ele mesmo)', () => {
+    const comCiclo = [...componentes, linha('tempero', { preparo_id: 'caldo' })];
+    expect(dependenciasQueVemJunto(['risoto'], comCiclo, fichas, nada, nada)).toEqual({ itens: 4, preparos: 2 });
+  });
+
+  it('preparo que não está na biblioteca não conta', () => {
+    const solto = [linha('bolo2', { preparo_id: 'sumiu' }), linha('bolo2', { item_id: 'ovo' })];
+    expect(dependenciasQueVemJunto(['bolo2'], solto, fichas, nada, nada)).toEqual({ itens: 1, preparos: 0 });
+  });
+});
+
+describe('os textos da cópia', () => {
+  it('o que vem junto', () => {
+    expect(textoDasDependencias({ itens: 9, preparos: 1 })).toBe('9 itens e 1 preparo');
+    expect(textoDasDependencias({ itens: 1, preparos: 0 })).toBe('1 item');
+    expect(textoDasDependencias({ itens: 0, preparos: 2 })).toBe('2 preparos');
+    expect(textoDasDependencias({ itens: 0, preparos: 0 })).toBe('');
+  });
+
+  it('o resultado', () => {
+    expect(textoDaCopia({ copiados: 2, ja_tinha: 0, junto: 0 })).toBe('Copiados: 2');
+    expect(textoDaCopia({ copiados: 3, ja_tinha: 0, junto: 2 })).toBe('Copiados: 3 (2 que vieram junto)');
+    expect(textoDaCopia({ copiados: 2, ja_tinha: 0, junto: 1 })).toBe('Copiados: 2 (1 que veio junto)');
+    expect(textoDaCopia({ copiados: 1, ja_tinha: 2, junto: 0 })).toBe('Copiados: 1 · 2 já estavam no seu cadastro');
+    expect(textoDaCopia({ copiados: 4, ja_tinha: 1, junto: 3 }))
+      .toBe('Copiados: 4 (3 que vieram junto) · 1 já estava no seu cadastro');
+  });
+
+  it('as fotos que não vieram', () => {
+    expect(textoDasFotosQueFalharam(1)).toBe('1 foto não veio; dá para enviar pelo material.');
+    expect(textoDasFotosQueFalharam(3)).toBe('3 fotos não vieram; dá para enviar pelo material.');
   });
 });

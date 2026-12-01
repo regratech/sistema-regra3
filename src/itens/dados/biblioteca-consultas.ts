@@ -69,11 +69,19 @@ export function useBibliotecaDaRegra3(escopo: ProdutosEscopo) {
   };
 }
 
+export interface OrigensDoBuffet {
+  /** `origem_id` de tudo o que o buffet já copiou. */
+  origens: Set<string>;
+  /** As listas do buffet ainda não chegaram: até lá, nada pode parecer "dá para copiar". */
+  carregando: boolean;
+  erro: Error | null;
+}
+
 /**
- * `origem_id` de tudo o que o buffet já copiou ("Já está no seu cadastro"). Lê as listas do próprio buffet
- * (mesmas chaves do cadastro, então o cache é compartilhado). Vazio para o admin.
+ * O que o buffet já copiou ("Já está no seu cadastro"). Lê as listas do próprio buffet (mesmas chaves do
+ * cadastro, então o cache é compartilhado). Vazio (e sem carregar) para o admin.
  */
-export function useOrigensDoBuffet(escopo: ProdutosEscopo): Set<string> {
+export function useOrigensDoBuffet(escopo: ProdutosEscopo): OrigensDoBuffet {
   const enabled = ehBuffet(escopo);
   const dono = escopo.empresaId ?? BIBLIOTECA;
   const alimentos = useQuery<ItemComprado[]>({
@@ -91,18 +99,23 @@ export function useOrigensDoBuffet(escopo: ProdutosEscopo): Set<string> {
   const acervo = useQuery<ItemDeAcervo[]>({
     queryKey: chavesDoAcervo.itens(dono), enabled, queryFn: () => listarAcervo(escopo.empresaId),
   });
+  const partes = [alimentos, bebidas, suprimentos, fichas, acervo];
+  const erro = (partes.find((q) => q.error)?.error as Error | undefined) ?? null;
+  const carregando = enabled && !erro && partes.some((q) => q.isLoading);
+
   const a = alimentos.data;
   const b = bebidas.data;
   const s = suprimentos.data;
   const f = fichas.data;
   const m = acervo.data;
-  return useMemo(() => {
-    const origens = new Set<string>();
+  const origens = useMemo(() => {
+    const todas = new Set<string>();
     for (const lista of [a, b, s, f, m]) {
-      for (const x of lista ?? []) if (x.origem_id) origens.add(x.origem_id);
+      for (const x of lista ?? []) if (x.origem_id) todas.add(x.origem_id);
     }
-    return origens;
+    return todas;
   }, [a, b, s, f, m]);
+  return { origens, carregando, erro };
 }
 
 /** Depois de qualquer mudança: as listas do buffet (itens, fichas, acervo) e a biblioteca são relidas. */

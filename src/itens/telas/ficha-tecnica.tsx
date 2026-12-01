@@ -71,7 +71,10 @@ function Par({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
-function LinhaDaReceita({ linha }: { linha: LinhaCalculada }) {
+/** O endereço do preparo aberto a partir da linha (o cadastro, por padrão). */
+const PREPARO_NO_CADASTRO = (id: string) => `/itens/fichas/${id}`;
+
+function LinhaDaReceita({ linha, linkDoPreparo }: { linha: LinhaCalculada; linkDoPreparo: (id: string) => string }) {
   const { componente: c, nome, custo, erro, ehPreparo } = linha;
   return (
     <tr className="border-b border-border/60 last:border-b-0">
@@ -79,7 +82,7 @@ function LinhaDaReceita({ linha }: { linha: LinhaCalculada }) {
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           {ehPreparo && c.preparo_id ? (
             <Link
-              to={`/itens/fichas/${c.preparo_id}`}
+              to={linkDoPreparo(c.preparo_id)}
               className="font-medium text-foreground underline decoration-border decoration-dotted underline-offset-4 hover:decoration-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {nome}
@@ -104,7 +107,7 @@ function LinhaDaReceita({ linha }: { linha: LinhaCalculada }) {
 }
 
 export function FichaTecnicaAberta({
-  ficha, calculo, podeEditar, onEditar, onDuplicar, daRegra3 = false, aviso,
+  ficha, calculo, podeEditar, onEditar, onDuplicar, daRegra3 = false, aviso, linkDoPreparo = PREPARO_NO_CADASTRO,
 }: {
   ficha: FichaTecnica;
   calculo: FichaCalculada;
@@ -115,6 +118,8 @@ export function FichaTecnicaAberta({
   daRegra3?: boolean;
   /** O aviso "A Regra 3 atualizou esta ficha" (só o buffet, só quando a cópia está atrás). */
   aviso?: ReactNode;
+  /** Para onde vai o preparo da linha (na biblioteca, o preparo da biblioteca). */
+  linkDoPreparo?: (id: string) => string;
 }) {
   const prato = ficha.tipo === 'prato';
   const parcial = calculo.semPreco > 0 || calculo.total == null;
@@ -161,7 +166,7 @@ export function FichaTecnicaAberta({
                 </tr>
               </thead>
               <tbody>
-                {calculo.linhas.map((l) => <LinhaDaReceita key={l.componente.id} linha={l} />)}
+                {calculo.linhas.map((l) => <LinhaDaReceita key={l.componente.id} linha={l} linkDoPreparo={linkDoPreparo} />)}
               </tbody>
             </table>
             <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 text-[13px]">

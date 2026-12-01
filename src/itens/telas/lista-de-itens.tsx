@@ -8,6 +8,7 @@
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 import { MarcaDeAtualizado } from '@/itens/telas/atualizacao-da-regra3';
+import { LinhaSelecionavel, MarcaJaTem, type SelecaoNaLista } from '@/itens/telas/selecao-da-biblioteca';
 import {
   agruparPorCategoria, rotuloDoPreco, situacaoDoPreco, type ItemComprado, type TipoDeItem,
 } from '@/itens/dominio/itens';
@@ -22,7 +23,7 @@ const COLUNAS_COM_FC = 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1f
 const COLUNAS_SEM_FC = 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_44px_128px_130px]';
 
 export function ListaDeItens({
-  tipo, itens, nomeDoPreferido, selecionado, onSelecionar, atualizado,
+  tipo, itens, nomeDoPreferido, selecionado, onSelecionar, atualizado, jaTem, selecao,
 }: {
   tipo: TipoDeItem;
   itens: ItemComprado[];
@@ -31,6 +32,10 @@ export function ListaDeItens({
   onSelecionar: (id: string) => void;
   /** A Regra 3 atualizou o item de que esta cópia veio (a linha leva a marca). */
   atualizado?: (id: string) => boolean;
+  /** Na biblioteca: o buffet já copiou (a linha leva "Já está no seu cadastro"). */
+  jaTem?: (id: string) => boolean;
+  /** Na biblioteca: a caixa de seleção de cada linha (sem ela, a lista fica como sempre). */
+  selecao?: SelecaoNaLista;
 }) {
   const comFc = tipo !== 'suprimento';
   const colunas = comFc ? COLUNAS_COM_FC : COLUNAS_SEM_FC;
@@ -51,57 +56,59 @@ export function ListaDeItens({
               const preferido = nomeDoPreferido(i.id);
               const marcada = selecionado === i.id;
               return (
-                <button
-                  key={i.id}
-                  type="button"
-                  data-linha
-                  aria-pressed={marcada}
-                  onClick={() => onSelecionar(i.id)}
-                  className={cn(
-                    'grid w-full items-center gap-2.5 px-4 py-2 text-left text-[13px] transition-colors',
-                    'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                    colunas,
-                    marcada && 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))] hover:bg-primary/10',
-                    !i.ativo && 'opacity-50',
-                  )}
-                >
-                  <span className="min-w-0">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
-                      {atualizado?.(i.id) && <MarcaDeAtualizado />}
-                      {!i.ativo && (
-                        <span className="inline-flex h-4 shrink-0 items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground">
-                          Inativo{/* TEXTO NOVO */}
-                        </span>
+                <LinhaSelecionavel key={i.id} selecao={selecao} id={i.id} nome={i.nome}>
+                  <button
+                    type="button"
+                    data-linha
+                    aria-pressed={marcada}
+                    onClick={() => onSelecionar(i.id)}
+                    className={cn(
+                      'grid w-full items-center gap-2.5 px-4 py-2 text-left text-[13px] transition-colors',
+                      'hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                      colunas,
+                      marcada && 'bg-primary/10 shadow-[inset_3px_0_0_hsl(var(--primary))] hover:bg-primary/10',
+                      !i.ativo && 'opacity-50',
+                    )}
+                  >
+                    <span className="min-w-0">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                        {atualizado?.(i.id) && <MarcaDeAtualizado />}
+                        {jaTem?.(i.id) && <MarcaJaTem />}
+                        {!i.ativo && (
+                          <span className="inline-flex h-4 shrink-0 items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground">
+                            Inativo{/* TEXTO NOVO */}
+                          </span>
+                        )}
+                      </span>
+                      {i.codigo && <span className="block truncate text-[11px] text-muted-foreground">{i.codigo}</span>}
+                    </span>
+                    <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{i.unidade}</span>
+                    {comFc && (
+                      <span className="hidden whitespace-nowrap text-right tabular-nums text-muted-foreground sm:block">
+                        {i.fc != null ? rotuloDoFc(i.fc) : 'sem FC' /* TEXTO NOVO */}
+                      </span>
+                    )}
+                    <span className="text-right tabular-nums leading-tight">
+                      {semPreco ? (
+                        <span className="font-medium text-warning">{preco.principal}</span>
+                      ) : (
+                        <>
+                          <span className="block whitespace-nowrap font-medium text-foreground">{preco.principal}</span>
+                          {preco.detalhe && (
+                            <span className="block truncate text-[11px] text-muted-foreground">{preco.detalhe}</span>
+                          )}
+                        </>
                       )}
                     </span>
-                    {i.codigo && <span className="block truncate text-[11px] text-muted-foreground">{i.codigo}</span>}
-                  </span>
-                  <span className="hidden text-right tabular-nums text-muted-foreground sm:block">{i.unidade}</span>
-                  {comFc && (
-                    <span className="hidden whitespace-nowrap text-right tabular-nums text-muted-foreground sm:block">
-                      {i.fc != null ? rotuloDoFc(i.fc) : 'sem FC' /* TEXTO NOVO */}
+                    <span
+                      className="hidden truncate text-[12.5px] text-muted-foreground sm:block"
+                      title={preferido ?? undefined}
+                    >
+                      {preferido ?? '—'}
                     </span>
-                  )}
-                  <span className="text-right tabular-nums leading-tight">
-                    {semPreco ? (
-                      <span className="font-medium text-warning">{preco.principal}</span>
-                    ) : (
-                      <>
-                        <span className="block whitespace-nowrap font-medium text-foreground">{preco.principal}</span>
-                        {preco.detalhe && (
-                          <span className="block truncate text-[11px] text-muted-foreground">{preco.detalhe}</span>
-                        )}
-                      </>
-                    )}
-                  </span>
-                  <span
-                    className="hidden truncate text-[12.5px] text-muted-foreground sm:block"
-                    title={preferido ?? undefined}
-                  >
-                    {preferido ?? '—'}
-                  </span>
-                </button>
+                  </button>
+                </LinhaSelecionavel>
               );
             })}
           </div>

@@ -33,6 +33,7 @@ export function getPageTitle(path: string): string {
     path.startsWith('/itens/fichas') ? 'Fichas técnicas' :
     path.startsWith('/itens/preparos') ? 'Preparos' :
     path.startsWith('/itens/acervo') ? 'Acervo de materiais' :
+    path.startsWith('/itens/biblioteca') ? 'Biblioteca da Regra 3' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
     path.startsWith('/produtos/receitas') ? 'Receitas' :
     path === '/produtos/precificacao/novo' ? 'Novo orçamento' :

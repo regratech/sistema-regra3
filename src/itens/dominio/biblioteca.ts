@@ -224,3 +224,75 @@ export function custoEhDoBuffet(meu: Pick<ItemComprado, 'preco_embalagem' | 'pre
 export function custoDoAcervoEhDoBuffet(meu: Pick<ItemDeAcervo, 'preco_compra' | 'preco_base_fonte'>): boolean {
   return meu.preco_compra != null && meu.preco_base_fonte == null;
 }
+
+// ── Copiar da biblioteca: o que vem junto e os textos ────────────────────────
+export interface Dependencias { itens: number; preparos: number }
+
+/**
+ * O que vem junto ao copiar as fichas `fichaIds`: os itens e preparos da biblioteca que elas usam (descendo pelos
+ * preparos dentro de preparos) e que o buffet ainda não tem (`origensDoBuffet`) nem já escolheu (`selecionados`).
+ * O preparo que o buffet já tem não traz o que está dentro: a cópia aponta para o dele (a regra do banco). Cada um
+ * conta uma vez, e o ciclo termina. Preparo que não está na biblioteca não conta (não há o que copiar).
+ */
+export function dependenciasQueVemJunto(
+  fichaIds: readonly string[],
+  componentes: readonly ComponenteDaFicha[],
+  fichasPorId: ReadonlyMap<string, FichaTecnica>,
+  origensDoBuffet: ReadonlySet<string>,
+  selecionados: ReadonlySet<string>,
+): Dependencias {
+  const porFicha = new Map<string, ComponenteDaFicha[]>();
+  for (const c of componentes) {
+    const lista = porFicha.get(c.ficha_id);
+    if (lista) lista.push(c);
+    else porFicha.set(c.ficha_id, [c]);
+  }
+  const itens = new Set<string>();
+  const preparos = new Set<string>();
+  const visitadas = new Set<string>();
+  const pilha = [...fichaIds];
+  while (pilha.length) {
+    const atual = pilha.pop()!;
+    if (visitadas.has(atual)) continue;
+    visitadas.add(atual);
+    for (const c of porFicha.get(atual) ?? []) {
+      if (c.item_id) {
+        if (!origensDoBuffet.has(c.item_id) && !selecionados.has(c.item_id)) itens.add(c.item_id);
+      } else if (c.preparo_id && fichasPorId.has(c.preparo_id) && !origensDoBuffet.has(c.preparo_id)) {
+        if (!selecionados.has(c.preparo_id)) preparos.add(c.preparo_id);
+        pilha.push(c.preparo_id);
+      }
+    }
+  }
+  return { itens: itens.size, preparos: preparos.size };
+}
+
+const contagem = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+
+/** "9 itens e 1 preparo", "1 item", "2 preparos"; nada: vazio. */
+export function textoDasDependencias(d: Dependencias): string {
+  const partes = [
+    d.itens > 0 ? contagem(d.itens, 'item', 'itens') : null,
+    d.preparos > 0 ? contagem(d.preparos, 'preparo', 'preparos') : null,
+  ].filter(Boolean);
+  return partes.join(' e ');
+}
+
+/** "Copiados: 3 (2 que vieram junto) · 1 já estava no seu cadastro". */
+export function textoDaCopia(r: { copiados: number; ja_tinha: number; junto: number }): string {
+  let texto = `Copiados: ${r.copiados}`; // TEXTO NOVO
+  if (r.junto > 0) texto += r.junto === 1 ? ' (1 que veio junto)' : ` (${r.junto} que vieram junto)`; // TEXTO NOVO
+  if (r.ja_tinha > 0) {
+    texto += r.ja_tinha === 1
+      ? ' · 1 já estava no seu cadastro' // TEXTO NOVO
+      : ` · ${r.ja_tinha} já estavam no seu cadastro`; // TEXTO NOVO
+  }
+  return texto;
+}
+
+/** "1 foto não veio; …", "3 fotos não vieram; …". */
+export function textoDasFotosQueFalharam(n: number): string {
+  return n === 1
+    ? '1 foto não veio; dá para enviar pelo material.' // TEXTO NOVO
+    : `${n} fotos não vieram; dá para enviar pelo material.`; // TEXTO NOVO
+}
