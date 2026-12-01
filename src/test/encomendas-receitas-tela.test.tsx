@@ -620,7 +620,6 @@ describe('Receitas: quem só lê', () => {
     expect(semLink('Nova receita')).toBeNull();
     expect(semLink('Importar planilha')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Importar planilha' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Importar planilha' })).toBeNull();
     // o que lê continua: a busca, as pílulas e o link da receita
     buscar('damasco');
     expect(link(/Couscous marroquino com frutas secas/)).toHaveAttribute('href', '/encomendas/receitas/couscous-marroquino-fruta-seca');
@@ -636,5 +635,6 @@ describe('Receitas: quem só lê', () => {
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(semLink('Nova receita')).toBeNull();
     expect(semLink('Importar planilha')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Importar planilha' })).toBeNull();
   });
 });
