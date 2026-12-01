@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { invalidarTarefas } from '@/encomendas/dados/consultas-da-producao';
 import { chamarRepositorio } from '@/encomendas/dados/repositorio';
@@ -30,12 +31,12 @@ interface PropsDaJanela {
   aoTerminar(mensagem: string): void;
 }
 
-/** O atalho para registrar a entrada no estoque: a tela dos insumos ainda é a do sistema das Encomendas (outra aba). */
+/** O atalho para registrar a entrada no estoque: a tela dos insumos do Regra+. */
 function LinkDaEntrada({ className }: { className?: string }) {
   return (
-    <a href={ENDERECO_DOS_INSUMOS} target="_blank" rel="noopener noreferrer" className={className}>
+    <Link to={ENDERECO_DOS_INSUMOS} className={className}>
       Registrar entrada primeiro
-    </a>
+    </Link>
   );
 }
 

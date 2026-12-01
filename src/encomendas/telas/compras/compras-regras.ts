@@ -6,7 +6,7 @@ import { mensagemDaRegra } from '../producao/regras-da-producao';
 // As regras e os textos da Lista de compras que não são componentes (os de compras-janelas.tsx e lista-de-compras.tsx).
 
 /** As telas que ainda não vieram para o Regra+ abrem no sistema das Encomendas, em outra aba. */
-export const ENDERECO_DOS_INSUMOS = 'https://menu.festasalva.com.br/adm/insumos';
+export const ENDERECO_DOS_INSUMOS = '/encomendas/insumos';
 
 export const numeroNoCampo = (n: number) => String(Number(n.toFixed(3))).replace('.', ',');
 /** Texto digitado → número; o que não é número vai como está para a regra recusar (nunca vira "sem quantidade"). */

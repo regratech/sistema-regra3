@@ -244,10 +244,10 @@ export function ListaDeCompras() {
           )}
           {/* proposta 13c: os insumos (saldo, preço, alertas) a um clique da lista; a tela ainda é a do sistema das Encomendas */}
           <Button asChild variant="outline">
-            <a href={ENDERECO_DOS_INSUMOS} target="_blank" rel="noopener noreferrer">
+            <Link to={ENDERECO_DOS_INSUMOS}>
               <Wheat aria-hidden />
               Ver insumos
-            </a>
+            </Link>
           </Button>
           {aImprimir}
         </div>

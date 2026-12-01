@@ -31,4 +31,4 @@ export function estaNaAba(p: Produto, aba: AbaDosProdutos, ehRegra3: boolean): b
 }
 
 /** A receita de um produto, na tela do sistema de sempre (Receitas ainda não veio para o Regra+): abre em outra aba. */
-export const enderecoDaReceita = (receitaId: string): string => `https://menu.festasalva.com.br/adm/receitas/${encodeURIComponent(receitaId)}`;
+export const enderecoDaReceita = (receitaId: string): string => `/encomendas/receitas/${encodeURIComponent(receitaId)}`;
