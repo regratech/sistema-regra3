@@ -17,6 +17,7 @@ import { MENSAGEM_CONTADO_IGUAL, MENSAGEM_SEM_RESPONSAVEL, aplicarMovimentacao, 
 import {
   MENSAGEM_INSUMO_EM_USO,
   atualizarInsumo,
+  chaveDoInsumo,
   insumoAtivo,
   novoInsumo,
   precoPorUnidade,
@@ -93,7 +94,7 @@ const acharInsumo = (id: string) => {
 const guardar = (i: Insumo) => {
   servidor.insumos = servidor.insumos.some((x) => x.id === i.id) ? servidor.insumos.map((x) => (x.id === i.id ? i : x)) : [...servidor.insumos, i];
 };
-const ligacoes = () => ({ receitas: servidor.receitas, movimentacoes: servidor.movimentacoes, tarefas: [], listaDeCompras: [] });
+const ligacoes = () => ({ receitas: servidor.receitas, movimentacoes: servidor.movimentacoes, tarefas: [], listaDeCompras: servidor.listaDeCompras });
 let relogio = 0;
 /** `estoque.lancar` da origem: a regra é a do domínio (`aplicarMovimentacao`), o saldo e a data vão para o insumo. */
 function lancar(nova: NovaMovimentacao): Movimentacao {
@@ -1073,6 +1074,26 @@ describe('Insumos: Excluir e Desativar', () => {
     clicar(deNovo.getByRole('button', { name: 'Reativar' }));
     expect(await deNovo.findByText('Insumo reativado.')).toBeInTheDocument();
     expect(guardado('Glucose Zeta')).not.toHaveProperty('ativo');
+  });
+
+  it('o insumo que está na lista de compras mostra essa ligação e a exclusão é recusada com o texto de sempre', async () => {
+    const farinha = insumo('Farinha Zeta');
+    servidor.insumos = [farinha];
+    servidor.listaDeCompras = [{ chave: chaveDoInsumo(farinha.nome), nome: farinha.nome, partes: [{ origem: 'manual', unidade: 'kg', quantidade: 2 }] } as ItemDaLista];
+    await abrir();
+    buscar('Farinha Zeta');
+    clicar(botaoDe('Farinha Zeta'));
+    const janela = janelaDe('Farinha Zeta');
+    clicar(janela.getByRole('button', { name: 'Excluir' }));
+    const exclusao = within(await janela.findByRole('region', { name: 'Excluir insumo' }));
+    expect(exclusao.getByText('Este insumo não pode ser excluído.')).toBeInTheDocument();
+    expect(exclusao.getByRole('list', { name: 'Ligações do insumo' })).toHaveTextContent('Está na lista de compras.');
+    expect(exclusao.queryByRole('button', { name: 'Excluir de vez' })).toBeNull();
+    // a regra do servidor também recusa (o texto de sempre)
+    const resposta = await fetchFalso('http://servidor/api/repositorio', { method: 'POST', body: JSON.stringify({ grupo: 'insumos', metodo: 'excluir', args: [farinha.id] }) });
+    expect(resposta.status).toBe(400);
+    expect(await resposta.json()).toEqual({ erro: MENSAGEM_INSUMO_EM_USO, acesso: true });
+    expect(servidor.insumos).toHaveLength(1);
   });
 
   it('a recusa do servidor na hora de excluir aparece na janela e o insumo fica', async () => {
