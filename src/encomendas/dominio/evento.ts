@@ -2,7 +2,8 @@ import { adicionarNaLista, definirQuantidade, tirarOrigem, type ItemDaLista, typ
 import { normalizarNome } from './custos';
 import type { Cadastro } from './fichas';
 import { consolidar, necessidadesDoProduto, necessidadesParaProduzir, receitaDoPreparo, rendimentoDoPreparo, type LinhaComEstoque, type Necessidade } from './preparos';
-import type { Produto, Receita } from './produtos';
+import { vendidoPorPeso, type Produto, type Receita } from './produtos';
+import { GRAMAS_DA_UNIDADE_POR_PESO } from './unidade-de-producao';
 
 /**
  * Planejar Evento (pedido da dona de 16/10/2026): o PAX deixa de ser "1 unidade por pessoa". A pessoa informa quantos
@@ -32,9 +33,11 @@ export function consumoValido(c: unknown): c is ConsumoPorPessoa {
 
 /**
  * O peso de 1 unidade do produto, em gramas: nos produtos da planilha, o Peso da Receita (coluna I, o produto inteiro);
- * nos produtos novos com receita nova, o peso de 1 unidade (o mesmo que a cozinha usa). `null` quando não há.
+ * nos produtos novos com receita nova, o peso de 1 unidade (o mesmo que a cozinha usa); no produto vendido por peso,
+ * a unidade de produção de 500 g (`GRAMAS_DA_UNIDADE_POR_PESO`, a mesma de `necessidadesDoProduto`). `null` quando não há.
  */
-export function pesoDaUnidade(p: Pick<Produto, 'pesoReceita' | 'pesoUnitario' | 'criadoNoAdm'>): number | null {
+export function pesoDaUnidade(p: Pick<Produto, 'pesoReceita' | 'pesoUnitario' | 'criadoNoAdm'> & Partial<Pick<Produto, 'vendaPorPeso'>>): number | null {
+  if (vendidoPorPeso(p)) return GRAMAS_DA_UNIDADE_POR_PESO;
   if (!p.criadoNoAdm) return p.pesoReceita > 0 ? p.pesoReceita : null;
   return p.pesoUnitario > 0 ? p.pesoUnitario : null;
 }
@@ -71,7 +74,7 @@ export function textoDoConsumo(c: ConsumoPorPessoa): string {
  * Pessoas por unidade: convidados ÷ pessoas. Por quantidade em und: convidados × quantidade. Em g ou ml: o total ÷ o
  * peso de 1 unidade do produto (em ml, só com produto medido em ml; hoje os produtos são medidos em gramas).
  */
-export function unidadesParaConvidados(convidados: number, consumo: ConsumoPorPessoa, produto: Pick<Produto, 'pesoReceita' | 'pesoUnitario' | 'criadoNoAdm'>): { exato: number; unidades: number } | { erro: string } {
+export function unidadesParaConvidados(convidados: number, consumo: ConsumoPorPessoa, produto: Pick<Produto, 'pesoReceita' | 'pesoUnitario' | 'criadoNoAdm'> & Partial<Pick<Produto, 'vendaPorPeso'>>): { exato: number; unidades: number } | { erro: string } {
   let exato: number;
   if (consumo.tipo === 'pessoas-por-unidade') exato = convidados / consumo.pessoas;
   else if (consumo.unidade === 'und') exato = convidados * consumo.quantidade;

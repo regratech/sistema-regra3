@@ -237,7 +237,7 @@ export function DetalheDoPedido() {
       <section className={cn(CARTAO, 'grid gap-4 p-5')}>
         <ul className="grid gap-3 text-sm">
           {p.itens.map((item) => (
-            <li key={item.produtoId + item.modo} className="flex items-baseline justify-between gap-4">
+            <li key={`${item.produtoId}:${item.modo}:${item.pesoEscolhido ?? ''}`} className="flex items-baseline justify-between gap-4">
               <span className="min-w-0">
                 <span className="block font-semibold">{emFrase(item.nome)}</span>
                 <span className="text-muted-foreground">{emFrase(rotuloDaQuantidade(item))}</span>

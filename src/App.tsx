@@ -64,6 +64,7 @@ const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));
 const ItensCompradosPage = lazy(() => import("./pages/itens/ItensCompradosPage"));
 const FichasPage = lazy(() => import("./pages/itens/FichasPage"));
 const FichaPage = lazy(() => import("./pages/itens/FichaPage"));
+const AcervoPage = lazy(() => import("./pages/itens/AcervoPage"));
 const ReceitasPage = lazy(() => import("./pages/produtos/ReceitasPage"));
 const PrecificacaoPage = lazy(() => import("./pages/produtos/PrecificacaoPage"));
 const OrcamentoPage = lazy(() => import("./pages/produtos/OrcamentoPage"));
@@ -276,6 +277,8 @@ export function AppRoutes() {
           <Route path="/itens/fichas" element={<ProtectedRoute feature="produtos"><FichasPage key="prato" tipo="prato" /></ProtectedRoute>} />
           <Route path="/itens/preparos" element={<ProtectedRoute feature="produtos"><FichasPage key="preparo" tipo="preparo" /></ProtectedRoute>} />
           <Route path="/itens/fichas/:id" element={<ProtectedRoute feature="produtos"><FichaPage /></ProtectedRoute>} />
+          {/* Acervo de materiais (27/11/2026): a mesma permissão e também fora do menu. */}
+          <Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />
           {/* Cardápios (parte 2): fora do menu até a parte 4. O layout monta o servidor dos cardápios uma vez só. As telas
               entram nas próximas tarefas; as que faltam abrem o aviso. */}
           <Route element={<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>}>

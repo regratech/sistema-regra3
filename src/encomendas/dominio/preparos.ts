@@ -7,6 +7,7 @@ import type { Pedido } from './pedidos';
 import { entraNaProducao } from './producao';
 import type { Produto, Receita } from './produtos';
 import { etapasUsadasPor, preparoDaEtapa, rendimentoEmGramas, unidadesDoItem, type TarefaDeProducao } from './tarefas';
+import { gramasPorUnidadeDeProducao } from './unidade-de-producao';
 
 /**
  * Preparos Prontos como preparações intermediárias (pedido da dona de 16/10/2026). Não é um segundo estoque: o preparo
@@ -117,25 +118,28 @@ export function necessidadesParaProduzir(p: Pick<Preparo, 'receitaId' | 'blocoDa
 /**
  * O que `unidades` de um produto pedem, parando nos Preparos Prontos (o preparo entra como preparo, não pelos insumos
  * dele). Receita da planilha: a receita escalada pelo Peso da Receita do produto (a conta da produção). Receita nova: o
- * peso de 1 unidade do produto ÷ o Rendimento Total (a conta da cozinha). Sem conta, `aviso` diz o que falta.
+ * peso de 1 unidade do produto ÷ o Rendimento Total (a conta da cozinha). Produto vendido por peso: 500 g por unidade
+ * (26/11/2026). Sem conta, `aviso` diz o que falta.
  */
 export function necessidadesDoProduto(
-  produto: Pick<Produto, 'nome' | 'receitaId' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario'>>,
+  produto: Pick<Produto, 'nome' | 'receitaId' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>,
   unidades: number,
   cadastro: Cadastro,
 ): { linhas: Necessidade[]; aviso?: string } {
   const receita = produto.receitaId ? cadastro.receitas.find((r) => r.id === produto.receitaId) : undefined;
   if (!receita) return { linhas: [], aviso: 'Produto sem receita: os ingredientes não entram na conta.' };
   if (!(unidades > 0)) return { linhas: [] };
+  // as gramas de 1 unidade de produção (o produto vendido por peso: 500 g; `gramasPorUnidadeDeProducao`)
+  const porUnidade = gramasPorUnidadeDeProducao(produto, receita);
   if (ehReceitaNova(receita)) {
-    if (!((produto.pesoUnitario ?? 0) > 0)) return { linhas: [], aviso: 'Receita nova: falta o peso de 1 unidade do produto (g) para saber quanto da receita cada unidade usa.' };
+    if (!(porUnidade > 0)) return { linhas: [], aviso: 'Receita nova: falta o peso de 1 unidade do produto (g) para saber quanto da receita cada unidade usa.' };
     const rende = rendimentoEmGramas(receita);
     if (rende === null) return { linhas: [], aviso: 'Receita nova sem rendimento em peso (g ou kg): não é possível calcular quanto da receita cada unidade usa.' };
-    return { linhas: necessidadesDaReceita(receita, cadastro, (unidades * produto.pesoUnitario!) / rende) };
+    return { linhas: necessidadesDaReceita(receita, cadastro, (unidades * porUnidade) / rende) };
   }
   const peso = receita.blocos.length ? pesoDoPreparo(receita.blocos[0]) : 0;
-  if (!(peso > 0) || !(produto.pesoReceita > 0)) return { linhas: [], aviso: 'Produto sem o peso da receita: os ingredientes não entram na conta.' };
-  const gramas = unidades * produto.pesoReceita;
+  if (!(peso > 0) || !(porUnidade > 0)) return { linhas: [], aviso: 'Produto sem o peso da receita: os ingredientes não entram na conta.' };
+  const gramas = unidades * porUnidade;
   const pronto = preparoDaEtapa(cadastro.preparos, receita.id, 0);
   if (pronto) return { linhas: [{ tipo: 'preparo', id: pronto.id, nome: pronto.nome, quantidade: gramas, unidade: 'g' }] };
   const s = somador();
@@ -337,7 +341,7 @@ export function ondeOPreparoEUsado(preparo: Pick<Preparo, 'id' | 'receitaId' | '
  */
 export function demandaDosPreparos(
   pedidos: readonly Pedido[],
-  produtos: readonly (Pick<Produto, 'id' | 'nome' | 'receitaId' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario'>>)[],
+  produtos: readonly (Pick<Produto, 'id' | 'nome' | 'receitaId' | 'pesoReceita'> & Partial<Pick<Produto, 'pesoUnitario' | 'vendaPorPeso'>>)[],
   cadastro: Cadastro,
   tarefas: readonly Pick<TarefaDeProducao, 'pedidoId' | 'produtoId' | 'bloco' | 'unidades' | 'estado'>[],
 ): Record<string, number> {
@@ -346,7 +350,7 @@ export function demandaDosPreparos(
     if (!entraNaProducao(pedido)) continue;
     for (const produtoId of new Set(pedido.itens.map((i) => i.produtoId))) {
       const produto = produtos.find((p) => p.id === produtoId);
-      const unidades = unidadesDoItem(pedido, produtoId);
+      const unidades = unidadesDoItem(pedido, produtoId, produto, produto ? cadastro.receitas.find((r) => r.id === produto.receitaId) : undefined);
       if (!produto || !(unidades > 0)) continue;
       const receita = cadastro.receitas.find((r) => r.id === produto.receitaId);
       for (const n of necessidadesDoProduto(produto, 1, cadastro).linhas) {

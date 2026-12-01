@@ -117,6 +117,8 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
   const l = linhaDaPlanilha(p, embalagens.find((e) => e.id === p.embalagemId));
   const qtdeTotal = PAX_BASE_DA_PLANILHA * p.porPax;
   const fechar = () => pedirParaSair(aoFechar);
+  // Por peso o preço é o do kg: custo, margem e valor sugerido são números por unidade e não se aplicam.
+  const porPeso = r.cadastro.porPeso;
 
   return (
     <Dialog open onOpenChange={(aberta) => !aberta && fechar()}>
@@ -167,6 +169,7 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
                 <Linha rotulo="Rendimento por pessoas">{numeroBR(l.rendimento, 1)}</Linha>
               </Secao>
 
+              {!porPeso && (
               <Secao titulo="Custo e margem" icone={Calculator}>
                 <Linha
                   rotulo={
@@ -181,6 +184,7 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
                 <LinhaEditavel campo="percentualVenda" rascunho={r} somenteLeitura={somenteLeitura} />
                 <Linha rotulo="Lucro por item">{formatarReais(l.lucro)}</Linha>
               </Secao>
+              )}
 
               <Secao titulo="Venda" icone={Tag}>
                 <Linha rotulo="Custo sem embalagem">{formatarReais(l.custoSemEmbalagem)}</Linha>
@@ -198,7 +202,7 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
                   {formatarReais(l.valorTotalUnitario)}
                 </Linha>
                 <Linha rotulo={`Valor por pessoa (PAX ${PAX_BASE_DA_PLANILHA})`}>{formatarReais(l.valorPorPessoa)}</Linha>
-                <Linha rotulo="Valor sugerido de venda">{formatarReais(l.valorSugerido)}</Linha>
+                {!porPeso && <Linha rotulo="Valor sugerido de venda">{formatarReais(l.valorSugerido)}</Linha>}
               </Secao>
             </>
           )}

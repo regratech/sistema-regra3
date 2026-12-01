@@ -5,6 +5,7 @@
 //   npx vite --port 5191 --strictPort
 //   http://localhost:5191/harness-itens.html?parte=lista|formulario|suprimentos|celular
 //   ...parte=fichas|preparos|ficha|ficha-formulario   (fichas técnicas e preparos, passo 2)
+//   ...parte=acervo|acervo-formulario|acervo-celular     (acervo de materiais, 27/11)
 //
 // Nada é chamado no banco: as consultas já nascem preenchidas (staleTime
 // infinito) e, sem usuário logado, as que dependem de login ficam desligadas.
@@ -26,6 +27,10 @@ import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { FornecedoresDoItem } from '@/itens/telas/fornecedores-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
+import type { ItemDeAcervo } from '@/itens/dominio/acervo';
+import { FormularioDoAcervo } from '@/itens/telas/formulario-do-acervo';
+import { ListaDoAcervo } from '@/itens/telas/lista-do-acervo';
+import { PainelDoAcervo } from '@/itens/telas/painel-do-acervo';
 import { PainelDoItem } from '@/itens/telas/painel-do-item';
 import './index.css';
 
@@ -247,11 +252,72 @@ function FichaAberta() {
   );
 }
 
+// ---- Acervo de materiais (27/11): 6 materiais de mentira, 2 com foto (SVG pequeno em data: URL), 1 sem preço. ----
+
+const material = (id: string, parcial: Partial<ItemDeAcervo> & Pick<ItemDeAcervo, 'nome' | 'subcategoria'>): ItemDeAcervo => ({
+  id, empresa_id: EMPRESA, preco_compra: null, fator_locacao_pct: 12, cor: null, material: null, medidas: null,
+  diametro_cm: null, volume_l: null, quantidade: null, foto_caminho: null, preco_base_fonte: null, preco_base_data: null,
+  observacoes: null, ativo: true, versao: 1, origem_id: null, origem_versao: null,
+  criado_em: '2026-11-20T12:00:00Z', atualizado_em: '2026-11-20T12:00:00Z',
+  ...parcial,
+});
+
+/** Foto de exemplo: um quadro de cor com um prato desenhado (não é foto de verdade). */
+const fotoDeExemplo = (fundo: string, prato: string) =>
+  `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="${fundo}"/>` +
+    `<ellipse cx="200" cy="160" rx="120" ry="80" fill="${prato}"/><ellipse cx="200" cy="160" rx="80" ry="52" fill="#ffffff" opacity=".55"/></svg>`,
+  )}`;
+
+const ACERVO: ItemDeAcervo[] = [
+  material('m1', {
+    nome: 'Fogão industrial 4 bocas', subcategoria: 'Equipamentos', preco_compra: 659.9, medidas: '80 x 60 x 85 cm',
+    quantidade: 2, cor: 'Inox', material: 'Aço inox', foto_caminho: `${EMPRESA}/fogao.webp`,
+  }),
+  material('m2', {
+    nome: 'Prato raso porcelana 27 cm', subcategoria: 'Pratos e xícaras', preco_compra: 31.25, diametro_cm: 27, quantidade: 240,
+    cor: 'Branco', material: 'Porcelana', foto_caminho: `${EMPRESA}/prato.webp`,
+  }),
+  material('m3', { nome: 'Taça de vinho cristal', subcategoria: 'Copos e Taças', preco_compra: 18.9, volume_l: 0.45, quantidade: 180 }),
+  material('m4', { nome: 'Taça martini', subcategoria: 'Copos e Taças', quantidade: 60 }),
+  material('m5', {
+    nome: 'Bandeja redonda de inox', subcategoria: 'Bandejas e Salvinhas', preco_compra: 89, diametro_cm: 40, fator_locacao_pct: 15,
+  }),
+  material('m6', { nome: 'Toalha de mesa redonda', subcategoria: 'Tecidos e Sousplat', preco_compra: 120, medidas: '2,40 m', cor: 'Off-white', quantidade: 35 }),
+];
+
+const FOTOS_DO_ACERVO = new Map<string, string>([
+  [`${EMPRESA}/fogao.webp`, fotoDeExemplo('#e7e2d8', '#9aa3ad')],
+  [`${EMPRESA}/prato.webp`, fotoDeExemplo('#efe9df', '#fbfaf7')],
+]);
+
+function Acervo({ formularioAberto = false }: { formularioAberto?: boolean }) {
+  const [selecionado, setSelecionado] = useState<string | null>('m1');
+  const [aberto, setAberto] = useState(formularioAberto);
+  const marcado = ACERVO.find((i) => i.id === selecionado) ?? null;
+  const fotoDe = (i: ItemDeAcervo | null) => (i?.foto_caminho ? FOTOS_DO_ACERVO.get(i.foto_caminho) : undefined);
+  return (
+    <div className="max-w-7xl px-4 py-6 md:px-8">
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <ListaDoAcervo itens={ACERVO} fotos={FOTOS_DO_ACERVO} selecionado={selecionado} onSelecionar={setSelecionado} />
+        {marcado && (
+          <PainelDoAcervo
+            item={marcado} fotoUrl={fotoDe(marcado)} podeEditar onEditar={() => setAberto(true)} onFechar={() => setSelecionado(null)}
+          />
+        )}
+      </div>
+      <FormularioDoAcervo item={marcado} fotoUrl={fotoDe(marcado)} aberto={aberto} onFechar={() => setAberto(false)} />
+    </div>
+  );
+}
+
 const PARTE = new URLSearchParams(window.location.search).get('parte') ?? 'lista';
 const DAS_FICHAS = ['fichas', 'preparos', 'ficha', 'ficha-formulario'].includes(PARTE);
 
 function Parte() {
   const parte = PARTE;
+  if (parte === 'acervo' || parte === 'acervo-celular') return <Acervo />;
+  if (parte === 'acervo-formulario') return <Acervo formularioAberto />;
   if (parte === 'fichas') return <Fichas tipo="prato" />;
   if (parte === 'preparos') return <Fichas tipo="preparo" />;
   if (parte === 'ficha') return <FichaAberta />;

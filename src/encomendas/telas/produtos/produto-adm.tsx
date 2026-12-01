@@ -109,6 +109,8 @@ function Ficha({ produto: guardado, embalagens }: { produto: ProdutoComCusto; em
   const pax = lidoPax !== null && Number.isInteger(lidoPax) && lidoPax >= 1 ? lidoPax : null;
   const qtdeTotal = pax === null ? null : pax * produto.porPax;
   const linha = linhaDaPlanilha(produto, embalagem);
+  // Por peso o preço é o do kg: custo, margem e valor sugerido são números por unidade e não se aplicam.
+  const porPeso = r.cadastro.porPeso;
 
   return (
     <div className="grid max-w-xl gap-4">
@@ -157,6 +159,8 @@ function Ficha({ produto: guardado, embalagens }: { produto: ProdutoComCusto; em
             <Linha rotulo="Peso da receita">{numeroBR(produto.pesoReceita, 0)} g</Linha>
             <Linha rotulo="Rendimento por pessoas">{numeroBR(linha.rendimento, 1)}</Linha>
 
+            {!porPeso && (
+              <>
             <Grupo>Custo e margem</Grupo>
             <Linha
               rotulo={
@@ -170,6 +174,8 @@ function Ficha({ produto: guardado, embalagens }: { produto: ProdutoComCusto; em
             <Linha rotulo="Mark up">{linha.markup === null ? 'Sem valor' : numeroBR(linha.markup, 2, 2)}</Linha>
             <LinhaEditavel campo="percentualVenda" rascunho={r} somenteLeitura={somenteLeitura} />
             <Linha rotulo="Lucro por item">{formatarReais(linha.lucro)}</Linha>
+              </>
+            )}
 
             <Grupo>Venda</Grupo>
             <Linha rotulo="Custo sem embalagem">{formatarReais(linha.custoSemEmbalagem)}</Linha>
@@ -205,9 +211,11 @@ function Ficha({ produto: guardado, embalagens }: { produto: ProdutoComCusto; em
               {formatarReais(linha.valorTotalUnitario)}
             </Linha>
             <Linha rotulo={`Valor por pessoa (PAX ${PAX_BASE_DA_PLANILHA})`}>{formatarReais(linha.valorPorPessoa)}</Linha>
-            <Linha rotulo="Valor sugerido de venda" destaque>
-              {formatarReais(linha.valorSugerido)}
-            </Linha>
+            {!porPeso && (
+              <Linha rotulo="Valor sugerido de venda" destaque>
+                {formatarReais(linha.valorSugerido)}
+              </Linha>
+            )}
           </tbody>
         </table>
       </div>
