@@ -81,7 +81,6 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/admin/emails') ? 'E-mails' :
     path.startsWith('/admin/encomendas') ? 'Encomendas' :
     path.startsWith('/admin/menu') ? 'Abas do menu' : // TEXTO NOVO
-    path.startsWith('/admin/menu') ? 'Abas do menu' : // TEXTO NOVO
     // As telas de /admin/guru/* saíram com a aba Plataformas (decisão do dono
     // de 16/09/2026). O endereço antigo leva para Clientes antes de chegar
     // aqui, então não precisa de título próprio.
