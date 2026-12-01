@@ -23,7 +23,6 @@ import { chaveDoAcesso } from '@/hooks/use-acesso';
 import { chaveDoMeuPerfil } from '@/hooks/use-meu-perfil';
 import { FonteDoServidorContext, type FonteDoServidor } from '@/cardapios/dados/servidor-do-escopo';
 import LayoutDosCardapios from '@/cardapios/telas/LayoutDosCardapios';
-import { PropostaPendente } from '@/cardapios/telas/em-andamento';
 import { criarServidorEmMemoria, type ServidorEmMemoria } from '@/cardapios/testes/repositorios-em-memoria';
 import { PERFIL_DO_BUFFET_VAZIO } from '@/cardapios/nucleo/meu-buffet';
 import {
@@ -33,6 +32,7 @@ import './index.css';
 
 const MeusCardapiosPage = lazy(() => import('./pages/cardapios/MeusCardapiosPage'));
 const CardapioPage = lazy(() => import('./pages/cardapios/CardapioPage'));
+const PropostaPage = lazy(() => import('./pages/cardapios/PropostaPage'));
 const BancoDeItensPage = lazy(() => import('./pages/cardapios/BancoDeItensPage'));
 const MeuBuffetPage = lazy(() => import('./pages/cardapios/MeuBuffetPage'));
 
@@ -114,7 +114,7 @@ function Rotas() {
               <Route path="/cardapios/:id" element={<CardapioPage />} />
               <Route path="/cardapios/banco-de-itens" element={<BancoDeItensPage />} />
               <Route path="/cardapios/meu-buffet" element={<MeuBuffetPage />} />
-              <Route path="/cardapios/propostas/:id" element={<PropostaPendente />} />
+              <Route path="/cardapios/propostas/:id" element={<PropostaPage />} />
             </Route>
             <Route path="*" element={<p className="px-4 py-6 text-sm md:px-8">Esta prévia só tem as telas dos Cardápios.</p>} />
           </Routes>

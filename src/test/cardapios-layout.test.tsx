@@ -49,7 +49,6 @@ vi.mock('@/cardapios/dados/api', () => ({
 }));
 
 const { default: LayoutDosCardapios } = await import('@/cardapios/telas/LayoutDosCardapios');
-const { PropostaPendente } = await import('@/cardapios/telas/em-andamento');
 const { caminhos } = await import('@/cardapios/telas/caminhos');
 const { getPageTitle } = await import('@/lib/page-title');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
@@ -80,7 +79,8 @@ function montar(inicial = '/cardapios', tela: (nome: string) => JSX.Element = (n
               <Route path="/cardapios/:id" element={tela('Cardápio')} />
               <Route path="/cardapios/banco-de-itens" element={tela('Banco de itens')} />
               <Route path="/cardapios/meu-buffet" element={tela('Meu buffet')} />
-              <Route path="/cardapios/propostas/:id" element={<PropostaPendente />} />
+              {/* MUDANÇA NO REGRA+ (parte 3, Task 3): a proposta é a tela de verdade no app; aqui, como as outras, é uma tela de mentira */}
+              <Route path="/cardapios/propostas/:id" element={tela('Proposta')} />
             </Route>
           </Routes>
         </MemoryRouter>
@@ -197,9 +197,9 @@ describe('LayoutDosCardapios', () => {
     await within(screen.getByTestId('cabecalho')).findByRole('button', { name: 'Novo cardápio' }, ESPERA);
   });
 
-  it('/cardapios/propostas/x mostra só o aviso da próxima etapa', async () => {
+  it('/cardapios/propostas/x abre dentro da moldura', async () => {
     montar('/cardapios/propostas/x');
-    expect(await screen.findByText('A proposta do cliente chega na próxima etapa.', {}, ESPERA)).toBeInTheDocument();
+    expect(await screen.findByText('tela Proposta', {}, ESPERA)).toBeInTheDocument();
   });
 
   it('põe body.em-cardapios e o .tema-cardapios enquanto aberto e tira ao sair', async () => {
@@ -233,6 +233,8 @@ describe('títulos e menu', () => {
     expect(getPageTitle('/cardapios/abc', 'Casamento Ana')).toBe('Casamento Ana');
     expect(getPageTitle('/cardapios/abc/imprimir')).toBe('Cardápio');
     expect(getPageTitle('/cardapios/propostas/x')).toBe('Proposta');
+    expect(getPageTitle('/cardapios/propostas/x', 'Festa da Ana')).toBe('Festa da Ana'); // TEXTO NOVO
+    expect(getPageTitle('/cardapios/propostas/x/resumo', 'Festa da Ana')).toBe('Proposta'); // TEXTO NOVO
     expect(getPageTitle('/cardapios/banco-de-itens', 'Casamento Ana')).toBe('Banco de itens');
   });
 

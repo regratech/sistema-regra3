@@ -26,7 +26,7 @@ const MeusCardapiosPage = lazy(() => import("./pages/cardapios/MeusCardapiosPage
 const CardapioPage = lazy(() => import("./pages/cardapios/CardapioPage"));
 const BancoDeItensPage = lazy(() => import("./pages/cardapios/BancoDeItensPage"));
 const MeuBuffetPage = lazy(() => import("./pages/cardapios/MeuBuffetPage"));
-const PropostaPendente = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.PropostaPendente })));
+const PropostaDoClientePage = lazy(() => import("./pages/cardapios/PropostaPage"));
 const ImpressaoDoCardapioPage = lazy(() => import("./pages/cardapios/ImpressaoDoCardapioPage"));
 const ResumoDaPropostaPage = lazy(() => import("./pages/cardapios/ResumoDaPropostaPage"));
 const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
@@ -292,7 +292,7 @@ export function AppRoutes() {
             <Route path="/cardapios/:id" element={<CardapioPage />} />
             <Route path="/cardapios/banco-de-itens" element={<BancoDeItensPage />} />
             <Route path="/cardapios/meu-buffet" element={<MeuBuffetPage />} />
-            <Route path="/cardapios/propostas/:id" element={<PropostaPendente />} />
+            <Route path="/cardapios/propostas/:id" element={<PropostaDoClientePage />} />
           </Route>
           {/* Favorito e link antigo do CRM seguem para o endereço novo. */}
           <Route path="/crm/*" element={<EnderecoAntigoDoCrm />} />
