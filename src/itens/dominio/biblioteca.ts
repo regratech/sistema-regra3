@@ -6,7 +6,6 @@
 // fornecedores; no Acervo, nunca a quantidade nem o fator de locação.
 import { brl } from '@/lib/financeiro';
 import type { ItemComprado } from './itens';
-import { situacaoDoPreco } from './itens';
 import type { ItemDeAcervo } from './acervo';
 import type { ComponenteDaFicha, FichaTecnica } from './fichas';
 
@@ -214,10 +213,14 @@ export function mudancaDosComponentes(
 
 /**
  * O custo do item é do buffet (preço digitado por ele, sem fonte)? Então "Trazer" não o troca;
- * só "Usar o da Regra 3". Sem preço ou com preço de base: vem junto.
+ * só "Usar o da Regra 3". Sem preço ou com preço de base: vem junto. A mesma regra do banco
+ * (`cad_trazer_mudanca`): só olha se há preço e se há fonte; a embalagem não entra.
  */
-export function custoEhDoBuffet(
-  meu: Pick<ItemComprado, 'preco_embalagem' | 'quantidade_embalagem' | 'preco_base_fonte'>,
-): boolean {
-  return situacaoDoPreco(meu) === 'proprio';
+export function custoEhDoBuffet(meu: Pick<ItemComprado, 'preco_embalagem' | 'preco_base_fonte'>): boolean {
+  return meu.preco_embalagem != null && meu.preco_base_fonte == null;
+}
+
+/** O mesmo para o material do Acervo: preço de compra presente e sem fonte. */
+export function custoDoAcervoEhDoBuffet(meu: Pick<ItemDeAcervo, 'preco_compra' | 'preco_base_fonte'>): boolean {
+  return meu.preco_compra != null && meu.preco_base_fonte == null;
 }

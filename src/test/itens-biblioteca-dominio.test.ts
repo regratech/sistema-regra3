@@ -1,7 +1,7 @@
 // Biblioteca da Regra 3: quem está atrás da biblioteca e o "antes → depois" de cada tipo.
 import { describe, it, expect } from 'vitest';
 import {
-  PREFIXO_DA_FOTO_COPIADA, contarAtualizados, custoEhDoBuffet, diferencasDaFicha, diferencasDoAcervo, diferencasDoItem,
+  PREFIXO_DA_FOTO_COPIADA, contarAtualizados, custoDoAcervoEhDoBuffet, custoEhDoBuffet, diferencasDaFicha, diferencasDoAcervo, diferencasDoItem,
   estaAtualizadoNaRegra3, fotoMudouNaRegra3, fotoVeioDaRegra3, mudancaDosComponentes, nomeDaFotoCopiada, type Versionado,
 } from '@/itens/dominio/biblioteca';
 import type { ItemComprado } from '@/itens/dominio/itens';
@@ -153,9 +153,21 @@ describe('os componentes da ficha', () => {
 
 describe('o custo é do buffet?', () => {
   it('preço com fonte: não; sem preço: não; preço sem fonte: sim', () => {
-    expect(custoEhDoBuffet({ preco_embalagem: 8, quantidade_embalagem: 5, preco_base_fonte: 'Regra 3' })).toBe(false);
-    expect(custoEhDoBuffet({ preco_embalagem: null, quantidade_embalagem: 5, preco_base_fonte: null })).toBe(false);
-    expect(custoEhDoBuffet({ preco_embalagem: 8, quantidade_embalagem: 5, preco_base_fonte: null })).toBe(true);
+    expect(custoEhDoBuffet({ preco_embalagem: 8, preco_base_fonte: 'Regra 3' })).toBe(false);
+    expect(custoEhDoBuffet({ preco_embalagem: null, preco_base_fonte: null })).toBe(false);
+    expect(custoEhDoBuffet({ preco_embalagem: 8, preco_base_fonte: null })).toBe(true);
+  });
+  it('igual ao banco: só o preço e a fonte contam, a embalagem não', () => {
+    // O banco olha `preco_embalagem is null` e `preco_base_fonte is not null`; preço por unidade não entra.
+    expect(custoEhDoBuffet({ preco_embalagem: 0, preco_base_fonte: null })).toBe(true);
+    // Fonte vazia não é nula: para o banco o preço é de base.
+    expect(custoEhDoBuffet({ preco_embalagem: 8, preco_base_fonte: '' })).toBe(false);
+  });
+  it('no acervo: preço de compra sem fonte é do buffet', () => {
+    expect(custoDoAcervoEhDoBuffet({ preco_compra: 30, preco_base_fonte: null })).toBe(true);
+    expect(custoDoAcervoEhDoBuffet({ preco_compra: 0, preco_base_fonte: null })).toBe(true);
+    expect(custoDoAcervoEhDoBuffet({ preco_compra: 30, preco_base_fonte: 'Regra 3' })).toBe(false);
+    expect(custoDoAcervoEhDoBuffet({ preco_compra: null, preco_base_fonte: null })).toBe(false);
   });
 });
 

@@ -1,8 +1,9 @@
 // Cadastro e edição de um item comprado (alimento, bebida ou suprimento).
 //
 // O preço guardado é o da EMBALAGEM; o preço por unidade sai da conta com a
-// quantidade. No buffet, digitar outro preço num item com preço de base apaga a
-// fonte e a data: o preço passa a ser do buffet. Na biblioteca (admin), preço
+// quantidade. No buffet, digitar outro preço (ou trocar a embalagem ou a
+// unidade) num item com preço de base apaga a fonte e a data: o preço passa a
+// ser do buffet. Na biblioteca (admin), preço
 // novo ou mudado é o preço de base da Regra 3, com a data de hoje. Campo de
 // texto vazio grava null, nunca ''.
 import { useEffect, useState } from 'react';
@@ -92,7 +93,7 @@ function hojeLocal(): string {
 /**
  * De onde vem o preço gravado.
  *   sem preço                     → fonte e data nulas;
- *   preço igual ao que estava     → fonte e data como estavam;
+ *   preço igual ao que estava     → fonte e data como estavam (no buffet, também a embalagem e a unidade);
  *   novo ou mudou, na biblioteca  → é o preço de base da Regra 3, com a data de hoje;
  *   novo ou mudou, no buffet      → é preço do buffet: fonte e data nulas.
  */
@@ -195,10 +196,18 @@ export function FormularioDoItem({
     const preco = lerCampo(f.preco);
     // Ao editar, grava no dono DO REGISTRO; o novo nasce no escopo (null = biblioteca).
     const empresaId = item ? item.empresa_id : escopo.empresaId;
+    const daBiblioteca = empresaId == null;
+    // No buffet, preço, embalagem e unidade andam juntos: o mesmo preço numa embalagem
+    // ou unidade nova é um custo que o buffet digitou. Na biblioteca, só o preço conta.
+    const embalagemMudou = !!item && !daBiblioteca && (
+      lerCampo(f.quantidade) !== item.quantidade_embalagem
+      || textoOuNulo(f.tipo_embalagem) !== item.tipo_embalagem
+      || f.unidade !== item.unidade
+    );
     const base = origemDoPreco({
       preco,
-      mudou: !item || (precoTocado && preco !== item.preco_embalagem),
-      daBiblioteca: empresaId == null,
+      mudou: !item || (precoTocado && preco !== item.preco_embalagem) || embalagemMudou,
+      daBiblioteca,
       atual: item,
     });
     const dados: DadosDoItem = {
