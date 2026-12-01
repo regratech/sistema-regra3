@@ -300,6 +300,35 @@ describe('Importar planilha: os casos de sempre', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('produtos: o preço calculado pela planilha é ignorado com aviso; produto existente é atualizado e mantém custo e modo de preço', async () => {
+    const torta: Produto = {
+      id: 'torta-zeta',
+      nome: 'Torta Zeta',
+      categoria: 'Sobremesas',
+      unidade: 'G',
+      porPax: 1,
+      pesoUnitario: 100,
+      pesoReceita: 1000,
+      custo: 12.34,
+      percentualVenda: 2,
+      embalagemId: '',
+      disponibilidade: 'a-venda',
+    };
+    servidor.produtos = [torta];
+    await abrirImportacao(['produtos']);
+    await enviar(csv('produtos.csv', 'Nome*;Categoria*;Preço de venda (R$);Disponibilidade\nTORTA ZETA;;99;Esgotado visível\n'));
+    const item = grupo('Atualizar');
+    expect(item.getByText('Preço calculado pela planilha: coluna ignorada.')).toBeInTheDocument();
+    expect(item.getByText('Esgotado visível')).toBeInTheDocument();
+    expect(aplicacoes()).toHaveLength(0);
+    clicar(janela().getByRole('button', { name: 'Confirmar importação (1)' }));
+    await janela().findByRole('region', { name: 'Resumo da importação' });
+    const depois = servidor.produtos.filter((p) => p.nome === 'Torta Zeta');
+    expect(depois).toEqual([expect.objectContaining({ disponibilidade: 'esgotado', custo: 12.34 })]);
+    expect(depois[0].modoDePreco ?? 'calculado').toBe('calculado');
+    expect(depois[0].precoInformado).toBeUndefined();
+  });
+
   it('produtos: as colunas que faltam são ditas; a categoria nova do buffet entra; a que não existe é recusada com as categorias do buffet', async () => {
     await abrirImportacao(['produtos']);
     escolher(csv('produtos.csv', 'Nome\nTorta'));

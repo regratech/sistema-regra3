@@ -1361,6 +1361,7 @@ describe('Insumos: o papel leitura', () => {
     await screen.findByRole('list', { name: 'Insumos' });
     expect(screen.queryByRole('button', { name: 'Novo insumo' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Importar planilha' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Importar planilha' })).toBeNull();
     soltar();
     await esperarOPapel(qc);
     expect(await screen.findByRole('button', { name: 'Novo insumo' })).toBeInTheDocument();
