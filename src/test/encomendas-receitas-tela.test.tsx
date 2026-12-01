@@ -71,11 +71,13 @@ const servidor = {
   lojaId: 'l1',
   entradaDemora: false,
   chamadas: [] as { grupo: string; metodo: string; args: unknown[] }[],
-  falhas: new Map<string, { status: number; mensagem: string }>(),
+  falhas: new Map<string, { status: number; mensagem: string; acesso?: boolean }>(),
 };
 
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 const erro = (mensagem: string, status = 400) => json({ erro: mensagem }, status);
+/** Como o servidor devolve um `ErroDeAcesso` do repositório (server/app.ts da origem): 400 com `acesso: true`. */
+const erroDeAcesso = (mensagem: string) => json({ erro: mensagem, acesso: true }, 400);
 const chamadasDe = (grupo: string, metodo: string) => servidor.chamadas.filter((c) => c.grupo === grupo && c.metodo === metodo);
 const guardada = (id: string) => servidor.receitas.find((r) => r.id === id);
 
@@ -83,7 +85,7 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
   servidor.chamadas.push({ grupo, metodo, args });
   const quem = `${grupo}.${metodo}`;
   const falha = servidor.falhas.get(quem);
-  if (falha) return erro(falha.mensagem, falha.status);
+  if (falha) return falha.acesso ? erroDeAcesso(falha.mensagem) : erro(falha.mensagem, falha.status);
   const resposta = (resultado: unknown) => json(resultado === undefined ? { vazio: true, versao: 1 } : { resultado, versao: 1 });
   if (quem === 'receitas.listar') return resposta(servidor.receitas);
   if (quem === 'receitas.salvar') {
@@ -94,12 +96,12 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
   if (quem === 'receitas.excluir') {
     // a regra do servidor (a mesma de `repos.receitas.excluir` da origem): a receita ligada a um produto ou a um preparo pronto não sai
     const id = String(args[0]);
-    if (!guardada(id)) return erro('Receita não encontrada.', 404);
+    if (!guardada(id)) return erroDeAcesso('Receita não encontrada.');
     const usos = [
       ...servidor.produtos.filter((p) => p.receitaId === id).map((p) => `${p.nome} (produto)`),
       ...servidor.preparos.filter((p) => p.receitaId === id).map((p) => `${p.nome} (preparo pronto)`),
     ];
-    if (usos.length) return erro(mensagemDaReceitaEmUso(usos), 409);
+    if (usos.length) return erroDeAcesso(mensagemDaReceitaEmUso(usos));
     servidor.receitas = servidor.receitas.filter((r) => r.id !== id);
     return resposta(undefined);
   }
@@ -266,11 +268,14 @@ describe('Receitas: a lista', () => {
     expect(link(/Brigadeiro do teste/)).toBeInTheDocument();
   });
 
-  it('a lista que não carrega mostra o aviso e nenhuma ação', async () => {
+  it('a lista que não carrega mostra o aviso; "Nova receita" e "Importar planilha" ficam no topo, como na origem', async () => {
     servidor.falhas.set('receitas.listar', { status: 500, mensagem: 'falhou' });
-    montar();
+    const tela = montar();
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as receitas.');
-    expect(screen.queryByRole('link', { name: 'Nova receita' })).toBeNull();
+    await esperarOPapel(tela.qc);
+    expect(await screen.findByRole('link', { name: 'Nova receita' })).toBeInTheDocument();
+    expect(link('Importar planilha')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).toBeNull();
   });
 
   it('depois de excluir pela página da receita, a lista abre com o aviso "Receita excluída."', async () => {
@@ -452,7 +457,7 @@ describe('Receitas: a seleção e as ações em lote', () => {
     const original = fetchFalso.getMockImplementation()!;
     fetchFalso.mockImplementation(async (url: string, init?: RequestInit) => {
       const corpo = init?.body ? JSON.parse(String(init.body)) : {};
-      if (corpo.grupo === 'receitas' && corpo.metodo === 'excluir' && corpo.args[0] === 'r-beijinho') return erro(tarefa, 409);
+      if (corpo.grupo === 'receitas' && corpo.metodo === 'excluir' && corpo.args[0] === 'r-beijinho') return erroDeAcesso(tarefa);
       return original(url, init);
     });
     clicar(excluir);
@@ -579,7 +584,7 @@ describe('ExcluirReceita: a receita sozinha', () => {
   });
 
   it('a recusa do servidor (a tarefa aberta da cozinha) aparece na janela e some o botão "Excluir"', async () => {
-    servidor.falhas.set('receitas.excluir', { status: 409, mensagem: 'Esta receita não pode ser excluída: está ligada a pedido #0012 (tarefa da cozinha).' });
+    servidor.falhas.set('receitas.excluir', { status: 400, acesso: true, mensagem: 'Esta receita não pode ser excluída: está ligada a pedido #0012 (tarefa da cozinha).' });
     montarNaReceita('r-brigadeiro');
     clicar(await screen.findByRole('button', { name: 'Excluir receita' }));
     const janela = await screen.findByRole('dialog');

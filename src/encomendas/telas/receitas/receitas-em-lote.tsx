@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ErroDasEncomendas } from '@/encomendas/dados/api';
 import { invalidarEstoque, useProdutos } from '@/encomendas/dados/consultas-da-producao';
 import { useCadastro } from '@/encomendas/dados/consultas-do-estoque';
 import { invalidarCustos, useCategorias } from '@/encomendas/dados/consultas-dos-produtos';
@@ -13,7 +14,6 @@ import { emFrase } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
 import { Alerta } from '../pedidos/alerta';
 import { CampoDeFiltro } from '../pedidos/campo-de-filtro';
-import { mensagemDaRegra } from '../producao/regras-da-producao';
 import { textoDosSelecionados } from '../produtos/selecao-em-lote-regras';
 
 /** Como cada receita do lote termina: excluída, ou o motivo de ter ficado (as mensagens da receita sozinha). */
@@ -54,7 +54,7 @@ export function JanelaExcluirReceitas({ receitas: selecionadas, aoFechar, aoConc
           await chamarRepositorio<void>('receitas', 'excluir', r.id);
           resultados.push({ id: r.id, titulo: r.titulo, feita: true });
         } catch (erro) {
-          resultados.push({ id: r.id, titulo: r.titulo, feita: false, motivo: mensagemDaRegra(erro, 'Não foi possível excluir.') });
+          resultados.push({ id: r.id, titulo: r.titulo, feita: false, motivo: erro instanceof ErroDasEncomendas && [400, 401, 403, 404, 409].includes(erro.status) ? erro.message : 'Não foi possível excluir.' });
         }
       }
       return resultados;

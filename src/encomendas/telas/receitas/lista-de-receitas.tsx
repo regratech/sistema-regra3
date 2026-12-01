@@ -95,34 +95,32 @@ export function ListaDeReceitas({ aoImportar }: { aoImportar?(): void }) {
 
   return (
     <>
-      {pronto && (
-        <div className="mb-4 flex flex-wrap gap-2">
-          {/* grava receitas, então só o ADM vê "Importar planilha" e "Nova receita" */}
-          {podeGravar &&
-            (aoImportar ? (
-              <Button variant="outline" onClick={aoImportar}>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {/* grava receitas, então só o ADM vê "Importar planilha" e "Nova receita" */}
+        {podeGravar &&
+          (aoImportar ? (
+            <Button variant="outline" onClick={aoImportar}>
+              <FileSpreadsheet aria-hidden />
+              Importar planilha
+            </Button>
+          ) : (
+            <Button asChild variant="outline">
+              <a href={ENDERECO_DA_IMPORTACAO_DE_RECEITAS} target="_blank" rel="noopener noreferrer">
                 <FileSpreadsheet aria-hidden />
                 Importar planilha
-              </Button>
-            ) : (
-              <Button asChild variant="outline">
-                <a href={ENDERECO_DA_IMPORTACAO_DE_RECEITAS} target="_blank" rel="noopener noreferrer">
-                  <FileSpreadsheet aria-hidden />
-                  Importar planilha
-                </a>
-              </Button>
-            ))}
-          {/* "Nova receita" só em "Minhas receitas" (pedido da dona de 11/11/2026) */}
-          {podeGravar && aba === 'minhas-receitas' && (
-            <Button asChild>
-              <Link to={`${CAMINHO_DAS_RECEITAS}/nova`}>
-                <Plus aria-hidden />
-                Nova receita
-              </Link>
+              </a>
             </Button>
-          )}
-        </div>
-      )}
+          ))}
+        {/* "Nova receita" só em "Minhas receitas" (pedido da dona de 11/11/2026) */}
+        {podeGravar && aba === 'minhas-receitas' && (
+          <Button asChild>
+            <Link to={`${CAMINHO_DAS_RECEITAS}/nova`}>
+              <Plus aria-hidden />
+              Nova receita
+            </Link>
+          </Button>
+        )}
+      </div>
       {excluida && (
         <p role="status" className="mb-4 flex items-center gap-1.5 text-[13px] font-medium text-success">
           <Check className="h-4 w-4" aria-hidden />
