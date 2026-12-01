@@ -96,6 +96,9 @@ const rotas = (
       <Route path={caminhos.bancoDeItens} element={<BancoDeItens />} />
       <Route path={caminhos.meuBuffet} element={<MeuBuffet />} />
       <Route path="/cardapios/propostas/:id" element={<p>Proposta aberta</p>} />
+      {/* MUDANÇA NO REGRA+: o destino do "Baixar PDF" e o do resumo; a Task 2 põe as telas de verdade no app; o `replace` porque `caminhos` codifica o id (":" viraria "%3A") */}
+      <Route path={caminhos.impressao('ID').replace('ID', ':id')} element={<p>Impressão aberta</p>} />
+      <Route path={caminhos.resumo('ID').replace('ID', ':id')} element={<p>Resumo aberto</p>} />
       {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou */}
       <Route path="/cardapios/:id" element={<RotaDoCardapio />} />
     </Route>

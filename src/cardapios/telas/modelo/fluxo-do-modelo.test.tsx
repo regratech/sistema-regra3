@@ -523,8 +523,7 @@ describe('passo 3 — Formato de cada serviço', () => {
 });
 
 describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o passo Estrutura)', () => {
-  // MUDANÇA NO REGRA+: percorre os passos 5 e 6 (Planilha e Finalizar), que ainda não vieram: a Planilha já veio (Task 7); falta o Finalizar, que volta na parte 3.
-  it.skip('Modelo 02 → Coquetel, Almoço/Jantar e Sobremesas (os serviços da base) → formato do Almoço/Jantar (só os dele) → itens → Planilha → Finalizar, cada serviço com itens numa página própria', async () => {
+  it('Modelo 02 → Coquetel, Almoço/Jantar e Sobremesas (os serviços da base) → formato do Almoço/Jantar (só os dele) → itens → Planilha → Finalizar, cada serviço com itens numa página própria', async () => {
     const api = prepararApi();
     const { usuario, endereco } = abrirApp(caminhos.inicio);
     await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
@@ -608,15 +607,15 @@ describe('o cardápio da dona, do começo ao fim (fluxo de 02/10/2026, sem o pas
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
     // 5. Planilha
-    expect(await screen.findByRole('heading', { name: 'Planilha final' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Sobre Planilha final' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(screen.getByRole('button', { name: '5. Planilha' })).toHaveAttribute('aria-current', 'step');
-    expect(screen.queryByRole('heading', { name: 'Estrutura do cardápio' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sobre Estrutura do cardápio' })).not.toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(screen.getByRole('textbox', { name: 'Quantidade de Salada Caprese' })).toHaveValue('3');
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
 
     // 6. Finalizar: a prévia e o Cardápio com os serviços que têm partes e itens, cada um numa página própria; o serviço
     // sem partes (Coquetel) fica de fora da proposta
-    expect(await screen.findByRole('heading', { name: 'Finalizar proposta' })).toBeInTheDocument();
+    await passoAberto('6. Finalizar', 'Finalizar proposta'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     expect(screen.getByRole('button', { name: '6. Finalizar' })).toHaveAttribute('aria-current', 'step');
     await usuario.click(within(screen.getByRole('navigation', { name: 'Páginas dos textos' })).getByRole('button', { name: 'Cardápio' }));
     // Com a prévia na página de cardápio, só o título dela (pedido de 02/10/2026): cada serviço é uma página

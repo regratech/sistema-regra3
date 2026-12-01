@@ -160,8 +160,7 @@ describe('tela "Meu buffet" (pedido de 01/10/2026)', () => {
     expect(await screen.findByRole('img', { name: 'Logo' })).toHaveAttribute('src', url);
   });
 
-  // Volta na parte 3 (Finalizar): o passo 6 ainda é um aviso, então o corpo original do gerador fica aqui, sem rodar.
-  it.skip('o nome e o logo do Meu buffet entram na prévia da proposta de um cardápio, no lugar dos do cardápio', async () => {
+  it('o nome e o logo do Meu buffet entram na prévia da proposta de um cardápio, no lugar dos do cardápio', async () => {
     const cardapio = cardapioDeTeste(
       [
         ...ALMOCO_TIPO_2,
@@ -176,7 +175,7 @@ describe('tela "Meu buffet" (pedido de 01/10/2026)', () => {
     prepararApi([cardapio], undefined, undefined, undefined, undefined, { ...PERFIL_DO_BUFFET_VAZIO, nome: 'Regra 3', logoClaro: 'unico.png' });
     abrirApp('/cardapios/cardapio-1');
 
-    expect(await screen.findByRole('heading', { name: 'Finalizar proposta' })).toBeInTheDocument();
+    await passoAberto('6. Finalizar', 'Finalizar proposta'); // MUDANÇA NO REGRA+: o título saiu do corpo (vai no cabeçalho do app); o passo aberto é o da trilha
     const previa = screen.getByRole('region', { name: 'Prévia da proposta' });
     // A capa do Modelo 02 (id modelo-01) é verde: o logo único entra nela também (não há mais logo para fundo escuro)
     await waitFor(() => expect(previa.querySelector('[data-campo="buffet.nome"]')).toHaveTextContent('Regra 3'));

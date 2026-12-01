@@ -1,0 +1,51 @@
+/* Prévia do passo 6: o que se clica leva ao campo do editor. */
+.previa-da-proposta [data-campo] {
+  cursor: pointer;
+}
+
+.previa-da-proposta [data-campo]:hover {
+  outline: 0.8mm dashed hsl(var(--destaque));
+  outline-offset: 0.6mm;
+}
+
+/* Página aumentada: segurar e arrastar rola a vista (a mãozinha avisa). */
+.previa-da-proposta.pode-arrastar,
+.previa-da-proposta.pode-arrastar [data-campo] {
+  cursor: grab;
+}
+
+.previa-da-proposta.arrastando,
+.previa-da-proposta.arrastando [data-campo] {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.previa-da-proposta.arrastando [data-campo]:hover {
+  outline: none;
+}
+
+/* O espaço de foto vazio mostra a câmera: clicar leva ao campo de enviar a foto. */
+.previa-da-proposta .camera-da-foto {
+  display: inline;
+}
+
+/* Impressão da proposta: uma página do modelo por folha, sem margens. */
+.pagina-impressa {
+  width: fit-content;
+  margin: 0 auto 16px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+}
+
+@media print {
+  /* MUDANÇA NO REGRA+: saiu a regra `body { background: #fff !important }`: valia para qualquer impressão do app, já que este
+     CSS é carregado junto com a prévia. A tela de impressão (Task 2) põe o fundo branco só nela. */
+  .barra-da-impressao {
+    display: none !important;
+  }
+
+  .pagina-impressa {
+    margin: 0;
+    box-shadow: none;
+    break-after: page;
+  }
+}

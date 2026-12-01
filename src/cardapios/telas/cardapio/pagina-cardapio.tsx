@@ -14,18 +14,14 @@ import { EtapaServicos } from '../modelo/etapa-servicos';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 import { EtapaItens } from '../estrutura/etapa-estrutura';
 import { EtapaPlanilha } from '../planilha/etapa-planilha';
+import { EtapaFinalizar } from '../proposta/etapa-finalizar';
+import { concluirPeloRodape } from '../proposta/proposta';
 import { EtapaFormatos } from '../tipo/etapa-formatos';
 import { ProvedorDoEditor, useEditor } from './editor';
 import { useLojaCardapio } from './loja';
 import { Progresso } from './progresso';
 import { Rodape } from './rodape';
 import { SalvamentoContexto, useSalvamento, useSalvar, type EstadoDoSalvamento } from './salvamento';
-
-// MUDANÇA NO REGRA+: o passo Finalizar (o editor da proposta) vem na parte 3: até lá, o passo mostra este aviso.
-function EtapaFinalizar() {
-  // TEXTO NOVO
-  return <Alerta tipo="info">O passo Finalizar chega na próxima etapa.</Alerta>;
-}
 
 const TELAS: Record<Etapa, ComponentType> = {
   1: EtapaModelo,
@@ -134,8 +130,7 @@ function EditorDoCardapio() {
       atalho={cardapio.uso === 'cliente' ? <VoltarParaATelaCurta /> : undefined}
     >
       <Tela />
-      {/* MUDANÇA NO REGRA+: sem o passo Finalizar não há o que concluir pelo rodapé (o botão volta com ele, na parte 3) */}
-      <Rodape etapa={cardapio.etapa} aoIr={irPara} />
+      <Rodape etapa={cardapio.etapa} aoIr={irPara} aoConcluir={cardapio.proposta.templateId ? concluirPeloRodape : undefined} />
     </MolduraDoEditor>
   );
 }
