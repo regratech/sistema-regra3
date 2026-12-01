@@ -2,7 +2,7 @@
 // A cada troca de dono (buffet, Regra 3 = nulo, ou o admin vendo como um buffet) monta UM app com UM par de
 // repositórios (o repositório guarda as versões lidas, que tornam o 409 entre janelas atômico) e limpa o cache do
 // React Query dos cardápios. O próprio componente põe o escopo do admin (`ComEscopoDoAdmin`) em volta.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ComEscopoDoAdmin } from '@/hooks/use-precificacao-escopo';
 import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
@@ -36,6 +36,25 @@ function catalogoDoCodigo(): Promise<Catalogo> {
   return catalogoEmCarga;
 }
 
+/**
+ * De onde vêm os repositórios do servidor. O app usa o Supabase (o padrão abaixo); a prévia (harness-cardapios.html) troca
+ * por repositórios em memória, sem rede e sem login, e monta as mesmas telas por cima. MUDANÇA NO REGRA+ (Task 9).
+ */
+export interface FonteDoServidor {
+  /** O app Hono de um dono (nulo = Regra 3). Quem chama guarda o resultado: um app por [catálogo, dono]. */
+  criarApp: (catalogo: Catalogo, dono: string | null) => ReturnType<typeof criarApp>;
+  /** A url de cada foto guardada (`ligarUrls`). */
+  resolverUrls: (arquivos: string[]) => ReturnType<typeof resolverUrlsDasFotos>;
+}
+
+const FONTE_DO_SUPABASE: FonteDoServidor = {
+  criarApp: (catalogo, dono) => criarApp({ catalogo, ...repositoriosNoSupabase(dono) }),
+  resolverUrls: (arquivos) => resolverUrlsDasFotos(arquivos),
+};
+
+// eslint-disable-next-line react-refresh/only-export-components -- o contexto mora com o servidor que o lê
+export const FonteDoServidorContext = createContext<FonteDoServidor>(FONTE_DO_SUPABASE);
+
 function Spinner() {
   return (
     <div className="mx-auto max-w-7xl px-4 md:px-8">
@@ -60,6 +79,7 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const [falha, setFalha] = useState<Error | null>(null);
   const [ligado, setLigado] = useState<unknown>(null);
+  const fonte = useContext(FonteDoServidorContext);
 
   useEffect(() => {
     let vivo = true;
@@ -77,8 +97,8 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
   // versão que eles guardam para o 409). Agora `pronto` só decide se os filhos aparecem.
   const app = useMemo(() => {
     if (!catalogo) return null;
-    return criarApp({ catalogo, ...repositoriosNoSupabase(empresaId) });
-  }, [catalogo, empresaId]);
+    return fonte.criarApp(catalogo, empresaId);
+  }, [catalogo, empresaId, fonte]);
 
   // O admin trocou de buffet no seletor com algo aberto: as telas já foram desmontadas (abaixo), e quem montou o
   // servidor decide para onde ir. Só conta a troca entre dois donos já prontos (o dono nulo de antes de carregar não é troca).
@@ -105,14 +125,14 @@ function ServidorDoEscopo({ children, aoTrocarDeDono }: { children: ReactNode; a
     aguardarPedidos().then(() => {
       if (!vivo) return;
       ligarServidor(app);
-      ligarUrls(resolverUrlsDasFotos);
+      ligarUrls(fonte.resolverUrls);
       qc.removeQueries({ predicate: (consulta) => consultaDoDono(consulta.queryKey) }); // MUDANÇA NO REGRA+: todas as consultas do dono (buffet, itens, pastas...), não só a lista
       setLigado(app);
     });
     return () => {
       vivo = false;
     };
-  }, [app, qc]);
+  }, [app, qc, fonte]);
 
   if (erro || falha) {
     return (

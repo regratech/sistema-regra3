@@ -24,5 +24,5 @@ describe('núcleo puro', () => {
       }
     }
     expect(problemas).toEqual([]);
-  });
+  }, 20_000); // MUDANÇA NO REGRA+: lê o núcleo inteiro do disco; sob carga estourava os 5 s do padrão
 });

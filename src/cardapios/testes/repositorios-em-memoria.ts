@@ -58,6 +58,11 @@ export interface OpcoesDoServidorEmMemoria {
   novoId?: () => string;
 }
 
+const TIPOS_DE_IMAGEM: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+
+/** O tipo da imagem pela extensão do nome (as que o servidor aceita: png, jpg e webp; sem extensão conhecida, png). */
+const tipoDaImagem = (arquivo: string): string => TIPOS_DE_IMAGEM[arquivo.split('.').pop()?.toLowerCase() ?? ''] ?? 'image/png';
+
 /** Biblioteca guardada na memória (formatos, itens, pastas): o repositório e o que foi gravado por último. */
 function bibliotecaEmMemoria<T>(inicial: T) {
   let atual = structuredClone(inicial);
@@ -73,7 +78,7 @@ function bibliotecaEmMemoria<T>(inicial: T) {
 }
 
 /**
- * Um servidor dos cardápios com dados em memória e o catálogo gravado, que começa com os cardápios, a biblioteca de
+ * Um servidor dos cardápios com dados em memória e o catálogo de `opcoes.catalogo`, que começa com os cardápios, a biblioteca de
  * formatos, os itens da equipe, as pastas, os conjuntos de cores, o Meu buffet, os serviços e os adicionais pedidos.
  */
 export function criarServidorEmMemoria(opcoes: OpcoesDoServidorEmMemoria): ServidorEmMemoria {
@@ -129,7 +134,7 @@ export function criarServidorEmMemoria(opcoes: OpcoesDoServidorEmMemoria): Servi
     },
     obter: async (nome) => {
       const bytes = imagens.get(nome);
-      return bytes ? { bytes, tipo: 'image/png' } : null;
+      return bytes ? { bytes, tipo: tipoDaImagem(nome) } : null;
     },
   };
 
@@ -166,7 +171,7 @@ export function criarServidorEmMemoria(opcoes: OpcoesDoServidorEmMemoria): Servi
         if (!bytes) continue;
         let binario = '';
         for (const byte of bytes) binario += String.fromCharCode(byte);
-        urls.set(arquivo, `data:image/png;base64,${btoa(binario)}`);
+        urls.set(arquivo, `data:${tipoDaImagem(arquivo)};base64,${btoa(binario)}`);
       }
       return urls;
     },

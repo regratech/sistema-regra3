@@ -121,6 +121,31 @@ describe('imagens guardadas nos cardápios que chegam do servidor', () => {
     expect(urlDaImagem('guardada-lixeira.png')).toBe('https://fotos.exemplo/guardada-lixeira.png');
   });
 
+  // TEXTO NOVO
+  it('a lixeira pede as urls das fotos de todos os cardápios apagados numa chamada só, sem repetir nome', async () => {
+    const { cardapioDeTeste } = await import('@/cardapios/testes/catalogo-gravado');
+    const apagado = (id: string, logo: string) => cardapioDeTeste([{ tipo: 'definirFotoProposta', espaco: 'logo', arquivo: logo }], { id });
+    ligarServidor({
+      request: async () =>
+        Response.json({
+          itens: [
+            { chave: 'k1', apagadoEm: null, resumo: {}, cardapio: apagado('a', 'lixeira-1.png') },
+            { chave: 'k2', apagadoEm: null, resumo: {}, cardapio: apagado('b', 'lixeira-1.png') },
+            { chave: 'k3', apagadoEm: null, resumo: {}, cardapio: apagado('c', 'lixeira-3.png') },
+          ],
+        }),
+    });
+    const pedidos: string[][] = [];
+    ligarUrls(async (arquivos) => {
+      pedidos.push(arquivos);
+      return new Map(arquivos.map((arquivo) => [arquivo, `https://fotos.exemplo/${arquivo}`]));
+    });
+
+    await api.lixeira();
+    expect(pedidos).toEqual([['lixeira-1.png', 'lixeira-3.png']]);
+    expect(urlDaImagem('lixeira-3.png')).toBe('https://fotos.exemplo/lixeira-3.png');
+  });
+
   it('se o resolvedor falhar, o cardápio abre do mesmo jeito (sem as imagens)', async () => {
     const { cardapioDeTeste } = await import('@/cardapios/testes/catalogo-gravado');
     const cardapio = cardapioDeTeste([{ tipo: 'definirFotoProposta', espaco: 'logo', arquivo: 'sem-link.png' }], { id: 'c3' });

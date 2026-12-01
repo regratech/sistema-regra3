@@ -107,7 +107,9 @@ function traduzErro(erro: { message?: string; code?: string } | null | undefined
   return 'Não foi possível entrar. Tente novamente.';
 }
 
-const AuthContext = createContext<AuthContextType>({
+// Exportado só para a prévia dos cardápios (harness-cardapios.html), que entrega um usuário de mentira sem passar pelo Supabase.
+// eslint-disable-next-line react-refresh/only-export-components
+export const AuthContext = createContext<AuthContextType>({
   user: null,
   session: null,
   loading: true,

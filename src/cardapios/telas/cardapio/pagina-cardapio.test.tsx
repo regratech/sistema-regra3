@@ -648,10 +648,10 @@ describe('o cardápio gravado antes do fluxo de 30/09/2026', () => {
       5: ['1. Modelo', 'Escolher o modelo'],
       6: ['6. Finalizar', 'Finalizar proposta'],
     };
-    for (const [etapa, [passo]] of Object.entries(esperado)) {
+    for (const [etapa, [passo, titulo]] of Object.entries(esperado)) {
       const tela = abrirApp(`/cardapios/antigo-${etapa}`);
       // MUDANÇA NO REGRA+: o título saiu do corpo (e o passo 6 ainda não veio): vale o passo aberto da trilha
-      await passoAberto(passo);
+      await passoAberto(passo, etapa === '4' ? titulo : undefined);
       tela.unmount();
     }
   }, 30_000);
