@@ -21,6 +21,7 @@ import {
   AcoesDosAtualizados, AtualizacaoDaRegra3, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca,
 } from '@/itens/telas/atualizacao-da-regra3';
 import { rotuloDoCustoDoAcervo, useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
+import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { FormularioDoAcervo } from '@/itens/telas/formulario-do-acervo';
 import { ListaDoAcervo } from '@/itens/telas/lista-do-acervo';
 import { PainelDoAcervo } from '@/itens/telas/painel-do-acervo';
@@ -141,6 +142,7 @@ export default function AcervoPage() {
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
+      <AbasDoCadastro />
       <BarraFixa className="mb-4">
         <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
           <CampoBusca

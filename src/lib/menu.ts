@@ -6,7 +6,7 @@
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import {
   CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box,
-  Home, Apple, Wine, Boxes, Archive, Blend, FileText, ToggleRight,
+  PackagePlus, ToggleRight,
 } from 'lucide-react';
 import { DocumentosComEngrenagem } from '@/components/icones';
 
@@ -88,17 +88,14 @@ export const MENU: EntradaDoMenu[] = [
       { label: 'Produtos', href: '/produtos/lista', icon: Package, feature: 'produtos' },
       { label: 'Receitas', href: '/produtos/receitas', icon: CookingPot, feature: 'produtos' },
       { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
-      // TEXTO NOVO: as telas dos itens do buffet (alimentos, bebidas, acervo,
-      // preparos e fichas). Nascem desligadas: o admin liga em /admin/menu.
-      { label: 'Início',              href: '/itens',             icon: Home,     feature: 'produtos', exato: true, ligadaDePadrao: false },
-      { label: 'Alimentos',           href: '/itens/alimentos',   icon: Apple,    feature: 'produtos', ligadaDePadrao: false },
-      { label: 'Bebidas',             href: '/itens/bebidas',     icon: Wine,     feature: 'produtos', ligadaDePadrao: false },
-      { label: 'Suprimentos',         href: '/itens/suprimentos', icon: Boxes,    feature: 'produtos', ligadaDePadrao: false },
-      { label: 'Acervo de materiais', href: '/itens/acervo',      icon: Archive,  feature: 'produtos', ligadaDePadrao: false },
-      { label: 'Preparos',            href: '/itens/preparos',    icon: Blend,    feature: 'produtos', ligadaDePadrao: false },
-      { label: 'Fichas técnicas',     href: '/itens/fichas',      icon: FileText, feature: 'produtos', ligadaDePadrao: false },
     ],
   },
+  // TEXTO NOVO: o cadastro dos itens do buffet (alimentos, bebidas, suprimentos,
+  // acervo, preparos e fichas) é UMA aba solta; as partes viram a faixa de abas
+  // no topo das telas (src/itens/telas/abas-do-cadastro.tsx). Sem `exato`: fica
+  // acesa em qualquer /itens/..., ficha aberta e Biblioteca incluídas. Nasce
+  // desligada: o admin liga em /admin/menu.
+  { label: 'Cadastro de itens', href: '/itens', icon: PackagePlus, feature: 'produtos', ligadaDePadrao: false },
   // A loja online do buffet, dentro do Regra+. "Início" é só a própria /encomendas
   // (`exato`): sem isso ficaria marcado em todas as telas da aba.
   {

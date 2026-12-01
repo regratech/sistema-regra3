@@ -23,6 +23,7 @@ import {
   AcoesDosAtualizados, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca, type NomesDoTipo,
 } from '@/itens/telas/atualizacao-da-regra3';
 import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
+import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
 import { ListaDeFichas } from '@/itens/telas/lista-de-fichas';
 
@@ -144,6 +145,7 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
+      <AbasDoCadastro />
       <BarraFixa className="mb-4">
         <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
           <CampoBusca

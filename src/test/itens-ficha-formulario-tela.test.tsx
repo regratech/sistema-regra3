@@ -231,7 +231,7 @@ describe('formulário da ficha técnica', () => {
     await abrirNovaFicha();
     abrirLista('Escolher o item da linha 1');
     expect(screen.getByText('Itens')).toBeInTheDocument();
-    expect(screen.getByText('Preparos')).toBeInTheDocument();
+    expect(screen.getAllByText('Preparos').filter((e) => !e.closest('nav'))).toHaveLength(1);
     expect(opcoes()).toEqual(['Arroz arbóreo', 'Cebola', 'Suco de uva', 'Caldo de legumes', 'Molho branco']);
     // A busca filtra dentro do menu.
     fireEvent.change(screen.getByPlaceholderText('Buscar…'), { target: { value: 'molho' } });

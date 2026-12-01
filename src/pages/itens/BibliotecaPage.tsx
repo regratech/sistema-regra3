@@ -39,6 +39,7 @@ import { ListaDeItens } from '@/itens/telas/lista-de-itens';
 import { ListaDoAcervo } from '@/itens/telas/lista-do-acervo';
 import { PainelDoAcervo } from '@/itens/telas/painel-do-acervo';
 import { PainelDoItem } from '@/itens/telas/painel-do-item';
+import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { FaixaDaSelecao, MarcaJaTem, type SelecaoNaLista } from '@/itens/telas/selecao-da-biblioteca';
 
 const TIPOS: { value: TipoNaBiblioteca; label: string }[] = [
@@ -430,6 +431,7 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
+      <AbasDoCadastro />
       <BarraFixa className="mb-4">
         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <FiltroDropdown

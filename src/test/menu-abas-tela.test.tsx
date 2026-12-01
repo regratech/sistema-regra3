@@ -80,25 +80,40 @@ beforeEach(() => {
 });
 
 describe('menu filtrado pelas abas ligadas', () => {
-  it('sem linhas: Produtos, Receitas e Precificação aparecem e as 7 abas novas não', async () => {
+  it('sem linhas: Produtos, Receitas e Precificação aparecem e Cadastro de itens não', async () => {
     comProvedor(<Sidebar />, '/produtos/receitas');
     await waitFor(() => expect(hrefs()).toContain('/produtos/lista'));
     for (const h of ['/produtos/lista', '/produtos/receitas', '/produtos/precificacao']) expect(hrefs()).toContain(h);
-    for (const h of ['/itens', '/itens/alimentos', '/itens/bebidas', '/itens/suprimentos', '/itens/acervo', '/itens/preparos', '/itens/fichas']) {
-      expect(hrefs()).not.toContain(h);
-    }
+    expect(hrefs()).not.toContain('/itens');
   });
 
   it.each([['admin', true], ['buffet com a funcionalidade produtos', false]])(
-    'desligar Produtos tira do menu (%s); a linha ligada de Alimentos põe no menu', async (_n, admin) => {
+    'desligar Produtos tira do menu (%s); a linha ligada de Cadastro de itens põe no menu', async (_n, admin) => {
       estado.isAdmin = admin;
-      estado.linhas = [linha('/produtos/lista', false), linha('/itens/alimentos', true)];
+      estado.linhas = [linha('/produtos/lista', false), linha('/itens', true)];
       comProvedor(<Sidebar />, '/produtos/receitas');
-      await waitFor(() => expect(hrefs()).toContain('/itens/alimentos'));
+      await waitFor(() => expect(hrefs()).toContain('/itens'));
       expect(hrefs()).not.toContain('/produtos/lista');
       expect(hrefs()).toContain('/produtos/receitas');
-      expect(hrefs()).not.toContain('/itens/bebidas');
     });
+
+  it.each(['/itens/acervo', '/itens/fichas/abc', '/itens/biblioteca'])(
+    'com a linha /itens ligada, Cadastro de itens aparece acesa em %s', async (rota) => {
+      estado.linhas = [linha('/itens', true)];
+      comProvedor(<Sidebar />, rota);
+      await waitFor(() => expect(hrefs()).toContain('/itens'));
+      const acesos = screen.getAllByTitle('Cadastro de itens').filter((a) => a.className.includes('bg-primary/15'));
+      expect(acesos.length).toBeGreaterThan(0);
+    });
+
+  it('o admin vê Cadastro de itens em "Sem grupo" e não vê mais as 7 abas antigas', async () => {
+    comProvedor(<AbasDoMenu />, '/admin/menu');
+    await esperarCarregar();
+    expect(within(screen.getByTestId('aba-/itens')).getByText('Cadastro de itens')).toBeInTheDocument();
+    for (const h of ['/itens/alimentos', '/itens/bebidas', '/itens/suprimentos', '/itens/acervo', '/itens/preparos', '/itens/fichas']) {
+      expect(screen.queryByTestId(`aba-${h}`)).toBeNull();
+    }
+  });
 
   it('todas as abas de um grupo desligadas: o grupo some', async () => {
     estado.linhas = ['/financeiro/painel', '/financeiro/custos', '/financeiro/faturamento'].map((h) => linha(h, false));
@@ -118,7 +133,7 @@ describe('menu filtrado pelas abas ligadas', () => {
     comProvedor(<Sidebar />, '/produtos/receitas');
     await waitFor(() => expect(hrefs()).toContain('/produtos/lista'));
     expect(hrefs()).toContain('/produtos/precificacao');
-    expect(hrefs()).not.toContain('/itens/alimentos');
+    expect(hrefs()).not.toContain('/itens');
     expect(screen.getByTitle('Financeiro')).toBeInTheDocument();
   });
 
@@ -152,9 +167,9 @@ describe('tela Abas do menu', () => {
 
     expect(within(screen.getByTestId('aba-/produtos/receitas')).getByRole('switch')).toBeChecked();
     // padrão desligado e sem linha
-    const alimentos = screen.getByTestId('aba-/itens/alimentos');
-    expect(within(alimentos).getByRole('switch')).not.toBeChecked();
-    expect(within(alimentos).getByText('desligada (nova)')).toBeInTheDocument();
+    const cadastro = screen.getByTestId('aba-/itens');
+    expect(within(cadastro).getByRole('switch')).not.toBeChecked();
+    expect(within(cadastro).getByText('desligada (nova)')).toBeInTheDocument();
     // avulsa, em seção própria
     expect(screen.getByText('Sem grupo')).toBeInTheDocument();
     expect(within(screen.getByTestId('aba-/nossas-solucoes')).getByRole('switch')).toBeChecked();
@@ -176,8 +191,8 @@ describe('tela Abas do menu', () => {
     await waitFor(() => expect(hrefs()).not.toContain('/produtos/lista'));
     expect(within(screen.getByTestId('aba-/produtos/lista')).getByText(/desligada desde/)).toBeInTheDocument();
 
-    fireEvent.click(within(screen.getByTestId('aba-/itens/alimentos')).getByRole('switch'));
-    await waitFor(() => expect(hrefs()).toContain('/itens/alimentos'));
+    fireEvent.click(within(screen.getByTestId('aba-/itens')).getByRole('switch'));
+    await waitFor(() => expect(hrefs()).toContain('/itens'));
   });
 
   it('erro ao gravar: aviso com a mensagem e a aba continua como estava', async () => {

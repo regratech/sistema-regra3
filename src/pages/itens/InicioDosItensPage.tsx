@@ -17,6 +17,7 @@ import { useItens } from '@/itens/dados/consultas';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 import { rotuloDosAtualizados } from '@/itens/dominio/biblioteca';
 import { situacaoDoPreco, type ItemComprado } from '@/itens/dominio/itens';
+import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { LinkCopiarDaBiblioteca, type TipoNaBiblioteca } from '@/itens/telas/atualizacao-da-regra3';
 import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
 
@@ -155,7 +156,8 @@ export default function InicioDosItensPage() {
   const mostrarCopiar = avisos.ativo && podeEditar;
 
   return (
-    <div className="max-w-7xl px-4 pb-6 pt-4 md:px-8">
+    <div className="max-w-7xl px-4 pb-6 md:px-8">
+      <AbasDoCadastro className="mb-4" />
       {erro ? (
         <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-[13px] text-destructive">
           {/* TEXTO NOVO */}

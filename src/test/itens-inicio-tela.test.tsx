@@ -136,8 +136,12 @@ function abrir(rota = '/itens') {
   );
 }
 
-const cartao = async (nome: string) =>
-  (await screen.findByRole('link', { name: new RegExp(`^${nome}`) }, ESPERA)).closest('[data-cartao]') as HTMLElement;
+// A faixa de abas também tem um link "Alimentos": o cartão é o que está dentro de [data-cartao].
+const cartao = (nome: string) => waitFor(() => {
+  const dentro = screen.getAllByRole('link', { name: new RegExp(`^${nome}`) }).map((a) => a.closest('[data-cartao]')).find(Boolean);
+  if (!dentro) throw new Error(`sem o cartão ${nome}`);
+  return dentro as HTMLElement;
+}, ESPERA);
 
 beforeEach(() => {
   estado.isAdmin = false;
@@ -153,7 +157,8 @@ describe('a rota', () => {
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens" element={<ProtectedRoute feature="produtos"><InicioDosItensPage /></ProtectedRoute>} />');
     const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
-    expect(menu).toMatch(/href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', exato: true, ligadaDePadrao: false/);
+    expect(menu).toMatch(/label: 'Cadastro de itens', href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
+    expect(menu).not.toMatch(/href: '\/itens',[^}]*exato/);
   });
 });
 
@@ -231,7 +236,12 @@ describe('o buffet', () => {
       ['Biblioteca da Regra 3', '/itens/biblioteca'],
     ];
     for (const [nome, rota] of rotas) {
-      expect((await screen.findByRole('link', { name: new RegExp(`^${nome}`) }, ESPERA)).getAttribute('href')).toBe(rota);
+      const linkDoCartao = await waitFor(() => {
+        const l = screen.getAllByRole('link', { name: new RegExp(`^${nome}`) }).find((a) => !a.closest('nav'));
+        if (!l) throw new Error(`sem o link ${nome}`);
+        return l;
+      }, ESPERA);
+      expect(linkDoCartao.getAttribute('href')).toBe(rota);
     }
   });
 

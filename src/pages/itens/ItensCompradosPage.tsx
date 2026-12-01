@@ -27,6 +27,7 @@ import {
   AcoesDosAtualizados, AtualizacaoDaRegra3, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca,
 } from '@/itens/telas/atualizacao-da-regra3';
 import { rotuloDoCustoDoItem, useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
+import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { FornecedoresDoItem } from '@/itens/telas/fornecedores-do-item';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
@@ -190,6 +191,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
+      <AbasDoCadastro />
       <BarraFixa className="mb-4">
         <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
           <CampoBusca
