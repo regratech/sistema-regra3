@@ -28,8 +28,9 @@ export default function LayoutDosCardapios() {
     return () => document.body.classList.remove('em-cardapios');
   }, []);
 
-  // O admin trocou de buffet no seletor: o cardápio aberto era do outro buffet e o aviso de saída do gerador não cabe no
-  // seletor do app (MUDANÇA NO REGRA+), então a troca leva para a lista. As abas do banco e do buffet ficam onde estão.
+  // O admin trocou de buffet no seletor: o cardápio aberto era do outro buffet, então a troca leva para a lista (MUDANÇA NO
+  // REGRA+). As abas do banco e do buffet ficam onde estão. Com um cardápio novo aberto, o seletor já perguntou antes de
+  // trocar (`pedirParaSair`, em escopo-dos-cardapios.tsx; parte 3, Task 4): chegar aqui é ter respondido "Sair mesmo assim".
   const aoTrocarDeDono = useCallback(() => {
     const p = aqui.current;
     if (p !== caminhos.inicio && p !== caminhos.bancoDeItens && p !== caminhos.meuBuffet) navegar(caminhos.inicio, { replace: true });
