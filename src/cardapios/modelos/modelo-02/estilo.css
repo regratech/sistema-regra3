@@ -1,0 +1,250 @@
+/*
+ * Modelo 02 — A4, verde-petróleo e dourado. Medidas do arquivo da Regra 3 (docs/superpowers/specs/modelos/modelo-02.md).
+ * As regras ficam sob .modelo-02 para valer sobre as margens zeradas da folha.
+ */
+.folha.modelo-02 {
+  /* Sem foto: o tom das linhas em arco (o pêssego dos títulos a 15% sobre o fundo). */
+  --cor-vazio: color-mix(in srgb, var(--cor-titulo) 15%, var(--cor-fundo));
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-family: 'Jost';
+  font-weight: 360;
+}
+
+/*
+ * Fundo das páginas com painéis: no modelo é uma foto de pedra escura (do acervo do Canva, não reutilizada);
+ * aqui, um degradê com as cores medidas nos cantos.
+ */
+.modelo-02 .m02-fundo-dos-paineis {
+  background-color: #08080c;
+  background-image: radial-gradient(130% 95% at 0% 0%, #25272c 0%, #15171b 35%, #08080c 70%, #030304 100%);
+}
+
+/* Painel: sem preenchimento, borda de 0,5 mm na cor do texto (para dentro). */
+.modelo-02 .m02-painel {
+  border: 0.5mm solid var(--cor-texto);
+}
+
+/* Títulos à mão (T1): Ms Madi 52 pt, no pêssego; entrelinha, largura e as duas linhas reservadas vêm da página. */
+.modelo-02 .m02-titulo-a-mao {
+  font-family: 'Ms Madi';
+  font-size: 52pt;
+  font-weight: 400;
+  color: var(--cor-titulo);
+}
+
+/* Título serifado do cardápio em página inteira (T4): Playfair Display em maiúsculas. */
+.modelo-02 .m02-titulo-serifado {
+  font-family: 'Playfair Display';
+  font-size: 23.8pt;
+  font-weight: 480;
+  text-transform: uppercase;
+}
+
+/* Descrição da coluna da esquerda (T7); o tamanho diminui quando o texto é comprido. */
+.modelo-02 .m02-descricao-da-pagina {
+  letter-spacing: 0.015em;
+  white-space: pre-line;
+}
+
+/* Dados do evento (T7): uma linha a cada 7,96 mm. */
+.modelo-02 .m02-rotulos {
+  font-size: 13.8pt;
+  line-height: 7.96mm;
+  letter-spacing: 0.015em;
+}
+
+/* Um valor sem espaço maior que a coluna (ex.: um e-mail comprido) quebra em qualquer letra em vez de sair da página. */
+.modelo-02 .m02-rotulos p {
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Listas do cardápio (T7): o espaço entre os itens, entre o título da parte e o 1º item e a entrelinha mudam
+ * conforme o leiaute. O evento e página inteira: sem marcador. Painel: com marcador, justificado.
+ */
+.modelo-02 .m02-lista {
+  --passo: 6.98mm;
+  --entre-itens: 3.14mm;
+  --titulo-ate-item: 3.14mm;
+  font-size: 13.8pt;
+  line-height: var(--passo);
+  letter-spacing: 0.015em;
+}
+
+.modelo-02 .m02-lista-pagina {
+  --entre-itens: 3.12mm;
+  --titulo-ate-item: 3.12mm;
+}
+
+.modelo-02 .m02-lista-painel {
+  --passo: 6.9mm;
+  --entre-itens: 0mm;
+  --titulo-ate-item: 1.7mm;
+  display: flex;
+  flex-direction: column;
+  text-align: justify;
+}
+
+.modelo-02 .m02-lista-painel > * {
+  flex-shrink: 0;
+}
+
+/*
+ * Sem títulos de parte, o 1º item fica na mesma altura de quando há título (como na "Saida" do modelo). O espaço
+ * fica antes da 1ª parte, e não no alto do painel, para o horário e a frase de destaque virem antes dele.
+ */
+.modelo-02 .m02-lista-painel:not(.m02-com-titulos) > .m02-parte:first-of-type {
+  margin-top: 8.6mm;
+}
+
+.modelo-02 .m02-parte + .m02-parte {
+  margin-top: calc(var(--entre-itens) + 6.1mm);
+}
+
+/* Título da parte (T8): em maiúsculas, com as letras um pouco mais juntas (as maiúsculas da Jost são mais largas). */
+.modelo-02 .m02-titulo-da-parte {
+  margin-bottom: var(--titulo-ate-item);
+  letter-spacing: -0.03em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.modelo-02 .m02-item + .m02-item {
+  margin-top: var(--entre-itens);
+}
+
+/* Painel: marcador redondo de 1,6 mm, o texto 8,3 mm depois dele começar; as linhas seguintes alinham no texto. */
+.modelo-02 .m02-lista-painel .m02-item {
+  position: relative;
+  padding-left: 8.3mm;
+}
+
+.modelo-02 .m02-marcador {
+  position: absolute;
+  left: 3.3mm;
+  top: 2.84mm;
+  width: 1.6mm;
+  height: 1.6mm;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.modelo-02 .m02-selos {
+  display: inline-flex;
+  gap: 1mm;
+  margin-left: 1.8mm;
+}
+
+/* Descrição do item (seção 9.1): numa linha menor embaixo do nome (T10). */
+.modelo-02 .m02-item-descricao {
+  display: block;
+  font-size: 12pt;
+  line-height: 5.79mm;
+  letter-spacing: 0.01em;
+}
+
+/* Observação: logo depois do último item, no tamanho dos itens. */
+.modelo-02 .m02-observacao {
+  margin-top: var(--entre-itens);
+  white-space: pre-line;
+}
+
+/* Descrição do momento em O evento e no painel (T10): menor; no painel, centrada no meio do espaço livre. */
+.modelo-02 .m02-descricao-no-evento,
+.modelo-02 .m02-descricao-no-painel {
+  font-size: 12pt;
+  line-height: 5.79mm;
+  letter-spacing: 0.01em;
+  white-space: pre-line;
+}
+
+.modelo-02 .m02-descricao-no-evento {
+  margin-top: 6.1mm;
+}
+
+.modelo-02 .m02-descricao-no-painel {
+  text-align: center;
+}
+
+.modelo-02 .m02-espaco {
+  flex: 1 0 6mm;
+}
+
+/*
+ * Horário do momento (decisão da dona; T10, como a descrição da "Saida"): logo depois do título, à esquerda em
+ * O evento e na página inteira, centrado no painel.
+ */
+.modelo-02 .m02-horario {
+  font-size: 12pt;
+  line-height: 5.79mm;
+  letter-spacing: 0.01em;
+  text-align: left;
+  white-space: pre-line;
+}
+
+.modelo-02 .m02-horario.m02-centrado {
+  text-align: center;
+}
+
+/* Frase de destaque do momento (decisão da dona; T9, como os valores do investimento): antes da lista, à esquerda. */
+.modelo-02 .m02-chamada {
+  font-size: 15.6pt;
+  line-height: 7.8mm;
+  letter-spacing: 0;
+  text-align: left;
+  white-space: pre-line;
+}
+
+/* Adicional: nome, descrição justificada e o preço, que fica embaixo (um espaço de pelo menos uma linha antes). */
+.modelo-02 .m02-adicional {
+  display: flex;
+  flex-direction: column;
+  font-size: 13.8pt;
+  line-height: 6.9mm;
+  letter-spacing: 0.015em;
+}
+
+.modelo-02 .m02-adicional > * {
+  flex-shrink: 0;
+}
+
+.modelo-02 .m02-adicional-titulo {
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.modelo-02 .m02-adicional-descricao {
+  margin-top: 1.7mm;
+  text-align: justify;
+  white-space: pre-line;
+}
+
+.modelo-02 .m02-espaco-do-preco {
+  flex: 1 0 6.9mm;
+}
+
+/* Sobre nós: condições com o ícone centrado na altura do texto (T7 na cor do texto sobre o dourado). */
+.modelo-02 .m02-condicoes {
+  display: flex;
+  flex-direction: column;
+  color: var(--cor-textoSobreDestaque);
+  font-size: 13.8pt;
+  line-height: 6.36mm;
+  letter-spacing: 0.015em;
+}
+
+.modelo-02 .m02-condicao {
+  display: flex;
+  align-items: center;
+}
+
+.modelo-02 .m02-icone-da-condicao {
+  flex: none;
+  margin-right: 7.36mm;
+  color: var(--cor-icone);
+}
+
+.modelo-02 .m02-icone-da-condicao > svg {
+  display: block;
+}

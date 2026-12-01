@@ -12,11 +12,15 @@ import {
   disponibilidadeDe,
   MAXIMO_DA_UNIDADE_DE_VENDA,
   modoDePrecoDe,
+  PESOS_DE_VENDA,
+  pesosDe,
+  vendidoPorPeso,
   videosDoProduto,
   type Categoria,
   type Disponibilidade,
   type Midia,
   type ModoDePreco,
+  type PesoDeVenda,
   type Produto,
 } from '@/encomendas/dominio/produtos';
 import { lerLinkDoVideo, linkDoVideoExterno, MENSAGEM_LINK_DO_VIDEO } from '@/encomendas/dominio/video-externo';
@@ -40,15 +44,21 @@ export interface RascunhoDoCadastro {
   precoInformado: string;
   /** A % de venda do Preço Calculado (só nos produtos cadastrados à mão: nos da planilha ela fica na seção Custo e Margem). */
   percentualVenda: string;
+  /** "Por peso" (26/11/2026): o produto é vendido em pesos fixos; o preço informado passa a ser o do kg. */
+  porPeso: boolean;
+  /** Os pesos marcados (só valem com `porPeso`). */
+  pesos: PesoDeVenda[];
 }
 
 /** Os campos do produto que o cadastro grava. */
 export type DadosDoCadastro = Pick<
   Produto,
-  'nome' | 'descricao' | 'categoria' | 'fotos' | 'videos' | 'videoExterno' | 'pesoOuQuantidade' | 'servePessoas' | 'unidadeDeVenda' | 'disponibilidade' | 'receitaId' | 'modoDePreco' | 'precoInformado'
+  'nome' | 'descricao' | 'categoria' | 'fotos' | 'videos' | 'videoExterno' | 'pesoOuQuantidade' | 'servePessoas' | 'unidadeDeVenda' | 'disponibilidade' | 'receitaId' | 'modoDePreco' | 'precoInformado' | 'vendaPorPeso'
 > &
   Partial<Pick<Produto, 'percentualVenda'>>;
-export type ErrosDoCadastro = Partial<Record<'nome' | 'servePessoas' | 'precoInformado' | 'disponibilidade' | 'receita' | 'percentualVenda' | 'linkDoVideo', string>>;
+export type ErrosDoCadastro = Partial<Record<'nome' | 'servePessoas' | 'precoInformado' | 'disponibilidade' | 'receita' | 'percentualVenda' | 'linkDoVideo' | 'pesos', string>>;
+
+export const MENSAGEM_PESOS = 'Marque pelo menos um peso.'; // TEXTO NOVO
 
 const emTexto = (n: number | undefined) => (n === undefined ? '' : String(n).replace('.', ','));
 
@@ -69,6 +79,8 @@ export function cadastroEmBranco(categoria: Categoria): RascunhoDoCadastro {
     modoDePreco: 'informado',
     precoInformado: '',
     percentualVenda: '',
+    porPeso: false,
+    pesos: [],
   };
 }
 
@@ -88,6 +100,8 @@ export function cadastroDe(p: Produto): RascunhoDoCadastro {
     modoDePreco: modoDePrecoDe(p),
     precoInformado: emTexto(p.precoInformado),
     percentualVenda: p.criadoNoAdm && !p.percentualVenda ? '' : emTexto(p.percentualVenda),
+    porPeso: vendidoPorPeso(p),
+    pesos: pesosDe(p),
   };
 }
 
@@ -102,8 +116,11 @@ export function lerCadastro(r: RascunhoDoCadastro, criadoNoAdm: boolean): { dado
   const pessoas = r.servePessoas.trim() ? lerNumero(r.servePessoas) : undefined;
   if (pessoas === null || (pessoas !== undefined && !(Number.isInteger(pessoas) && pessoas > 0))) erros.servePessoas = 'Use um número inteiro maior que zero.';
   const preco = r.precoInformado.trim() ? lerNumero(r.precoInformado) : undefined;
-  if (r.modoDePreco === 'informado' && !(typeof preco === 'number' && preco > 0)) erros.precoInformado = MENSAGEM_PRECO_INFORMADO;
-  const calculadoAMao = r.modoDePreco === 'calculado' && criadoNoAdm;
+  // "Por peso" usa sempre o preço informado (o do kg): a escolha do modo não vale (decisão da dona de 26/11/2026)
+  const modoDePreco: ModoDePreco = r.porPeso ? 'informado' : r.modoDePreco;
+  if (r.porPeso && r.pesos.length === 0) erros.pesos = MENSAGEM_PESOS;
+  if (modoDePreco === 'informado' && !(typeof preco === 'number' && preco > 0)) erros.precoInformado = MENSAGEM_PRECO_INFORMADO;
+  const calculadoAMao = modoDePreco === 'calculado' && criadoNoAdm;
   if (calculadoAMao && !r.receitaId && r.disponibilidade !== 'oculto') erros.receita = MENSAGEM_PRECO_CALCULADO_SEM_RECEITA;
   const percentual = r.percentualVenda.trim() ? lerNumero(r.percentualVenda) : 0;
   if (calculadoAMao && !percentualDeVendaValido(percentual)) erros.percentualVenda = MENSAGEM_PERCENTUAL_DE_VENDA;
@@ -126,7 +143,9 @@ export function lerCadastro(r: RascunhoDoCadastro, criadoNoAdm: boolean): { dado
       unidadeDeVenda: r.unidadeDeVenda.split(' ').filter(Boolean).join(' ').slice(0, MAXIMO_DA_UNIDADE_DE_VENDA) || undefined,
       disponibilidade: r.disponibilidade,
       receitaId: r.receitaId || undefined,
-      modoDePreco: r.modoDePreco,
+      modoDePreco,
+      // sem a chave o produto é "Por unidade": o valor ausente apaga o campo ao salvar
+      vendaPorPeso: r.porPeso ? { pesos: PESOS_DE_VENDA.filter((g) => r.pesos.includes(g)) } : undefined,
       // o preço digitado fica guardado mesmo no modo calculado: voltar ao informado não o perde
       precoInformado: typeof preco === 'number' && preco > 0 ? preco : undefined,
       // a % de venda do produto cadastrado à mão (fica guardada também no Preço Informado)

@@ -1,0 +1,104 @@
+// A moldura de todas as telas dos Cardápios (parte 2, Task 3): monta UM ServidorDosCardapios (`ligarServidor` é global),
+// o tema (`.tema-cardapios`, mais `body.em-cardapios` para os diálogos e popovers que o Radix desenha fora dela), as
+// abas, o seletor de buffet do admin no cabeçalho do app e a tela da rota. Quem só pode ver recebe um aviso no lugar das telas.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
+import { cn } from '@/lib/utils';
+import { Alerta } from '@/cardapios/componentes/pagina';
+import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura';
+import { useCardapiosEscopo } from '@/cardapios/dados/escopo-dos-cardapios';
+import { ServidorDosCardapios } from '@/cardapios/dados/servidor-do-escopo';
+import { caminhos } from './caminhos';
+
+// TEXTO NOVO
+const AVISO_SO_LEITURA = 'Seu acesso a Cardápios é só para ver. Peça a quem administra o buffet para liberar a edição.';
+
+export default function LayoutDosCardapios() {
+  const navegar = useNavigate();
+  const { pathname } = useLocation();
+  const aqui = useRef(pathname);
+  useEffect(() => {
+    aqui.current = pathname;
+  }, [pathname]);
+
+  // O tema também vale para os diálogos e popovers, que saem de dentro da moldura (ver tema-cardapios.css).
+  useEffect(() => {
+    document.body.classList.add('em-cardapios');
+    return () => document.body.classList.remove('em-cardapios');
+  }, []);
+
+  // O admin trocou de buffet no seletor: o cardápio aberto era do outro buffet e o aviso de saída do gerador não cabe no
+  // seletor do app (MUDANÇA NO REGRA+), então a troca leva para a lista. As abas do banco e do buffet ficam onde estão.
+  const aoTrocarDeDono = useCallback(() => {
+    const p = aqui.current;
+    if (p !== caminhos.inicio && p !== caminhos.bancoDeItens && p !== caminhos.meuBuffet) navegar(caminhos.inicio, { replace: true });
+  }, [navegar]);
+
+  return (
+    <div className="tema-cardapios">
+      <ServidorDosCardapios aoTrocarDeDono={aoTrocarDeDono}>
+        <Moldura />
+      </ServidorDosCardapios>
+    </div>
+  );
+}
+
+const ABAS = [
+  { nome: 'Meus cardápios', caminho: caminhos.inicio },
+  { nome: 'Banco de itens', caminho: caminhos.bancoDeItens },
+  { nome: 'Meu buffet', caminho: caminhos.meuBuffet },
+] as const;
+
+/** A aba que a rota aberta pertence: um cardápio (/cardapios/:id) e as propostas contam como "Meus cardápios". */
+function abaDoCaminho(pathname: string): string {
+  if (pathname.startsWith(caminhos.bancoDeItens)) return caminhos.bancoDeItens;
+  if (pathname.startsWith(caminhos.meuBuffet)) return caminhos.meuBuffet;
+  return caminhos.inicio;
+}
+
+function Moldura() {
+  const { podeEditar, seletor } = useCardapiosEscopo();
+  const { pathname } = useLocation();
+  const [acaoDaTela, setAcaoDaTela] = useState<ReactNode>(null);
+
+  // O cabeçalho do app tem um lugar só para as ações: o seletor do admin e a ação da tela dividem o lugar (ver
+  // acoes-da-moldura.tsx).
+  const noCabecalho = useMemo(
+    () => (seletor || acaoDaTela ? <>{seletor}{acaoDaTela}</> : null),
+    [seletor, acaoDaTela],
+  );
+  useSetHeaderActions(noCabecalho, [noCabecalho]);
+
+  if (!podeEditar) {
+    return (
+      <div className="max-w-7xl px-4 pt-6 md:px-8">
+        <Alerta tipo="info">{AVISO_SO_LEITURA}</Alerta>
+      </div>
+    );
+  }
+
+  const ativa = abaDoCaminho(pathname);
+  return (
+    <div className="max-w-7xl px-4 pb-8 md:px-8">
+      <nav aria-label="Cardápios" className="mb-4 flex gap-1 border-b border-border">
+        {ABAS.map((aba) => (
+          <Link
+            key={aba.caminho}
+            to={aba.caminho}
+            aria-current={ativa === aba.caminho ? 'page' : undefined}
+            className={cn(
+              '-mb-px border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+              ativa === aba.caminho ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            )}
+          >
+            {aba.nome}
+          </Link>
+        ))}
+      </nav>
+      <AcoesDaMoldura.Provider value={setAcaoDaTela}>
+        <Outlet />
+      </AcoesDaMoldura.Provider>
+    </div>
+  );
+}

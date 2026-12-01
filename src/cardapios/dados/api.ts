@@ -41,13 +41,69 @@ export function ligarServidor(app: ServidorLigado): void {
   servidorLigado = app;
 }
 
+/**
+ * SÓ PARA OS TESTES (o `preparar-telas` chama depois de cada um; o app nunca chama): esquece o servidor, as urls e a
+ * função que as acha, para um teste que não prepara a api falhar em vez de usar a do anterior.
+ */
+export function reiniciarApiParaTestes(): void {
+  servidorLigado = null;
+  emAndamento = 0;
+  resolverUrls = null;
+  urlsDasImagens.clear();
+}
+
 /** O app ligado; sem ele, o pedido falha como "sem conexão". */
 function servidorAtual(): ServidorLigado {
   if (!servidorLigado) throw new Error('Nenhum servidor ligado');
   return servidorLigado;
 }
 
+/** O texto que o onError do servidor (servidor/app.ts) manda para um erro que não esperava. */
+const ERRO_GENERICO_DO_SERVIDOR = 'Erro inesperado no servidor (veja o terminal)';
+
+// MUDANÇA NO REGRA+: conta os pedidos em andamento. Ao trocar de dono o servidor só é religado depois que eles acabam,
+// senão um envio que ainda sai (o do desmonte da tela, que encadeia outro) cairia nos repositórios do dono novo.
+let emAndamento = 0;
+
+/** Quanto a troca de dono espera os pedidos em andamento (o fetch do supabase-js não tem prazo próprio). */
+const LIMITE_DA_ESPERA_MS = 10_000;
+
+/**
+ * Resolve quando não há mais pedido em andamento nem um novo começando logo em seguida, ou quando passa o limite
+ * (aí avisa no console e deixa religar): um pedido pendurado já segura o app de antes, porque o servidor é lido quando o
+ * pedido começa; só não pode prender a tela no Spinner para sempre.
+ */
+export async function aguardarPedidos(limiteMs: number = LIMITE_DA_ESPERA_MS): Promise<void> {
+  let desistiu = false;
+  const esperar = (async () => {
+    do {
+      while (emAndamento > 0 && !desistiu) await new Promise<void>((ok) => setTimeout(ok, 0));
+      // Um envio encadeado começa na volta do anterior: dá uma volta antes de dar por terminado.
+      await new Promise<void>((ok) => setTimeout(ok, 0));
+    } while (emAndamento > 0 && !desistiu);
+  })();
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const passouDoLimite = new Promise<boolean>((ok) => {
+    relogio = setTimeout(() => ok(true), limiteMs);
+  });
+  const estourou = await Promise.race([esperar.then(() => false), passouDoLimite]);
+  clearTimeout(relogio);
+  if (estourou) {
+    desistiu = true;
+    console.warn(`Troca de dono: ${emAndamento} pedido(s) ainda em andamento depois de ${limiteMs / 1000} s; seguindo mesmo assim.`); // TEXTO NOVO
+  }
+}
+
 async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
+  emAndamento++;
+  try {
+    return await pedirSemContar<T>(caminho, opcoes);
+  } finally {
+    emAndamento--;
+  }
+}
+
+async function pedirSemContar<T>(caminho: string, opcoes: RequestInit): Promise<T> {
   const cabecalhos = { ...(typeof opcoes.body === 'string' ? { 'Content-Type': 'application/json' } : {}), 'X-Versao-Do-App': VERSAO_DO_APP };
   let resposta: Response;
   try {
@@ -59,6 +115,12 @@ async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
   const corpo: unknown = await resposta.json().catch(() => null);
   if (!resposta.ok) {
     const mensagem = (corpo as { erro?: unknown } | null)?.erro;
+    // MUDANÇA NO REGRA+: o texto genérico do servidor manda olhar o terminal, que não existe no navegador. A pessoa vê
+    // uma mensagem que faz sentido aqui, e o erro original vai para o console.
+    if (resposta.status === 500 && mensagem === ERRO_GENERICO_DO_SERVIDOR) {
+      console.error(`Erro ${resposta.status} em ${caminho}: ${mensagem}`);
+      throw new ErroApi('Não foi possível concluir agora. Confira a sua conexão e tente de novo.', resposta.status); // TEXTO NOVO
+    }
     throw new ErroApi(typeof mensagem === 'string' ? mensagem : `Erro ${resposta.status} no servidor`, resposta.status);
   }
   return corpo as T;
@@ -126,7 +188,7 @@ export const api = {
   cardapios: () => pedir<ListaDeCardapios>('/api/cardapios'),
   cardapio: async (id: string) => {
     while (envios.has(id)) await envios.get(id);
-    return atualizarFluxo(await pedir<Cardapio>(enderecoDoCardapio(id)));
+    return atualizarFluxo(await prepararAsImagensDo(await pedir<Cardapio>(enderecoDoCardapio(id))));
   },
   criarCardapio: (dados: { nome: string; convidados: number | null }) =>
     pedir<Cardapio>('/api/cardapios', { method: 'POST', body: JSON.stringify(dados) }),
@@ -135,7 +197,13 @@ export const api = {
   salvarCardapio,
   renomearCardapio,
   arquivarCardapio: (id: string) => pedir<void>(enderecoDoCardapio(id), { method: 'DELETE' }),
-  lixeira: () => pedir<{ itens: CardapioNaLixeira[] }>('/api/lixeira'),
+  lixeira: async () => {
+    const { itens } = await pedir<{ itens: CardapioNaLixeira[] }>('/api/lixeira');
+    // Uma chamada só para as fotos de todos os cardápios apagados (e não uma por cardápio)
+    const nomes = [...new Set(itens.flatMap((item) => (item.cardapio ? nomesDasImagens(item.cardapio) : [])))];
+    if (nomes.length > 0) await prepararImagens(nomes).catch(() => undefined);
+    return { itens };
+  },
   restaurarCardapio: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}/restaurar`, { method: 'POST' }),
   apagarDeVez: (chave: string) => pedir<void>(`/api/lixeira/${encodeURIComponent(chave)}`, { method: 'DELETE' }),
   formatos: () => pedir<BibliotecaDeFormatos>('/api/formatos'),
@@ -173,7 +241,37 @@ export function ligarUrls(resolver: (arquivos: string[]) => Promise<Map<string, 
 /** Preenche o mapa de urls com as das imagens pedidas (sem função ligada, não faz nada). */
 export async function prepararImagens(arquivos: string[]): Promise<void> {
   if (!resolverUrls) return;
-  for (const [arquivo, url] of await resolverUrls(arquivos)) urlsDasImagens.set(arquivo, url);
+  // MUDANÇA NO REGRA+: conta como pedido em andamento (a assinatura das urls sai fora de `pedir`): a troca de dono espera
+  // também por ela, e o contador não zera no meio de uma sequência (ler o cardápio, depois preparar as fotos).
+  emAndamento++;
+  try {
+    for (const [arquivo, url] of await resolverUrls(arquivos)) urlsDasImagens.set(arquivo, url);
+  } finally {
+    emAndamento--;
+  }
 }
 
 export const urlDaImagem = (arquivo: string) => urlsDasImagens.get(arquivo) ?? '';
+
+// MUDANÇA NO REGRA+: toda imagem guardada num cardápio (logo e fotos da proposta, fotos dos momentos, foto dos adicionais) só
+// tem url depois de `prepararImagens` (o bucket é privado). O cardápio lido (tela, capa do cartão, impressão) e os da Lixeira
+// passam por aqui antes de chegar às telas. Se o resolvedor falhar, o cardápio abre do mesmo jeito, sem as imagens.
+/** Os nomes dos arquivos das imagens guardadas no cardápio, sem repetir e sem os vazios. */
+function nomesDasImagens(cardapio: Cardapio): string[] {
+  const { fotos, momentos, adicionais } = cardapio.proposta;
+  return [
+    ...new Set(
+      [
+        ...Object.values(fotos),
+        ...momentos.flatMap((momento) => momento.fotos),
+        ...Object.values(adicionais).flatMap((adicional) => (adicional.foto ? [adicional.foto] : [])),
+      ].filter((nome) => nome !== ''),
+    ),
+  ];
+}
+
+async function prepararAsImagensDo(cardapio: Cardapio): Promise<Cardapio> {
+  const nomes = nomesDasImagens(cardapio);
+  if (nomes.length > 0) await prepararImagens(nomes).catch(() => undefined);
+  return cardapio;
+}

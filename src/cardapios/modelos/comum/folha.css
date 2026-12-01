@@ -1,0 +1,53 @@
+/*
+ * Folha de um modelo de proposta: o conteúdo é posicionado em mm, sobre fundo branco. A folha não herda a
+ * tipografia do app (fonte, tamanho, entrelinha, espaço entre letras): cada modelo define a sua.
+ */
+.folha {
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  background: #ffffff;
+  color: #000000;
+  --cor-vazio: #e7e7e7;
+  font-size: 12pt;
+  line-height: normal;
+  letter-spacing: normal;
+  font-kerning: normal;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.folha h1,
+.folha h2,
+.folha h3 {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  text-wrap: inherit;
+}
+
+.folha *,
+.folha *::before,
+.folha *::after {
+  box-sizing: border-box;
+}
+
+.folha p,
+.folha h1,
+.folha h2,
+.folha h3,
+.folha ul,
+.folha li {
+  margin: 0;
+  padding: 0;
+}
+
+.folha ul {
+  list-style: none;
+}
+
+/* Texto com quebras de linha digitadas pela equipe. */
+.folha .texto-livre {
+  white-space: pre-line;
+}

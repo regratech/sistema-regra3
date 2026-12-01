@@ -41,7 +41,7 @@ export function useCardapiosEscopo(): CardapiosEscopo {
       carregando: carregando || !crm.escopoPronto,
       erro,
       simulando: dono !== null,
-      seletor: <PonteDoEscopo valor={crm}><BuffetPicker compacto /></PonteDoEscopo>,
+      seletor: <PonteDoEscopo valor={crm}>{/* TEXTO NOVO: a opção do admin que mostra os cardápios da Regra 3 se chama "Regra 3" */}<BuffetPicker compacto rotuloMeu="Regra 3" /></PonteDoEscopo>,
     };
   }, [isAdmin, empresaId, podeEditar, pronto, carregando, erro, crm]);
 }

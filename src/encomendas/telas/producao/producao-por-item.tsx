@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { invalidarCompras } from '@/encomendas/dados/consultas-da-producao';
 import { chaveDoIngrediente, origemDoProduto, situacaoPorItem, type FaltasDaProducao, type ItemDaLista } from '@/encomendas/dominio/compras';
+import { pesosDoPedidoNaComanda } from '@/encomendas/dominio/comandas';
 import { numeroBR } from '@/encomendas/dominio/dinheiro';
 import { numeroDoPedido, rotuloDaQuantidade } from '@/encomendas/dominio/pedidos';
 import type { ItemDaProducao } from '@/encomendas/dominio/producao';
@@ -87,6 +88,7 @@ function BlocoDoItem({
         </span>
         <span className="min-w-0 break-words tabular-nums">
           {emFrase(item.nome)} · {rotuloDasQuantidades(item)}
+          {item.unidades > 0 && pesosDoPedidoNaComanda(item)}
         </span>
       </h3>
       <p className="mb-3 break-words text-[13px] tabular-nums text-muted-foreground">{rotuloDosPedidos(item)}</p>

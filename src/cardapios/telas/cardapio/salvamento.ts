@@ -1,0 +1,168 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { Cardapio } from '@/cardapios/nucleo/modelo';
+import { api } from '@/cardapios/dados/api';
+import { chaves } from '@/cardapios/lib/consultas';
+import { useLojaCardapio } from './loja';
+
+export type EstadoDoSalvamento = 'salvo' | 'salvando' | 'erro';
+
+/**
+ * Os cardápios criados nesta janela e ainda não concluídos: ao sair deles, não ficam guardados em lugar nenhum (pedido
+ * da dona de 01/10/2026: "se eu não salvei o cardápio não é para sair e ele ficar salvo"). Fica na memória da janela (e
+ * não no endereço), para valer ao trocar de passo e entre a tela curta e os 7 passos. Concluir tira o cardápio daqui.
+ */
+const novos = new Set<string>();
+
+/** Marca o cardápio que acabou de ser criado ("Criar novo cardápio", "Usar para um cliente"). */
+export const marcarComoNovo = (id: string): void => void novos.add(id);
+
+export interface Salvamento {
+  estado: EstadoDoSalvamento;
+  erro: string | null;
+  /** Envia agora o que falta salvar, sem esperar a pausa; devolve se deu certo (sem nada por salvar, já deu). */
+  salvar: () => Promise<boolean>;
+  /** Há algo por salvar agora? (lê a tela na hora, sem esperar a próxima pintura) */
+  temMudancas: () => boolean;
+  /** O cardápio foi criado agora e ainda não foi concluído: ao sair, é descartado. */
+  porDescartar: () => boolean;
+  /** Tira o cardápio novo e não concluído do servidor (da lista e da Lixeira). */
+  descartar: () => Promise<void>;
+}
+
+/**
+ * Salvamento automático (seções 7 e 11; de volta por decisão da dona, 29/09/2026): cada mudança do cardápio vai para
+ * a API depois de uma pausa, um envio por vez e sempre com a versão mais nova. O primeiro valor recebido é o que veio
+ * do servidor e não é reenviado. Ao sair da tela, o que faltava é enviado. Cada envio leva a versão do servidor em que
+ * a tela está: uma versão mais nova (outra aba) vira erro, sem gravar. `salvar` envia na hora (Concluir, Baixar PDF,
+ * a saída da tela).
+ */
+export function useSalvamento(cardapio: Cardapio | null, espera = 800): Salvamento {
+  const cliente = useQueryClient();
+  const [estado, setEstado] = useState<EstadoDoSalvamento>('salvo');
+  const [erro, setErro] = useState<string | null>(null);
+  /** O último que o servidor confirmou (ou o carregado). */
+  const salvo = useRef<Cardapio | null>(null);
+  /** Hora da versão do servidor em que a tela está (a carregada ou a da última gravação). */
+  const versao = useRef<string | null>(null);
+  const envio = useRef<Promise<boolean> | null>(null);
+  const naTela = useRef(true);
+  const id = cardapio?.id;
+
+  // O primeiro cardápio recebido é o que veio do servidor
+  if (cardapio && salvo.current === null) {
+    salvo.current = cardapio;
+    versao.current = cardapio.atualizadoEm;
+  }
+
+  /** O que está na tela agora (a loja muda antes da próxima pintura). */
+  const naLoja = useCallback((): Cardapio | null => {
+    const daLoja = useLojaCardapio.getState().cardapio;
+    return daLoja && daLoja.id === id ? daLoja : null;
+  }, [id]);
+
+  const temMudancas = useCallback((): boolean => {
+    const alvo = naLoja();
+    return envio.current !== null || (alvo !== null && salvo.current !== null && alvo !== salvo.current);
+  }, [naLoja]);
+
+  const salvar = useCallback((): Promise<boolean> => {
+    // Ao terminar, o envio em andamento confere se há versão mais nova
+    if (envio.current) return envio.current.then((deuCerto) => (deuCerto ? salvar() : false));
+    const alvo = naLoja();
+    if (!alvo || alvo === salvo.current) {
+      if (naTela.current) {
+        setEstado('salvo');
+        setErro(null);
+      }
+      return Promise.resolve(true);
+    }
+    if (naTela.current) setEstado('salvando');
+    const pedido = api.salvarCardapio(alvo, versao.current ?? undefined).then(
+      (gravado) => {
+        envio.current = null;
+        salvo.current = alvo;
+        versao.current = gravado.atualizadoEm;
+        if (alvo.status === 'pronto') novos.delete(alvo.id);
+        void cliente.invalidateQueries({ queryKey: chaves.cardapios });
+        const agora = naLoja();
+        if (agora !== null && agora !== alvo) return salvar();
+        if (naTela.current) {
+          setEstado('salvo');
+          setErro(null);
+        }
+        return true;
+      },
+      (motivo: Error) => {
+        envio.current = null;
+        if (naTela.current) {
+          setEstado('erro');
+          setErro(motivo.message);
+        }
+        return false;
+      },
+    );
+    envio.current = pedido;
+    return pedido;
+  }, [cliente, naLoja]);
+
+  useEffect(() => {
+    if (!cardapio || cardapio === salvo.current) return;
+    setEstado('salvando');
+    const relogio = setTimeout(() => void salvar(), espera);
+    return () => clearTimeout(relogio);
+  }, [cardapio, espera, salvar]);
+
+  // Ao sair da tela com mudança ainda não enviada, envia sem esperar (abrir o cardápio de novo espera este envio).
+  useEffect(() => {
+    naTela.current = true;
+    return () => {
+      naTela.current = false;
+      void salvar();
+    };
+  }, [salvar]);
+
+  // Avisa o navegador se a janela for fechada antes de salvar.
+  useEffect(() => {
+    if (estado === 'salvo') return;
+    const avisar = (evento: BeforeUnloadEvent) => {
+      evento.preventDefault();
+      evento.returnValue = '';
+    };
+    window.addEventListener('beforeunload', avisar);
+    return () => window.removeEventListener('beforeunload', avisar);
+  }, [estado]);
+
+  const porDescartar = useCallback((): boolean => {
+    const alvo = naLoja();
+    return id !== undefined && novos.has(id) && (alvo ?? salvo.current)?.status !== 'pronto';
+  }, [id, naLoja]);
+
+  const descartar = useCallback(async (): Promise<void> => {
+    if (id === undefined) return;
+    novos.delete(id);
+    // O app guarda o que sai da lista na Lixeira; o cardápio em que ninguém mexeu sai de lá também
+    await api.arquivarCardapio(id);
+    const { itens } = await api.lixeira();
+    const doCardapio = itens.find((item) => item.resumo.id === id);
+    if (doCardapio) await api.apagarDeVez(doCardapio.chave);
+    await Promise.all([cliente.invalidateQueries({ queryKey: chaves.cardapios }), cliente.invalidateQueries({ queryKey: chaves.lixeira })]);
+  }, [cliente, id]);
+
+  return useMemo(() => ({ estado, erro, salvar, temMudancas, porDescartar, descartar }), [estado, erro, salvar, temMudancas, porDescartar, descartar]);
+}
+
+/** Fora do editor (testes de uma tela só), salvar não faz nada e dá certo. */
+const SEM_SALVAMENTO: Salvamento = {
+  estado: 'salvo',
+  erro: null,
+  salvar: () => Promise.resolve(true),
+  temMudancas: () => false,
+  porDescartar: () => false,
+  descartar: () => Promise.resolve(),
+};
+
+export const SalvamentoContexto = createContext<Salvamento>(SEM_SALVAMENTO);
+
+/** O salvamento do cardápio aberto, para os botões que salvam na hora (Concluir, Baixar PDF). */
+export const useSalvar = (): Salvamento => useContext(SalvamentoContexto);

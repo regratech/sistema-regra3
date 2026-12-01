@@ -1,5 +1,6 @@
 import { useLocation } from 'react-router-dom';
 import { useHeaderActions, useTelaLarga } from '@/contexts/HeaderActionsContext';
+import { useNomeDoTitulo } from '@/lib/nome-no-titulo';
 import { getPageTitle } from '@/lib/page-title';
 import { cn } from '@/lib/utils';
 import AtalhoAgenda from './AtalhoAgenda';
@@ -10,7 +11,7 @@ import AtalhoAgenda from './AtalhoAgenda';
 export default function TopBar() {
   const location = useLocation();
   const actions = useHeaderActions();
-  const pageTitle = getPageTitle(location.pathname);
+  const pageTitle = getPageTitle(location.pathname, useNomeDoTitulo());
   const larga = useTelaLarga();
 
   return (

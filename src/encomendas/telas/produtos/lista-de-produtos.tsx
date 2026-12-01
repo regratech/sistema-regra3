@@ -18,6 +18,7 @@ import {
   DISPONIBILIDADES,
   estaAVenda,
   temPrecoDeVenda,
+  vendidoPorPeso,
   type Disponibilidade,
   type Embalagem,
   type Produto,
@@ -302,6 +303,8 @@ function ListaDaCategoria({
                   <span className={cn('flex shrink-0 flex-col items-end gap-0.5 text-[13px] leading-tight tabular-nums', !aVenda && 'opacity-60')}>
                     <span className="text-muted-foreground">
                       {preco === null ? <span className="font-semibold">Sem preço de venda</span> : <b className="font-semibold text-foreground">{formatarReais(arredondar(preco))}</b>}
+                      {/* o produto por peso (27/11/2026): o preço é o do kg, como a vitrine mostra */}
+                      {preco !== null && vendidoPorPeso(p) && ' / kg'}
                     </span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />

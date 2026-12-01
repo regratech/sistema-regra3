@@ -23,4 +23,12 @@ export default tseslint.config(
       "@typescript-eslint/no-unused-vars": "off",
     },
   },
+  // Código copiado do gerador (modelos e telas): exporta componentes e constantes juntos, como no original. Só esta regra
+  // fica desligada; o resto vale (MUDANÇA NO REGRA+, Task 9).
+  {
+    files: ["src/cardapios/modelos/**/*.{ts,tsx}", "src/cardapios/telas/*/**/*.{ts,tsx}", "src/cardapios/componentes/**/*.{ts,tsx}"],
+    // Os arquivos do Regra+ (telas/LayoutDosCardapios.tsx, telas/em-andamento.tsx, acoes-da-moldura.tsx) seguem com a regra
+    ignores: ["src/cardapios/componentes/acoes-da-moldura.tsx"],
+    rules: { "react-refresh/only-export-components": "off" },
+  },
 );
