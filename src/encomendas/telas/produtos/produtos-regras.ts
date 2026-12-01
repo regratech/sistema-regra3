@@ -13,7 +13,6 @@ export const ehLojaRegra3 = (lojaId: string | undefined): boolean => lojaId === 
 
 /** Os endereços do sistema de sempre, para as telas que ainda não vieram para o Regra+. */
 export const ENDERECO_DOS_NOSSOS_MODELOS = 'https://menu.festasalva.com.br/adm/nossos-modelos';
-export const ENDERECO_DA_IMPORTACAO_DE_PRODUTOS = 'https://menu.festasalva.com.br/adm/produtos';
 
 export type AbaDosProdutos = 'na-vitrine' | 'meus-produtos' | 'do-regra3';
 

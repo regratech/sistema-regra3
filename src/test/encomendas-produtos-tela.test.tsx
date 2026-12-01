@@ -3,7 +3,7 @@
 // Produtos de produtos-festasalva e de festa-salva-lote-e-categorias, e janela-das-categorias), com um servidor de
 // mentira no lugar do repositório local. Ficaram para a tarefa 6 os casos da janela e da página do produto (as seções
 // da planilha, o salvar manual, o aviso de sair, a embalagem na janela). Casos novos do Regra+: o papel `leitura`, o
-// "Importar planilha" e o "Ver em Modelos festa salva" como links para o sistema de sempre, a loja Regra 3 pelo id da
+// "Importar planilha" (botão que abre a janela da importação) e o "Ver em Modelos festa salva" como link para o sistema de sempre, a loja Regra 3 pelo id da
 // entrada, as estrelas de destaque e as fotos que chegam com o endereço completo da loja.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -475,12 +475,12 @@ describe('Produtos: "Produtos Festa salva" e a loja Regra 3', () => {
 // ================= "Importar planilha" =================
 
 describe('Produtos: "Importar planilha"', () => {
-  it('é um link para o sistema de sempre, em outra aba', async () => {
+  it('é um botão que abre a janela da importação (só com a aba Produtos)', async () => {
     await abrir();
-    const link = screen.getByRole('link', { name: 'Importar planilha' });
-    expect(link).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/produtos');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(screen.queryByRole('link', { name: 'Importar planilha' })).toBeNull();
+    clicar(screen.getByRole('button', { name: 'Importar planilha' }));
+    const janela = await screen.findByRole('dialog', { name: 'Importar planilha' }, { timeout: 10_000 });
+    expect(within(janela).queryByRole('button', { name: 'Insumos' })).toBeNull();
   });
 });
 
@@ -757,7 +757,7 @@ describe('Produtos: papel leitura', () => {
     expect(screen.queryByText('Selecionar todos os visíveis')).toBeNull();
     expect(screen.queryByRole('group', { name: 'Ações em lote' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Novo produto' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Importar planilha' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Importar planilha' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Pôr na vitrine' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Tirar da vitrine' })).toBeNull();
     expect(screen.queryAllByRole('button', { name: /: disponibilidade$/ })).toHaveLength(0);

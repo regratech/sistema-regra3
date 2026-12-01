@@ -5,7 +5,7 @@
 // repositório local. O servidor de mentira devolve a FORMA REAL do repositório das Encomendas (o `ErroDeAcesso` vira 400
 // `{ erro, acesso: true }`) e monta `insumos.*` e `estoque.lancar`/`estoque.inventario` com as funções reais do domínio
 // (validarInsumo, atualizarInsumo, usosDoInsumo, aplicarMovimentacao, movimentacaoDoInventario). Casos novos do Regra+: o
-// papel `leitura`, o "Importar planilha" (link para o sistema de sempre e o ponto `aoImportar`), a contagem que relê o saldo
+// papel `leitura`, o "Importar planilha" (o botão que abre a janela da importação), a contagem que relê o saldo
 // e a Lista de compras (Review Focus 2) e o botão do Inventário, que a origem esconde (04/11/2026).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -48,7 +48,6 @@ vi.mock('@/encomendas/telas/insumos/inventario-na-tela', () => ({
 
 const { default: InsumosPage } = await import('@/pages/encomendas/InsumosPage');
 const { ListaDeInsumos } = await import('@/encomendas/telas/insumos/lista-de-insumos');
-const { ENDERECO_DOS_INSUMOS } = await import('@/encomendas/telas/compras/compras-regras');
 
 // ---------- dados de teste ----------
 
@@ -211,13 +210,13 @@ function AlertasDaListaDeCompras() {
   return <p data-testid="alertas">{data ? `${data.length} alertas` : 'lendo'}</p>;
 }
 
-function montar(opcoes: { aoImportar?: () => void; hoje?: Date; comAlertas?: boolean } = {}) {
+function montar(opcoes: { hoje?: Date; comAlertas?: boolean } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tela = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={['/encomendas/insumos']}>
         {opcoes.comAlertas && <AlertasDaListaDeCompras />}
-        {opcoes.aoImportar || opcoes.hoje ? <ListaDeInsumos aoImportar={opcoes.aoImportar} hoje={opcoes.hoje} /> : <InsumosPage />}
+        {opcoes.hoje ? <ListaDeInsumos hoje={opcoes.hoje} /> : <InsumosPage />}
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -373,23 +372,15 @@ describe('Insumos: a lista limpa', () => {
     expect(screen.queryByRole('note', { name: 'Aviso dos preços' })).toBeNull();
   });
 
-  it('o botão Inventário fica escondido (04/11/2026, a pedido da dona); Importar planilha continua e aponta para o sistema de sempre', async () => {
+  it('o botão Inventário fica escondido (04/11/2026, a pedido da dona); Importar planilha abre a janela, com as abas Insumos e Estoque', async () => {
     servidor.insumos = [insumo('Farinha Zeta')];
     await abrir();
     expect(screen.queryByRole('button', { name: 'Inventário' })).toBeNull();
-    const importar = screen.getByRole('link', { name: 'Importar planilha' });
-    expect(importar).toHaveAttribute('href', ENDERECO_DOS_INSUMOS);
-    expect(importar).toHaveAttribute('target', '_blank');
-    expect(importar).toHaveAttribute('rel', expect.stringContaining('noopener'));
-  });
-
-  it('o ponto único `aoImportar` troca o link pelo botão', async () => {
-    servidor.insumos = [insumo('Farinha Zeta')];
-    const aoImportar = vi.fn();
-    await abrir({ aoImportar });
     expect(screen.queryByRole('link', { name: 'Importar planilha' })).toBeNull();
     clicar(screen.getByRole('button', { name: 'Importar planilha' }));
-    expect(aoImportar).toHaveBeenCalledTimes(1);
+    const janela = await screen.findByRole('dialog', { name: 'Importar planilha' }, { timeout: 10_000 });
+    expect(within(janela).getByRole('button', { name: 'Insumos', pressed: true })).toBeInTheDocument();
+    expect(within(janela).getByRole('button', { name: 'Estoque', pressed: false })).toBeInTheDocument();
   });
 
   it('erro ao carregar avisa', async () => {

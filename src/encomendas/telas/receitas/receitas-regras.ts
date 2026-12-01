@@ -11,9 +11,6 @@ export { semAcento } from '../embalagens/embalagens-regras';
 /** O endereço das receitas no Regra+ (a lista e, depois dele, `/nova` e `/:id`). */
 export const CAMINHO_DAS_RECEITAS = '/encomendas/receitas';
 
-/** "Importar planilha" ainda é a tela do sistema de sempre (a tarefa 8 a traz para cá): abre em outra aba. */
-export const ENDERECO_DA_IMPORTACAO_DE_RECEITAS = 'https://menu.festasalva.com.br/adm/receitas';
-
 /** As receitas novas salvas antes de 21/10/2026 podem estar sem categoria: ficam juntas neste grupo. */
 export const SEM_CATEGORIA = 'Sem categoria';
 

@@ -1,4 +1,4 @@
-import { Check, ChevronRight, FileSpreadsheet, Loader2, Plus, Search } from 'lucide-react';
+import { Check, ChevronRight, Loader2, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { Alerta } from '../pedidos/alerta';
 import { AbasDasSecoes } from '../produtos/abas-das-secoes';
 import { ehLojaRegra3 } from '../produtos/produtos-regras';
+import { BotaoImportarPlanilha } from '../importar/botao-importar-planilha';
 import { BarraDaSelecao, PilulasDeCategoria } from '../produtos/selecao-em-lote';
 import { BOTAO_DA_BARRA } from '../produtos/selecao-em-lote-regras';
 import { VerEmNossosModelos } from '../produtos/ver-em-nossos-modelos';
@@ -24,7 +25,6 @@ import { JanelaExcluirReceitas, JanelaTrocarCategoria } from './receitas-em-lote
 import {
   ABAS_DAS_RECEITAS,
   CAMINHO_DAS_RECEITAS,
-  ENDERECO_DA_IMPORTACAO_DE_RECEITAS,
   estaNaAbaDasReceitas,
   ingredientesDe,
   resumoDaReceita,
@@ -45,11 +45,8 @@ const daReceita = (r: Receita): Linha => ({ chave: r.id, categoria: r.categoria,
  * 10/11/2026: uma caixinha em cada linha e a barra da seleção (como em Produtos), com "Excluir" (as regras da receita
  * sozinha) e "Trocar categoria". Proposta 12 (10/11/2026): copiar do Festa salva fica só em Nossos modelos ("Ver em
  * Nossos modelos"). Quem só lê (papel `leitura`) vê a lista, sem nada que grava.
- *
- * `aoImportar`: o ponto único do "Importar planilha" (a tarefa 8 liga a importação do Regra+ aqui); sem ele, o botão abre a
- * tela do sistema de sempre em outra aba.
  */
-export function ListaDeReceitas({ aoImportar }: { aoImportar?(): void }) {
+export function ListaDeReceitas() {
   const podeGravar = usePapelNasEncomendas() === 'adm';
   const { cadastro, carregando, erro } = useCadastro();
   const precos = usePrecos();
@@ -97,20 +94,7 @@ export function ListaDeReceitas({ aoImportar }: { aoImportar?(): void }) {
     <>
       <div className="mb-4 flex flex-wrap gap-2">
         {/* grava receitas, então só o ADM vê "Importar planilha" e "Nova receita" */}
-        {podeGravar &&
-          (aoImportar ? (
-            <Button variant="outline" onClick={aoImportar}>
-              <FileSpreadsheet aria-hidden />
-              Importar planilha
-            </Button>
-          ) : (
-            <Button asChild variant="outline">
-              <a href={ENDERECO_DA_IMPORTACAO_DE_RECEITAS} target="_blank" rel="noopener noreferrer">
-                <FileSpreadsheet aria-hidden />
-                Importar planilha
-              </a>
-            </Button>
-          ))}
+        {podeGravar && <BotaoImportarPlanilha tipos={['receitas']} />}
         {/* "Nova receita" só em "Minhas receitas" (pedido da dona de 11/11/2026) */}
         {podeGravar && aba === 'minhas-receitas' && (
           <Button asChild>

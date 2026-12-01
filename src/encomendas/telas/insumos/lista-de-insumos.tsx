@@ -1,4 +1,4 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, FileSpreadsheet, Info, Loader2, Plus, Search, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, Info, Loader2, Plus, Search, X } from 'lucide-react';
 import { useDeferredValue, useId, useMemo, useState } from 'react';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import { Button } from '@/components/ui/button';
@@ -28,7 +28,7 @@ import {
 import { emFrase, rotuloDoValor } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
 import { SeloNaoUso } from '../estoque/estoque-comum';
-import { ENDERECO_DOS_INSUMOS } from '../compras/compras-regras';
+import { BotaoImportarPlanilha } from '../importar/botao-importar-planilha';
 import { Alerta } from '../pedidos/alerta';
 import { AvisoDeSucesso } from '../producao/janela';
 import { JanelaDoNovoInsumo } from './formulario-insumo';
@@ -58,11 +58,8 @@ import { INVENTARIO_NA_TELA } from './inventario-na-tela';
  * no celular, e a categoria exata num campo com busca (as sugestões são as categorias do grupo escolhido). Os
  * desativados ficam de fora até ligar "Mostrar inativos". A lista vem em páginas. Quem só lê (papel `leitura`) vê a
  * lista e a ficha, sem nada que grava.
- *
- * `aoImportar`: o ponto único do "Importar planilha" (a tarefa 8 liga a importação do Regra+ aqui); sem ele, o botão abre a
- * tela do sistema de sempre em outra aba.
  */
-export function ListaDeInsumos({ aoImportar, hoje = new Date() }: { aoImportar?(): void; hoje?: Date }) {
+export function ListaDeInsumos({ hoje = new Date() }: { hoje?: Date }) {
   const lista = useInsumos();
   const podeGravar = usePapelNasEncomendas() === 'adm';
   const id = useId();
@@ -139,20 +136,7 @@ export function ListaDeInsumos({ aoImportar, hoje = new Date() }: { aoImportar?(
     <>
       <div className="mb-4 flex flex-wrap gap-2">
         {/* grava insumos e estoque, então só o ADM vê "Importar planilha", "Inventário" e "Novo insumo" */}
-        {podeGravar &&
-          (aoImportar ? (
-            <Button variant="outline" onClick={aoImportar}>
-              <FileSpreadsheet aria-hidden />
-              Importar planilha
-            </Button>
-          ) : (
-            <Button asChild variant="outline">
-              <a href={ENDERECO_DOS_INSUMOS} target="_blank" rel="noopener noreferrer">
-                <FileSpreadsheet aria-hidden />
-                Importar planilha
-              </a>
-            </Button>
-          ))}
+        {podeGravar && <BotaoImportarPlanilha tipos={['insumos', 'estoque']} />}
         {/* a contagem do estoque na tela (pedido da dona de 03/11/2026); botão escondido em 04/11/2026 a pedido da dona (ela
             tem ajustes para depois): nada do inventário foi apagado */}
         {podeGravar && INVENTARIO_NA_TELA && (

@@ -3,8 +3,8 @@
 // receita sozinha e a categoria na lista; os de Receitas de produtos-festasalva.test.tsx e de
 // festa-salva-lote-e-categorias.test.tsx: as abas, a seleção e as ações em lote), com um servidor de mentira no lugar do
 // repositório local. A página da receita (escala, passos, preço/kg) é da tarefa 4. Casos novos do Regra+: o papel
-// `leitura`, o "Importar planilha" (link para o sistema de sempre e o ponto `aoImportar`), o "Ver em Modelos festa
-// salva" como link para o sistema de sempre, a loja Regra 3 pelo id da entrada, a recusa do servidor no lote e o
+// `leitura`, o "Importar planilha" (o botão que abre a janela da importação), o "Ver em Modelos festa salva" como link para
+// o sistema de sempre, a loja Regra 3 pelo id da entrada, a recusa do servidor no lote e o
 // `ExcluirReceita` da página da receita.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -128,13 +128,13 @@ const fetchFalso = vi.fn(async (url: string, init?: RequestInit) => {
 
 // ---------- montagem e atalhos ----------
 
-function montar(opcoes: { aoImportar?: () => void; inicial?: string } = {}) {
+function montar(opcoes: { inicial?: string } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const tela = render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[opcoes.inicial ?? '/encomendas/receitas']}>
         <Routes>
-          <Route path="/encomendas/receitas" element={opcoes.aoImportar ? <ListaDeReceitas aoImportar={opcoes.aoImportar} /> : <ReceitasPage />} />
+          <Route path="/encomendas/receitas" element={<ReceitasPage />} />
           <Route path="/encomendas/receitas/:id" element={<PaginaDaReceita />} />
         </Routes>
       </MemoryRouter>
@@ -274,7 +274,7 @@ describe('Receitas: a lista', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar as receitas.');
     await esperarOPapel(tela.qc);
     expect(await screen.findByRole('link', { name: 'Nova receita' })).toBeInTheDocument();
-    expect(link('Importar planilha')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Importar planilha' })).toBeInTheDocument();
     expect(screen.queryByRole('tab')).toBeNull();
   });
 
@@ -357,19 +357,12 @@ describe('Receitas: as abas e os botões', () => {
     expect(screen.getByText('Nenhum selecionado')).toBeInTheDocument();
   });
 
-  it('"Importar planilha" abre o sistema de sempre em outra aba enquanto a importação não vem', async () => {
+  it('"Importar planilha" é um botão que abre a janela da importação (só com a aba Receitas)', async () => {
     await abrir();
-    const importar = link('Importar planilha');
-    expect(importar).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/receitas');
-    expect(importar).toHaveAttribute('target', '_blank');
-  });
-
-  it('com `aoImportar`, "Importar planilha" é um botão que chama o ponto único', async () => {
-    const aoImportar = vi.fn();
-    montar({ aoImportar });
-    clicar(await screen.findByRole('button', { name: 'Importar planilha' }));
-    expect(aoImportar).toHaveBeenCalledTimes(1);
     expect(semLink('Importar planilha')).toBeNull();
+    clicar(screen.getByRole('button', { name: 'Importar planilha' }));
+    const janela = await screen.findByRole('dialog', { name: 'Importar planilha' }, { timeout: 10_000 });
+    expect(within(janela).queryByRole('button', { name: 'Insumos' })).toBeNull();
   });
 });
 
