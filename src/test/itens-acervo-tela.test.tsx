@@ -160,12 +160,12 @@ beforeEach(() => {
 afterEach(() => telaDeComputador(false));
 
 describe('a lista do acervo', () => {
-  it('o título de /itens/acervo, a rota com permissão de Produtos e fora do menu', () => {
+  it('o título de /itens/acervo, a rota com permissão de Produtos e a aba que nasce desligada', () => {
     expect(getPageTitle('/itens/acervo')).toBe('Acervo de materiais');
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />');
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
-    expect(menu).not.toContain('/itens/acervo');
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
+    expect(menu).toMatch(/href: '\/itens\/acervo',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
   });
 
   it('agrupa na ordem das subcategorias, com a contagem', async () => {

@@ -191,11 +191,11 @@ beforeEach(() => {
 afterEach(() => telaDeComputador(false));
 
 describe('a rota', () => {
-  it('o título, a rota com permissão de Produtos e fora do menu', () => {
+  it('o título, a rota com permissão de Produtos e fora do menu (a Biblioteca não é aba)', () => {
     expect(getPageTitle('/itens/biblioteca')).toBe('Biblioteca da Regra 3');
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens/biblioteca" element={<ProtectedRoute feature="produtos"><BibliotecaPage /></ProtectedRoute>} />');
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
     expect(menu).not.toContain('/itens/biblioteca');
   });
 });

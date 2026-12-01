@@ -238,7 +238,7 @@ describe('títulos e menu', () => {
 
   it('nada de Cardápios no menu e as rotas estão atrás de produtos', () => {
     const ler = (c: string) => readFileSync(join(process.cwd(), c), 'utf8');
-    expect(ler('src/components/Sidebar.tsx')).not.toContain('/cardapios');
+    expect(ler('src/lib/menu.ts')).not.toContain('/cardapios');
     const app = ler('src/App.tsx');
     expect(app).toContain('<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>');
     for (const rota of ['/cardapios"', '/cardapios/:id"', '/cardapios/banco-de-itens"', '/cardapios/meu-buffet"', '/cardapios/propostas/:id"']) {

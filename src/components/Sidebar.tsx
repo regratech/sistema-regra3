@@ -6,124 +6,14 @@ import { useMembership } from '@/hooks/use-membership';
 import { useBuffetName } from '@/hooks/use-buffet-name';
 import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAcesso } from '@/hooks/use-acesso';
-import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
 import { useNomeDoTitulo } from '@/lib/nome-no-titulo';
 import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
-import { DocumentosComEngrenagem } from '@/components/icones';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
-import { CalendarDays, ListChecks, Lightbulb, LogOut, Menu, X, Settings, Contact, Megaphone, ChevronDown, ClipboardList, PartyPopper, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box } from 'lucide-react';
-
-type Icone = typeof CalendarDays;
-
-// Item de menu. `feature` é a funcionalidade que o grupo de acesso do buffet
-// precisa ter liberada (ver src/lib/permissoes.ts); `soAdmin` é para as telas
-// da Regra 3, que nenhum grupo libera. O admin do sistema enxerga tudo.
-type Item = { label: string; href: string; icon: Icone; feature?: FuncionalidadeKey; soAdmin?: boolean; exato?: boolean };
-type Grupo = { label: string; icon: Icone; filhos: Item[] };
-type Entrada = Item | Grupo;
-
-const ehGrupo = (e: Entrada): e is Grupo => 'filhos' in e;
-
-// As três telas do ciclo de campanha vivem juntas em "Ações de Vendas": o
-// calendário do ano, o que fazer agora, e o catálogo que alimenta os dois.
-const NAV: Entrada[] = [
-  {
-    label: 'Ações de vendas',
-    icon: Megaphone,
-    filhos: [
-      { label: 'Calendário', href: '/eventos', icon: CalendarDays, feature: 'eventos' },
-      { label: 'Próximas ações', href: '/proximas-acoes', icon: ListChecks, feature: 'proximas_acoes' },
-      { label: 'Editar ações de vendas', href: '/gerenciar-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
-    ],
-  },
-  // O ciclo do evento FECHADO: cadastrar a operação, executar o checklist, e
-  // (para o admin) padronizar as ações de cada tipo.
-  {
-    label: 'Gerenciar eventos',
-    icon: PartyPopper,
-    filhos: [
-      { label: 'Operações', href: '/operacoes', icon: ClipboardList, feature: 'operacoes' },
-      { label: 'Próximas ações', href: '/operacoes-acoes', icon: ListChecks, feature: 'operacoes_acoes' },
-      { label: 'Editar ações de eventos', href: '/editar-acoes-eventos', icon: DocumentosComEngrenagem, soAdmin: true },
-    ],
-  },
-  // O antigo "CRM" virou dois grupos (27/09/2026). Comercial é o processo de
-  // venda: começa com o Funil e recebe Agenda, Conversas, Cardápios e
-  // orçamentos e Números conforme ficam prontos. Cadastros é quem aparece no
-  // sistema inteiro (venda, operação e financeiro usam). Os dois seguem pela
-  // funcionalidade `crm` dos grupos de acesso, que também libera os dados no
-  // banco. A exceção é Conversas (30/09/2026): o WhatsApp do buffet tem a
-  // funcionalidade própria `conversas`, porque é conversa de cliente e nem todo
-  // buffet com o funil vai ligar. Produtos e preços é um grupo próprio (mais
-  // abaixo): quem mexe nele é a cozinha e as compras, não só o vendedor.
-  {
-    label: 'Comercial',
-    icon: Briefcase,
-    filhos: [
-      { label: 'Funil',        href: '/comercial/funil',        icon: KanbanSquare, feature: 'crm' },
-      { label: 'Agenda',       href: '/comercial/agenda',       icon: CalendarClock, feature: 'crm' },
-      { label: 'Conversas',    href: '/comercial/conversas',    icon: MessagesSquare, feature: 'conversas' },
-    ],
-  },
-  {
-    label: 'Cadastros',
-    icon: Contact,
-    filhos: [
-      { label: 'Clientes',     href: '/cadastros/clientes',     icon: Users,        feature: 'crm' },
-      { label: 'Fornecedores', href: '/cadastros/fornecedores', icon: Truck,        feature: 'crm' },
-      { label: 'Parceiros',    href: '/cadastros/parceiros',    icon: Handshake,    feature: 'crm' },
-      // A equipe DE EVENTO (garçom, bartender): quase nunca tem login, então
-      // não é a mesma lista de 'Minha equipe', que é quem acessa o sistema.
-      { label: 'Equipe',       href: '/cadastros/equipe',       icon: Users2,       feature: 'crm' },
-    ],
-  },
-  // O que o buffet COMPRA, o que ele PRODUZ e quanto custa (13/10/2026).
-  // Produtos são as mercadorias (arroz, feijão, filé), com o preço por região;
-  // Receitas são os itens prontos do cardápio, feitos deles. A Precificação
-  // entra aqui quando ficar pronta. Funcionalidade própria (`produtos`): a
-  // cozinha e as compras usam sem precisar do funil nem do financeiro.
-  {
-    label: 'Produtos e preços',
-    icon: ShoppingBasket,
-    filhos: [
-      { label: 'Produtos', href: '/produtos/lista', icon: Package, feature: 'produtos' },
-      { label: 'Receitas', href: '/produtos/receitas', icon: CookingPot, feature: 'produtos' },
-      { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
-    ],
-  },
-  // A loja online do buffet, dentro do Regra+. "Início" é só a própria /encomendas
-  // (`exato`): sem isso ficaria marcado em todas as telas da aba.
-  {
-    label: 'Encomendas',
-    icon: ShoppingBag,
-    filhos: [
-      { label: 'Início',     href: '/encomendas',            icon: ShoppingBag, feature: 'encomendas', exato: true },
-      { label: 'Pedidos',    href: '/encomendas/pedidos',    icon: List,        feature: 'encomendas' },
-      { label: 'Entregas',   href: '/encomendas/entregas',   icon: Truck,       feature: 'encomendas' },
-      { label: 'Avaliações', href: '/encomendas/avaliacoes', icon: Star,        feature: 'encomendas' },
-      { label: 'Ordem de produção', href: '/encomendas/producao', icon: ListChecks,   feature: 'encomendas' },
-      { label: 'Lista de compras',  href: '/encomendas/compras',  icon: ShoppingCart, feature: 'encomendas' },
-      { label: 'Cozinha',           href: '/encomendas/cozinha',  icon: Soup,         feature: 'encomendas' },
-      { label: 'Produtos',          href: '/encomendas/produtos',    icon: Package, feature: 'encomendas' },
-      { label: 'Embalagens',        href: '/encomendas/embalagens',  icon: Box,     feature: 'encomendas' },
-    ],
-  },
-  // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
-  // ("como estou?"), depois as duas telas que o alimentam.
-  {
-    label: 'Financeiro',
-    icon: Wallet,
-    filhos: [
-      { label: 'Painel',       href: '/financeiro/painel',      icon: Gauge,      feature: 'financeiro' },
-      { label: 'Custos fixos', href: '/financeiro/custos',      icon: Receipt,    feature: 'financeiro' },
-      { label: 'Faturamento',  href: '/financeiro/faturamento', icon: TrendingUp, feature: 'financeiro' },
-    ],
-  },
-  { label: 'Soluções Regra 3', href: '/nossas-solucoes', icon: Lightbulb, feature: 'solucoes' },
-];
+import { LogOut, Menu, X, Settings, ChevronDown } from 'lucide-react';
+import { MENU, ITENS_DE_CONFIGURACOES_DO_ADMIN, ehGrupo, type ItemDoMenu as Item, type GrupoDoMenu as Grupo, type EntradaDoMenu as Entrada } from '@/lib/menu';
 
 // O item "Configurações" depende do papel:
 // - admin: painel de administração (/admin) — o admin não tem equipe própria;
@@ -185,7 +75,7 @@ export default function Sidebar() {
   // Membros não têm aba de Configurações (a gestão de equipe é do dono/admin).
   // Grupo sem nenhum filho visível some junto com os filhos.
   const navItems: Entrada[] = [
-    ...NAV.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
+    ...MENU.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
       .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
     // O grupo "Plataformas" (produtos, clientes, vendas, eventos e pendências
     // das plataformas de venda) saiu do menu por decisão do dono de 16/09/2026:
@@ -201,13 +91,7 @@ export default function Sidebar() {
           ? {
               label: 'Configurações',
               icon: Settings,
-              filhos: [
-                { label: 'Usuários', href: '/admin/usuarios', icon: Users, soAdmin: true },
-                { label: 'Grupos de acesso', href: '/admin/grupos', icon: ShieldCheck, soAdmin: true },
-                { label: 'Clientes', href: '/admin/clientes', icon: Contact, soAdmin: true },
-                { label: 'E-mails', href: '/admin/emails', icon: Mail, soAdmin: true },
-                { label: 'Encomendas', href: '/admin/encomendas', icon: ShoppingBag, soAdmin: true },
-              ],
+              filhos: ITENS_DE_CONFIGURACOES_DO_ADMIN,
             }
           : { label: 'Configurações', href: '/configuracoes', icon: Settings }]),
   ];
