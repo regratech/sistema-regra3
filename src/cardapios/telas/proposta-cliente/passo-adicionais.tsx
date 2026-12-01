@@ -65,20 +65,17 @@ export function PassoAdicionais() {
     <section className="pb-4">
       <Cabecalho
         titulo="Adicionais"
-        texto={
-          <>
-            Selecione os serviços que deseja oferecer ao cliente.
-            <span className="numeros mt-1 block text-sm text-foreground">
-              {plural(extra.length, 'adicional selecionado', 'adicionais selecionados')} · <b>{formatarDinheiro(extraPorConvidado)}</b> por convidado
-            </span>
-          </>
-        }
+        texto="Selecione os serviços que deseja oferecer ao cliente."
         acao={
           <Button variant="outline" onClick={() => setEditando('novo')}>
             <Plus /> Novo adicional
           </Button>
         }
       />
+      {/* MUDANÇA NO REGRA+: a contagem é dado vivo, fica visível (a explicação vai para a InfoDica) */}
+      <p className="numeros mb-4 text-sm text-foreground">
+        {plural(extra.length, 'adicional selecionado', 'adicionais selecionados')} · <b>{formatarDinheiro(extraPorConvidado)}</b> por convidado
+      </p>
       {banco.error && <Alerta className="mb-4">Não deu para abrir o banco de adicionais: {banco.error.message}</Alerta>}
       {salvar.error && <Alerta className="mb-4">Não deu para guardar o banco de adicionais: {salvar.error.message}</Alerta>}
       {banco.data && lista.length === 0 && foraDoBanco.length === 0 && (

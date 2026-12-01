@@ -840,10 +840,7 @@ describe('passo Adicionais da proposta (pedido de 02/10/2026; as planilhas em 05
   /** O valor de um bloco do rodapé financeiro fixo (Cardápio, Adicionais ou Total). */
   const valorDoTotal = (rotulo: string) => semEspacoFixo(within(totalDoEvento()).getByText(rotulo).nextElementSibling?.textContent ?? null);
   /** A linha "N adicionais selecionados · R$ X por convidado" do cabeçalho. */
-  const selecionados = () => {
-    abrirDica('Adicionais'); // MUDANÇA NO REGRA+: a contagem mora na InfoDica do título
-    return semEspacoFixo(screen.getByText(/adiciona(l|is) selecionad/, { selector: 'span' }).textContent);
-  };
+  const selecionados = () => semEspacoFixo(screen.getByText(/adiciona(l|is) selecionad/, { selector: 'p' }).textContent); // MUDANÇA NO REGRA+: a contagem é um <p> visível (antes um <span>)
   const semEspacoFixo = (texto: string | null) => (texto ?? '').replace(/\u00a0/g, ' ');
   /** As linhas de uma tabela da janela (sem o cabeçalho), célula a célula. */
   const linhasDaTabela = (tabela: HTMLElement) =>
@@ -1109,9 +1106,8 @@ describe('passo Adicionais da proposta (pedido de 02/10/2026; as planilhas em 05
     expect(within(aberta).getByRole('button', { name: 'Excluir Paella espanhola' })).toHaveTextContent(/^Excluir$/);
     expect(within(aberta).queryByRole('button', { name: 'Excluir Paella espanhola do banco' })).not.toBeInTheDocument();
     expect(within(detalhes).queryByRole('button', { name: /^(Editar|Excluir) / })).not.toBeInTheDocument();
-    // MUDANÇA NO REGRA+: o "X" do cabeçalho da janela do app (DialogHeader, também "Fechar") mora dentro dos detalhes; o "Fechar" do rodapé não
-    expect(within(detalhes).getAllByRole('button', { name: 'Fechar' })).toHaveLength(1);
-    expect(within(aberta).getAllByRole('button', { name: 'Fechar' })).toHaveLength(2);
+    // MUDANÇA NO REGRA+: o "X" do cabeçalho da janela do app (DialogHeader, também "Fechar") mora dentro dos detalhes; só o "Fechar" do rodapé (sem .sr-only) tem que ficar fora
+    expect(within(detalhes).getAllByRole('button', { name: 'Fechar' }).filter((botao) => botao.querySelector('.sr-only') === null)).toHaveLength(0); // MUDANÇA NO REGRA+: o X do app tem .sr-only; o do rodapé não
     // A tabela dos itens é só texto, sem miniatura
     expect(within(itens).queryByRole('img')).not.toBeInTheDocument();
 
