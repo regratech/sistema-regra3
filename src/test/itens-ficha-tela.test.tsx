@@ -286,11 +286,11 @@ describe('a ficha técnica aberta', () => {
     expect(await screen.findByText('lista das fichas', {}, ESPERA)).toBeInTheDocument();
   });
 
-  it('o App abre /itens/fichas/:id com a FichaPage, na permissão de Produtos e fora do menu', () => {
+  it('o App abre /itens/fichas/:id com a FichaPage, na permissão de Produtos, sem aba própria no menu', () => {
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toMatch(/path="\/itens\/fichas\/:id" element={<ProtectedRoute feature="produtos"><FichaPage /);
     expect(app).toContain('const FichaPage = lazy(() => import("./pages/itens/FichaPage"));');
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
-    expect(menu).not.toContain('/itens/fichas');
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
+    expect(menu).not.toContain('/itens/fichas/');
   });
 });

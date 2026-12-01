@@ -148,12 +148,12 @@ beforeEach(() => {
 });
 
 describe('a rota', () => {
-  it('título, rota com permissão de Produtos e fora do menu', () => {
+  it('título, rota com permissão de Produtos e a aba que nasce desligada', () => {
     expect(getPageTitle('/itens')).toBe('Itens do buffet');
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens" element={<ProtectedRoute feature="produtos"><InicioDosItensPage /></ProtectedRoute>} />');
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
-    expect(menu).not.toMatch(/['"`]\/itens['"`]/);
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
+    expect(menu).toMatch(/href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', exato: true, ligadaDePadrao: false/);
   });
 });
 
