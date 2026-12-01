@@ -33,6 +33,7 @@ describe('dados de exemplo da prévia dos cardápios', () => {
     expect(BUFFET_DE_EXEMPLO.empresa_id).toBe('buffet-sabor');
   });
 
+  // Varre o src inteiro: sob carga passa dos 5 s do padrão
   it('a prévia fica fora da build, não importa os repositórios do Supabase e nenhum outro arquivo a importa', () => {
     const vite = readFileSync('vite.config.ts', 'utf8');
     expect(vite).not.toMatch(/harness/);
@@ -48,5 +49,5 @@ describe('dados de exemplo da prévia dos cardápios', () => {
         return /.(ts|tsx)$/.test(entrada.name) && !ehTeste && readFileSync(caminho, 'utf8').includes('__harness_cardapios') ? [caminho] : [];
       });
     expect(importadores('src')).toEqual([]);
-  });
+  }, 20_000);
 });

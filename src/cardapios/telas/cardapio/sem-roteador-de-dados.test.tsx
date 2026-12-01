@@ -67,7 +67,8 @@ describe('cardápio sob o roteador comum do app (sem roteador de dados)', () => 
     await waitFor(() => expect(screen.getByTestId('onde')).toHaveTextContent(/^\/cardapios$/));
   });
 
-  it('com alteração pendente, recarregar ou fechar a aba pede confirmação (beforeunload)', async () => {
+  // O aviso de recarregar/fechar a aba é o do salvamento (salvamento.ts), como no gerador: o AvisoDeSaida não acrescenta outro
+  it('recarregar ou fechar a aba só pede confirmação com alteração por salvar (beforeunload do salvamento)', async () => {
     const usuario = userEvent.setup();
     const api = prepararApi([cardapioDeTeste(ALMOCO_TIPO_2, { id: 'c1', nome: 'Almoço da diretoria' })]);
     api.interceptar((_caminho, opcoes) => (opcoes.method === 'PUT' ? Response.json({ erro: 'Sem conexão' }, { status: 500 }) : undefined));

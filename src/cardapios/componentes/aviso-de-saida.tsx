@@ -27,8 +27,8 @@ export function AvisoDeSaida({
 }) {
   // MUDANÇA NO REGRA+: o gerador usava `useBlocker`, que só existe em roteador de dados (createBrowserRouter). O Regra+ usa
   // BrowserRouter (como em encomendas/telas/produtos/rascunho-do-produto.tsx): os cliques nos links internos são
-  // segurados aqui (na fase de captura, antes do roteador) e o recarregar/fechar do navegador usa `beforeunload`. O Voltar
-  // do navegador e a navegação feita pelo código da tela não passam por aqui (com BrowserRouter não há como bloqueá-los).
+  // segurados aqui (na fase de captura, antes do roteador). Recarregar/fechar a aba segue com o `beforeunload` do
+  // salvamento (salvamento.ts), como no gerador, sem outro aviso aqui. O Voltar do navegador e a navegação feita pelo código da tela não passam por aqui (com BrowserRouter não há como bloqueá-los).
   const navegar = useNavigate();
   const { pathname } = useLocation();
   const [destino, setDestino] = useState<string | null>(null);
@@ -47,11 +47,6 @@ export function AvisoDeSaida({
   };
 
   useEffect(() => {
-    const aoDescarregar = (e: BeforeUnloadEvent) => {
-      if (!atual.current.ativo()) return;
-      e.preventDefault();
-      e.returnValue = '';
-    };
     const aoClicar = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
@@ -64,10 +59,8 @@ export function AvisoDeSaida({
       e.stopPropagation();
       setDestino(para.pathname + para.search + para.hash);
     };
-    window.addEventListener('beforeunload', aoDescarregar);
     document.addEventListener('click', aoClicar, true);
     return () => {
-      window.removeEventListener('beforeunload', aoDescarregar);
       document.removeEventListener('click', aoClicar, true);
     };
   }, []);
