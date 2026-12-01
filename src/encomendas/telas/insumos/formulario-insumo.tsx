@@ -24,10 +24,9 @@ import { emFrase } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
 import { mensagemDoErro } from '../estoque/estoque-regras';
 import { CampoDeFiltro } from '../pedidos/campo-de-filtro';
-import { ListaDeErros, RodapeDaJanela } from '../producao/janela';
+import { Janela, ListaDeErros, RodapeDaJanela } from '../producao/janela';
 import { textoDoNumero } from '../producao/janela-texto';
 import { fraseDoAviso, opcional, rotuloDaCategoria } from './insumos-regras';
-import { JanelaDeFormulario } from './janela-de-formulario';
 
 /** Um campo de formulário com o nome em cima (o `Campo` da origem sobre o Label e o Input do Regra+). */
 function Campo({ rotulo, ...entrada }: { rotulo: string } & ComponentProps<typeof Input>) {
@@ -86,7 +85,7 @@ export function JanelaDoNovoInsumo({ insumos, aoFechar, aoSalvar }: { insumos: r
 
   const mensagens = erros.length ? erros : salvar.isError ? [mensagemDoErro(salvar.error, 'Não foi possível salvar o insumo.')] : [];
   return (
-    <JanelaDeFormulario titulo="Novo insumo" aoFechar={aoFechar}>
+    <Janela titulo="Novo insumo" aoFechar={aoFechar}>
       <form onSubmit={enviar} noValidate className="grid gap-4 px-6 pt-4">
         <Campo rotulo="Descrição" autoComplete="off" value={nome} onChange={(e) => setNome(e.target.value)} />
         <CampoDeFiltro
@@ -117,7 +116,7 @@ export function JanelaDoNovoInsumo({ insumos, aoFechar, aoSalvar }: { insumos: r
         <ListaDeErros erros={mensagens} />
         <RodapeDaJanela aoCancelar={aoFechar} acao={salvar.isPending ? 'Salvando…' : 'Salvar'} ocupado={salvar.isPending} />
       </form>
-    </JanelaDeFormulario>
+    </Janela>
   );
 }
 

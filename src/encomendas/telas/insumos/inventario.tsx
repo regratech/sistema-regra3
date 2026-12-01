@@ -12,9 +12,8 @@ import { emFrase } from '@/encomendas/dominio/titulo';
 import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { mensagemDoErro } from '../estoque/estoque-regras';
 import { Alerta } from '../pedidos/alerta';
-import { ListaDeErros, RodapeDaJanela } from '../producao/janela';
+import { Janela, ListaDeErros, RodapeDaJanela } from '../producao/janela';
 import { saldoDaContagem } from './insumos-regras';
-import { JanelaDeFormulario } from './janela-de-formulario';
 
 /** O resumo que o servidor devolve: quantos itens foram ajustados e as linhas que a regra recusou, com o motivo. */
 interface ResumoDoInventario {
@@ -107,7 +106,7 @@ export function JanelaDoInventario({ insumos, aoFechar }: { insumos: readonly In
   }, []);
 
   return (
-    <JanelaDeFormulario titulo="Inventário" aoFechar={aoFechar} larga>
+    <Janela titulo="Inventário" aoFechar={aoFechar} larga>
       <form onSubmit={enviar} noValidate className="grid gap-4 px-6 pt-4">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
@@ -154,7 +153,7 @@ export function JanelaDoInventario({ insumos, aoFechar }: { insumos: readonly In
         {salvar.isError && <ListaDeErros erros={[mensagemDoErro(salvar.error, 'Não foi possível salvar.')]} />}
         <RodapeDaJanela aoCancelar={aoFechar} acao={salvar.isPending ? 'Salvando…' : 'Salvar inventário'} ocupado={salvar.isPending} />
       </form>
-    </JanelaDeFormulario>
+    </Janela>
   );
 }
 

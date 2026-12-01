@@ -10,8 +10,8 @@ import { Alerta } from '../pedidos/alerta';
 export function Janela({ titulo, aoFechar, larga, classe, children }: { titulo: string; aoFechar(): void; larga?: boolean; classe?: string; children: ReactNode }) {
   return (
     <Dialog open onOpenChange={(aberta) => !aberta && aoFechar()}>
-      <DialogContent aria-describedby={undefined} className={cn('max-h-[calc(100dvh-2rem)] gap-0 overflow-y-auto p-0', larga && 'max-w-2xl', classe)}>
-        <DialogHeader className="sticky top-0 z-10 border-b border-border/60 bg-card px-6 py-4 pr-12">
+      <DialogContent aria-describedby={undefined} className={cn('max-h-[calc(100dvh-1.5rem)] gap-0 overflow-y-auto overflow-x-hidden p-0 sm:max-h-[calc(100dvh-3rem)] sm:p-0', larga && 'max-w-2xl', classe)}>
+        <DialogHeader className="sticky top-0 z-10 mx-0 mt-0 border-b border-border/60 bg-card px-6 py-4 pr-12 sm:top-0 sm:mx-0 sm:mt-0">
           <DialogTitle className="break-words">{titulo}</DialogTitle>
         </DialogHeader>
         {children}

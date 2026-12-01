@@ -12,11 +12,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErroDeAcesso } from '@/encomendas/dominio/erros';
+import { verificarInsumoNaLista, type ItemDaLista } from '@/encomendas/dominio/compras';
 import { MENSAGEM_CONTADO_IGUAL, MENSAGEM_SEM_RESPONSAVEL, aplicarMovimentacao, type Movimentacao, type NovaMovimentacao } from '@/encomendas/dominio/estoque';
 import {
   MENSAGEM_INSUMO_EM_USO,
   atualizarInsumo,
-  chavesDoInsumo,
   insumoAtivo,
   novoInsumo,
   precoPorUnidade,
@@ -65,6 +65,8 @@ const comPrecoDeBase = (nome: string, preco: number, data = '2026-10-10', extra:
 const servidor = {
   insumos: [] as Insumo[],
   movimentacoes: [] as Movimentacao[],
+  /** A Lista de compras guardada: o repositório a mantém com `verificarInsumoNaLista` depois de cada lançamento. */
+  listaDeCompras: [] as ItemDaLista[],
   receitas: [] as { id: string; titulo: string; blocos: []; componentes: { tipo: string; id: string }[] }[],
   papel: 'adm' as 'adm' | 'leitura',
   chamadas: [] as { grupo: string; metodo: string; args: unknown[] }[],
@@ -93,12 +95,6 @@ const guardar = (i: Insumo) => {
 };
 const ligacoes = () => ({ receitas: servidor.receitas, movimentacoes: servidor.movimentacoes, tarefas: [], listaDeCompras: [] });
 let relogio = 0;
-/** Os alertas da Lista de compras que o estoque levanta: um item para cada insumo que já foi movimentado e está zerado. */
-const alertasDeCompra = () =>
-  servidor.insumos
-    .filter((i) => insumoAtivo(i) && !i.naoUso && i.ultimaMovimentacaoEm !== undefined && i.saldo <= 0)
-    .map((i) => ({ chave: chavesDoInsumo(i)[0], nome: i.nome, unidade: i.unidade, quantidade: 1, partes: [], origem: 'estoque' }));
-
 /** `estoque.lancar` da origem: a regra é a do domínio (`aplicarMovimentacao`), o saldo e a data vão para o insumo. */
 function lancar(nova: NovaMovimentacao): Movimentacao {
   const alvo = acharInsumo(nova.alvoId);
@@ -110,7 +106,9 @@ function lancar(nova: NovaMovimentacao): Movimentacao {
   );
   if (!repetida) {
     servidor.movimentacoes = [...servidor.movimentacoes, movimentacao];
-    guardar({ ...alvo, saldo, ultimaMovimentacaoEm: movimentacao.data });
+    const novo = { ...alvo, saldo, ultimaMovimentacaoEm: movimentacao.data };
+    guardar(novo);
+    servidor.listaDeCompras = verificarInsumoNaLista(servidor.listaDeCompras, novo);
   }
   return movimentacao;
 }
@@ -182,7 +180,7 @@ async function repositorio(grupo: string, metodo: string, args: unknown[]): Prom
     }
     if (quem === 'estoque.lancar') return resposta(lancar(args[0] as NovaMovimentacao));
     if (quem === 'estoque.inventario') return resposta(inventario(args[0] as Parameters<typeof inventario>[0]));
-    if (quem === 'compras.listar') return resposta(alertasDeCompra());
+    if (quem === 'compras.listar') return resposta(servidor.listaDeCompras);
     if (quem === 'preparos.listar') return resposta([]);
     if (quem === 'receitas.listar') return resposta([]);
     if (quem === 'produtos.listar') return resposta([]);
@@ -266,6 +264,7 @@ beforeEach(() => {
   servidor.insumos = [];
   servidor.movimentacoes = [];
   servidor.receitas = [];
+  servidor.listaDeCompras = [];
   servidor.papel = 'adm';
   servidor.chamadas = [];
   servidor.falhas = new Map();
