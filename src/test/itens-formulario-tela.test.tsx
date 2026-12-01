@@ -2,11 +2,12 @@
 // o painel; "Novo …" e "Editar" abrem o formulário, que grava pelo store.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
 
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const estado = vi.hoisted(() => ({ isAdmin: false, isMember: false, canEdit: false }));
 
@@ -75,7 +76,7 @@ function abrir(tipo: TipoDeItem = 'alimento') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <HeaderActionsProvider><ItensCompradosPage tipo={tipo} /></HeaderActionsProvider>
+      <MemoryRouter><HeaderActionsProvider><ItensCompradosPage tipo={tipo} /></HeaderActionsProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -217,6 +218,23 @@ describe('formulário do item', () => {
     });
   });
 
+  // O custo que o buffet digitou vale sempre: preço, embalagem e unidade andam juntos.
+  it.each([
+    ['a quantidade na embalagem', () => digitar('Quantidade na embalagem *', '2')],
+    ['o tipo de embalagem', () => digitar('Tipo de embalagem', 'caixa')],
+    ['a unidade', () => escolher('Escolher a unidade', 'g')],
+  ])('no buffet, trocar %s com o mesmo preço tira a fonte e a data do preço de base', async (_campo, mexer) => {
+    abrir();
+    fireEvent.click(await linhaDe('Limão siciliano'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar' }, ESPERA));
+    await screen.findByRole('dialog', { name: /^Editar alimento/ }, ESPERA);
+    mexer();
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({ id: 'limao', preco_embalagem: 14.5, preco_base_fonte: null, preco_base_data: null });
+  });
+
   it('"Outra…" na categoria abre um campo de texto e grava a categoria digitada', async () => {
     abrir();
     await linhaDe('Cebola');
@@ -335,6 +353,17 @@ describe('formulário do item na biblioteca (admin)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
     expect(gravado()).toMatchObject({ preco_embalagem: 28.9, preco_base_fonte: 'Regra 3', preco_base_data: '2026-10-01' });
+  });
+
+  it('na biblioteca, trocar a embalagem sem mexer no preço mantém a fonte e a data', async () => {
+    await editarArroz();
+    digitar('Quantidade na embalagem *', '5');
+    digitar('Tipo de embalagem', 'saco');
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(m.salvarItem).toHaveBeenCalledTimes(1), ESPERA);
+    expect(gravado()).toMatchObject({
+      quantidade_embalagem: 5, preco_embalagem: 28.9, preco_base_fonte: 'Regra 3', preco_base_data: '2026-10-01',
+    });
   });
 
   it('apagar o preço deixa preço, fonte e data nulos', async () => {

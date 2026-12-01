@@ -26,6 +26,7 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/cadastros/equipe') ? 'Equipe' :
     path.startsWith('/cadastros') ? 'Cadastros' :
     // Cadastro novo dos itens comprados (24/11/2026), ainda fora do menu.
+    path === '/itens' ? 'Itens do buffet' : // TEXTO NOVO
     path.startsWith('/itens/alimentos') ? 'Alimentos' :
     path.startsWith('/itens/bebidas') ? 'Bebidas' :
     path.startsWith('/itens/suprimentos') ? 'Suprimentos' :
@@ -34,6 +35,7 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/itens/fichas') ? 'Fichas técnicas' :
     path.startsWith('/itens/preparos') ? 'Preparos' :
     path.startsWith('/itens/acervo') ? 'Acervo de materiais' :
+    path.startsWith('/itens/biblioteca') ? 'Biblioteca da Regra 3' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
     path.startsWith('/produtos/receitas') ? 'Receitas' :
     path === '/produtos/precificacao/novo' ? 'Novo orçamento' :

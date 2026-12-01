@@ -3,6 +3,7 @@
 // admin (biblioteca) não vê a seção.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
@@ -81,7 +82,7 @@ function abrirLista() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <HeaderActionsProvider><ItensCompradosPage tipo="alimento" /></HeaderActionsProvider>
+      <MemoryRouter><HeaderActionsProvider><ItensCompradosPage tipo="alimento" /></HeaderActionsProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 }

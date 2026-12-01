@@ -78,7 +78,7 @@ function abrir(tipo: TipoDeItem = 'alimento') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <HeaderActionsProvider><ItensCompradosPage tipo={tipo} /></HeaderActionsProvider>
+      <MemoryRouter><HeaderActionsProvider><ItensCompradosPage tipo={tipo} /></HeaderActionsProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 }
