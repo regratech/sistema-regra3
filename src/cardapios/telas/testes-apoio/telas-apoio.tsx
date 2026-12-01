@@ -72,17 +72,28 @@ export function prepararApi(...iniciais: PosicionaisDoGerador): ApiDeTeste {
  * MUDANÇA NO REGRA+: o lugar da ação da tela. No app, a moldura (LayoutDosCardapios) leva a ação ao cabeçalho do app;
  * aqui ela aparece num cabeçalho de teste, para os botões do topo (ex.: "Criar novo cardápio") continuarem ao alcance.
  */
-function MoldeDeTeste() {
+/** MUDANÇA NO REGRA+: o cabeçalho de teste que mostra a ação que a tela pede à moldura (no app, ela vai ao cabeçalho do app). */
+export function ProvedorDeAcoesDeTeste({ antes, children }: { antes?: ReactNode; children: ReactNode }) {
   const [acao, setAcao] = useState<ReactNode>(null);
   return (
     <AcoesDaMoldura.Provider value={setAcao}>
       <header>
-        {/* A aba "Meus cardápios" da moldura (LayoutDosCardapios): era o link do topo do gerador, por onde os testes saem do cardápio */}
-        <Link to={caminhos.inicio}>Meus cardápios</Link>
+        {antes}
         {acao}
       </header>
-      <Outlet />
+      {children}
     </AcoesDaMoldura.Provider>
+  );
+}
+
+function MoldeDeTeste() {
+  return (
+    <ProvedorDeAcoesDeTeste
+      // A aba "Meus cardápios" da moldura (LayoutDosCardapios): era o link do topo do gerador, por onde os testes saem do cardápio
+      antes={<Link to={caminhos.inicio}>Meus cardápios</Link>}
+    >
+      <Outlet />
+    </ProvedorDeAcoesDeTeste>
   );
 }
 
@@ -96,9 +107,9 @@ const rotas = (
       <Route path={caminhos.bancoDeItens} element={<BancoDeItens />} />
       <Route path={caminhos.meuBuffet} element={<MeuBuffet />} />
       <Route path="/cardapios/propostas/:id" element={<p>Proposta aberta</p>} />
-      {/* MUDANÇA NO REGRA+: o destino do "Baixar PDF" e o do resumo; a Task 2 põe as telas de verdade no app; o `replace` porque `caminhos` codifica o id (":" viraria "%3A") */}
-      <Route path={caminhos.impressao('ID').replace('ID', ':id')} element={<p>Impressão aberta</p>} />
-      <Route path={caminhos.resumo('ID').replace('ID', ':id')} element={<p>Resumo aberto</p>} />
+      {/* MUDANÇA NO REGRA+: o destino do "Baixar PDF" e o do resumo; a Task 2 põe as telas de verdade no app (padrões de rota: `caminhos` codifica o id) */}
+      <Route path="/cardapios/:id/imprimir" element={<p>Impressão aberta</p>} />
+      <Route path="/cardapios/propostas/:id/resumo" element={<p>Resumo aberto</p>} />
       {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou */}
       <Route path="/cardapios/:id" element={<RotaDoCardapio />} />
     </Route>

@@ -1,9 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { AcoesDaMoldura } from '@/cardapios/componentes/acoes-da-moldura'; // MUDANÇA NO REGRA+
 import { ADICIONAIS_DAS_PLANILHAS, valorPorConvidado } from '@/cardapios/nucleo/adicionais';
 import { BUFFET_PADRAO, CONDICOES_PADRAO } from '@/cardapios/nucleo/buffet';
 import { produtosDasFontes } from '@/cardapios/nucleo/catalogo';
@@ -14,7 +13,7 @@ import { FOTOS_DO_MODELO_01 } from '@/cardapios/modelos/modelo-01/fotos';
 import { modeloPorId } from '@/cardapios/modelos/registro';
 import { ALMOCO_TIPO_2, cardapioDeTeste, indiceGravado } from '@/cardapios/testes/catalogo-gravado';
 import { abrirEditor } from '../testes-apoio/editor-apoio';
-import { prepararApi } from '../testes-apoio/telas-apoio';
+import { prepararApi, ProvedorDeAcoesDeTeste } from '../testes-apoio/telas-apoio'; // MUDANÇA NO REGRA+: o provedor mostra os botões do topo (vão para o cabeçalho do app)
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 import { EtapaFinalizar } from './etapa-finalizar';
 import { EtapaLayout } from './etapa-layout';
@@ -39,24 +38,12 @@ const COM_PAELLA: Comando = {
   usar: true,
 };
 
-// MUDANÇA NO REGRA+: o título e os botões do topo ("Baixar PDF", "Salvar e concluir") vão para o cabeçalho do app; aqui a moldura de
-// teste os mostra (como o `MoldeDeTeste` das telas), para os testes acharem os botões.
-function NaMoldura({ children }: { children: ReactNode }) {
-  const [acao, setAcao] = useState<ReactNode>(null);
-  return (
-    <AcoesDaMoldura.Provider value={setAcao}>
-      <header>{acao}</header>
-      {children}
-    </AcoesDaMoldura.Provider>
-  );
-}
-
 function comApp(telas: ReactNode) {
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return (
     <QueryClientProvider client={cliente}>
       <MemoryRouter>
-        <NaMoldura>{telas}</NaMoldura>
+        <ProvedorDeAcoesDeTeste>{telas}</ProvedorDeAcoesDeTeste>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -73,9 +60,9 @@ const finalizarComEndereco = () => {
   return (
     <QueryClientProvider client={cliente}>
       <MemoryRouter initialEntries={['/cardapios/c1']}>
-        <NaMoldura>
+        <ProvedorDeAcoesDeTeste>
           <EtapaFinalizar abaInicial="textos" />
-        </NaMoldura>
+        </ProvedorDeAcoesDeTeste>
         <Endereco />
       </MemoryRouter>
     </QueryClientProvider>
@@ -234,7 +221,7 @@ describe('passo 6 — editor da proposta', () => {
     expect(screen.queryByText(/Proposta concluída/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /^Voltar para / })).not.toBeInTheDocument();
     expect(screen.queryByText(FALTA_O_NOME_DO_CLIENTE)).not.toBeInTheDocument();
-  });
+  }, 60_000); // MUDANÇA NO REGRA+: a prévia da proposta passa de 30 s sob carga (no gerador, até 27 s)
 
   it('"Salvar e concluir" no cardápio pronto conclui sem pedir o nome do cliente e vai para a lista dos cardápios', async () => {
     const pronto = almoco();
@@ -248,7 +235,7 @@ describe('passo 6 — editor da proposta', () => {
     await waitFor(() => expect(endereco()).toBe(caminhos.inicio)); // MUDANÇA NO REGRA+: o caminho da lista no Regra+
     expect(screen.queryByText(/Proposta concluída/)).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Voltar para Meus cardápios' })).not.toBeInTheDocument();
-  });
+  }, 60_000); // MUDANÇA NO REGRA+: a prévia da proposta passa de 30 s sob carga (no gerador, até 27 s)
 
   it('o "Concluir" do rodapé chama o concluir do passo 6 que está na tela: o mesmo aviso do nome do cliente (subindo até ele) e a mesma ida para a lista; sem o passo 6 na tela, não faz nada', async () => {
     const subir = vi.spyOn(window, 'scrollTo');
@@ -557,7 +544,7 @@ describe('passo 6 — editor da proposta', () => {
 
     await usuario.click(screen.getByRole('button', { name: 'Tirar a condição: Taxa de deslocamento à parte.' }));
     expect(icones()).toBeUndefined();
-  });
+  }, 60_000); // MUDANÇA NO REGRA+: a prévia da proposta passa de 30 s sob carga (no gerador, até 27 s)
 
   it('uma condição da Regra 3 escrita em "Nova condição" é marcada no lugar dela, sem repetir', async () => {
     const { usuario, cardapioAtual } = abrirEditor(almoco(), comApp(<EtapaFinalizar abaInicial="textos" />));
@@ -570,7 +557,7 @@ describe('passo 6 — editor da proposta', () => {
     await usuario.type(screen.getByRole('textbox', { name: 'Nova condição' }), `${CONDICOES_PADRAO[0]}{Enter}`);
     expect(condicoes()).toBe(CONDICOES_PADRAO.join('\n'));
     expect(screen.queryByRole('button', { name: /^Tirar a condição: / })).not.toBeInTheDocument();
-  });
+  }, 60_000); // MUDANÇA NO REGRA+: a prévia da proposta passa de 30 s sob carga (no gerador, até 27 s)
 
   it('clicar numa condição da prévia leva ao grupo das condições, sem marcar nem desmarcar nenhuma', async () => {
     const { usuario } = abrirEditor(almoco(), comApp(<EtapaFinalizar abaInicial="textos" />));
@@ -1072,7 +1059,7 @@ describe('passo 6 — editor da proposta', () => {
     // As páginas do cardápio seguem a Estrutura: não se desativam aqui
     await verSecao(usuario, 'Cardápio');
     expect(screen.queryByRole('checkbox', { name: 'Página ativa' })).not.toBeInTheDocument();
-  });
+  }, 60_000); // MUDANÇA NO REGRA+: a prévia da proposta passa de 30 s sob carga (no gerador, até 27 s)
 
   it('só as páginas que o modelo deixa desativar têm a caixinha: no Modelo 03, O evento (que leva o 1º título do cardápio) não tem', async () => {
     prepararApi();

@@ -4,7 +4,7 @@
  * consegue criar e tela limpa entre um teste e outro.
  */
 import '@testing-library/jest-dom/vitest';
-import { cleanup, configure } from '@testing-library/react';
+import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
 import { reiniciarApiParaTestes } from '@/cardapios/dados/api';
 
@@ -12,9 +12,6 @@ import { reiniciarApiParaTestes } from '@/cardapios/dados/api';
 // (o resto do Regra+ fica com o prazo padrão).
 vi.setConfig({ testTimeout: 30_000 });
 
-// MUDANÇA NO REGRA+: o 1º `findBy` do passo Finalizar (montar a prévia e as páginas do modelo) passa de 1 s quando a máquina está
-// ocupada (suíte inteira, outros processos); o prazo padrão do testing-library fica em 5 s. Quem passa não espera mais.
-configure({ asyncUtilTimeout: 5_000 });
 
 class ResizeObserverDeTeste {
   observe() {}

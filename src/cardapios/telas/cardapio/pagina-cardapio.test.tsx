@@ -168,7 +168,7 @@ describe('página do cardápio', () => {
     expect(api.cardapios.get('cardapio-1')?.status).toBe('rascunho');
     const { usuario, endereco } = abrirApp('/cardapios/cardapio-1');
 
-    await usuario.click(await screen.findByRole('button', { name: 'Salvar e concluir' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Salvar e concluir' }, { timeout: 5_000 })); // MUDANÇA NO REGRA+: o 1º `findBy` do Finalizar (monta a prévia) passa de 1 s sob carga
     await waitFor(() => expect(endereco()).toBe(caminhos.inicio));
     expect(api.cardapios.get('cardapio-1')?.status).toBe('pronto');
     expect(pedidosDeGravacao(api.pedidos)).toContain('PUT /api/cardapios/cardapio-1');
@@ -187,7 +187,7 @@ describe('página do cardápio', () => {
     const { usuario, endereco } = abrirApp('/cardapios/cardapio-1');
 
     // O botão do alto continua; o rodapé do último passo tem o "Voltar" e o "Concluir", sem o "Continuar"
-    expect(await screen.findByRole('button', { name: 'Salvar e concluir' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Salvar e concluir' }, { timeout: 5_000 })).toBeInTheDocument();
     expect(botoesDoRodape()).toEqual(['Voltar', 'Concluir']);
     await usuario.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Concluir' }));
     await waitFor(() => expect(endereco()).toBe(caminhos.inicio));
@@ -205,7 +205,7 @@ describe('página do cardápio', () => {
     const doCliente = { ...almocoNoPasso(6), id: 'p1', uso: 'cliente' as const, baseId: 'festa', baseNome: 'Festa de 15 anos' };
     const api = prepararApi([doCliente]);
     const semNome = abrirApp('/cardapios/p1');
-    expect(await screen.findByRole('button', { name: 'Salvar e concluir' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Salvar e concluir' }, { timeout: 5_000 })).toBeInTheDocument();
     // Ao entrar, nada é cobrado
     expect(screen.queryByText(FALTA_O_NOME_DO_CLIENTE)).not.toBeInTheDocument();
     await semNome.usuario.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Concluir' }));
@@ -223,7 +223,7 @@ describe('página do cardápio', () => {
 
     const comNome = prepararApi([{ ...doCliente, evento: { cliente: 'Ana Souza' } }]);
     const { usuario, endereco } = abrirApp('/cardapios/p1');
-    await screen.findByRole('button', { name: 'Salvar e concluir' });
+    await screen.findByRole('button', { name: 'Salvar e concluir' }, { timeout: 5_000 });
     await usuario.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Concluir' }));
     await waitFor(() => expect(endereco()).toBe(caminhos.inicio));
     expect(comNome.cardapios.get('p1')).toMatchObject({ status: 'pronto', evento: { cliente: 'Ana Souza' } });
@@ -243,7 +243,7 @@ describe('página do cardápio', () => {
     }
     // No passo 6, com o modelo, o "Concluir" entra no lugar do "Continuar"
     await comModelo.usuario.click(screen.getByRole('button', { name: '6. Finalizar' }));
-    expect(await screen.findByRole('button', { name: 'Salvar e concluir' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Salvar e concluir' }, { timeout: 5_000 })).toBeInTheDocument();
     expect(botoesDoRodape()).toEqual(['Voltar', 'Concluir']);
     // Voltar ao passo 5 tira o "Concluir" de novo
     await comModelo.usuario.click(within(screen.getByRole('contentinfo')).getByRole('button', { name: 'Voltar' }));
@@ -519,7 +519,7 @@ describe('página do cardápio', () => {
     await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
     await usuario.click(await screen.findByRole('button', { name: 'Modelo 02' }));
     await usuario.click(screen.getByRole('button', { name: '6. Finalizar' }));
-    await usuario.click(await screen.findByRole('button', { name: 'Baixar PDF' }));
+    await usuario.click(await screen.findByRole('button', { name: 'Baixar PDF' }, { timeout: 5_000 }));
     await waitFor(() => expect(endereco()).toBe(caminhos.impressao('cardapio-novo-1'))); // MUDANÇA NO REGRA+: o caminho do Regra+
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.cardapios.get('cardapio-novo-1')?.proposta.templateId).toBe('modelo-01');
