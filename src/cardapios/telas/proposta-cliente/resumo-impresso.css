@@ -1,0 +1,32 @@
+/* O resumo do evento para o cliente (pedido de 06/10/2026): um documento A4 com bastante respiro. */
+.resumo-secao {
+  font-size: 8.5pt;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #b8791c;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #efebe2;
+}
+
+/*
+ * MUDANÇA NO REGRA+: o `@page { size: A4; margin: 0 }` e o `body { background: #fff !important }` que estavam aqui valiam
+ * para o app inteiro (a folha CSS fica carregada depois que a tela abre), e iam parar na comanda das Encomendas e na proposta da
+ * Precificação. Agora o `RotaDoResumoImpresso` monta um <style> com os dois, que sai junto com a tela. As regras abaixo ficam
+ * presas à classe `.resumo-impresso`, a raiz do resumo.
+ */
+@media print {
+  .resumo-impresso {
+    min-height: 0;
+  }
+
+  .resumo-impresso .barra-do-resumo {
+    display: none !important;
+  }
+
+  .resumo-impresso .resumo-folha {
+    max-width: none;
+    padding: 16mm 16mm 18mm;
+    box-shadow: none;
+  }
+}

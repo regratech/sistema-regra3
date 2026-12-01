@@ -15,6 +15,8 @@ import { catalogoGravado } from '@/cardapios/testes/catalogo-gravado';
 import { caminhos } from '../caminhos';
 import { RotaDoCardapio } from '../cardapio/pagina-cardapio';
 import { MeuBuffet } from '../buffet/meu-buffet'; // MUDANÇA NO REGRA+
+import { RotaDeImpressao } from '../proposta/impressao'; // MUDANÇA NO REGRA+
+import { RotaDoResumoImpresso } from '../proposta-cliente/resumo-impresso'; // MUDANÇA NO REGRA+
 import { MeusCardapios } from '../inicio/meus-cardapios';
 import { BancoDeItens } from '../itens/banco-de-itens'; // MUDANÇA NO REGRA+
 // MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
@@ -107,9 +109,9 @@ const rotas = (
       <Route path={caminhos.bancoDeItens} element={<BancoDeItens />} />
       <Route path={caminhos.meuBuffet} element={<MeuBuffet />} />
       <Route path="/cardapios/propostas/:id" element={<p>Proposta aberta</p>} />
-      {/* MUDANÇA NO REGRA+: o destino do "Baixar PDF" e o do resumo; a Task 2 põe as telas de verdade no app (padrões de rota: `caminhos` codifica o id) */}
-      <Route path="/cardapios/:id/imprimir" element={<p>Impressão aberta</p>} />
-      <Route path="/cardapios/propostas/:id/resumo" element={<p>Resumo aberto</p>} />
+      {/* MUDANÇA NO REGRA+: as impressões (cardápio em PDF e resumo da proposta) de verdade (padrões de rota: `caminhos` codifica o id) */}
+      <Route path="/cardapios/:id/imprimir" element={<RotaDeImpressao />} />
+      <Route path="/cardapios/propostas/:id/resumo" element={<RotaDoResumoImpresso />} />
       {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou */}
       <Route path="/cardapios/:id" element={<RotaDoCardapio />} />
     </Route>

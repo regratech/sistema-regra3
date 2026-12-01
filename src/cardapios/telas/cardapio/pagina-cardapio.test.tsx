@@ -524,8 +524,7 @@ describe('página do cardápio', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(api.cardapios.get('cardapio-novo-1')?.proposta.templateId).toBe('modelo-01');
     expect(api.pedidos).not.toContain('DELETE /api/cardapios/cardapio-novo-1');
-    // MUDANÇA NO REGRA+: a tela de impressão (com o link "Voltar ao cardápio") vem na Task 2; aqui a rota de teste só diz que chegou
-    expect(await screen.findByText('Impressão aberta')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Voltar ao cardápio' })).toHaveAttribute('href', caminhos.cardapio('cardapio-novo-1'));
   }, 20_000);
 
   it('com o salvamento falhando, mostra que não foi salvo e o motivo; sair pergunta; tentar de novo salva', async () => {

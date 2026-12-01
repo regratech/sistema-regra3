@@ -27,6 +27,8 @@ const CardapioPage = lazy(() => import("./pages/cardapios/CardapioPage"));
 const BancoDeItensPage = lazy(() => import("./pages/cardapios/BancoDeItensPage"));
 const MeuBuffetPage = lazy(() => import("./pages/cardapios/MeuBuffetPage"));
 const PropostaPendente = lazy(() => import("./cardapios/telas/em-andamento").then((m) => ({ default: m.PropostaPendente })));
+const ImpressaoDoCardapioPage = lazy(() => import("./pages/cardapios/ImpressaoDoCardapioPage"));
+const ResumoDaPropostaPage = lazy(() => import("./pages/cardapios/ResumoDaPropostaPage"));
 const LayoutDasEncomendas = lazy(() => import("./encomendas/telas/LayoutDasEncomendas"));
 const EncomendasPage = lazy(() => import("./pages/encomendas/EncomendasPage"));
 const PedidosPage = lazy(() => import("./pages/encomendas/PedidosPage"));
@@ -281,6 +283,10 @@ export function AppRoutes() {
           <Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />
           {/* Cardápios (parte 2): fora do menu até a parte 4. O layout monta o servidor dos cardápios uma vez só. As telas
               entram nas próximas tarefas; as que faltam abrem o aviso. */}
+          {/* As duas impressões ficam fora da moldura (ROTA_DE_IMPRESSAO tira o menu e o topo) e montam o servidor dos
+              cardápios elas mesmas. Padrões literais: `caminhos.*` aplica encodeURIComponent no id. */}
+          <Route path="/cardapios/:id/imprimir" element={<ProtectedRoute feature="produtos"><ImpressaoDoCardapioPage /></ProtectedRoute>} />
+          <Route path="/cardapios/propostas/:id/resumo" element={<ProtectedRoute feature="produtos"><ResumoDaPropostaPage /></ProtectedRoute>} />
           <Route element={<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>}>
             <Route path="/cardapios" element={<MeusCardapiosPage />} />
             <Route path="/cardapios/:id" element={<CardapioPage />} />
