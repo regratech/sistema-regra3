@@ -49,7 +49,7 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 const rotuloDosUsos = (n: number) => `Usado em ${n} ${n === 1 ? 'ficha' : 'fichas'}`; // TEXTO NOVO
 
 export function PainelDoItem({
-  item, podeEditar, usos = 0, onEditar, onFechar, children,
+  item, podeEditar, usos = 0, onEditar, onFechar, aviso, children,
 }: {
   item: ItemComprado;
   /** Quem olha pode mudar ESTE item (no buffet, item da biblioteca nunca chega aqui como editável). */
@@ -58,6 +58,8 @@ export function PainelDoItem({
   usos?: number;
   onEditar: () => void;
   onFechar: () => void;
+  /** O aviso "A Regra 3 atualizou este item" (só o buffet, só quando a cópia está atrás). */
+  aviso?: ReactNode;
   children?: ReactNode;
 }) {
   const aoLado = useMedia(AO_LADO);
@@ -75,6 +77,7 @@ export function PainelDoItem({
       </div>
       {titulo}
       {linhaDoCodigo && <p className="text-[12px] text-muted-foreground">{linhaDoCodigo}</p>}
+      {aviso && <div className="mt-3">{aviso}</div>}
 
       <div className="mt-3 grid grid-cols-2 gap-x-3.5 gap-y-2.5">
         <Dado rotulo="Unidade">{item.unidade}</Dado>

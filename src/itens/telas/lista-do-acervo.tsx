@@ -8,6 +8,7 @@
 import { Image as IconeDeFoto } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { MarcaDeAtualizado } from '@/itens/telas/atualizacao-da-regra3';
 import {
   agruparAcervo, precoDeLocacao, reais, rotuloDaQuantidade, rotuloDoFator, type ItemDeAcervo,
 } from '@/itens/dominio/acervo';
@@ -27,13 +28,15 @@ function MiniaturaDaFoto({ url }: { url: string | undefined }) {
 const SemPreco = () => <span className="font-medium text-warning">sem preço</span>; // TEXTO NOVO
 
 export function ListaDoAcervo({
-  itens, fotos, selecionado, onSelecionar,
+  itens, fotos, selecionado, onSelecionar, atualizado,
 }: {
   itens: ItemDeAcervo[];
   /** Link assinado de cada foto, pelo caminho no bucket. */
   fotos: Map<string, string>;
   selecionado: string | null;
   onSelecionar: (id: string) => void;
+  /** A Regra 3 atualizou o material de que esta cópia veio (a linha leva a marca). */
+  atualizado?: (id: string) => boolean;
 }) {
   const grupos = agruparAcervo(itens);
 
@@ -68,6 +71,7 @@ export function ListaDoAcervo({
                   <span className="min-w-0">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                      {atualizado?.(i.id) && <MarcaDeAtualizado />}
                       {!i.ativo && (
                         <span className="inline-flex h-4 shrink-0 items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground">
                           Inativo{/* TEXTO NOVO */}

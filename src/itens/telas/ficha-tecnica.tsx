@@ -104,7 +104,7 @@ function LinhaDaReceita({ linha }: { linha: LinhaCalculada }) {
 }
 
 export function FichaTecnicaAberta({
-  ficha, calculo, podeEditar, onEditar, onDuplicar, daRegra3 = false,
+  ficha, calculo, podeEditar, onEditar, onDuplicar, daRegra3 = false, aviso,
 }: {
   ficha: FichaTecnica;
   calculo: FichaCalculada;
@@ -113,6 +113,8 @@ export function FichaTecnicaAberta({
   onDuplicar: () => void;
   /** Ficha da biblioteca vista pelo buffet: leva a etiqueta (e quem chama manda `podeEditar` falso). */
   daRegra3?: boolean;
+  /** O aviso "A Regra 3 atualizou esta ficha" (só o buffet, só quando a cópia está atrás). */
+  aviso?: ReactNode;
 }) {
   const prato = ficha.tipo === 'prato';
   const parcial = calculo.semPreco > 0 || calculo.total == null;
@@ -144,6 +146,8 @@ export function FichaTecnicaAberta({
           </span>
         )}
       </header>
+
+      {aviso && <div className="max-w-3xl">{aviso}</div>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="grid min-w-0 gap-4">

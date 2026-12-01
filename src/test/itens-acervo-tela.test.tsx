@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { DadosDoAcervo, ItemDeAcervo } from '@/itens/dominio/acervo';
@@ -79,7 +80,7 @@ function abrir() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <HeaderActionsProvider><AcervoPage /></HeaderActionsProvider>
+      <MemoryRouter><HeaderActionsProvider><AcervoPage /></HeaderActionsProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 }

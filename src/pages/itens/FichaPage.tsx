@@ -10,7 +10,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
+import { diferencasDaFicha } from '@/itens/dominio/biblioteca';
 import { calcularFicha, type ComponenteDaFicha } from '@/itens/dominio/fichas';
+import { AtualizacaoDaRegra3 } from '@/itens/telas/atualizacao-da-regra3';
+import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
 import { FichaTecnicaAberta } from '@/itens/telas/ficha-tecnica';
 import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
 
@@ -23,6 +26,7 @@ export default function FichaPage() {
   const navigate = useNavigate();
   const escopo = useProdutosEscopo();
   const { cadastro, carregando, erro } = useCadastroDasFichas(escopo);
+  const avisos = useAvisosDaRegra3(escopo);
   // O formulário aberto: editar esta ficha ou abrir uma cópia dela como nova.
   const [formulario, setFormulario] = useState<'editar' | 'duplicar' | null>(null);
 
@@ -69,6 +73,21 @@ export default function FichaPage() {
   const lista = ficha.tipo === 'preparo' ? { para: '/itens/preparos', rotulo: 'Preparos' } : { para: '/itens/fichas', rotulo: 'Fichas técnicas' };
   const podeEditar = escopo.podeEditar && !daRegra3;
 
+  // A Regra 3 mudou a ficha de que esta cópia veio (só o buffet que pode editar; o admin nunca vê).
+  const origem = podeEditar && avisos.atualizado('ficha', ficha) ? avisos.origemDaFicha(ficha) : null;
+  const aviso = origem ? (
+    <AtualizacaoDaRegra3
+      tipo="ficha"
+      diferencas={diferencasDaFicha(ficha, origem)}
+      componentes={avisos.mudancaDaFicha(ficha, origem, cadastro)}
+      custoEhDoBuffet={false}
+      ocupado={avisos.ocupado}
+      onTrazer={() => avisos.trazer('ficha', ficha.id, false)}
+      onUsarCusto={() => avisos.trazer('ficha', ficha.id, true)}
+      onManter={() => avisos.manter('ficha', [ficha.id])}
+    />
+  ) : null;
+
   return (
     <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <Link to={lista.para} className={`${VOLTAR} mb-3`}>
@@ -84,6 +103,7 @@ export default function FichaPage() {
         podeEditar={podeEditar}
         onEditar={() => setFormulario('editar')}
         onDuplicar={() => setFormulario('duplicar')}
+        aviso={aviso}
       />
       {podeEditar && (
         <FormularioDaFicha

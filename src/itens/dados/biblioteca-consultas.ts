@@ -139,6 +139,33 @@ export function useTrazerMudanca(escopo: ProdutosEscopo) {
   });
 }
 
+export interface ResultadoDeTrazerTodas { trazidos: number; fotosQueFalharam: number; erros: string[] }
+
+/**
+ * "Trazer todas": a mesma mudança, uma por vez, sem `usarCusto` (o custo que o buffet digitou fica).
+ * Uma que falha não para as outras; as listas são relidas uma vez só, no fim.
+ */
+export function useTrazerTodas(escopo: ProdutosEscopo) {
+  const qc = useQueryClient();
+  return useMutation<ResultadoDeTrazerTodas, Error, { tipo: TipoDaBiblioteca; ids: string[] }>({
+    mutationFn: async ({ tipo, ids }) => {
+      const empresaId = empresaOuErro(escopo);
+      const r: ResultadoDeTrazerTodas = { trazidos: 0, fotosQueFalharam: 0, erros: [] };
+      for (const id of ids) {
+        try {
+          const { fotoFalhou } = await trazerMudanca(empresaId, tipo, id, false);
+          r.trazidos++;
+          if (fotoFalhou) r.fotosQueFalharam++;
+        } catch (e) {
+          r.erros.push((e as Error).message);
+        }
+      }
+      return r;
+    },
+    onSettled: () => invalidarTudo(qc, escopo),
+  });
+}
+
 export function useManterOMeu(escopo: ProdutosEscopo) {
   const qc = useQueryClient();
   return useMutation<number, Error, { tipo: TipoDaBiblioteca; ids: string[] }>({

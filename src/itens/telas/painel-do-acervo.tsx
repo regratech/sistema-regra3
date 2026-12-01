@@ -39,7 +39,7 @@ function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
 const SemPreco = () => <span className="text-warning">sem preço</span>; // TEXTO NOVO
 
 export function PainelDoAcervo({
-  item, fotoUrl, podeEditar, onEditar, onFechar,
+  item, fotoUrl, podeEditar, onEditar, onFechar, aviso,
 }: {
   item: ItemDeAcervo;
   /** Link assinado da foto; undefined enquanto carrega ou sem foto. */
@@ -48,6 +48,8 @@ export function PainelDoAcervo({
   podeEditar: boolean;
   onEditar: () => void;
   onFechar: () => void;
+  /** O aviso "A Regra 3 atualizou este material" (só o buffet, só quando a cópia está atrás). */
+  aviso?: ReactNode;
 }) {
   const aoLado = useMedia(AO_LADO);
   const locacao = precoDeLocacao(item);
@@ -76,6 +78,7 @@ export function PainelDoAcervo({
       </div>
       {titulo}
       {item.medidas && <p className="text-[12px] text-muted-foreground">{item.medidas}</p>}
+      {aviso && <div className="mt-3">{aviso}</div>}
 
       <div className="mt-3 grid grid-cols-2 gap-x-3.5 gap-y-2.5">
         <Dado rotulo="Preço de compra">{item.preco_compra == null ? <SemPreco /> : reais(item.preco_compra)}</Dado>

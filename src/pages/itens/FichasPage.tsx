@@ -19,21 +19,31 @@ import {
   calcularFicha, categoriasDaFicha, filtrarFichas,
   type ComponenteDaFicha, type FichaCalculada, type FichaTecnica, type FiltroDeFichas, type TipoDeFicha,
 } from '@/itens/dominio/fichas';
+import {
+  AcoesDosAtualizados, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca, type NomesDoTipo,
+} from '@/itens/telas/atualizacao-da-regra3';
+import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
 import { FormularioDaFicha } from '@/itens/telas/formulario-da-ficha';
 import { ListaDeFichas } from '@/itens/telas/lista-de-fichas';
 
 type Situacao = FiltroDeFichas['situacao'][number];
 
-const TEXTOS: Record<TipoDeFicha, { novo: string; vazio: string; nada: string }> = {
+const TEXTOS: Record<TipoDeFicha, {
+  novo: string; vazio: string; nada: string; nomes: NomesDoTipo; feminino: boolean;
+}> = {
   prato: {
     novo: 'Nova ficha', // TEXTO NOVO
     vazio: 'Nenhuma ficha cadastrada.', // TEXTO NOVO
     nada: 'Nenhuma ficha encontrada.', // TEXTO NOVO
+    nomes: { um: 'ficha', varios: 'fichas' }, // TEXTO NOVO
+    feminino: true,
   },
   preparo: {
     novo: 'Novo preparo', // TEXTO NOVO
     vazio: 'Nenhum preparo cadastrado.', // TEXTO NOVO
     nada: 'Nenhum preparo encontrado.', // TEXTO NOVO
+    nomes: { um: 'preparo', varios: 'preparos' }, // TEXTO NOVO
+    feminino: false,
   },
 };
 
@@ -75,10 +85,22 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
   }, [cadastro, doTipo]);
   const calculo = useCallback((id: string): FichaCalculada => calculos.get(id) ?? SEM_CONTA, [calculos]);
 
-  const lista = useMemo(
-    () => filtrarFichas(doTipo, { busca, categorias, situacao }, calculo),
-    [doTipo, busca, categorias, situacao, calculo],
+  // A Regra 3 mudou a ficha de que a cópia veio (só o buffet; o admin nunca vê).
+  const avisos = useAvisosDaRegra3(escopo);
+  const { atualizado: estaAtualizado } = avisos;
+  // Só quem pode mexer no cadastro vê a etiqueta, a marca e o aviso: as escolhas gravam.
+  const podeAtualizar = avisos.ativo && podeEditar;
+  const [soAtualizadas, setSoAtualizadas] = useState(false);
+  const atualizadas = useMemo(
+    () => new Set(podeAtualizar ? doTipo.filter((f) => estaAtualizado('ficha', f)).map((f) => f.id) : []),
+    [doTipo, estaAtualizado, podeAtualizar],
   );
+
+  const lista = useMemo(() => {
+    const filtradas = filtrarFichas(doTipo, { busca, categorias, situacao }, calculo);
+    return soAtualizadas ? filtradas.filter((f) => atualizadas.has(f.id)) : filtradas;
+  }, [doTipo, busca, categorias, situacao, calculo, soAtualizadas, atualizadas]);
+  const atualizadasNaLista = lista.filter((f) => atualizadas.has(f.id));
 
   // As categorias do tipo mais as que existem nas fichas, e a escolhida mesmo
   // que a última ficha dela acabe de sair (como na lista dos itens).
@@ -94,26 +116,29 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
     [cadastro, doTipo, calculo],
   );
   const soSemPreco = situacao.length === 1 && situacao[0] === 'sem-preco';
-  const filtrando = !!busca.trim() || categorias.length > 0 || situacao.length > 0;
+  const filtrando = !!busca.trim() || categorias.length > 0 || situacao.length > 0 || soAtualizadas;
 
   // Ficha da biblioteca (sem empresa) vista pelo buffet: etiqueta e nunca editável.
   const daRegra3 = (f: FichaTecnica) => f.empresa_id == null && !isAdmin;
 
   const textos = TEXTOS[tipo];
   const acoes = podeEditar && pronto ? (
-    <Button
-      className="shrink-0 px-2.5 sm:px-4"
-      title={textos.novo}
-      aria-label={textos.novo}
-      onClick={() => setNovaAberta(true)}
-    >
-      <Plus className="h-4 w-4" />
-      <span className="hidden sm:inline">{textos.novo}</span>
-    </Button>
+    <>
+      {podeAtualizar && <BotaoCopiarDaBiblioteca tipo={tipo} />}
+      <Button
+        className="shrink-0 px-2.5 sm:px-4"
+        title={textos.novo}
+        aria-label={textos.novo}
+        onClick={() => setNovaAberta(true)}
+      >
+        <Plus className="h-4 w-4" />
+        <span className="hidden sm:inline">{textos.novo}</span>
+      </Button>
+    </>
   ) : null;
 
   // No computador o botão sobe para o cabeçalho do app; no celular fica na barra.
-  useSetHeaderActions(acoes, [podeEditar, pronto, tipo]);
+  useSetHeaderActions(acoes, [podeEditar, pronto, tipo, podeAtualizar]);
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
@@ -167,6 +192,14 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
               {`${semPreco} sem preço` /* TEXTO NOVO */}
             </button>
           )}
+          {podeAtualizar && (atualizadas.size > 0 || soAtualizadas) && (
+            <EtiquetaDosAtualizados
+              quantos={atualizadas.size}
+              ligada={soAtualizadas}
+              feminino={textos.feminino}
+              onClick={() => setSoAtualizadas((v) => !v)}
+            />
+          )}
           <span className="flex shrink-0 items-center gap-1.5 sm:ml-auto lg:hidden">{acoes}</span>
         </div>
       </BarraFixa>
@@ -184,16 +217,30 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
             <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           </div>
         ) : lista.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-6 py-14 text-center text-[13px] text-muted-foreground">
-            {filtrando ? textos.nada : textos.vazio}
-          </p>
+          <div className="rounded-lg border border-dashed border-border px-6 py-14 text-center text-[13px] text-muted-foreground">
+            <p>{filtrando ? textos.nada : textos.vazio}</p>
+            {!filtrando && podeAtualizar && <LinkCopiarDaBiblioteca tipo={tipo} />}
+          </div>
         ) : (
-          <ListaDeFichas
-            fichas={lista}
-            calculo={calculo}
-            daRegra3={daRegra3}
-            onAbrir={(id) => navigate(`/itens/fichas/${id}`)}
-          />
+          <>
+            {soAtualizadas && podeAtualizar && (
+              <AcoesDosAtualizados
+                quantos={atualizadasNaLista.length}
+                nomes={textos.nomes}
+                comCustoProprio={false}
+                ocupado={avisos.ocupado}
+                onTrazerTodas={() => avisos.trazerTodas('ficha', atualizadasNaLista.map((f) => f.id))}
+                onManterTodas={() => avisos.manter('ficha', atualizadasNaLista.map((f) => f.id))}
+              />
+            )}
+            <ListaDeFichas
+              fichas={lista}
+              calculo={calculo}
+              daRegra3={daRegra3}
+              onAbrir={(id) => navigate(`/itens/fichas/${id}`)}
+              atualizado={(id) => atualizadas.has(id)}
+            />
+          </>
         )}
       </div>
 

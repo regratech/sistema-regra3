@@ -9,6 +9,7 @@ import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
 import { brl } from '@/lib/financeiro';
 import { cn } from '@/lib/utils';
+import { MarcaDeAtualizado } from '@/itens/telas/atualizacao-da-regra3';
 import type { Unidade } from '@/encomendas/dominio/insumos';
 import {
   agruparFichas, custoPorUnidadeDeExibicao, porcaoDeExibicao, quantidadeDeExibicao, type FichaCalculada, type FichaTecnica,
@@ -58,13 +59,15 @@ function Etiqueta({ children, className }: { children: ReactNode; className?: st
 }
 
 export function ListaDeFichas({
-  fichas, calculo, daRegra3, onAbrir,
+  fichas, calculo, daRegra3, onAbrir, atualizado,
 }: {
   fichas: FichaTecnica[];
   calculo: (id: string) => FichaCalculada;
   /** A ficha é da biblioteca e quem olha é o buffet (leva a etiqueta, nunca é editável). */
   daRegra3: (f: FichaTecnica) => boolean;
   onAbrir: (id: string) => void;
+  /** A Regra 3 atualizou a ficha de que esta cópia veio (a linha leva a marca). */
+  atualizado?: (id: string) => boolean;
 }) {
   const grupos = agruparFichas(fichas);
 
@@ -96,6 +99,7 @@ export function ListaDeFichas({
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-medium text-foreground" title={f.nome}>{f.nome}</span>
                       {f.estimada && <Etiqueta>estimada{/* TEXTO NOVO */}</Etiqueta>}
+                      {atualizado?.(f.id) && <MarcaDeAtualizado />}
                       {daRegra3(f) && <Etiqueta className="bg-primary/10 text-primary">da Regra 3{/* TEXTO NOVO */}</Etiqueta>}
                       {!f.ativo && <Etiqueta>Inativa{/* TEXTO NOVO */}</Etiqueta>}
                     </span>

@@ -7,6 +7,7 @@
 // com o detalhe e o fornecedor preferido.
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
+import { MarcaDeAtualizado } from '@/itens/telas/atualizacao-da-regra3';
 import {
   agruparPorCategoria, rotuloDoPreco, situacaoDoPreco, type ItemComprado, type TipoDeItem,
 } from '@/itens/dominio/itens';
@@ -21,13 +22,15 @@ const COLUNAS_COM_FC = 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1f
 const COLUNAS_SEM_FC = 'grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1fr)_44px_128px_130px]';
 
 export function ListaDeItens({
-  tipo, itens, nomeDoPreferido, selecionado, onSelecionar,
+  tipo, itens, nomeDoPreferido, selecionado, onSelecionar, atualizado,
 }: {
   tipo: TipoDeItem;
   itens: ItemComprado[];
   nomeDoPreferido: (itemId: string) => string | null;
   selecionado: string | null;
   onSelecionar: (id: string) => void;
+  /** A Regra 3 atualizou o item de que esta cópia veio (a linha leva a marca). */
+  atualizado?: (id: string) => boolean;
 }) {
   const comFc = tipo !== 'suprimento';
   const colunas = comFc ? COLUNAS_COM_FC : COLUNAS_SEM_FC;
@@ -65,6 +68,7 @@ export function ListaDeItens({
                   <span className="min-w-0">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                      {atualizado?.(i.id) && <MarcaDeAtualizado />}
                       {!i.ativo && (
                         <span className="inline-flex h-4 shrink-0 items-center rounded-md bg-muted px-1.5 text-[10.5px] font-medium text-muted-foreground">
                           Inativo{/* TEXTO NOVO */}

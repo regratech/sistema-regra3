@@ -17,10 +17,15 @@ import { cn } from '@/lib/utils';
 import { useItens, useLigacoes } from '@/itens/dados/consultas';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 import type { LigacaoComFornecedor } from '@/itens/dados/store';
+import { custoEhDoBuffet, diferencasDoItem } from '@/itens/dominio/biblioteca';
 import { usosDoItem } from '@/itens/dominio/fichas';
 import {
   categoriasDoTipo, filtrarItens, situacaoDoPreco, type ItemComprado, type SituacaoDoPreco, type TipoDeItem,
 } from '@/itens/dominio/itens';
+import {
+  AcoesDosAtualizados, AtualizacaoDaRegra3, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca,
+} from '@/itens/telas/atualizacao-da-regra3';
+import { rotuloDoCustoDoItem, useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
 import { FornecedoresDoItem } from '@/itens/telas/fornecedores-do-item';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
@@ -86,7 +91,22 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   // O formulário: fechado (null), ou aberto para um item novo (item null) ou para o item editado.
   const [formulario, setFormulario] = useState<{ item: ItemComprado | null } | null>(null);
 
-  const lista = useMemo(() => filtrarItens(itens, { busca, categorias, precos }), [itens, busca, categorias, precos]);
+  // A Regra 3 mudou o item de que a cópia veio (só o buffet; o admin nunca vê).
+  const avisos = useAvisosDaRegra3(escopo);
+  const { atualizado: estaAtualizado } = avisos;
+  // Só quem pode mexer no cadastro vê a etiqueta, a marca e o aviso: as escolhas gravam.
+  const podeAtualizar = avisos.ativo && podeEditar;
+  const [soAtualizados, setSoAtualizados] = useState(false);
+  const atualizados = useMemo(
+    () => new Set(podeAtualizar ? itens.filter((i) => estaAtualizado('item', i)).map((i) => i.id) : []),
+    [itens, estaAtualizado, podeAtualizar],
+  );
+
+  const lista = useMemo(() => {
+    const filtrados = filtrarItens(itens, { busca, categorias, precos });
+    return soAtualizados ? filtrados.filter((i) => atualizados.has(i.id)) : filtrados;
+  }, [itens, busca, categorias, precos, soAtualizados, atualizados]);
+  const atualizadosNaLista = lista.filter((i) => atualizados.has(i.id));
 
   // As categorias do tipo mais as que existem nos itens, e a escolhida mesmo
   // que o último item dela acabe de sair. Item sem categoria aparece no grupo
@@ -101,10 +121,24 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   const soSemPreco = precos.length === 1 && precos[0] === 'sem';
 
   const marcado = selecionado ? itens.find((i) => i.id === selecionado) ?? null : null;
-  const filtrando = !!busca.trim() || categorias.length > 0 || precos.length > 0;
+  const filtrando = !!busca.trim() || categorias.length > 0 || precos.length > 0 || soAtualizados;
   // Item da biblioteca (sem empresa) só é editável para o admin, nunca para o buffet.
   const podeEditarMarcado = !!marcado && podeEditar && (marcado.empresa_id != null || isAdmin);
   const usosDe = (id: string | undefined) => (id ? usosDoItem(id, componentes) : 0);
+
+  const origemDoMarcado = marcado && atualizados.has(marcado.id) ? avisos.origemDoItem(marcado) : null;
+  const aviso = marcado && origemDoMarcado ? (
+    <AtualizacaoDaRegra3
+      tipo="item"
+      diferencas={diferencasDoItem(marcado, origemDoMarcado)}
+      custoEhDoBuffet={custoEhDoBuffet(marcado)}
+      custoDaRegra3={rotuloDoCustoDoItem(origemDoMarcado)}
+      ocupado={avisos.ocupado}
+      onTrazer={() => avisos.trazer('item', marcado.id, false)}
+      onUsarCusto={() => avisos.trazer('item', marcado.id, true)}
+      onManter={() => avisos.manter('item', [marcado.id])}
+    />
+  ) : null;
 
   const corpo = (nomeDoPreferido: NomeDoPreferido) => (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -114,6 +148,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
         nomeDoPreferido={nomeDoPreferido}
         selecionado={selecionado}
         onSelecionar={setSelecionado}
+        atualizado={(id) => atualizados.has(id)}
       />
       {marcado && (
         <PainelDoItem
@@ -122,6 +157,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
           usos={usosDe(marcado.id)}
           onEditar={() => setFormulario({ item: marcado })}
           onFechar={() => setSelecionado(null)}
+          aviso={aviso}
         >
           {!isAdmin && <FornecedoresDoItem item={marcado} podeEditar={podeEditarMarcado} />}
         </PainelDoItem>
@@ -130,19 +166,22 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   );
 
   const acoes = podeEditar && pronto ? (
-    <Button
-      className="shrink-0 px-2.5 sm:px-4"
-      title={ROTULO_DO_NOVO[tipo]}
-      aria-label={ROTULO_DO_NOVO[tipo]}
-      onClick={() => setFormulario({ item: null })}
-    >
-      <Plus className="h-4 w-4" />
-      <span className="hidden sm:inline">{ROTULO_DO_NOVO[tipo]}</span>
-    </Button>
+    <>
+      {podeAtualizar && <BotaoCopiarDaBiblioteca tipo={tipo} />}
+      <Button
+        className="shrink-0 px-2.5 sm:px-4"
+        title={ROTULO_DO_NOVO[tipo]}
+        aria-label={ROTULO_DO_NOVO[tipo]}
+        onClick={() => setFormulario({ item: null })}
+      >
+        <Plus className="h-4 w-4" />
+        <span className="hidden sm:inline">{ROTULO_DO_NOVO[tipo]}</span>
+      </Button>
+    </>
   ) : null;
 
   // No computador o botão sobe para o cabeçalho do app; no celular fica na barra.
-  useSetHeaderActions(acoes, [podeEditar, pronto, tipo]);
+  useSetHeaderActions(acoes, [podeEditar, pronto, tipo, podeAtualizar]);
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
@@ -196,6 +235,14 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
               {`${semPreco} sem preço` /* TEXTO NOVO */}
             </button>
           )}
+          {/* Ligada, a etiqueta fica mesmo com a contagem em zero: senão o filtro prende a lista vazia. */}
+          {podeAtualizar && (atualizados.size > 0 || soAtualizados) && (
+            <EtiquetaDosAtualizados
+              quantos={atualizados.size}
+              ligada={soAtualizados}
+              onClick={() => setSoAtualizados((v) => !v)}
+            />
+          )}
           <span className="flex shrink-0 items-center gap-1.5 sm:ml-auto lg:hidden">{acoes}</span>
         </div>
       </BarraFixa>
@@ -213,16 +260,31 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
             <div className="h-7 w-7 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           </div>
         ) : lista.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-6 py-14 text-center text-[13px] text-muted-foreground">
-            {filtrando
-              ? 'Nenhum item encontrado.' // TEXTO NOVO
-              : 'Nenhum item cadastrado.' /* TEXTO NOVO */}
-          </p>
+          <div className="rounded-lg border border-dashed border-border px-6 py-14 text-center text-[13px] text-muted-foreground">
+            <p>
+              {filtrando
+                ? 'Nenhum item encontrado.' // TEXTO NOVO
+                : 'Nenhum item cadastrado.' /* TEXTO NOVO */}
+            </p>
+            {!filtrando && podeAtualizar && <LinkCopiarDaBiblioteca tipo={tipo} />}
+          </div>
         ) : (
-          // Fornecedor é do buffet: o admin, na biblioteca, não consulta nem vê a seção.
-          isAdmin ? corpo(SEM_PREFERIDO) : (
-            <ComNomesDosPreferidos ligacoes={ligacoes}>{corpo}</ComNomesDosPreferidos>
-          )
+          <>
+            {soAtualizados && podeAtualizar && (
+              <AcoesDosAtualizados
+                quantos={atualizadosNaLista.length}
+                nomes={{ um: 'item', varios: 'itens' }}
+                comCustoProprio={atualizadosNaLista.some(custoEhDoBuffet)}
+                ocupado={avisos.ocupado}
+                onTrazerTodas={() => avisos.trazerTodas('item', atualizadosNaLista.map((i) => i.id))}
+                onManterTodas={() => avisos.manter('item', atualizadosNaLista.map((i) => i.id))}
+              />
+            )}
+            {/* Fornecedor é do buffet: o admin, na biblioteca, não consulta nem vê a seção. */}
+            {isAdmin ? corpo(SEM_PREFERIDO) : (
+              <ComNomesDosPreferidos ligacoes={ligacoes}>{corpo}</ComNomesDosPreferidos>
+            )}
+          </>
         )}
       </div>
 
