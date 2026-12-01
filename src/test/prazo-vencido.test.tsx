@@ -106,6 +106,7 @@ const m = vi.hoisted(() => {
   return { banco, estado, sessaoDe, rpc, auth, ouvintes };
 });
 
+vi.mock('@/hooks/use-abas-do-menu', () => ({ useAbasDoMenu: () => ({ estados: new Map(), carregando: false }), useLigarAba: () => ({ mutate: () => {} }) }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: m.auth },
   cal: () => ({ rpc: m.rpc }),

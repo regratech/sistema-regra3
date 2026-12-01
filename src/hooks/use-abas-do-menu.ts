@@ -1,6 +1,7 @@
 // TEXTO NOVO: as abas do menu que o admin ligou ou desligou (tabela `menu_aba`).
 // A tabela é pequena e vale para todo mundo: lê tudo de uma vez. Erro de leitura
 // nunca chega na tela: sem linhas, cada aba segue o padrão do código.
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient, type UseMutationResult } from '@tanstack/react-query';
 import { useAuth } from '@/contexts/AuthContext';
 import { db } from '@/integrations/supabase/client';
@@ -28,7 +29,8 @@ export function useAbasDoMenu(): { estados: Map<string, EstadoDaAba>; carregando
     queryFn: lerAbas,
   });
   const linhas = q.data;
-  const estados = linhas ? new Map(linhas.map((l) => [l.href, l])) : SEM_ABAS;
+  // Memoizado: quem usa o mapa em dependências de efeito/memo não recalcula à toa.
+  const estados = useMemo(() => (linhas ? new Map(linhas.map((l) => [l.href, l])) : SEM_ABAS), [linhas]);
   return { estados, carregando: !!user && q.isLoading };
 }
 

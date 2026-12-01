@@ -9,6 +9,7 @@ import type { FuncionalidadeKey } from '@/lib/permissoes';
 const estado = vi.hoisted(() => ({ pode: true, token: 'token-da-sessao' as string | null }));
 const MENSAGEM_REGRAMAIS_SEM_VINCULO = 'Sua conta ainda não está ligada a uma loja das Encomendas.';
 
+vi.mock('@/hooks/use-abas-do-menu', () => ({ useAbasDoMenu: () => ({ estados: new Map(), carregando: false }), useLigarAba: () => ({ mutate: () => {} }) }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token } : null } }) } },
   cal: () => ({}),

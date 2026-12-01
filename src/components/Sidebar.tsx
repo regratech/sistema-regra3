@@ -13,7 +13,8 @@ import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
 import { LogOut, Menu, X, Settings, ChevronDown } from 'lucide-react';
-import { MENU, ITENS_DE_CONFIGURACOES_DO_ADMIN, ehGrupo, type ItemDoMenu as Item, type GrupoDoMenu as Grupo, type EntradaDoMenu as Entrada } from '@/lib/menu';
+import { useAbasDoMenu } from '@/hooks/use-abas-do-menu';
+import { MENU, ITENS_DE_CONFIGURACOES_DO_ADMIN, abaLigada, ehGrupo, type ItemDoMenu as Item, type GrupoDoMenu as Grupo, type EntradaDoMenu as Entrada } from '@/lib/menu';
 
 // O item "Configurações" depende do papel:
 // - admin: painel de administração (/admin) — o admin não tem equipe própria;
@@ -44,6 +45,8 @@ export default function Sidebar() {
   const { isAdmin } = useIsAdmin();
   const { isMember } = useMembership();
   const { pode } = useAcesso();
+  // Enquanto carrega (ou se der erro) `estados` vem vazio: valem os padrões do código.
+  const { estados } = useAbasDoMenu();
   const buffetName = useBuffetName();
   const roleLabel = isAdmin ? 'Administrador' : (buffetName || 'Buffet');
   const podeMeusDados = pode('meus_dados');
@@ -71,12 +74,14 @@ export default function Sidebar() {
   const filhoAtivo = (f: Item) => isActive(f.href, f.exato);
 
   const podeVerItem = (i: Item) => (i.soAdmin ? isAdmin : !i.feature || pode(i.feature));
+  // TEXTO NOVO: o acesso decide quem pode; a aba desligada em Configurações, Abas do menu, só sai do menu.
+  const aparece = (i: Item) => podeVerItem(i) && abaLigada(i, estados);
 
   // Membros não têm aba de Configurações (a gestão de equipe é do dono/admin).
   // Grupo sem nenhum filho visível some junto com os filhos.
   const navItems: Entrada[] = [
-    ...MENU.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(podeVerItem) } : e))
-      .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : podeVerItem(e))),
+    ...MENU.map((e) => (ehGrupo(e) ? { ...e, filhos: e.filhos.filter(aparece) } : e))
+      .filter((e) => (ehGrupo(e) ? e.filhos.length > 0 : aparece(e))),
     // O grupo "Plataformas" (produtos, clientes, vendas, eventos e pendências
     // das plataformas de venda) saiu do menu por decisão do dono de 16/09/2026:
     // o acesso de quem compra passa a depender só do grupo e do vencimento da

@@ -11,6 +11,7 @@ vi.setConfig({ testTimeout: 20_000 });
 const estado = vi.hoisted(() => ({ pode: true }));
 const MENSAGEM_SEM_VINCULO = 'Sua conta ainda não está ligada a uma loja das Encomendas.';
 
+vi.mock('@/hooks/use-abas-do-menu', () => ({ useAbasDoMenu: () => ({ estados: new Map(), carregando: false }), useLigarAba: () => ({ mutate: () => {} }) }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'token' } } }) } },
   cal: () => ({}),
