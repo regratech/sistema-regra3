@@ -15,6 +15,7 @@ import { cn } from '@/lib/utils';
 import { useAcervo } from '@/itens/dados/acervo-consultas';
 import { useItens } from '@/itens/dados/consultas';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
+import { rotuloDosAtualizados } from '@/itens/dominio/biblioteca';
 import { situacaoDoPreco, type ItemComprado } from '@/itens/dominio/itens';
 import { LinkCopiarDaBiblioteca, type TipoNaBiblioteca } from '@/itens/telas/atualizacao-da-regra3';
 import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
@@ -60,7 +61,7 @@ function CartaoDoTipo({ cartao, mostrarCopiar }: { cartao: Cartao; mostrarCopiar
           )}
           {c.estimadas > 0 && (
             <span className="inline-flex h-6 items-center rounded-md bg-warning/15 px-2 text-[11.5px] font-medium text-warning">
-              {`${c.estimadas} estimadas` /* TEXTO NOVO */}
+              {`${c.estimadas} ${c.estimadas === 1 ? 'estimada' : 'estimadas'}` /* TEXTO NOVO */}
             </span>
           )}
           {c.atualizados > 0 && (
@@ -68,7 +69,8 @@ function CartaoDoTipo({ cartao, mostrarCopiar }: { cartao: Cartao; mostrarCopiar
               to={`${rota}?atualizados=1`}
               className="inline-flex h-6 items-center rounded-md bg-primary/10 px-2 text-[11.5px] font-medium text-primary hover:bg-primary/15"
             >
-              {`${c.atualizados} atualizados na Regra 3` /* TEXTO NOVO */}
+              {/* As fichas são "atualizadas", como na lista delas. */}
+              {rotuloDosAtualizados(c.atualizados, cartao.tipo === 'prato')}
             </Link>
           )}
         </div>
@@ -99,15 +101,17 @@ export default function InicioDosItensPage() {
   const acervo = useAcervo(escopo);
   const cadastro = useCadastroDasFichas(escopo);
   const avisos = useAvisosDaRegra3(escopo);
-  const { atualizado } = avisos;
+  const { atualizado, bibliotecaErro } = avisos;
 
   const cartoes = useMemo(() => {
+    // Sem a biblioteca, nada de "atualizado": parte dela pode ter vindo, e meia novidade engana.
+    const novidades = (n: number) => (bibliotecaErro ? 0 : n);
     const doItem = (lista: ItemComprado[] | undefined) => {
       const ativos = (lista ?? []).filter((i) => i.ativo);
       return pendencias({
         total: ativos.length,
         semPreco: ativos.filter((i) => situacaoDoPreco(i) === 'sem').length,
-        atualizados: ativos.filter((i) => atualizado('item', i)).length,
+        atualizados: novidades(ativos.filter((i) => atualizado('item', i)).length),
       });
     };
     const doTipoDeFicha = (tipo: 'prato' | 'preparo') => {
@@ -115,7 +119,7 @@ export default function InicioDosItensPage() {
       return pendencias({
         total: ativas.length,
         estimadas: ativas.filter((f) => f.estimada).length,
-        atualizados: ativas.filter((f) => atualizado('ficha', f)).length,
+        atualizados: novidades(ativas.filter((f) => atualizado('ficha', f)).length),
       });
     };
     const materiais = (acervo.data ?? []).filter((a) => a.ativo);
@@ -130,14 +134,14 @@ export default function InicioDosItensPage() {
         contagem: pendencias({
           total: materiais.length,
           semPreco: materiais.filter((a) => a.preco_compra == null).length,
-          atualizados: materiais.filter((a) => atualizado('acervo', a)).length,
+          atualizados: novidades(materiais.filter((a) => atualizado('acervo', a)).length),
         }),
       },
       { tipo: 'preparo', titulo: 'Preparos', rota: '/itens/preparos', icone: CookingPot, contagem: doTipoDeFicha('preparo') },
       { tipo: 'prato', titulo: 'Fichas técnicas', rota: '/itens/fichas', icone: ClipboardList, contagem: doTipoDeFicha('prato') },
     ];
     return { compra, tem };
-  }, [alimentos.data, bebidas.data, suprimentos.data, acervo.data, cadastro.fichas, atualizado]);
+  }, [alimentos.data, bebidas.data, suprimentos.data, acervo.data, cadastro.fichas, atualizado, bibliotecaErro]);
 
   const todos = [...cartoes.compra, ...cartoes.tem];
   const totalAtualizados = todos.reduce((soma, c) => soma + c.contagem.atualizados, 0);
@@ -145,8 +149,9 @@ export default function InicioDosItensPage() {
   const primeiraComAtualizados = todos.find((c) => c.contagem.atualizados > 0);
 
   const erro = escopo.erro ?? alimentos.error ?? bebidas.error ?? suprimentos.error ?? acervo.error ?? cadastro.erro;
+  // A biblioteca entra na espera: o aviso e as etiquetas aparecem junto com os cartões, sem pular depois.
   const carregando = carregandoEscopo || alimentos.isLoading || bebidas.isLoading || suprimentos.isLoading
-    || acervo.isLoading || cadastro.carregando;
+    || acervo.isLoading || cadastro.carregando || avisos.bibliotecaCarregando;
   const mostrarCopiar = avisos.ativo && podeEditar;
 
   return (
@@ -162,7 +167,12 @@ export default function InicioDosItensPage() {
         </div>
       ) : (
         <div className="animate-fade-in">
-          {totalAtualizados > 0 && primeiraComAtualizados && (
+          {avisos.bibliotecaErro && (
+            <p data-sem-novidades className="mb-6 text-[12.5px] text-muted-foreground">
+              Não deu para ver as novidades da Regra 3.{/* TEXTO NOVO */}
+            </p>
+          )}
+          {!avisos.bibliotecaErro && totalAtualizados > 0 && primeiraComAtualizados && (
             <div
               data-aviso
               className={cn(

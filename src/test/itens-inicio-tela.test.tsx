@@ -1,7 +1,7 @@
 // A tela Início do cadastro de itens (30/11/2026): o aviso "A Regra 3 atualizou N itens que você copiou", os cartões
 // por tipo com a contagem e as pendências, o "Copiar da biblioteca →" nos vazios e o cartão da Biblioteca. Fora do menu.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,13 @@ import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const estado = vi.hoisted(() => ({ isAdmin: false, isMember: false, canEdit: false }));
+const estado = vi.hoisted(() => ({
+  isAdmin: false, isMember: false, canEdit: false,
+  /** A biblioteca da Regra 3 não vem (erro). */
+  bibliotecaFalha: false,
+  /** Segura a biblioteca da Regra 3 até soltar. */
+  soltarBiblioteca: null as null | (() => void),
+}));
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() } }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}), db: () => ({}) }));
@@ -50,7 +56,7 @@ const material = (p: Partial<ItemDeAcervo>): ItemDeAcervo => ({
 // A biblioteca da Regra 3: três registros já na versão 2.
 const BIBLIOTECA = {
   itens: [
-    item({ id: 'b-arroz', nome: 'Arroz', versao: 2 }),
+    item({ id: 'b-arroz', nome: 'Arroz', marca: 'Tio João', versao: 2 }),
     item({ id: 'b-feijao', nome: 'Feijão' }),
     item({ id: 'b-suco', tipo: 'bebida', nome: 'Suco' }),
   ],
@@ -86,7 +92,12 @@ vi.mock('@/itens/dados/store', () => ({
 }));
 vi.mock('@/itens/dados/fichas-store', async (original) => ({
   ...(await original<typeof import('@/itens/dados/fichas-store')>()),
-  listarFichas: vi.fn(async (empresaId: string | null) => (empresaId ? BUFFET : BIBLIOTECA).fichas),
+  listarFichas: vi.fn(async (empresaId: string | null) => {
+    if (empresaId) return BUFFET.fichas;
+    if (estado.bibliotecaFalha) throw new Error('sem rede');
+    if (estado.soltarBiblioteca) await new Promise<void>((resolve) => { estado.soltarBiblioteca = resolve; });
+    return BIBLIOTECA.fichas;
+  }),
   listarComponentes: vi.fn(async () => []),
 }));
 vi.mock('@/itens/dados/acervo-store', async (original) => ({
@@ -132,6 +143,8 @@ beforeEach(() => {
   estado.isAdmin = false;
   estado.isMember = false;
   estado.canEdit = false;
+  estado.bibliotecaFalha = false;
+  estado.soltarBiblioteca = null;
 });
 
 describe('a rota', () => {
@@ -160,7 +173,7 @@ describe('o buffet', () => {
     const alimentos = await cartao('Alimentos');
     expect(within(alimentos).getByText('3')).toBeTruthy(); // o inativo não conta
     expect(within(alimentos).getByText('1 sem preço')).toBeTruthy();
-    expect(within(alimentos).getByText('1 atualizados na Regra 3')).toBeTruthy();
+    expect(within(alimentos).getByText('1 atualizado na Regra 3')).toBeTruthy();
 
     const preparos = await cartao('Preparos');
     expect(within(preparos).getByText('2')).toBeTruthy();
@@ -170,7 +183,44 @@ describe('o buffet', () => {
     expect(within(acervo).getByText('1 sem preço')).toBeTruthy();
     const fichas = await cartao('Fichas técnicas');
     expect(within(fichas).queryByText(/estimadas|sem preço/)).toBeNull(); // só quando > 0
-    expect(within(fichas).getByText('1 atualizados na Regra 3')).toBeTruthy();
+    expect(within(fichas).getByText('1 atualizada na Regra 3')).toBeTruthy(); // as fichas, como na lista delas
+  });
+
+  it('singular e plural: "1 estimada", "2 atualizados na Regra 3"', async () => {
+    BUFFET.fichas[3].estimada = false;
+    BUFFET.itens[1].origem_versao = null; // o feijão (cópia antiga, sem versão) também está atrás
+    BIBLIOTECA.itens[1].marca = 'Camil';
+    try {
+      abrir();
+      const preparos = await cartao('Preparos');
+      expect(within(preparos).getByText('1 estimada')).toBeTruthy();
+      expect(within(await cartao('Alimentos')).getByText('2 atualizados na Regra 3')).toBeTruthy();
+    } finally {
+      BUFFET.fichas[3].estimada = true;
+      BUFFET.itens[1].origem_versao = 1;
+      BIBLIOTECA.itens[1].marca = null;
+    }
+  });
+
+  it('o aviso só aparece com a biblioteca lida: junto com os cartões, sem pular depois', async () => {
+    estado.soltarBiblioteca = () => {};
+    abrir();
+    const { listarFichas } = await import('@/itens/dados/fichas-store');
+    await waitFor(() => expect(listarFichas).toHaveBeenCalledWith(null), ESPERA);
+    expect(screen.queryByText('O que você compra')).toBeNull();
+    expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
+    estado.soltarBiblioteca!();
+    await screen.findByText('A Regra 3 atualizou 3 itens que você copiou', {}, ESPERA);
+    expect(screen.getByText('O que você compra')).toBeTruthy();
+  });
+
+  it('a biblioteca não veio: uma linha discreta no lugar do aviso, e os cartões aparecem', async () => {
+    estado.bibliotecaFalha = true;
+    abrir();
+    await screen.findByText('Não deu para ver as novidades da Regra 3.', {}, ESPERA);
+    expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
+    expect(screen.queryByText(/atualizad[oa]s? na Regra 3/)).toBeNull();
+    expect(within(await cartao('Alimentos')).getByText('3')).toBeTruthy();
   });
 
   it('cada cartão leva à rota dele', async () => {
@@ -199,7 +249,7 @@ describe('o buffet', () => {
   it('os atualizados de cada cartão levam à lista com o filtro ligado', async () => {
     abrir();
     const fichas = await cartao('Fichas técnicas');
-    expect(within(fichas).getByRole('link', { name: '1 atualizados na Regra 3' }).getAttribute('href'))
+    expect(within(fichas).getByRole('link', { name: '1 atualizada na Regra 3' }).getAttribute('href'))
       .toBe('/itens/fichas?atualizados=1');
   });
 
@@ -211,7 +261,7 @@ describe('o buffet', () => {
       abrir();
       await cartao('Alimentos');
       expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
-      expect(screen.queryByText(/atualizados na Regra 3/)).toBeNull();
+      expect(screen.queryByText(/atualizad[oa]s? na Regra 3/)).toBeNull();
     } finally {
       BUFFET.itens[0].origem_versao = 1;
       BUFFET.fichas[0].origem_versao = 1;
@@ -236,7 +286,7 @@ describe('o admin', () => {
     const alimentos = await cartao('Alimentos');
     expect(within(alimentos).getByText('2')).toBeTruthy();
     expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
-    expect(screen.queryByText(/atualizados na Regra 3/)).toBeNull();
+    expect(screen.queryByText(/atualizad[oa]s? na Regra 3/)).toBeNull();
     expect(screen.queryByRole('link', { name: /^Biblioteca da Regra 3/ })).toBeNull();
     expect(screen.queryByRole('link', { name: /Copiar da biblioteca/ })).toBeNull();
   });

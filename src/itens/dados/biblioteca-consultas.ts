@@ -18,8 +18,6 @@ import { chavesDasFichas } from './fichas-consultas';
 import { listarComponentes, listarFichas } from './fichas-store';
 import { listarItens } from './store';
 
-export const chavesDaBiblioteca = { todos: ['biblioteca'] as const };
-
 const TIPOS: TipoDeItem[] = ['alimento', 'bebida', 'suprimento'];
 const BIBLIOTECA = 'regra3';
 const SEM_ITENS: ItemComprado[] = [];
@@ -118,7 +116,7 @@ export function useOrigensDoBuffet(escopo: ProdutosEscopo): OrigensDoBuffet {
   return { origens, carregando, erro };
 }
 
-/** Depois de qualquer mudança: as listas do buffet (itens, fichas, acervo) e a biblioteca são relidas. */
+/** Depois de qualquer mudança: as listas do buffet (itens, fichas, acervo) são relidas (a biblioteca não muda). */
 function invalidarTudo(qc: QueryClient, escopo: ProdutosEscopo) {
   const dono = escopo.empresaId ?? BIBLIOTECA;
   return Promise.all([
@@ -127,7 +125,6 @@ function invalidarTudo(qc: QueryClient, escopo: ProdutosEscopo) {
     qc.invalidateQueries({ queryKey: chavesDasFichas.componentes(dono) }),
     qc.invalidateQueries({ queryKey: chavesDoAcervo.itens(dono) }),
     qc.invalidateQueries({ queryKey: chavesDoAcervo.fotos(dono) }),
-    qc.invalidateQueries({ queryKey: chavesDaBiblioteca.todos }),
   ]);
 }
 

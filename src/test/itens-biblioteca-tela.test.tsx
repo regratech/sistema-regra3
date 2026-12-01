@@ -419,6 +419,28 @@ describe('copiar o que está aberto', () => {
     await waitFor(() => expect(m.copiar).toHaveBeenCalledWith('emp1', { itens: [], fichas: ['b-risoto'], acervo: [] }), ESPERA);
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copiados: 3 (2 que vieram junto)'), ESPERA);
   });
+
+  it('o que veio junto com a ficha sai da seleção (o buffet já tem)', async () => {
+    const leite = item({ id: 'leite', empresa_id: 'emp1', nome: 'Leite integral', origem_id: 'b-leite', origem_versao: 1 });
+    // O banco copiou a ficha e, junto, o leite que estava escolhido.
+    m.copiar.mockImplementation(async () => {
+      DO_BUFFET.push(leite);
+      return { copiados: 3, ja_tinha: 0, junto: 2, fotosQueFalharam: 0 };
+    });
+    try {
+      abrir();
+      await marcar('Leite integral');
+      escolher('Escolher o tipo', 'Fichas');
+      fireEvent.click(await linhaDe('Risoto de limão'));
+      fireEvent.click(await screen.findByRole('button', { name: 'Copiar Risoto de limão' }, ESPERA));
+      fireEvent.click(within(await screen.findByRole('dialog', {}, ESPERA)).getByRole('button', { name: 'Copiar' }));
+      await waitFor(() => expect(m.copiar).toHaveBeenCalledWith('emp1', { itens: [], fichas: ['b-risoto'], acervo: [] }), ESPERA);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Copiar' })).toBeDisabled(), ESPERA);
+      expect(screen.queryByRole('region', { name: 'Escolhidos para copiar' })).toBeNull();
+    } finally {
+      DO_BUFFET.splice(DO_BUFFET.indexOf(leite), 1);
+    }
+  });
 });
 
 describe('o que a Regra 3 aposentou', () => {

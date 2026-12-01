@@ -11,7 +11,7 @@ import { Library, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { cn } from '@/lib/utils';
-import type { Diferenca, MudancaDosComponentes, TipoDaBiblioteca } from '@/itens/dominio/biblioteca';
+import { rotuloDosAtualizados, type Diferenca, type MudancaDosComponentes, type TipoDaBiblioteca } from '@/itens/dominio/biblioteca';
 
 const TITULO: Record<TipoDaBiblioteca, string> = {
   item: 'A Regra 3 atualizou este item', // TEXTO NOVO
@@ -25,7 +25,7 @@ const SEM_PRECO_NA_REGRA3: Record<TipoDaBiblioteca, string> = {
   acervo: 'A Regra 3 está sem preço para este material.', // TEXTO NOVO
 };
 
-const temMudanca =(c: MudancaDosComponentes | undefined): c is MudancaDosComponentes =>
+const temMudanca = (c: MudancaDosComponentes | undefined): c is MudancaDosComponentes =>
   !!c && c.entram.length + c.saem.length + c.mudam.length > 0;
 
 export function AtualizacaoDaRegra3({
@@ -125,14 +125,11 @@ export function AtualizacaoDaRegra3({
           )}
         </div>
       )}
+      {!somenteLeitura && custoAParte && !soCusto && (
+        <p className="mt-1.5 text-[11.5px] text-muted-foreground">Trazer a mudança mantém o seu custo.{/* TEXTO NOVO */}</p>
+      )}
     </section>
   );
-}
-
-/** "1 atualizado na Regra 3", "2 atualizadas na Regra 3" (fichas). */
-function rotuloDosAtualizados(n: number, feminino = false): string {
-  const palavra = feminino ? (n === 1 ? 'atualizada' : 'atualizadas') : n === 1 ? 'atualizado' : 'atualizados';
-  return `${n} ${palavra} na Regra 3`; // TEXTO NOVO
 }
 
 /** A etiqueta da barra que liga e desliga o filtro dos atualizados. */
@@ -182,6 +179,11 @@ const quantosDe = (n: number, nomes: NomesDoTipo) => `${n} ${n === 1 ? nomes.um 
 const rotuloDosDeFora = (n: number) =>
   `${n} ${n === 1 ? 'fica' : 'ficam'} para você decidir o custo um por um.`; // TEXTO NOVO
 
+/** "Os outros custos da Regra 3 em 3 itens também são dispensados." */
+const rotuloDosCustosDispensados = (n: number, nomes: NomesDoTipo) => (n === 1
+  ? `O outro custo da Regra 3 em ${quantosDe(n, nomes)} também é dispensado.` // TEXTO NOVO
+  : `Os outros custos da Regra 3 em ${quantosDe(n, nomes)} também são dispensados.`); // TEXTO NOVO
+
 /**
  * "Trazer todas" e "Manter todas" para os atualizados da lista, cada um com a confirmação. O custo próprio do
  * buffet que a Regra 3 mudou fica de fora do lote (`ficamDeFora`): esses o buffet decide um por um.
@@ -222,7 +224,9 @@ export function AcoesDosAtualizados({ quantos, nomes, ficamDeFora, ocupado, onTr
         open={pergunta === 'manter'}
         onOpenChange={(aberto) => { if (!aberto) setPergunta(null); }}
         title={`Manter o seu em ${qtd}?` /* TEXTO NOVO */}
-        description="A Regra 3 para de avisar destas mudanças." // TEXTO NOVO
+        description={ficamDeFora > 0
+          ? `A Regra 3 para de avisar destas mudanças. ${rotuloDosCustosDispensados(ficamDeFora, nomes)}` // TEXTO NOVO
+          : 'A Regra 3 para de avisar destas mudanças.' /* TEXTO NOVO */}
         confirmLabel="Manter todas" // TEXTO NOVO
         onConfirm={onManterTodas}
       />

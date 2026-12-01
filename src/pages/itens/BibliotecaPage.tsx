@@ -6,7 +6,7 @@
 // cadastro" (o buffet tem uma cópia com essa origem) ou a caixa de seleção; "Copiar N" copia o que foi escolhido, em
 // qualquer tipo. A ficha pergunta antes o que vem junto. Quem só lê vê as marcas, sem seleção. O admin não usa esta
 // tela: para ele a biblioteca é o próprio cadastro, e nada é lido aqui.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, Copy, Layers, Tag } from 'lucide-react';
@@ -230,6 +230,14 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
     [podeCopiar, marcados, podeMarcar, alternar],
   );
   const marcaveis = useMemo(() => idsVisiveis.filter(podeMarcar), [idsVisiveis, podeMarcar]);
+  // O que o buffet passou a ter (o que veio junto com uma ficha copiada, por exemplo) sai da seleção.
+  useEffect(() => {
+    setMarcados((atual) => {
+      if (![...atual].some((id) => origens.has(id))) return atual;
+      const resto = [...atual].filter((id) => !origens.has(id));
+      return resto.length === 0 ? VAZIO : new Set(resto);
+    });
+  }, [origens]);
 
   /** Copia e avisa; deu certo, tira da seleção o que foi copiado (`copiados`). */
   const executar = useCallback(async (sel: SelecaoDaBiblioteca, copiados: ReadonlySet<string>) => {

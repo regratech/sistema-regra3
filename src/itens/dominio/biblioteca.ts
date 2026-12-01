@@ -316,3 +316,9 @@ export function textoDosEscolhidos(c: EscolhidosPorTipo): string {
     .map(([tipo, um, varios]) => contagem(c[tipo]!, um, varios))
     .join(', ');
 }
+
+/** "1 atualizado na Regra 3", "2 atualizadas na Regra 3" (fichas). */
+export function rotuloDosAtualizados(n: number, feminino = false): string {
+  const palavra = feminino ? (n === 1 ? 'atualizada' : 'atualizadas') : n === 1 ? 'atualizado' : 'atualizados';
+  return `${n} ${palavra} na Regra 3`; // TEXTO NOVO
+}

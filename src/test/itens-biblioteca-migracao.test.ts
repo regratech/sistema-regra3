@@ -55,7 +55,7 @@ describe('a migração da biblioteca para os buffets', () => {
     expect(normal(cabecalho)).toContain('Aplicar o arquivo inteiro numa transação só');
     const pre = trecho('do $pre$', '$pre$;');
     for (const p of [
-      'private.empresa_produtos()', 'private.pode_editar_crm()',
+      'private.empresa_produtos()', 'private.pode_editar_crm()', "to_regprocedure('private.e_admin()') is null",
       "to_regclass('public.cad_item')", "to_regclass('public.cad_ficha')",
       "to_regclass('public.cad_ficha_componente')", "to_regclass('public.cad_acervo')",
     ]) expect(pre, p).toContain(p);
@@ -85,13 +85,31 @@ describe('a migração da biblioteca para os buffets', () => {
     }
   });
 
+  it('o admin da Regra 3 (que tem empresa) é recusado de propósito nas 4 funções, logo depois de achar a empresa', () => {
+    const recusa: Record<string, string> = {
+      cad_copiar_da_biblioteca: 'Só um buffet copia da biblioteca.',
+      cad_trazer_mudanca: 'Só um buffet traz a mudança da biblioteca.',
+      cad_manter_o_meu: 'Só um buffet marca o aviso como visto.',
+      cad_usar_foto_copiada: 'Só um buffet usa a foto copiada.',
+    };
+    for (const [nome] of FUNCOES) {
+      const fn = funcao(nome);
+      expect(fn, nome).toContain('private.e_admin()');
+      expect(fn, nome).toContain(
+        `v_empresa := private.empresa_produtos(); if v_empresa is null or coalesce(private.e_admin(), false) then raise exception '${recusa[nome]}' using errcode = 'insufficient_privilege';`,
+      );
+    }
+  });
+
   describe('cad_copiar_da_biblioteca', () => {
     const fn = () => funcao('cad_copiar_da_biblioteca');
     const corpo = () => fn().slice(fn().indexOf(' begin '));
 
     it('só buffet copia, e um de cada vez por buffet', () => {
       expect(corpo().trimStart().startsWith('begin v_empresa := private.empresa_produtos();')).toBe(true);
-      expect(fn()).toContain("if v_empresa is null then raise exception 'Só um buffet copia da biblioteca.'");
+      expect(fn()).toContain(
+        "if v_empresa is null or coalesce(private.e_admin(), false) then raise exception 'Só um buffet copia da biblioteca.'",
+      );
       expect(fn()).toContain("perform pg_advisory_xact_lock(hashtext('cad_biblioteca:' || v_empresa::text));");
     });
 

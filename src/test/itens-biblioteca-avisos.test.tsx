@@ -72,6 +72,8 @@ const BIBLIOTECA: ItemComprado[] = [
     quantidade_embalagem: 1, preco_embalagem: 9.5, preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-30',
   }),
   daRegra3({ id: 'b-oleo', nome: 'Óleo de soja', unidade: 'L', preco_embalagem: null, versao: 2 }),
+  // A versão subiu, mas nada do que "Trazer" traz mudou (só as observações).
+  daRegra3({ id: 'b-sal', nome: 'Sal refinado', observacoes: 'Nota nova da Regra 3', versao: 2 }),
   daRegra3({ id: 'b-suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L', marca: 'Del Valle', versao: 2 }),
   daRegra3({ id: 'b-agua', tipo: 'bebida', nome: 'Água mineral', categoria: 'Águas', unidade: 'L', versao: 1 }),
 ];
@@ -97,6 +99,8 @@ const DO_BUFFET: ItemComprado[] = [
   }),
   // Custo próprio e a Regra 3 está sem preço: nada para trocar, só dispensar.
   item({ id: 'oleo', nome: 'Óleo de soja', unidade: 'L', preco_embalagem: 9, origem_id: 'b-oleo', origem_versao: 1 }),
+  // Atrás da Regra 3, mas sem nenhuma diferença que "Trazer" traga: não conta como atualizado.
+  item({ id: 'sal', nome: 'Sal refinado', origem_id: 'b-sal', origem_versao: 1 }),
   // Do buffet (não veio da biblioteca).
   item({ id: 'feijao', nome: 'Feijão carioca' }),
   item({ id: 'suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L', marca: 'Maguary', origem_id: 'b-suco', origem_versao: 1 }),
@@ -124,10 +128,21 @@ const ACERVO_DA_BIBLIOTECA: ItemDeAcervo[] = [
     id: 'b-prato', empresa_id: null, nome: 'Prato raso branco', preco_compra: 25, preco_base_fonte: 'Regra 3',
     preco_base_data: '2026-11-30', foto_caminho: 'regra3/prato-novo.jpg', versao: 2,
   }),
+  // A Regra 3 está sem preço e mudou o nome: o custo próprio do buffet não tem o que decidir (entra no lote).
+  material({ id: 'b-bule', empresa_id: null, nome: 'Bule de inox', preco_compra: null, versao: 2 }),
+  // Mudaram só a quantidade e o fator de locação, que "Trazer" nunca traz.
+  material({ id: 'b-copo', empresa_id: null, nome: 'Copo americano', fator_locacao_pct: 20, quantidade: 50, versao: 2 }),
+  // Mudou só a foto, e o buffet subiu a dele: nunca trocada.
+  material({ id: 'b-jarra', empresa_id: null, nome: 'Jarra de vidro', foto_caminho: 'regra3/jarra-nova.jpg', versao: 2 }),
 ];
 const ACERVO_DO_BUFFET: ItemDeAcervo[] = [
   material({
     id: 'prato', nome: 'Prato raso', preco_compra: 20, foto_caminho: 'emp1/r3-prato.jpg', origem_id: 'b-prato', origem_versao: 1,
+  }),
+  material({ id: 'bule', nome: 'Bule', preco_compra: 30, origem_id: 'b-bule', origem_versao: 1 }),
+  material({ id: 'copo', nome: 'Copo americano', origem_id: 'b-copo', origem_versao: 1 }),
+  material({
+    id: 'jarra', nome: 'Jarra de vidro', foto_caminho: 'emp1/minha-jarra.jpg', origem_id: 'b-jarra', origem_versao: 1,
   }),
 ];
 
@@ -256,6 +271,7 @@ describe('o aviso no painel do item', () => {
     // Sem custo próprio (preço de base), o preço vem junto, na mesma lista.
     expect(within(aviso).getByText('Preço da embalagem: R$ 6,00 → R$ 6,50')).toBeInTheDocument();
     expect(within(aviso).queryByRole('button', { name: 'Usar o da Regra 3' })).toBeNull();
+    expect(within(aviso).queryByText('Trazer a mudança mantém o seu custo.')).toBeNull(); // o custo vem junto
 
     fireEvent.click(within(aviso).getByRole('button', { name: 'Trazer a mudança' }));
     await waitFor(() => expect(m.trazer).toHaveBeenCalledWith('emp1', 'item', 'leite', false), ESPERA);
@@ -272,6 +288,7 @@ describe('o aviso no painel do item', () => {
     expect(within(aviso).getByText('A Regra 3 tem outro custo: R$ 12,90 a caixa de 1 kg')).toBeInTheDocument();
     expect(within(aviso).queryByText(/Preço da embalagem:/)).toBeNull();
     expect(within(aviso).queryByRole('button', { name: 'Trazer a mudança' })).toBeNull();
+    expect(within(aviso).queryByText('Trazer a mudança mantém o seu custo.')).toBeNull(); // só custo: sem "Trazer"
 
     fireEvent.click(within(aviso).getByRole('button', { name: 'Usar o da Regra 3' }));
     await waitFor(() => expect(m.trazer).toHaveBeenCalledWith('emp1', 'item', 'acucar', true), ESPERA);
@@ -287,6 +304,8 @@ describe('o aviso no painel do item', () => {
     expect(within(aviso).getByText('Marca: Anaconda → Dona Benta')).toBeInTheDocument();
     expect(within(aviso).getByText('A Regra 3 tem outro custo: R$ 9,50 o pacote de 1 kg')).toBeInTheDocument();
     expect(within(aviso).queryByText(/Preço da embalagem:/)).toBeNull();
+    // O custo à parte, ao lado de outras mudanças: a dica de que "Trazer" não mexe no custo.
+    expect(within(aviso).getByText('Trazer a mudança mantém o seu custo.')).toBeInTheDocument();
 
     fireEvent.click(within(aviso).getByRole('button', { name: 'Trazer a mudança' }));
     await waitFor(() => expect(m.trazer).toHaveBeenCalledWith('emp1', 'item', 'farinha', false), ESPERA);
@@ -323,6 +342,26 @@ describe('o aviso no painel do item', () => {
     ), ESPERA);
   });
 
+  it('"Manter o meu" que o banco não marcou (0) é erro, não sucesso', async () => {
+    m.manter.mockResolvedValue(0);
+    abrirItens('alimento');
+    fireEvent.click(await linhaDe('Leite integral'));
+    const aviso = await bloco(/A Regra 3 atualizou este item/);
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Manter o meu' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Não deu para dispensar o aviso.'), ESPERA);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('atrás da Regra 3 sem diferença nenhuma: nem marca, nem conta, nem aviso', async () => {
+    abrirItens('alimento');
+    await screen.findByRole('button', { name: /4 atualizados na Regra 3/ }, ESPERA);
+    const sal = await linhaDe('Sal refinado');
+    expect(sal.querySelector('[data-atualizado]')).toBeNull();
+    fireEvent.click(sal);
+    await screen.findByRole('heading', { name: 'Sal refinado' }, ESPERA);
+    expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
+  });
+
   it('item em dia ou do próprio buffet: sem aviso', async () => {
     abrirItens('alimento');
     fireEvent.click(await linhaDe('Arroz agulhinha'));
@@ -348,17 +387,18 @@ describe('"Trazer todas" e "Manter todas"', () => {
   it('"Trazer todas" deixa de fora o custo próprio que a Regra 3 mudou e nunca usa o custo da Regra 3', async () => {
     await filtrarAtualizados();
     fireEvent.click(screen.getByRole('button', { name: 'Trazer todas' }));
-    // Açúcar, farinha e óleo têm custo próprio e a Regra 3 mudou o custo: ficam para um por um.
-    const pergunta = await screen.findByRole('dialog', { name: /Trazer a mudança da Regra 3 em 1 item\?/ }, ESPERA);
-    expect(within(pergunta).getByText('3 ficam para você decidir o custo um por um.')).toBeInTheDocument();
+    // Açúcar e farinha têm custo próprio e a Regra 3 tem outro custo: ficam para um por um. O óleo tem custo
+    // próprio, mas a Regra 3 está sem preço: não há o que decidir, entra no lote (e o custo dele fica).
+    const pergunta = await screen.findByRole('dialog', { name: /Trazer a mudança da Regra 3 em 2 itens\?/ }, ESPERA);
+    expect(within(pergunta).getByText('2 ficam para você decidir o custo um por um.')).toBeInTheDocument();
     expect(m.trazer).not.toHaveBeenCalled();
     fireEvent.click(within(pergunta).getByRole('button', { name: 'Trazer todas' }));
 
-    await waitFor(() => expect(m.trazer).toHaveBeenCalledTimes(1), ESPERA);
+    await waitFor(() => expect(m.trazer).toHaveBeenCalledTimes(2), ESPERA);
     await waitFor(() => expect(toast.success).toHaveBeenCalled(), ESPERA);
-    expect(m.trazer).toHaveBeenCalledTimes(1);
+    expect(m.trazer).toHaveBeenCalledTimes(2);
     const ids = m.trazer.mock.calls.map((c) => c[2]).sort();
-    expect(ids).toEqual(['leite']);
+    expect(ids).toEqual(['leite', 'oleo']);
     for (const c of m.trazer.mock.calls) {
       expect(c[0]).toBe('emp1');
       expect(c[1]).toBe('item');
@@ -370,6 +410,10 @@ describe('"Trazer todas" e "Manter todas"', () => {
     await filtrarAtualizados();
     fireEvent.click(screen.getByRole('button', { name: 'Manter todas' }));
     const pergunta = await screen.findByRole('dialog', { name: /Manter o seu em 4 itens\?/ }, ESPERA);
+    // Açúcar e farinha têm outro custo na Regra 3: a pergunta diz que essa oferta também sai.
+    expect(within(pergunta).getByText(
+      'A Regra 3 para de avisar destas mudanças. Os outros custos da Regra 3 em 2 itens também são dispensados.',
+    )).toBeInTheDocument();
     expect(m.manter).not.toHaveBeenCalled();
     fireEvent.click(within(pergunta).getByRole('button', { name: 'Manter todas' }));
     await waitFor(() => expect(m.manter).toHaveBeenCalledTimes(1), ESPERA);
@@ -424,7 +468,7 @@ describe('o material atualizado', () => {
   it('"Usar o da Regra 3" com a foto que não veio avisa para enviar pelo material', async () => {
     m.trazer.mockResolvedValue({ fotoFalhou: true });
     abrir(<AcervoPage />);
-    await screen.findByRole('button', { name: /1 atualizado na Regra 3/ }, ESPERA);
+    await screen.findByRole('button', { name: /2 atualizados na Regra 3/ }, ESPERA);
     fireEvent.click(await linhaDe('Prato raso'));
     const aviso = await bloco(/A Regra 3 atualizou este material/);
     expect(within(aviso).getByText('Nome: Prato raso → Prato raso branco')).toBeInTheDocument();
@@ -435,6 +479,32 @@ describe('o material atualizado', () => {
     await waitFor(
       () => expect(toast.warning).toHaveBeenCalledWith('A foto nova não veio; dá para enviar pelo material.'), ESPERA,
     );
+  });
+});
+
+describe('o material atrás da Regra 3', () => {
+  it('só a quantidade, o fator de locação ou a foto que o buffet subiu: nem marca, nem conta', async () => {
+    abrir(<AcervoPage />);
+    await screen.findByRole('button', { name: /2 atualizados na Regra 3/ }, ESPERA); // prato e bule
+    expect((await linhaDe('Prato raso')).querySelector('[data-atualizado]')).not.toBeNull();
+    expect((await linhaDe('Copo americano')).querySelector('[data-atualizado]')).toBeNull();
+    expect((await linhaDe('Jarra de vidro')).querySelector('[data-atualizado]')).toBeNull();
+    fireEvent.click(await linhaDe('Copo americano'));
+    await screen.findByRole('heading', { name: 'Copo americano' }, ESPERA);
+    expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
+  });
+
+  it('"Trazer todas": a Regra 3 sem preço não deixa o custo próprio de fora', async () => {
+    abrir(<AcervoPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /2 atualizados na Regra 3/ }, ESPERA));
+    await waitFor(() => expect(screen.queryByText('Copo americano')).toBeNull(), ESPERA);
+    fireEvent.click(screen.getByRole('button', { name: 'Trazer todas' }));
+    // O prato tem outro custo na Regra 3 (fica de fora); o bule, com a Regra 3 sem preço, entra.
+    const pergunta = await screen.findByRole('dialog', { name: /Trazer a mudança da Regra 3 em 1 material\?/ }, ESPERA);
+    expect(within(pergunta).getByText('1 fica para você decidir o custo um por um.')).toBeInTheDocument();
+    fireEvent.click(within(pergunta).getByRole('button', { name: 'Trazer todas' }));
+    await waitFor(() => expect(m.trazer).toHaveBeenCalledTimes(1), ESPERA);
+    expect(m.trazer).toHaveBeenCalledWith('emp1', 'acervo', 'bule', false);
   });
 });
 

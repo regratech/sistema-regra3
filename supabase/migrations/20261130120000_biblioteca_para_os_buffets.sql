@@ -38,7 +38,8 @@
 --
 -- Todas rodam com a permissão de quem chama (`security invoker`): as políticas
 -- de hoje continuam sendo a porta (o buffet lê a biblioteca e escreve só no
--- dele; o admin, sem empresa, não copia).
+-- dele). O admin da Regra 3 tem empresa e passa pelas políticas, então cada
+-- função o recusa de propósito com `private.e_admin()`.
 --
 -- Só acrescenta: nenhuma coluna, gatilho ou política existente muda. Os
 -- índices novos entram em tabelas que já existem; com os buffets ainda sem
@@ -50,6 +51,9 @@ declare _falta text[] := '{}';
 begin
   if to_regprocedure('private.empresa_produtos()') is null then
     _falta := _falta || '20261013150000_produtos_e_precos (private.empresa_produtos)'::text;
+  end if;
+  if to_regprocedure('private.e_admin()') is null then
+    _falta := _falta || '20260803140000_crm_admin_ve_todos (private.e_admin)'::text;
   end if;
   if to_regprocedure('private.pode_editar_crm()') is null then
     _falta := _falta || '20260803120000_crm_fundacao_empresa (private.pode_editar_crm)'::text;
@@ -139,7 +143,8 @@ declare
   v_acervo        jsonb := '[]'::jsonb;
 begin
   v_empresa := private.empresa_produtos();
-  if v_empresa is null then
+  -- O admin da Regra 3 tem empresa: recusado de propósito, não pela falta dela.
+  if v_empresa is null or coalesce(private.e_admin(), false) then
     -- texto do banco
     raise exception 'Só um buffet copia da biblioteca.' using errcode = 'insufficient_privilege';
   end if;
@@ -367,7 +372,8 @@ declare
   v_apagar_foto boolean := false;
 begin
   v_empresa := private.empresa_produtos();
-  if v_empresa is null then
+  -- O admin da Regra 3 tem empresa: recusado de propósito, não pela falta dela.
+  if v_empresa is null or coalesce(private.e_admin(), false) then
     -- texto do banco
     raise exception 'Só um buffet traz a mudança da biblioteca.' using errcode = 'insufficient_privilege';
   end if;
@@ -561,6 +567,11 @@ declare
   v_n       integer := 0;
 begin
   v_empresa := private.empresa_produtos();
+  -- O admin da Regra 3 tem empresa: recusado de propósito, não pela falta dela.
+  if v_empresa is null or coalesce(private.e_admin(), false) then
+    -- texto do banco
+    raise exception 'Só um buffet marca o aviso como visto.' using errcode = 'insufficient_privilege';
+  end if;
 
   if p_tipo = 'item' then
     update public.cad_item m set origem_versao = b.versao
@@ -609,7 +620,12 @@ declare
   v_empresa uuid;
 begin
   v_empresa := private.empresa_produtos();
-  if v_empresa is null or p_caminho is null or split_part(p_caminho, '/', 1) <> v_empresa::text then
+  -- O admin da Regra 3 tem empresa: recusado de propósito, não pela falta dela.
+  if v_empresa is null or coalesce(private.e_admin(), false) then
+    -- texto do banco
+    raise exception 'Só um buffet usa a foto copiada.' using errcode = 'insufficient_privilege';
+  end if;
+  if p_caminho is null or split_part(p_caminho, '/', 1) <> v_empresa::text then
     -- texto do banco
     raise exception 'A foto precisa estar na pasta do seu buffet.' using errcode = 'invalid_parameter_value';
   end if;
@@ -632,5 +648,7 @@ notify pgrst, 'reload schema';
 -- select proname, prosecdef from pg_proc
 --  where proname in ('cad_copiar_da_biblioteca', 'cad_trazer_mudanca', 'cad_manter_o_meu', 'cad_usar_foto_copiada');
 --  -- 4, todas com prosecdef = false (invoker)
--- Como admin (sem empresa): select public.cad_copiar_da_biblioteca('{}', '{}', '{}');
+-- Como admin da Regra 3 (tem empresa; recusado por private.e_admin()):
+-- select public.cad_copiar_da_biblioteca('{}', '{}', '{}');
 --  -- erro 'Só um buffet copia da biblioteca.'
+-- Idem cad_trazer_mudanca / cad_manter_o_meu / cad_usar_foto_copiada (erro 'Só um buffet ...').

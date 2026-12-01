@@ -45,6 +45,13 @@ export function rotuloDoCustoDoAcervo(i: ItemDeAcervo): string {
 
 const ehBuffet = (escopo: ProdutosEscopo) => escopo.pronto && !escopo.isAdmin && !!escopo.empresaId;
 
+/** Cada tipo com o seu registro inteiro: item e material comparam os campos para ver se há o que mostrar. */
+type Atualizado = {
+  (tipo: 'item', meu: ItemComprado): boolean;
+  (tipo: 'ficha', meu: FichaTecnica): boolean;
+  (tipo: 'acervo', meu: ItemDeAcervo): boolean;
+};
+
 export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
   const ativo = ehBuffet(escopo);
   const biblioteca = useBibliotecaDaRegra3(escopo);
@@ -69,11 +76,23 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
     tipo === 'item' ? itens : tipo === 'ficha' ? fichas : acervo
   ), [itens, fichas, acervo]);
 
-  /** A cópia está atrás da biblioteca (sempre falso para o admin). */
-  const atualizado = useCallback(
-    (tipo: TipoDaBiblioteca, meu: Versionado) => ativo && estaAtualizadoNaRegra3(meu, mapaDo(tipo)),
-    [ativo, mapaDo],
-  );
+  /**
+   * A cópia está atrás da biblioteca e há o que mostrar (sempre falso para o admin). Item e material atrás sem
+   * diferença nenhuma (a Regra 3 mudou só o que "Trazer" nunca traz, como a quantidade, o fator de locação ou a
+   * foto que o buffet subiu) não contam: nada de etiqueta nem bloco vazio. O banco fica como está.
+   */
+  const atualizado = useCallback((tipo: TipoDaBiblioteca, meu: Versionado): boolean => {
+    if (!ativo || !estaAtualizadoNaRegra3(meu, mapaDo(tipo))) return false;
+    if (tipo === 'item') {
+      const origem = itens.get(meu.origem_id ?? '');
+      return !!origem && diferencasDoItem(meu as ItemComprado, origem).length > 0;
+    }
+    if (tipo === 'acervo') {
+      const origem = acervo.get(meu.origem_id ?? '');
+      return !!origem && diferencasDoAcervo(meu as ItemDeAcervo, origem).length > 0;
+    }
+    return true;
+  }, [ativo, mapaDo, itens, acervo]) as Atualizado;
 
   const origemDoItem = useCallback(
     (meu: ItemComprado) => (meu.origem_id ? itens.get(meu.origem_id) ?? null : null), [itens],
@@ -86,16 +105,19 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
   );
 
   /**
-   * O custo é do buffet e a Regra 3 mudou o custo: fica fora do "Trazer todas" (o buffet decide um por um).
-   * Sem diferença de custo, o custo próprio não tem o que perder e o registro entra no lote.
+   * O custo é do buffet e a Regra 3 tem outro custo: fica fora do "Trazer todas" (o buffet decide um por um).
+   * Sem diferença de custo, ou com a Regra 3 sem preço (não há custo para usar), o custo próprio não tem o que
+   * perder e o registro entra no lote.
    */
   const custoDoItemFicaDeFora = useCallback((meu: ItemComprado): boolean => {
     const origem = origemDoItem(meu);
-    return !!origem && custoEhDoBuffet(meu) && diferencasDoItem(meu, origem).some((d) => d.grupo === 'custo');
+    return !!origem && origem.preco_embalagem != null && custoEhDoBuffet(meu)
+      && diferencasDoItem(meu, origem).some((d) => d.grupo === 'custo');
   }, [origemDoItem]);
   const custoDoAcervoFicaDeFora = useCallback((meu: ItemDeAcervo): boolean => {
     const origem = origemDoAcervo(meu);
-    return !!origem && custoDoAcervoEhDoBuffet(meu) && diferencasDoAcervo(meu, origem).some((d) => d.grupo === 'custo');
+    return !!origem && origem.preco_compra != null && custoDoAcervoEhDoBuffet(meu)
+      && diferencasDoAcervo(meu, origem).some((d) => d.grupo === 'custo');
   }, [origemDoAcervo]);
 
   /** O que entra, sai e muda nas linhas da ficha, comparando as do buffet com as da ficha de origem. */
@@ -129,7 +151,12 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
   const manter = useCallback(async (tipo: TipoDaBiblioteca, ids: string[]) => {
     if (ids.length === 0) return;
     try {
-      await manterM.mutateAsync({ tipo, ids });
+      const marcados = await manterM.mutateAsync({ tipo, ids });
+      // O banco não marcou nenhum (já em dia, ou sem permissão): não é sucesso.
+      if (marcados === 0) {
+        toast.error('Não deu para dispensar o aviso.'); // TEXTO NOVO
+        return;
+      }
       toast.success(ids.length === 1 ? 'Aviso dispensado.' : `${ids.length} avisos dispensados.`); // TEXTO NOVO
     } catch (e) {
       toast.error('Não foi possível dispensar o aviso', { description: (e as Error).message }); // TEXTO NOVO
@@ -158,6 +185,10 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
   return {
     /** É um buffet: mostra etiqueta, marca, aviso e "Copiar da biblioteca". */
     ativo,
+    /** A biblioteca ainda chegando (só o buffet a lê): até lá, nada parece "em dia". */
+    bibliotecaCarregando: ativo && biblioteca.carregando,
+    /** A biblioteca não veio: os avisos não têm como saber o que mudou. */
+    bibliotecaErro: ativo ? biblioteca.erro : null,
     atualizado,
     origemDoItem,
     origemDaFicha,
