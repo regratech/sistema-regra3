@@ -8,6 +8,7 @@ import { useMeuPerfil } from '@/hooks/use-meu-perfil';
 import { useAcesso } from '@/hooks/use-acesso';
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import { cn } from '@/lib/utils';
+import { useNomeDoTitulo } from '@/lib/nome-no-titulo';
 import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
@@ -157,7 +158,7 @@ export default function Sidebar() {
   const roleLabel = isAdmin ? 'Administrador' : (buffetName || 'Buffet');
   const podeMeusDados = pode('meus_dados');
   const location = useLocation();
-  const tituloTela = getPageTitle(location.pathname);
+  const tituloTela = getPageTitle(location.pathname, useNomeDoTitulo());
   const navigate = useNavigate();
   const [open, setOpen] = React.useState(false);
 

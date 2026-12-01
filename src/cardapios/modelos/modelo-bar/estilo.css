@@ -1,0 +1,164 @@
+/*
+ * Modelo Bar (pedido da dona de 27/10/2026): um modelo só para o bar, A4 vertical, fundo escuro, cobre nos títulos e
+ * nos fios, texto claro, tudo centrado como numa carta de bar. As regras ficam sob .modelo-bar para valer sobre as
+ * margens zeradas da folha. As medidas das listas (tamanho e entrelinha em mm) são as mesmas que cardapio.tsx usa para
+ * contar o que cabe na página.
+ */
+.folha.modelo-bar {
+  --cor-vazio: color-mix(in srgb, var(--cor-texto) 14%, var(--cor-fundo));
+  --cor-apagada: color-mix(in srgb, var(--cor-texto) 62%, var(--cor-fundo));
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-family: 'Jost';
+  letter-spacing: 0;
+  font-kerning: none;
+}
+
+/* O brilho suave de cobre no alto e um sopro no pé, para o fundo escuro não ficar chapado. */
+.modelo-bar .mbar-brilho {
+  background:
+    radial-gradient(ellipse 70% 38% at 50% 0%, color-mix(in srgb, var(--cor-destaque) 18%, transparent), transparent 100%),
+    radial-gradient(ellipse 60% 22% at 50% 100%, color-mix(in srgb, var(--cor-destaque) 8%, transparent), transparent 100%);
+  pointer-events: none;
+}
+
+/* O evento: rótulo pequeno em cobre e o valor embaixo; 5,5 mm entre os pares. */
+.modelo-bar .mbar-evento p {
+  font-size: 12pt;
+  line-height: 6mm;
+  overflow-wrap: anywhere;
+}
+
+.modelo-bar .mbar-evento p + p {
+  margin-top: 5.5mm;
+}
+
+.modelo-bar .mbar-evento .mbar-rotulo {
+  display: block;
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cor-destaque);
+  line-height: 5mm;
+}
+
+/* Textos do título na página de cardápio, centrados: horário (11 pt), descrição (11 pt, mais leve) e frase (Playfair itálico). */
+.modelo-bar .mbar-textos {
+  text-align: center;
+}
+
+.modelo-bar .mbar-horario {
+  font-size: 11pt;
+  line-height: 5.5mm;
+  color: var(--cor-apagada);
+}
+
+.modelo-bar .mbar-descricao {
+  font-size: 11pt;
+  font-weight: 360;
+  line-height: 5.5mm;
+}
+
+.modelo-bar .mbar-chamada {
+  font-family: 'Playfair Display';
+  font-style: italic;
+  font-size: 14pt;
+  line-height: 7mm;
+  color: var(--cor-destaque);
+}
+
+/* A lista, centrada: itens de 12 pt com 6,5 mm de entrelinha; o título da parte entre dois fios, em cobre, 10 pt (7 mm). */
+.modelo-bar .mbar-lista {
+  font-size: 12pt;
+  line-height: 6.5mm;
+  text-align: center;
+}
+
+.modelo-bar .mbar-parte + .mbar-parte {
+  margin-top: 7mm;
+}
+
+.modelo-bar .mbar-titulo-da-parte {
+  display: flex;
+  align-items: center;
+  gap: 4mm;
+  margin: 0 0 2.5mm;
+  font-size: 10pt;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cor-destaque);
+  line-height: 7mm;
+}
+
+.modelo-bar .mbar-titulo-da-parte::before,
+.modelo-bar .mbar-titulo-da-parte::after {
+  content: '';
+  flex: 1;
+  height: 0.2mm;
+  background: var(--cor-destaque);
+  opacity: 0.55;
+}
+
+.modelo-bar .mbar-titulo-da-parte span {
+  padding: 0 1mm;
+}
+
+.modelo-bar .mbar-lista ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modelo-bar .mbar-item {
+  display: block;
+}
+
+.modelo-bar .mbar-selos {
+  display: inline-flex;
+  gap: 1mm;
+  margin-left: 1.8mm;
+  color: var(--cor-destaque);
+  vertical-align: middle;
+}
+
+.modelo-bar .mbar-item-descricao {
+  display: block;
+  font-size: 9.5pt;
+  font-weight: 360;
+  font-style: italic;
+  line-height: 4.8mm;
+  color: var(--cor-apagada);
+}
+
+.modelo-bar .mbar-observacao {
+  margin-top: 5mm;
+  font-size: 10pt;
+  font-weight: 360;
+  font-style: italic;
+  line-height: 5.2mm;
+  color: var(--cor-apagada);
+}
+
+/* Sobre nós: a abertura centrada (12 pt, 6,5 mm) e as condições (11 pt) ao lado do ícone. */
+.modelo-bar .mbar-abertura {
+  font-size: 12pt;
+  font-weight: 360;
+  line-height: 6.5mm;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.modelo-bar .mbar-condicao {
+  font-size: 11pt;
+  line-height: 5.5mm;
+}
+
+/* Investimento: a forma de pagamento corre em 12 pt, centrada. */
+.modelo-bar .mbar-pagamento {
+  font-size: 12pt;
+  line-height: 6.5mm;
+  text-align: center;
+  white-space: pre-line;
+}

@@ -1,0 +1,189 @@
+/*
+ * Modelo 03 — 16:9, preto e branco. Medidas do arquivo da Regra 3 (docs/superpowers/specs/modelos/modelo-03.md).
+ * As regras ficam sob .modelo-03 para valer sobre as margens zeradas da folha. O original não usa espaço entre
+ * letras nem o ajuste entre pares de letras (kerning): a conta das larguras (larguras.ts) também não usa.
+ */
+.folha.modelo-03 {
+  --cor-vazio: color-mix(in srgb, var(--cor-texto) 16%, var(--cor-fundo));
+  background: var(--cor-fundo);
+  color: var(--cor-texto);
+  font-family: 'Yanone Kaffeesatz';
+  letter-spacing: 0;
+  font-kerning: none;
+}
+
+/* O evento: rótulo e valor em 23 pt, 15,82 mm entre as linhas de base (entrelinha 11,11 + 4,71). */
+.modelo-03 .m03-evento {
+  font-size: 23pt;
+  line-height: 11.11mm;
+}
+
+.modelo-03 .m03-evento p + p {
+  margin-top: 4.71mm;
+}
+
+/* Um valor sem espaço maior que a coluna (ex.: um e-mail comprido) quebra em qualquer letra em vez de passar da coluna. */
+.modelo-03 .m03-evento p {
+  overflow-wrap: anywhere;
+}
+
+/* Selos depois do nome do item: ícones na cor do preto do modelo. */
+.modelo-03 .m03-selos {
+  display: inline-flex;
+  gap: 1mm;
+  margin-left: 1.8mm;
+  color: var(--cor-destaque);
+}
+
+/* 1ª página de cardápio: lista de 23 pt, 17,16 mm entre as bases de itens de uma linha (11,11 + 6,05). */
+.modelo-03 .m03-lista-a {
+  font-size: 23pt;
+  line-height: 11.11mm;
+}
+
+/* Entre os itens e entre as peças da coluna (horário, descrição, frase de destaque, lista, observação): 6,05 mm. */
+.modelo-03 .m03-lista-a li + li,
+.modelo-03 .m03-lista-a > * + * {
+  margin-top: 6.05mm;
+}
+
+/* Encaixes antes da lista: horário e descrição (Yanone 16 pt) e frase de destaque (Yanone 30 pt, preto). */
+.modelo-03 .m03-texto-a {
+  font-size: 16pt;
+  line-height: 7.67mm;
+  white-space: pre-line;
+}
+
+.modelo-03 .m03-chamada-a {
+  color: var(--cor-destaque);
+  font-size: 30pt;
+  line-height: 14.82mm;
+  white-space: pre-line;
+}
+
+.modelo-03 .m03-item-descricao-a {
+  display: block;
+  font-size: 16pt;
+  line-height: 7.67mm;
+}
+
+.modelo-03 .m03-observacao-a {
+  white-space: pre-line;
+}
+
+/* Caixa "VEGGIE": itens em maiúsculas, Yanone leve, 17,69 mm entre as bases (11,11 + 6,58). */
+.modelo-03 .m03-veggie-itens {
+  font-size: 23pt;
+  font-weight: 300;
+  line-height: 11.11mm;
+  text-transform: uppercase;
+}
+
+.modelo-03 .m03-veggie-itens li + li {
+  margin-top: 6.58mm;
+}
+
+/*
+ * Colunas: descrição de 16 pt (entrelinha 7,67 mm) e lista em Jost 14 pt (entrelinha 6,88 mm) com marcadores. Da
+ * última linha da descrição (ou da frase de destaque) à 1ª da lista: 14,69 + 1,05 mm; sem elas, a lista começa
+ * 1,05 mm abaixo do topo.
+ */
+.modelo-03 .m03-descricao {
+  width: 111mm;
+  font-size: 16pt;
+  line-height: 7.67mm;
+  white-space: pre-line;
+}
+
+.modelo-03 .m03-descricao + .m03-lista,
+.modelo-03 .m03-chamada + .m03-lista {
+  margin-top: 14.69mm;
+}
+
+/*
+ * Encaixes. Horário centrado logo abaixo do título: a 1ª linha (base 126,5) fica acima do topo da coluna
+ * (8,61 mm acima da 1ª linha da descrição) e só as linhas a mais empurram a coluna.
+ */
+.modelo-03 .m03-horario {
+  margin-top: -8.61mm;
+  margin-bottom: 0.94mm;
+  font-size: 16pt;
+  line-height: 7.67mm;
+  text-align: center;
+  white-space: pre-line;
+}
+
+/* Frase de destaque antes da lista (Yanone 23 pt, preto); depois da descrição, uma linha em branco. */
+.modelo-03 .m03-chamada {
+  color: var(--cor-destaque);
+  font-size: 23pt;
+  line-height: 11.11mm;
+  white-space: pre-line;
+}
+
+.modelo-03 .m03-descricao + .m03-chamada {
+  margin-top: 7.67mm;
+}
+
+.modelo-03 .m03-lista {
+  width: 85.71mm;
+  padding-top: 1.05mm;
+  font-family: 'Jost';
+  font-size: 14pt;
+  line-height: 6.88mm;
+  text-align: justify;
+}
+
+.modelo-03 .m03-parte + .m03-parte {
+  margin-top: 6.09mm;
+}
+
+.modelo-03 .m03-titulo-da-parte {
+  margin-bottom: 1.89mm;
+  font-weight: 700;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.modelo-03 .m03-item {
+  position: relative;
+  padding-left: 8.63mm;
+}
+
+/* Marcador: bolinha de 1,59 mm com o centro 1,58 mm acima da 1ª linha de base. */
+.modelo-03 .m03-marcador {
+  position: absolute;
+  left: 3.68mm;
+  top: 2.78mm;
+  width: 1.59mm;
+  height: 1.59mm;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.modelo-03 .m03-item-descricao {
+  display: block;
+  font-size: 12pt;
+  line-height: 5.9mm;
+}
+
+.modelo-03 .m03-observacao {
+  white-space: pre-line;
+}
+
+/* Sobre nós: texto de abertura dentro da moldura (que cresce com o texto) e condições em 23 pt. */
+.modelo-03 .m03-abertura {
+  min-height: 60.51mm;
+  padding: 14.33mm 21.72mm 11.8mm 37.67mm;
+  border: 0.529mm solid var(--cor-destaque);
+  color: var(--cor-destaque);
+  font-size: 23pt;
+  line-height: 11.11mm;
+  white-space: pre-line;
+}
+
+.modelo-03 .m03-condicao {
+  font-size: 23pt;
+  line-height: 11.11mm;
+  white-space: pre-line;
+}

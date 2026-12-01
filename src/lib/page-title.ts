@@ -1,7 +1,8 @@
 // Título da tela a partir da rota. Serve às duas barras fixas do app: o TopBar
 // (desktop) e a barra da marca (mobile) — assim o título aparece uma vez só,
 // no cabeçalho, e nenhuma tela precisa repetir um <h1> no corpo.
-export function getPageTitle(path: string): string {
+// `nomeDoCardapio`: o nome do cardápio aberto, quando a tela o conhece (vale só em /cardapios/:id).
+export function getPageTitle(path: string, nomeDoCardapio?: string): string {
   return (
     path.startsWith('/eventos/novo') ? 'Novo evento' :
     path.startsWith('/eventos/') && path.endsWith('/editar') ? 'Editar evento' :
@@ -51,6 +52,13 @@ export function getPageTitle(path: string): string {
     path.startsWith('/encomendas/produtos') ? 'Produtos' :
     path.startsWith('/encomendas/embalagens') ? 'Embalagens' :
     path.startsWith('/encomendas') ? 'Encomendas' :
+    // Cardápios (parte 2): fora do menu por enquanto. O nome do cardápio aberto, se a tela o der, vale como título.
+    path.startsWith('/cardapios/banco-de-itens') ? 'Banco de itens' :
+    path.startsWith('/cardapios/meu-buffet') ? 'Meu buffet' :
+    path.startsWith('/cardapios/propostas/') ? 'Proposta' :
+    /^\/cardapios\/[^/]+\/imprimir\/?$/.test(path) ? 'Cardápio' :
+    /^\/cardapios\/[^/]+/.test(path) ? (nomeDoCardapio || 'Cardápio') :
+    path.startsWith('/cardapios') ? 'Cardápios' :
     // Módulo Financeiro: as três telas têm nome próprio no cabeçalho, como as
     // do CRM — o menu diz qual módulo, o título diz qual tela.
     path.startsWith('/financeiro/custos') ? 'Custos fixos' :
