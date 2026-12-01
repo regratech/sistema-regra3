@@ -55,8 +55,9 @@ export function AvisoDeSaida({
       if (para.origin !== window.location.origin) return;
       const { ativo: ativo_, ignorar: ignorar_, pathname: aqui } = atual.current;
       if (para.pathname === aqui || (ignorar_?.(para.pathname) ?? false) || !ativo_()) return;
+      // Só `preventDefault`: o Link do React Router não navega com o clique já "prevenido", e o `onClick` do próprio Link
+      // (ex.: fechar a gaveta do menu no celular) continua rodando: a gaveta não fica aberta atrás do aviso.
       e.preventDefault();
-      e.stopPropagation();
       setDestino(para.pathname + para.search + para.hash);
     };
     document.addEventListener('click', aoClicar, true);

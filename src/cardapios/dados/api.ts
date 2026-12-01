@@ -47,6 +47,7 @@ export function ligarServidor(app: ServidorLigado): void {
  */
 export function reiniciarApiParaTestes(): void {
   servidorLigado = null;
+  emAndamento = 0;
   resolverUrls = null;
   urlsDasImagens.clear();
 }
@@ -64,13 +65,33 @@ const ERRO_GENERICO_DO_SERVIDOR = 'Erro inesperado no servidor (veja o terminal)
 // senão um envio que ainda sai (o do desmonte da tela, que encadeia outro) cairia nos repositórios do dono novo.
 let emAndamento = 0;
 
-/** Resolve quando não há mais pedido em andamento nem um novo começando logo em seguida. */
-export async function aguardarPedidos(): Promise<void> {
-  do {
-    while (emAndamento > 0) await new Promise<void>((ok) => setTimeout(ok, 0));
-    // Um envio encadeado começa na volta do anterior: dá uma volta antes de dar por terminado.
-    await new Promise<void>((ok) => setTimeout(ok, 0));
-  } while (emAndamento > 0);
+/** Quanto a troca de dono espera os pedidos em andamento (o fetch do supabase-js não tem prazo próprio). */
+const LIMITE_DA_ESPERA_MS = 10_000;
+
+/**
+ * Resolve quando não há mais pedido em andamento nem um novo começando logo em seguida, ou quando passa o limite
+ * (aí avisa no console e deixa religar): um pedido pendurado já segura o app de antes, porque o servidor é lido quando o
+ * pedido começa; só não pode prender a tela no Spinner para sempre.
+ */
+export async function aguardarPedidos(limiteMs: number = LIMITE_DA_ESPERA_MS): Promise<void> {
+  let desistiu = false;
+  const esperar = (async () => {
+    do {
+      while (emAndamento > 0 && !desistiu) await new Promise<void>((ok) => setTimeout(ok, 0));
+      // Um envio encadeado começa na volta do anterior: dá uma volta antes de dar por terminado.
+      await new Promise<void>((ok) => setTimeout(ok, 0));
+    } while (emAndamento > 0 && !desistiu);
+  })();
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  const passouDoLimite = new Promise<boolean>((ok) => {
+    relogio = setTimeout(() => ok(true), limiteMs);
+  });
+  const estourou = await Promise.race([esperar.then(() => false), passouDoLimite]);
+  clearTimeout(relogio);
+  if (estourou) {
+    desistiu = true;
+    console.warn(`Troca de dono: ${emAndamento} pedido(s) ainda em andamento depois de ${limiteMs / 1000} s; seguindo mesmo assim.`); // TEXTO NOVO
+  }
 }
 
 async function pedir<T>(caminho: string, opcoes: RequestInit = {}): Promise<T> {
@@ -220,7 +241,14 @@ export function ligarUrls(resolver: (arquivos: string[]) => Promise<Map<string, 
 /** Preenche o mapa de urls com as das imagens pedidas (sem função ligada, não faz nada). */
 export async function prepararImagens(arquivos: string[]): Promise<void> {
   if (!resolverUrls) return;
-  for (const [arquivo, url] of await resolverUrls(arquivos)) urlsDasImagens.set(arquivo, url);
+  // MUDANÇA NO REGRA+: conta como pedido em andamento (a assinatura das urls sai fora de `pedir`): a troca de dono espera
+  // também por ela, e o contador não zera no meio de uma sequência (ler o cardápio, depois preparar as fotos).
+  emAndamento++;
+  try {
+    for (const [arquivo, url] of await resolverUrls(arquivos)) urlsDasImagens.set(arquivo, url);
+  } finally {
+    emAndamento--;
+  }
 }
 
 export const urlDaImagem = (arquivo: string) => urlsDasImagens.get(arquivo) ?? '';
