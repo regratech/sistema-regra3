@@ -3,7 +3,7 @@ import { describe, it, expect } from 'vitest';
 import {
   PREFIXO_DA_FOTO_COPIADA, contarAtualizados, custoDoAcervoEhDoBuffet, custoEhDoBuffet, diferencasDaFicha, diferencasDoAcervo, diferencasDoItem,
   dependenciasQueVemJunto, estaAtualizadoNaRegra3, fotoMudouNaRegra3, fotoVeioDaRegra3, mudancaDosComponentes, nomeDaFotoCopiada,
-  textoDaCopia, textoDasDependencias, textoDasFotosQueFalharam, type Versionado,
+  textoDaCopia, textoDasDependencias, textoDasFotosQueFalharam, textoDosEscolhidos, type Versionado,
 } from '@/itens/dominio/biblioteca';
 import type { ItemComprado } from '@/itens/dominio/itens';
 import type { ItemDeAcervo } from '@/itens/dominio/acervo';
@@ -266,5 +266,14 @@ describe('os textos da cópia', () => {
   it('as fotos que não vieram', () => {
     expect(textoDasFotosQueFalharam(1)).toBe('1 foto não veio; dá para enviar pelo material.');
     expect(textoDasFotosQueFalharam(3)).toBe('3 fotos não vieram; dá para enviar pelo material.');
+  });
+});
+
+describe('os escolhidos, por tipo', () => {
+  it('na ordem das listas, com singular e plural', () => {
+    expect(textoDosEscolhidos({ alimento: 3, prato: 1, acervo: 2 })).toBe('3 alimentos, 2 materiais, 1 ficha');
+    expect(textoDosEscolhidos({ bebida: 1, suprimento: 2, preparo: 1 })).toBe('1 bebida, 2 suprimentos, 1 preparo');
+    expect(textoDosEscolhidos({ alimento: 1, acervo: 1, preparo: 2, prato: 2 })).toBe('1 alimento, 1 material, 2 preparos, 2 fichas');
+    expect(textoDosEscolhidos({})).toBe('');
   });
 });

@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { Check } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/utils';
 
 /** A seleção que a página passa para a lista. */
 export interface SelecaoNaLista {
@@ -51,39 +52,54 @@ export function MarcaJaTem() {
 }
 
 /**
- * "Selecionar todos" acima da lista: marca o que dá para copiar entre as linhas visíveis (a busca e os filtros
- * valem) e, com todas já marcadas, desmarca. Ao lado, quantos estão escolhidos (em qualquer tipo) e "Limpar".
+ * A faixa acima da lista: "Selecionar todos" (só com a lista à vista) marca o que dá para copiar entre as linhas
+ * visíveis (a busca e os filtros valem) e, com todas já marcadas, desmarca. Ao lado, o que está escolhido em todos
+ * os tipos ("2 alimentos, 1 ficha") e "Limpar". A página mostra a faixa também com o tipo vazio e com algo aberto,
+ * enquanto houver algo escolhido: a escolha de outro tipo nunca fica escondida.
  */
-export function FaixaDaSelecao({ visiveis, marcados, onMarcar, onDesmarcar, onLimpar }: {
-  /** As linhas visíveis que dá para copiar. */
-  visiveis: readonly string[];
+export function FaixaDaSelecao({ visiveis, marcados, resumo, onMarcar, onDesmarcar, onLimpar }: {
+  /** As linhas visíveis que dá para copiar; sem elas (nada listado), sem "Selecionar todos". */
+  visiveis?: readonly string[];
   marcados: ReadonlySet<string>;
+  /** O que está escolhido, por tipo ("2 alimentos, 1 ficha"). */
+  resumo: string;
   onMarcar: (ids: readonly string[]) => void;
   onDesmarcar: (ids: readonly string[]) => void;
   onLimpar: () => void;
 }) {
-  const marcadosVisiveis = visiveis.filter((id) => marcados.has(id)).length;
-  const todos = visiveis.length > 0 && marcadosVisiveis === visiveis.length;
+  const marcadosVisiveis = visiveis?.filter((id) => marcados.has(id)).length ?? 0;
+  const todos = !!visiveis && visiveis.length > 0 && marcadosVisiveis === visiveis.length;
   const alguns = marcadosVisiveis > 0 && !todos;
   return (
-    <div className="mb-2 flex min-h-8 items-center gap-2.5 px-4 text-[12.5px] text-muted-foreground">
-      <label className="inline-flex cursor-pointer items-center gap-2 font-medium text-foreground">
-        <Checkbox
-          checked={todos ? true : alguns ? 'indeterminate' : false}
-          disabled={visiveis.length === 0}
-          onCheckedChange={() => (todos ? onDesmarcar(visiveis) : onMarcar(visiveis))}
-          aria-label="Selecionar todos" // TEXTO NOVO
-        />
-        <span aria-hidden>Selecionar todos{/* TEXTO NOVO */}</span>
-      </label>
+    <section
+      aria-label="Escolhidos para copiar" // TEXTO NOVO
+      className={cn(
+        'mb-2 flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-muted-foreground',
+        !visiveis && 'px-4',
+      )}
+    >
+      {visiveis && (
+        <label className="inline-flex cursor-pointer items-center font-medium text-foreground">
+          {/* A mesma coluna da caixa das linhas: 1px da borda do cartão + a coluna de 36px; o texto, no px-4 da linha. */}
+          <span className="ml-px flex w-9 shrink-0 justify-end">
+            <Checkbox
+              checked={todos ? true : alguns ? 'indeterminate' : false}
+              disabled={visiveis.length === 0}
+              onCheckedChange={() => (todos ? onDesmarcar(visiveis) : onMarcar(visiveis))}
+              aria-label="Selecionar todos" // TEXTO NOVO
+            />
+          </span>
+          <span aria-hidden className="pl-4">Selecionar todos{/* TEXTO NOVO */}</span>
+        </label>
+      )}
       {marcados.size > 0 && (
         <>
-          <span>{marcados.size === 1 ? '1 escolhido' : `${marcados.size} escolhidos` /* TEXTO NOVO */}</span>
+          <span>{resumo}</span>
           <button type="button" onClick={onLimpar} className="font-medium text-primary hover:underline">
             Limpar{/* TEXTO NOVO */}
           </button>
         </>
       )}
-    </div>
+    </section>
   );
 }

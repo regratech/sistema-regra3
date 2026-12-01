@@ -70,10 +70,13 @@ const BIBLIOTECA: ItemComprado[] = [
   item({ id: 'b-cebola', nome: 'Cebola', categoria: 'Hortifruti' }),
   item({ id: 'b-sal', nome: 'Sal refinado', categoria: 'Temperos' }),
   item({ id: 'b-suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L' }),
+  // A Regra 3 aposentou: não aparece para o buffet.
+  item({ id: 'b-banha', nome: 'Banha de porco', categoria: 'Gorduras', ativo: false }),
 ];
 const FICHAS_DA_BIBLIOTECA: FichaTecnica[] = [
   ficha({ id: 'b-risoto', nome: 'Risoto de limão' }),
   ficha({ id: 'b-caldo', tipo: 'preparo', nome: 'Caldo de legumes', categoria: 'Caldos' }),
+  ficha({ id: 'b-pudim', nome: 'Pudim antigo', categoria: 'Doces', ativo: false }),
 ];
 const COMPONENTES_DA_BIBLIOTECA: ComponenteDaFicha[] = [
   linha('b-risoto', { item_id: 'b-arroz', quantidade: 1.2 }), // o buffet já tem: não conta
@@ -84,6 +87,7 @@ const COMPONENTES_DA_BIBLIOTECA: ComponenteDaFicha[] = [
 const ACERVO_DA_BIBLIOTECA: ItemDeAcervo[] = [
   material({ id: 'b-prato', nome: 'Prato raso branco', foto_caminho: 'regra3/prato.jpg' }),
   material({ id: 'b-taca', nome: 'Taça de vinho', subcategoria: 'Copos e taças' }),
+  material({ id: 'b-bandeja', nome: 'Bandeja velha', subcategoria: 'Bandejas', ativo: false }),
 ];
 
 // ── O que o buffet já tem ────────────────────────────────────────────────────
@@ -349,13 +353,110 @@ describe('selecionar e copiar', () => {
   });
 });
 
+describe('a faixa dos escolhidos', () => {
+  const faixa = () => screen.getByRole('region', { name: 'Escolhidos para copiar' });
+
+  it('fica à vista com o tipo vazio, por tipo, e "Limpar" solta tudo', async () => {
+    abrir();
+    await marcar('Feijão carioca');
+    await marcar('Leite integral');
+    escolher('Escolher o tipo', 'Fichas');
+    await marcar('Risoto de limão');
+    escolher('Escolher o tipo', 'Suprimentos'); // a biblioteca não tem suprimentos
+    await screen.findByText('A biblioteca ainda não tem nada aqui.', {}, ESPERA);
+    expect(within(faixa()).getByText('2 alimentos, 1 ficha')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Selecionar todos' })).toBeNull();
+
+    fireEvent.click(within(faixa()).getByRole('button', { name: 'Limpar' }));
+    expect(screen.queryByRole('region', { name: 'Escolhidos para copiar' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copiar' })).toBeDisabled();
+  });
+
+  it('fica à vista com a ficha aberta', async () => {
+    abrir('/itens/biblioteca?tipo=prato');
+    await marcar('Risoto de limão');
+    fireEvent.click(await linhaDe('Risoto de limão'));
+    await screen.findByRole('heading', { name: 'Risoto de limão' }, ESPERA);
+    expect(within(faixa()).getByText('1 ficha')).toBeInTheDocument();
+    expect(within(faixa()).getByRole('button', { name: 'Limpar' })).toBeInTheDocument();
+  });
+});
+
+describe('copiar o que está aberto', () => {
+  it('o item aberto tem "Copiar", que copia só ele e não mexe na seleção', async () => {
+    abrir();
+    await marcar('Leite integral');
+    fireEvent.click(await linhaDe('Feijão carioca'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar Feijão carioca' }, ESPERA));
+    await waitFor(() => expect(m.copiar).toHaveBeenCalledWith('emp1', { itens: ['b-feijao'], fichas: [], acervo: [] }), ESPERA);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copiados: 2'), ESPERA);
+    expect(caixa('Leite integral')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('o que o buffet já tem mostra a marca no painel, sem "Copiar"', async () => {
+    abrir();
+    fireEvent.click(await linhaDe('Arroz agulhinha'));
+    const titulo = await screen.findByRole('heading', { name: 'Arroz agulhinha' }, ESPERA);
+    const painel = titulo.closest('.relative') as HTMLElement;
+    expect(within(painel).getByText('Já está no seu cadastro')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copiar Arroz agulhinha' })).toBeNull();
+  });
+
+  it('o material aberto tem "Copiar"', async () => {
+    abrir('/itens/biblioteca?tipo=acervo');
+    fireEvent.click(await linhaDe('Taça de vinho'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar Taça de vinho' }, ESPERA));
+    await waitFor(() => expect(m.copiar).toHaveBeenCalledWith('emp1', { itens: [], fichas: [], acervo: ['b-taca'] }), ESPERA);
+  });
+
+  it('a ficha aberta pergunta o que vem junto antes de copiar', async () => {
+    m.copiar.mockResolvedValue({ copiados: 3, ja_tinha: 0, junto: 2, fotosQueFalharam: 0 });
+    abrir('/itens/biblioteca?tipo=prato&ficha=b-risoto');
+    fireEvent.click(await screen.findByRole('button', { name: 'Copiar Risoto de limão' }, ESPERA));
+    const pergunta = await screen.findByRole('dialog', {}, ESPERA);
+    expect(within(pergunta).getByText(/"Risoto de limão" e mais 2 itens e 1 preparo que ela usa/)).toBeInTheDocument();
+    fireEvent.click(within(pergunta).getByRole('button', { name: 'Copiar' }));
+    await waitFor(() => expect(m.copiar).toHaveBeenCalledWith('emp1', { itens: [], fichas: ['b-risoto'], acervo: [] }), ESPERA);
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Copiados: 3 (2 que vieram junto)'), ESPERA);
+  });
+});
+
+describe('o que a Regra 3 aposentou', () => {
+  it('item, ficha e material inativos não aparecem nem entram no "Selecionar todos"', async () => {
+    abrir();
+    await linhaDe('Feijão carioca');
+    expect(screen.queryByText('Banha de porco')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Gorduras/ })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todos' }));
+    expect(screen.getByRole('button', { name: 'Copiar 4' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Selecionar todos' }));
+
+    escolher('Escolher o tipo', 'Fichas');
+    await linhaDe('Risoto de limão');
+    expect(screen.queryByText('Pudim antigo')).toBeNull();
+
+    escolher('Escolher o tipo', 'Acervo');
+    await linhaDe('Taça de vinho');
+    expect(screen.queryByText('Bandeja velha')).toBeNull();
+  });
+
+  it('a categoria só dos inativos não vira opção do filtro', async () => {
+    abrir();
+    await linhaDe('Feijão carioca');
+    fireEvent.keyDown(screen.getByTitle('Filtrar por categoria'), { key: 'Enter' });
+    expect(screen.queryByRole('menuitemcheckbox', { name: 'Gorduras' })).toBeNull();
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Laticínios' })).toBeInTheDocument();
+  });
+});
+
 describe('quem não copia', () => {
   it('o membro só de leitura vê a biblioteca e as marcas, sem seleção nem "Copiar"', async () => {
     estado.isMember = true;
     abrir();
     const arroz = await linhaDe('Arroz agulhinha');
     expect(within(arroz).getByText('Já está no seu cadastro')).toBeInTheDocument();
-    await linhaDe('Feijão carioca');
+    fireEvent.click(await linhaDe('Feijão carioca'));
+    await screen.findByRole('heading', { name: 'Feijão carioca' }, ESPERA);
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /^Copiar/ })).toBeNull();
   });

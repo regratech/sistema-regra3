@@ -24,7 +24,8 @@ import {
 import type { SelecaoDaBiblioteca } from '@/itens/dados/biblioteca-store';
 import { filtrarAcervo, type ItemDeAcervo } from '@/itens/dominio/acervo';
 import {
-  dependenciasQueVemJunto, textoDaCopia, textoDasDependencias, textoDasFotosQueFalharam,
+  dependenciasQueVemJunto, textoDaCopia, textoDasDependencias, textoDasFotosQueFalharam, textoDosEscolhidos,
+  type EscolhidosPorTipo,
 } from '@/itens/dominio/biblioteca';
 import {
   calcularFicha, filtrarFichas, usosDoItem,
@@ -147,7 +148,9 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
   const [categorias, setCategorias] = useState<string[]>([]);
   const [aberto, setAberto] = useState<string | null>(null);
   const [marcados, setMarcados] = useState<Set<string>>(VAZIO);
-  const [pergunta, setPergunta] = useState<{ sel: SelecaoDaBiblioteca; titulo: string } | null>(null);
+  const [pergunta, setPergunta] = useState<{
+    sel: SelecaoDaBiblioteca; ids: ReadonlySet<string>; titulo: string;
+  } | null>(null);
 
   const trocarTipo = (novo: string) => {
     setParams({ tipo: novo });
@@ -169,11 +172,14 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
   }, [biblioteca.componentes, itensPorId, fichasPorId]);
 
   // ── O que aparece no tipo escolhido ──
+  // O que a Regra 3 aposentou (inativo) não aparece para o buffet. As contas e o que vem junto com a ficha usam a
+  // biblioteca inteira (o banco copia a dependência inativa do mesmo jeito).
+  const acervoAtivo = useMemo(() => biblioteca.acervo.filter((a) => a.ativo), [biblioteca.acervo]);
   const itensDoTipo = useMemo(
-    () => (ehItem(tipo) ? biblioteca.itens.filter((i) => i.tipo === tipo) : []), [biblioteca.itens, tipo],
+    () => (ehItem(tipo) ? biblioteca.itens.filter((i) => i.ativo && i.tipo === tipo) : []), [biblioteca.itens, tipo],
   );
   const fichasDoTipo = useMemo(
-    () => (ehFicha(tipo) ? biblioteca.fichas.filter((f) => f.tipo === tipo) : []), [biblioteca.fichas, tipo],
+    () => (ehFicha(tipo) ? biblioteca.fichas.filter((f) => f.ativo && f.tipo === tipo) : []), [biblioteca.fichas, tipo],
   );
   const calculos = useMemo(() => {
     const porId = new Map<string, FichaCalculada>();
@@ -181,7 +187,7 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
     return porId;
   }, [fichasDoTipo, cadastro]);
   const calculo = useCallback((id: string) => calculos.get(id) ?? SEM_CONTA, [calculos]);
-  const fotos = useFotosDoAcervo({ ...escopo, empresaId: null }, tipo === 'acervo' ? biblioteca.acervo : SEM_ACERVO);
+  const fotos = useFotosDoAcervo({ ...escopo, empresaId: null }, tipo === 'acervo' ? acervoAtivo : SEM_ACERVO);
 
   const itensVisiveis = useMemo(
     () => filtrarItens(itensDoTipo, { busca, categorias, precos: [] }), [itensDoTipo, busca, categorias],
@@ -192,9 +198,9 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
   );
   const acervoVisivel = useMemo(
     () => (tipo === 'acervo'
-      ? filtrarAcervo(biblioteca.acervo, { busca, subcategorias: categorias, semPreco: false, semFoto: false })
+      ? filtrarAcervo(acervoAtivo, { busca, subcategorias: categorias, semPreco: false, semFoto: false })
       : SEM_ACERVO),
-    [tipo, biblioteca.acervo, busca, categorias],
+    [tipo, acervoAtivo, busca, categorias],
   );
   const idsVisiveis = useMemo(
     () => (ehItem(tipo) ? itensVisiveis : ehFicha(tipo) ? fichasVisiveis : acervoVisivel).map((r) => r.id),
@@ -206,9 +212,9 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
     const todas = new Set<string>(categorias);
     if (ehItem(tipo)) itensDoTipo.forEach((i) => { if (i.categoria.trim()) todas.add(i.categoria); });
     else if (ehFicha(tipo)) fichasDoTipo.forEach((f) => { if (f.categoria.trim()) todas.add(f.categoria); });
-    else biblioteca.acervo.forEach((a) => { if (a.subcategoria.trim()) todas.add(a.subcategoria); });
+    else acervoAtivo.forEach((a) => { if (a.subcategoria.trim()) todas.add(a.subcategoria); });
     return [...todas].sort(comparar).map((c) => ({ value: c, label: c }));
-  }, [tipo, itensDoTipo, fichasDoTipo, biblioteca.acervo, categorias]);
+  }, [tipo, itensDoTipo, fichasDoTipo, acervoAtivo, categorias]);
 
   // ── A seleção ──
   const jaTem = useCallback((id: string) => origens.has(id), [origens]);
@@ -225,37 +231,56 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
   );
   const marcaveis = useMemo(() => idsVisiveis.filter(podeMarcar), [idsVisiveis, podeMarcar]);
 
-  const executar = useCallback(async (sel: SelecaoDaBiblioteca) => {
+  /** Copia e avisa; deu certo, tira da seleção o que foi copiado (`copiados`). */
+  const executar = useCallback(async (sel: SelecaoDaBiblioteca, copiados: ReadonlySet<string>) => {
     try {
       const r = await copiar(sel);
       toast.success(textoDaCopia(r));
       if (r.fotosQueFalharam > 0) toast.warning(textoDasFotosQueFalharam(r.fotosQueFalharam));
-      setMarcados(VAZIO);
+      setMarcados((atual) => {
+        const resto = [...atual].filter((id) => !copiados.has(id));
+        return resto.length === 0 ? VAZIO : new Set(resto);
+      });
     } catch (e) {
       toast.error('Não foi possível copiar', { description: (e as Error).message }); // TEXTO NOVO
     }
   }, [copiar]);
 
-  /** Copia o que foi escolhido; com ficha que traz o que o buffet não tem, pergunta antes. */
-  const pedirCopia = useCallback(() => {
+  /** Copia os `ids`; com ficha que traz o que o buffet não tem, pergunta antes. */
+  const pedirCopiaDe = useCallback((ids: ReadonlySet<string>) => {
     const sel: SelecaoDaBiblioteca = { itens: [], fichas: [], acervo: [] };
-    for (const id of marcados) {
+    for (const id of ids) {
       if (itensPorId.has(id)) sel.itens.push(id);
       else if (fichasPorId.has(id)) sel.fichas.push(id);
       else if (acervoPorId.has(id)) sel.acervo.push(id);
     }
     const junto = sel.fichas.length > 0
-      ? textoDasDependencias(dependenciasQueVemJunto(sel.fichas, biblioteca.componentes, fichasPorId, origens, marcados))
+      ? textoDasDependencias(dependenciasQueVemJunto(sel.fichas, biblioteca.componentes, fichasPorId, origens, ids))
       : '';
     if (!junto) {
-      void executar(sel);
+      void executar(sel, ids);
       return;
     }
     const total = sel.itens.length + sel.fichas.length + sel.acervo.length;
     const oQue = total === 1 ? `"${fichasPorId.get(sel.fichas[0])?.nome ?? ''}"` : `${total} escolhidos`; // TEXTO NOVO
     const quem = sel.fichas.length > 1 ? 'as fichas usam' : total === 1 ? 'ela usa' : 'a ficha usa'; // TEXTO NOVO
-    setPergunta({ sel, titulo: `Copiar ${oQue} e mais ${junto} que ${quem}?` }); // TEXTO NOVO
-  }, [marcados, itensPorId, fichasPorId, acervoPorId, biblioteca.componentes, origens, executar]);
+    setPergunta({ sel, ids, titulo: `Copiar ${oQue} e mais ${junto} que ${quem}?` }); // TEXTO NOVO
+  }, [itensPorId, fichasPorId, acervoPorId, biblioteca.componentes, origens, executar]);
+  const pedirCopia = useCallback(() => pedirCopiaDe(marcados), [pedirCopiaDe, marcados]);
+
+  // "2 alimentos, 1 ficha": os escolhidos em todos os tipos.
+  const resumoDosEscolhidos = useMemo(() => {
+    const porTipo: EscolhidosPorTipo = {};
+    const somar = (t: keyof EscolhidosPorTipo) => { porTipo[t] = (porTipo[t] ?? 0) + 1; };
+    for (const id of marcados) {
+      const i = itensPorId.get(id);
+      const f = fichasPorId.get(id);
+      if (i) somar(i.tipo);
+      else if (f) somar(f.tipo);
+      else if (acervoPorId.has(id)) somar('acervo');
+    }
+    return textoDosEscolhidos(porTipo);
+  }, [marcados, itensPorId, fichasPorId, acervoPorId]);
 
   const quantos = marcados.size;
   const acoes = podeCopiar && !carregando && !erro ? (
@@ -268,11 +293,30 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
   useSetHeaderActions(acoes, [podeCopiar, carregando, erro, quantos, copiando, pedirCopia]);
 
   // ── O que está aberto ──
-  const fichaAberta = ehFicha(tipo) && idDaFicha ? fichasPorId.get(idDaFicha) ?? null : null;
+  const daFicha = ehFicha(tipo) && idDaFicha ? fichasPorId.get(idDaFicha) : undefined;
+  const fichaAberta = daFicha?.ativo ? daFicha : null; // a aposentada não abre (volta para a lista)
   const itemAberto = ehItem(tipo) && aberto ? itensPorId.get(aberto) ?? null : null;
   const materialAberto = tipo === 'acervo' && aberto ? acervoPorId.get(aberto) ?? null : null;
-  const marcaDe = (id: string) => (origens.has(id) ? <MarcaJaTem /> : undefined);
+  /** No painel ou na ficha aberta: "Já está no seu cadastro", ou "Copiar" só este (quem pode copiar). */
+  const copiarOAberto = (id: string, nome: string) => {
+    if (origens.has(id)) return <MarcaJaTem />;
+    if (!podeCopiar) return undefined;
+    return (
+      <Button
+        size="sm"
+        disabled={copiando}
+        onClick={() => pedirCopiaDe(new Set([id]))}
+        aria-label={`Copiar ${nome}`} // TEXTO NOVO
+      >
+        <Copy className="h-4 w-4" />
+        Copiar{/* TEXTO NOVO */}
+      </Button>
+    );
+  };
   const filtrando = !!busca.trim() || categorias.length > 0;
+  const comLista = !erro && !carregando && !fichaAberta && idsVisiveis.length > 0;
+  // A faixa: sempre com a lista (e o "Selecionar todos"); fora dela, enquanto houver algo escolhido.
+  const comFaixa = podeCopiar && !erro && !carregando && (comLista || marcados.size > 0);
   const rotuloDoTipo = TIPOS.find((t) => t.value === tipo)!.label;
   const doAcervo = tipo === 'acervo';
 
@@ -302,7 +346,7 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
             podeEditar={false}
             onEditar={NADA}
             onDuplicar={NADA}
-            aviso={marcaDe(fichaAberta.id)}
+            aviso={copiarOAberto(fichaAberta.id, fichaAberta.nome)}
             linkDoPreparo={preparoNaBiblioteca}
           />
         </>
@@ -319,15 +363,6 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
     }
     return (
       <>
-        {podeCopiar && (
-          <FaixaDaSelecao
-            visiveis={marcaveis}
-            marcados={marcados}
-            onMarcar={(ids) => setMarcados((atual) => new Set([...atual, ...ids]))}
-            onDesmarcar={(ids) => setMarcados((atual) => new Set([...atual].filter((id) => !ids.includes(id))))}
-            onLimpar={() => setMarcados(VAZIO)}
-          />
-        )}
         {ehFicha(tipo) ? (
           <ListaDeFichas
             fichas={fichasVisiveis}
@@ -366,7 +401,7 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
                 usos={usosDoItem(itemAberto.id, biblioteca.componentes)}
                 onEditar={NADA}
                 onFechar={() => setAberto(null)}
-                aviso={marcaDe(itemAberto.id)}
+                aviso={copiarOAberto(itemAberto.id, itemAberto.nome)}
               />
             )}
             {materialAberto && (
@@ -376,7 +411,7 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
                 podeEditar={false}
                 onEditar={NADA}
                 onFechar={() => setAberto(null)}
-                aviso={marcaDe(materialAberto.id)}
+                aviso={copiarOAberto(materialAberto.id, materialAberto.nome)}
               />
             )}
           </div>
@@ -423,14 +458,26 @@ function BibliotecaDoBuffet({ escopo }: { escopo: ProdutosEscopo }) {
       </BarraFixa>
 
       {/* A animação fica no conteúdo: `transform` em um ancestral quebra o `position: sticky` da faixa acima. */}
-      <div className="animate-fade-in">{conteudo()}</div>
+      <div className="animate-fade-in">
+        {comFaixa && (
+          <FaixaDaSelecao
+            visiveis={comLista ? marcaveis : undefined}
+            marcados={marcados}
+            resumo={resumoDosEscolhidos}
+            onMarcar={(ids) => setMarcados((atual) => new Set([...atual, ...ids]))}
+            onDesmarcar={(ids) => setMarcados((atual) => new Set([...atual].filter((id) => !ids.includes(id))))}
+            onLimpar={() => setMarcados(VAZIO)}
+          />
+        )}
+        {conteudo()}
+      </div>
 
       <ConfirmDialog
         open={pergunta != null}
         onOpenChange={(aberta) => { if (!aberta) setPergunta(null); }}
         title={pergunta?.titulo ?? ''}
         confirmLabel="Copiar" // TEXTO NOVO
-        onConfirm={() => { if (pergunta) void executar(pergunta.sel); }}
+        onConfirm={() => { if (pergunta) void executar(pergunta.sel, pergunta.ids); }}
       />
     </div>
   );

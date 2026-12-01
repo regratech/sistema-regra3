@@ -296,3 +296,23 @@ export function textoDasFotosQueFalharam(n: number): string {
     ? '1 foto não veio; dá para enviar pelo material.' // TEXTO NOVO
     : `${n} fotos não vieram; dá para enviar pelo material.`; // TEXTO NOVO
 }
+
+/** Quantos foram escolhidos de cada tipo da biblioteca (as chaves são as do `?tipo=`). */
+export type EscolhidosPorTipo = Partial<Record<'alimento' | 'bebida' | 'suprimento' | 'acervo' | 'preparo' | 'prato', number>>;
+
+const NOMES_DOS_ESCOLHIDOS: [keyof EscolhidosPorTipo, string, string][] = [
+  ['alimento', 'alimento', 'alimentos'], // TEXTO NOVO
+  ['bebida', 'bebida', 'bebidas'], // TEXTO NOVO
+  ['suprimento', 'suprimento', 'suprimentos'], // TEXTO NOVO
+  ['acervo', 'material', 'materiais'], // TEXTO NOVO
+  ['preparo', 'preparo', 'preparos'], // TEXTO NOVO
+  ['prato', 'ficha', 'fichas'], // TEXTO NOVO
+];
+
+/** "3 alimentos, 2 materiais, 1 ficha", na ordem das listas; nada escolhido: vazio. */
+export function textoDosEscolhidos(c: EscolhidosPorTipo): string {
+  return NOMES_DOS_ESCOLHIDOS
+    .filter(([tipo]) => (c[tipo] ?? 0) > 0)
+    .map(([tipo, um, varios]) => contagem(c[tipo]!, um, varios))
+    .join(', ');
+}
