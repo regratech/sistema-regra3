@@ -55,6 +55,7 @@ const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
 const EquipePage = lazy(() => import("./pages/crm/EquipePage"));
 const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));
+const InicioDosItensPage = lazy(() => import("./pages/itens/InicioDosItensPage"));
 const ItensCompradosPage = lazy(() => import("./pages/itens/ItensCompradosPage"));
 const FichasPage = lazy(() => import("./pages/itens/FichasPage"));
 const FichaPage = lazy(() => import("./pages/itens/FichaPage"));
@@ -265,6 +266,7 @@ export function AppRoutes() {
           <Route path="/produtos/precificacao/:id/proposta/imprimir" element={<ProtectedRoute feature="produtos"><PropostaImpressaoPage /></ProtectedRoute>} />
           {/* Cadastro novo dos itens comprados (24/11/2026): mesma permissão de
               Produtos e, por enquanto, fora do menu (só pelo endereço). */}
+          <Route path="/itens" element={<ProtectedRoute feature="produtos"><InicioDosItensPage /></ProtectedRoute>} />
           <Route path="/itens/alimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="alimento" tipo="alimento" /></ProtectedRoute>} />
           <Route path="/itens/bebidas" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="bebida" tipo="bebida" /></ProtectedRoute>} />
           <Route path="/itens/suprimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="suprimento" tipo="suprimento" /></ProtectedRoute>} />

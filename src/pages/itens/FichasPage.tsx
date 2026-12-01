@@ -5,7 +5,7 @@
 // O escopo é o do módulo Produtos: o admin vê a biblioteca da Regra 3, o
 // buffet vê as próprias fichas. Cada linha abre a ficha (/itens/fichas/:id).
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CircleDollarSign, Plus, Tag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BarraFixa from '@/components/BarraFixa';
@@ -90,7 +90,9 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
   const { atualizado: estaAtualizado } = avisos;
   // Todo o buffet vê a etiqueta, a marca e o aviso; só quem pode mexer no cadastro tem os botões (as escolhas gravam).
   const podeAtualizar = avisos.ativo && podeEditar;
-  const [soAtualizadas, setSoAtualizadas] = useState(false);
+  // O aviso da tela Início chega aqui com `?atualizados=1`: a lista já abre só com as atualizadas.
+  const [params] = useSearchParams();
+  const [soAtualizadas, setSoAtualizadas] = useState(() => params.get('atualizados') === '1');
   const atualizadas = useMemo(
     () => new Set(doTipo.filter((f) => estaAtualizado('ficha', f)).map((f) => f.id)),
     [doTipo, estaAtualizado],

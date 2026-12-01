@@ -5,6 +5,7 @@
 // O escopo é o do módulo Produtos: o admin vê a biblioteca da Regra 3, o buffet
 // vê os próprios materiais. Material da biblioteca nunca é editável pelo buffet.
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Plus, Tag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BarraFixa from '@/components/BarraFixa';
@@ -71,7 +72,9 @@ export default function AcervoPage() {
   const { atualizado: estaAtualizado } = avisos;
   // Todo o buffet vê a etiqueta, a marca e o aviso; só quem pode mexer no cadastro tem os botões (as escolhas gravam).
   const podeAtualizar = avisos.ativo && podeEditar;
-  const [soAtualizados, setSoAtualizados] = useState(false);
+  // O aviso da tela Início chega aqui com `?atualizados=1`: a lista já abre só com os atualizados.
+  const [params] = useSearchParams();
+  const [soAtualizados, setSoAtualizados] = useState(() => params.get('atualizados') === '1');
   const atualizados = useMemo(
     () => new Set(itens.filter((i) => estaAtualizado('acervo', i)).map((i) => i.id)),
     [itens, estaAtualizado],
