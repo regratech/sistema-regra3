@@ -60,7 +60,9 @@ export function useAbasDoMenu(): AbasDoMenu {
     placeholderData: () => lerGuardadas(),
     queryFn: lerAbas,
   });
-  const linhas = q.data;
+  // Leitura falhou: o menu usa a última leitura boa guardada (se houver); sem ela, os padrões.
+  // A tela do admin não trata essa cópia como real: `erro` fica true e ela trava.
+  const linhas = q.data ?? (q.isError ? lerGuardadas() : undefined);
   // Memoizado: quem usa o mapa em dependências de efeito/memo não recalcula à toa.
   const estados = useMemo(() => (linhas ? new Map(linhas.map((l) => [l.href, l])) : SEM_ABAS), [linhas]);
   return { estados, carregando: !!user && (q.isLoading || q.isPlaceholderData), erro: q.isError };

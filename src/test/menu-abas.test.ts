@@ -182,6 +182,16 @@ describe('useAbasDoMenu', () => {
     expect(result.current.carregando).toBe(false);
   }, 15_000);
 
+  it('com erro e uma cópia guardada, o menu usa a cópia (e erro continua true)', async () => {
+    window.localStorage.setItem(CHAVE_NO_NAVEGADOR, JSON.stringify([{ href: '/itens', ligada: true, atualizado_em: 'g' }]));
+    resposta = { data: null, error: new Error('rede') };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
+    await waitFor(() => expect(result.current.erro).toBe(true), { timeout: 10_000 });
+    expect(result.current.carregando).toBe(false);
+    expect(result.current.estados.get('/itens')?.ligada).toBe(true);
+  }, 15_000);
+
   it('falha na primeira leitura e dá certo na nova tentativa: sem erro e com as linhas', async () => {
     fila = [{ data: null, error: new Error('sessão ainda não voltou') }];
     resposta = { data: [{ href: '/itens', ligada: true, atualizado_em: 't' }], error: null };
