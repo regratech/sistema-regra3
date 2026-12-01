@@ -69,12 +69,12 @@ export default function AcervoPage() {
   // A Regra 3 mudou o material de que a cópia veio (só o buffet; o admin nunca vê).
   const avisos = useAvisosDaRegra3(escopo);
   const { atualizado: estaAtualizado } = avisos;
-  // Só quem pode mexer no cadastro vê a etiqueta, a marca e o aviso: as escolhas gravam.
+  // Todo o buffet vê a etiqueta, a marca e o aviso; só quem pode mexer no cadastro tem os botões (as escolhas gravam).
   const podeAtualizar = avisos.ativo && podeEditar;
   const [soAtualizados, setSoAtualizados] = useState(false);
   const atualizados = useMemo(
-    () => new Set(podeAtualizar ? itens.filter((i) => estaAtualizado('acervo', i)).map((i) => i.id) : []),
-    [itens, estaAtualizado, podeAtualizar],
+    () => new Set(itens.filter((i) => estaAtualizado('acervo', i)).map((i) => i.id)),
+    [itens, estaAtualizado],
   );
 
   const lista = useMemo(() => {
@@ -109,6 +109,8 @@ export default function AcervoPage() {
       diferencas={diferencasDoAcervo(marcado, origemDoMarcado)}
       custoEhDoBuffet={custoDoAcervoEhDoBuffet(marcado)}
       custoDaRegra3={rotuloDoCustoDoAcervo(origemDoMarcado)}
+      regra3SemPreco={origemDoMarcado.preco_compra == null}
+      somenteLeitura={!podeAtualizar}
       ocupado={avisos.ocupado}
       onTrazer={() => avisos.trazer('acervo', marcado.id, false)}
       onUsarCusto={() => avisos.trazer('acervo', marcado.id, true)}
@@ -173,7 +175,7 @@ export default function AcervoPage() {
               onClick={() => setSoSemFoto((v) => !v)}
             />
           )}
-          {podeAtualizar && (atualizados.size > 0 || soAtualizados) && (
+          {avisos.ativo && (atualizados.size > 0 || soAtualizados) && (
             <EtiquetaDosAtualizados
               quantos={atualizados.size}
               ligada={soAtualizados}
@@ -211,9 +213,11 @@ export default function AcervoPage() {
               <AcoesDosAtualizados
                 quantos={atualizadosNaLista.length}
                 nomes={{ um: 'material', varios: 'materiais' }}
-                comCustoProprio={atualizadosNaLista.some(custoDoAcervoEhDoBuffet)}
+                ficamDeFora={atualizadosNaLista.filter(avisos.custoDoAcervoFicaDeFora).length}
                 ocupado={avisos.ocupado}
-                onTrazerTodas={() => avisos.trazerTodas('acervo', atualizadosNaLista.map((i) => i.id))}
+                onTrazerTodas={() => avisos.trazerTodas(
+                  'acervo', atualizadosNaLista.filter((i) => !avisos.custoDoAcervoFicaDeFora(i)).map((i) => i.id),
+                )}
                 onManterTodas={() => avisos.manter('acervo', atualizadosNaLista.map((i) => i.id))}
               />
             )}

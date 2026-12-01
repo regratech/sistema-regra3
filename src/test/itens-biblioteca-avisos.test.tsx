@@ -71,6 +71,7 @@ const BIBLIOTECA: ItemComprado[] = [
     id: 'b-farinha', nome: 'Farinha de trigo', marca: 'Dona Benta', versao: 2, tipo_embalagem: 'pacote',
     quantidade_embalagem: 1, preco_embalagem: 9.5, preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-30',
   }),
+  daRegra3({ id: 'b-oleo', nome: 'Óleo de soja', unidade: 'L', preco_embalagem: null, versao: 2 }),
   daRegra3({ id: 'b-suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L', marca: 'Del Valle', versao: 2 }),
   daRegra3({ id: 'b-agua', tipo: 'bebida', nome: 'Água mineral', categoria: 'Águas', unidade: 'L', versao: 1 }),
 ];
@@ -94,6 +95,8 @@ const DO_BUFFET: ItemComprado[] = [
     id: 'farinha', nome: 'Farinha de trigo', marca: 'Anaconda', tipo_embalagem: 'pacote', quantidade_embalagem: 2,
     preco_embalagem: 8, origem_id: 'b-farinha', origem_versao: 1,
   }),
+  // Custo próprio e a Regra 3 está sem preço: nada para trocar, só dispensar.
+  item({ id: 'oleo', nome: 'Óleo de soja', unidade: 'L', preco_embalagem: 9, origem_id: 'b-oleo', origem_versao: 1 }),
   // Do buffet (não veio da biblioteca).
   item({ id: 'feijao', nome: 'Feijão carioca' }),
   item({ id: 'suco', tipo: 'bebida', nome: 'Suco de uva', categoria: 'Sucos', unidade: 'L', marca: 'Maguary', origem_id: 'b-suco', origem_versao: 1 }),
@@ -154,6 +157,7 @@ const { default: ItensCompradosPage } = await import('@/pages/itens/ItensComprad
 const { default: FichasPage } = await import('@/pages/itens/FichasPage');
 const { default: FichaPage } = await import('@/pages/itens/FichaPage');
 const { default: AcervoPage } = await import('@/pages/itens/AcervoPage');
+const { rotuloDoCustoDoItem } = await import('@/itens/telas/avisos-da-regra3');
 const ESPERA = { timeout: 15_000 };
 
 function abrir(tela: ReactNode, rota = '/', caminho = '/') {
@@ -229,14 +233,16 @@ describe('a etiqueta e a marca dos atualizados', () => {
     expect(screen.queryByRole('link', { name: /Copiar da biblioteca/ })).toBeNull();
   });
 
-  it('o membro só de leitura também não: as escolhas gravam no cadastro', async () => {
+  it('o membro só de leitura vê a etiqueta, a marca e o aviso, mas sem os botões', async () => {
     estado.isMember = true;
     abrirItens('bebida');
-    fireEvent.click(await linhaDe('Suco de uva'));
-    await screen.findByRole('heading', { name: 'Suco de uva' }, ESPERA);
-    expect(screen.queryByText(/atualizad[oa]s? na Regra 3/)).toBeNull();
-    expect(document.querySelector('[data-atualizado]')).toBeNull();
-    expect(screen.queryByText(/A Regra 3 atualizou/)).toBeNull();
+    await screen.findByRole('button', { name: /1 atualizado na Regra 3/ }, ESPERA);
+    const suco = await linhaDe('Suco de uva');
+    expect(suco.querySelector('[data-atualizado]')).not.toBeNull();
+    fireEvent.click(suco);
+    const aviso = await bloco(/A Regra 3 atualizou este item/);
+    expect(within(aviso).getByText('Marca: Maguary → Del Valle')).toBeInTheDocument();
+    expect(within(aviso).queryByRole('button')).toBeNull();
     expect(screen.queryByRole('link', { name: /Copiar da biblioteca/ })).toBeNull();
   });
 });
@@ -293,6 +299,19 @@ describe('o aviso no painel do item', () => {
     await waitFor(() => expect(m.manter).toHaveBeenCalledWith('item', ['farinha']), ESPERA);
   });
 
+  it('a Regra 3 sem preço e o buffet com o dele: só "Dispensar", nunca apagar o preço', async () => {
+    abrirItens('alimento');
+    fireEvent.click(await linhaDe('Óleo de soja'));
+    const aviso = await bloco(/A Regra 3 atualizou este item/);
+    expect(within(aviso).getByText('A Regra 3 está sem preço para este item.')).toBeInTheDocument();
+    expect(within(aviso).queryByText(/outro custo/)).toBeNull();
+    expect(within(aviso).queryByRole('button', { name: 'Usar o da Regra 3' })).toBeNull();
+    expect(within(aviso).queryByRole('button', { name: 'Trazer a mudança' })).toBeNull();
+    fireEvent.click(within(aviso).getByRole('button', { name: 'Dispensar' }));
+    await waitFor(() => expect(m.manter).toHaveBeenCalledWith('item', ['oleo']), ESPERA);
+    expect(m.trazer).not.toHaveBeenCalled();
+  });
+
   it('o erro do banco vira um aviso de erro com a mensagem dele', async () => {
     m.trazer.mockRejectedValue(new Error('Este registro não veio da biblioteca.'));
     abrirItens('alimento');
@@ -315,29 +334,31 @@ describe('o aviso no painel do item', () => {
 describe('"Trazer todas" e "Manter todas"', () => {
   async function filtrarAtualizados() {
     abrirItens('alimento');
-    fireEvent.click(await screen.findByRole('button', { name: /3 atualizados na Regra 3/ }, ESPERA));
+    fireEvent.click(await screen.findByRole('button', { name: /4 atualizados na Regra 3/ }, ESPERA));
     await waitFor(() => expect(screen.queryByText('Feijão carioca')).toBeNull(), ESPERA);
   }
 
   it('fora do filtro não aparecem', async () => {
     abrirItens('alimento');
-    await screen.findByRole('button', { name: /3 atualizados na Regra 3/ }, ESPERA);
+    await screen.findByRole('button', { name: /4 atualizados na Regra 3/ }, ESPERA);
     expect(screen.queryByRole('button', { name: 'Trazer todas' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Manter todas' })).toBeNull();
   });
 
-  it('"Trazer todas" confirma com a contagem e traz cada uma sem usar o custo da Regra 3', async () => {
+  it('"Trazer todas" deixa de fora o custo próprio que a Regra 3 mudou e nunca usa o custo da Regra 3', async () => {
     await filtrarAtualizados();
     fireEvent.click(screen.getByRole('button', { name: 'Trazer todas' }));
-    const pergunta = await screen.findByRole('dialog', { name: /Trazer a mudança da Regra 3 em 3 itens\?/ }, ESPERA);
-    // Açúcar e farinha têm custo próprio: ele fica.
-    expect(within(pergunta).getByText('O custo que você digitou fica como está.')).toBeInTheDocument();
+    // Açúcar, farinha e óleo têm custo próprio e a Regra 3 mudou o custo: ficam para um por um.
+    const pergunta = await screen.findByRole('dialog', { name: /Trazer a mudança da Regra 3 em 1 item\?/ }, ESPERA);
+    expect(within(pergunta).getByText('3 ficam para você decidir o custo um por um.')).toBeInTheDocument();
     expect(m.trazer).not.toHaveBeenCalled();
     fireEvent.click(within(pergunta).getByRole('button', { name: 'Trazer todas' }));
 
-    await waitFor(() => expect(m.trazer).toHaveBeenCalledTimes(3), ESPERA);
+    await waitFor(() => expect(m.trazer).toHaveBeenCalledTimes(1), ESPERA);
+    await waitFor(() => expect(toast.success).toHaveBeenCalled(), ESPERA);
+    expect(m.trazer).toHaveBeenCalledTimes(1);
     const ids = m.trazer.mock.calls.map((c) => c[2]).sort();
-    expect(ids).toEqual(['acucar', 'farinha', 'leite']);
+    expect(ids).toEqual(['leite']);
     for (const c of m.trazer.mock.calls) {
       expect(c[0]).toBe('emp1');
       expect(c[1]).toBe('item');
@@ -348,12 +369,31 @@ describe('"Trazer todas" e "Manter todas"', () => {
   it('"Manter todas" confirma com a contagem e manda todos os da lista filtrada', async () => {
     await filtrarAtualizados();
     fireEvent.click(screen.getByRole('button', { name: 'Manter todas' }));
-    const pergunta = await screen.findByRole('dialog', { name: /Manter o seu em 3 itens\?/ }, ESPERA);
+    const pergunta = await screen.findByRole('dialog', { name: /Manter o seu em 4 itens\?/ }, ESPERA);
     expect(m.manter).not.toHaveBeenCalled();
     fireEvent.click(within(pergunta).getByRole('button', { name: 'Manter todas' }));
     await waitFor(() => expect(m.manter).toHaveBeenCalledTimes(1), ESPERA);
     expect(m.manter.mock.calls[0][0]).toBe('item');
-    expect([...m.manter.mock.calls[0][1]].sort()).toEqual(['acucar', 'farinha', 'leite']);
+    expect([...m.manter.mock.calls[0][1]].sort()).toEqual(['acucar', 'farinha', 'leite', 'oleo']);
+  });
+});
+
+describe('o custo por extenso', () => {
+  const custo = (p: Partial<ItemComprado>) =>
+    rotuloDoCustoDoItem(item({ preco_embalagem: 12.9, quantidade_embalagem: 1, ...p }));
+  it('sem tipo de embalagem: "a embalagem"', () => {
+    expect(custo({ tipo_embalagem: null })).toBe('R$ 12,90 a embalagem de 1 kg');
+  });
+  it('o artigo pela palavra', () => {
+    expect(custo({ tipo_embalagem: 'caixa' })).toBe('R$ 12,90 a caixa de 1 kg');
+    expect(custo({ tipo_embalagem: 'lata' })).toBe('R$ 12,90 a lata de 1 kg');
+    expect(custo({ tipo_embalagem: 'porção' })).toBe('R$ 12,90 a porção de 1 kg');
+    expect(custo({ tipo_embalagem: 'unidade' })).toBe('R$ 12,90 a unidade de 1 kg');
+    expect(custo({ tipo_embalagem: 'pacote' })).toBe('R$ 12,90 o pacote de 1 kg');
+    expect(custo({ tipo_embalagem: 'saco' })).toBe('R$ 12,90 o saco de 1 kg');
+    expect(custo({ tipo_embalagem: 'fardo' })).toBe('R$ 12,90 o fardo de 1 kg');
+    expect(custo({ tipo_embalagem: 'galão' })).toBe('R$ 12,90 o galão de 1 kg');
+    expect(custo({ tipo_embalagem: 'maço' })).toBe('R$ 12,90 o maço de 1 kg');
   });
 });
 

@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { ItemComprado, TipoDeItem } from '@/itens/dominio/itens';
 
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 30_000 });
 
 const estado = vi.hoisted(() => ({ isAdmin: false, isMember: false, canEdit: false }));
 

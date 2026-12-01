@@ -73,14 +73,15 @@ export default function FichaPage() {
   const lista = ficha.tipo === 'preparo' ? { para: '/itens/preparos', rotulo: 'Preparos' } : { para: '/itens/fichas', rotulo: 'Fichas técnicas' };
   const podeEditar = escopo.podeEditar && !daRegra3;
 
-  // A Regra 3 mudou a ficha de que esta cópia veio (só o buffet que pode editar; o admin nunca vê).
-  const origem = podeEditar && avisos.atualizado('ficha', ficha) ? avisos.origemDaFicha(ficha) : null;
+  // A Regra 3 mudou a ficha de que esta cópia veio (o admin nunca vê; quem só lê vê sem os botões).
+  const origem = !daRegra3 && avisos.atualizado('ficha', ficha) ? avisos.origemDaFicha(ficha) : null;
   const aviso = origem ? (
     <AtualizacaoDaRegra3
       tipo="ficha"
       diferencas={diferencasDaFicha(ficha, origem)}
       componentes={avisos.mudancaDaFicha(ficha, origem, cadastro)}
       custoEhDoBuffet={false}
+      somenteLeitura={!podeEditar}
       ocupado={avisos.ocupado}
       onTrazer={() => avisos.trazer('ficha', ficha.id, false)}
       onUsarCusto={() => avisos.trazer('ficha', ficha.id, true)}

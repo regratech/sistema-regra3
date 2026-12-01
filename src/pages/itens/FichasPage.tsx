@@ -88,12 +88,12 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
   // A Regra 3 mudou a ficha de que a cópia veio (só o buffet; o admin nunca vê).
   const avisos = useAvisosDaRegra3(escopo);
   const { atualizado: estaAtualizado } = avisos;
-  // Só quem pode mexer no cadastro vê a etiqueta, a marca e o aviso: as escolhas gravam.
+  // Todo o buffet vê a etiqueta, a marca e o aviso; só quem pode mexer no cadastro tem os botões (as escolhas gravam).
   const podeAtualizar = avisos.ativo && podeEditar;
   const [soAtualizadas, setSoAtualizadas] = useState(false);
   const atualizadas = useMemo(
-    () => new Set(podeAtualizar ? doTipo.filter((f) => estaAtualizado('ficha', f)).map((f) => f.id) : []),
-    [doTipo, estaAtualizado, podeAtualizar],
+    () => new Set(doTipo.filter((f) => estaAtualizado('ficha', f)).map((f) => f.id)),
+    [doTipo, estaAtualizado],
   );
 
   const lista = useMemo(() => {
@@ -192,7 +192,7 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
               {`${semPreco} sem preço` /* TEXTO NOVO */}
             </button>
           )}
-          {podeAtualizar && (atualizadas.size > 0 || soAtualizadas) && (
+          {avisos.ativo && (atualizadas.size > 0 || soAtualizadas) && (
             <EtiquetaDosAtualizados
               quantos={atualizadas.size}
               ligada={soAtualizadas}
@@ -227,7 +227,7 @@ export default function FichasPage({ tipo }: { tipo: TipoDeFicha }) {
               <AcoesDosAtualizados
                 quantos={atualizadasNaLista.length}
                 nomes={textos.nomes}
-                comCustoProprio={false}
+                ficamDeFora={0}
                 ocupado={avisos.ocupado}
                 onTrazerTodas={() => avisos.trazerTodas('ficha', atualizadasNaLista.map((f) => f.id))}
                 onManterTodas={() => avisos.manter('ficha', atualizadasNaLista.map((f) => f.id))}

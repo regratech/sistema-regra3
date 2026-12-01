@@ -12,7 +12,8 @@ import {
 } from '@/itens/dados/biblioteca-consultas';
 import type { ItemDeAcervo } from '@/itens/dominio/acervo';
 import {
-  estaAtualizadoNaRegra3, mudancaDosComponentes, type MudancaDosComponentes, type TipoDaBiblioteca, type Versionado,
+  custoDoAcervoEhDoBuffet, custoEhDoBuffet, diferencasDoAcervo, diferencasDoItem, estaAtualizadoNaRegra3,
+  mudancaDosComponentes, type MudancaDosComponentes, type TipoDaBiblioteca, type Versionado,
 } from '@/itens/dominio/biblioteca';
 import type { CadastroDasFichas, ComponenteDaFicha, FichaTecnica } from '@/itens/dominio/fichas';
 import type { ItemComprado } from '@/itens/dominio/itens';
@@ -23,8 +24,12 @@ const SEM_COMPONENTES: readonly ComponenteDaFicha[] = [];
 const reais = (n: number) => brl(n).replace(/\s/g, ' ');
 const numero = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });
 
-/** "a caixa", "o saco": o artigo pelo jeito da palavra (terminada em "a" é feminina). */
-const comArtigo = (palavra: string) => `${/a$/i.test(palavra.trim()) ? 'a' : 'o'} ${palavra.trim()}`;
+/**
+ * "a caixa", "a embalagem", "o saco": o artigo pelo jeito da palavra. Terminada em -a, -agem, -dade ou -ção
+ * é feminina ("a lata", "a unidade", "a porção"); o resto, masculina ("o pacote", "o fardo", "o galão", "o maço").
+ */
+const FEMININA = /(a|agem|dade|ção)$/i;
+const comArtigo = (palavra: string) => `${FEMININA.test(palavra.trim()) ? 'a' : 'o'} ${palavra.trim()}`;
 
 /** O custo do item, por extenso: "R$ 12,90 a caixa de 1 kg". */
 export function rotuloDoCustoDoItem(i: ItemComprado): string {
@@ -79,6 +84,19 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
   const origemDoAcervo = useCallback(
     (meu: ItemDeAcervo) => (meu.origem_id ? acervo.get(meu.origem_id) ?? null : null), [acervo],
   );
+
+  /**
+   * O custo é do buffet e a Regra 3 mudou o custo: fica fora do "Trazer todas" (o buffet decide um por um).
+   * Sem diferença de custo, o custo próprio não tem o que perder e o registro entra no lote.
+   */
+  const custoDoItemFicaDeFora = useCallback((meu: ItemComprado): boolean => {
+    const origem = origemDoItem(meu);
+    return !!origem && custoEhDoBuffet(meu) && diferencasDoItem(meu, origem).some((d) => d.grupo === 'custo');
+  }, [origemDoItem]);
+  const custoDoAcervoFicaDeFora = useCallback((meu: ItemDeAcervo): boolean => {
+    const origem = origemDoAcervo(meu);
+    return !!origem && custoDoAcervoEhDoBuffet(meu) && diferencasDoAcervo(meu, origem).some((d) => d.grupo === 'custo');
+  }, [origemDoAcervo]);
 
   /** O que entra, sai e muda nas linhas da ficha, comparando as do buffet com as da ficha de origem. */
   const mudancaDaFicha = useCallback((meu: FichaTecnica, origem: FichaTecnica, cadastro: CadastroDasFichas): MudancaDosComponentes => {
@@ -144,6 +162,8 @@ export function useAvisosDaRegra3(escopo: ProdutosEscopo) {
     origemDoItem,
     origemDaFicha,
     origemDoAcervo,
+    custoDoItemFicaDeFora,
+    custoDoAcervoFicaDeFora,
     mudancaDaFicha,
     trazer,
     manter,

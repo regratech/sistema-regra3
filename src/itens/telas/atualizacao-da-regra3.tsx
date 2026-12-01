@@ -19,11 +19,18 @@ const TITULO: Record<TipoDaBiblioteca, string> = {
   acervo: 'A Regra 3 atualizou este material', // TEXTO NOVO
 };
 
-const temMudanca = (c: MudancaDosComponentes | undefined): c is MudancaDosComponentes =>
+const SEM_PRECO_NA_REGRA3: Record<TipoDaBiblioteca, string> = {
+  item: 'A Regra 3 está sem preço para este item.', // TEXTO NOVO
+  ficha: 'A Regra 3 está sem preço para esta ficha.', // TEXTO NOVO
+  acervo: 'A Regra 3 está sem preço para este material.', // TEXTO NOVO
+};
+
+const temMudanca =(c: MudancaDosComponentes | undefined): c is MudancaDosComponentes =>
   !!c && c.entram.length + c.saem.length + c.mudam.length > 0;
 
 export function AtualizacaoDaRegra3({
-  tipo, diferencas, componentes, custoEhDoBuffet, custoDaRegra3, ocupado, onTrazer, onUsarCusto, onManter,
+  tipo, diferencas, componentes, custoEhDoBuffet, custoDaRegra3, regra3SemPreco = false, somenteLeitura = false,
+  ocupado, onTrazer, onUsarCusto, onManter,
 }: {
   tipo: TipoDaBiblioteca;
   diferencas: Diferenca[];
@@ -33,6 +40,10 @@ export function AtualizacaoDaRegra3({
   custoEhDoBuffet: boolean;
   /** O custo da Regra 3, por extenso ("R$ 12,90 a caixa de 1 kg"); sem ele, os valores novos do custo. */
   custoDaRegra3?: string;
+  /** A Regra 3 está sem preço: o buffet fica com o dele (nada de "Usar o da Regra 3" para apagar o preço). */
+  regra3SemPreco?: boolean;
+  /** Quem olha só lê (membro sem edição): vê o aviso, sem os botões. */
+  somenteLeitura?: boolean;
   ocupado: boolean;
   /** "Trazer a mudança": tudo, menos o custo próprio do buffet. */
   onTrazer: () => void;
@@ -46,8 +57,13 @@ export function AtualizacaoDaRegra3({
   const listadas = custoAParte ? diferencas.filter((d) => d.grupo !== 'custo') : diferencas;
   const comLinhas = temMudanca(componentes);
   const soCusto = custoAParte && listadas.length === 0 && !comLinhas;
+  // Sem preço na Regra 3, o custo do buffet não tem o que trocar: só se dispensa o aviso.
+  const podeUsarCusto = custoAParte && !regra3SemPreco;
   const titulo = TITULO[tipo];
   const custo = custoDaRegra3 ?? doCusto.map((d) => d.depois).join(' · ');
+  const linhaDoCusto = regra3SemPreco
+    ? SEM_PRECO_NA_REGRA3[tipo]
+    : `A Regra 3 tem outro custo: ${custo}`; // TEXTO NOVO
 
   return (
     <section aria-label={titulo} className="rounded-md border border-primary/25 bg-primary/5 p-3 text-[12.5px]">
@@ -83,8 +99,8 @@ export function AtualizacaoDaRegra3({
 
       {custoAParte && (
         <div className={cn('mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5', !soCusto && 'border-t border-primary/15 pt-2')}>
-          <p className="min-w-0 flex-1 text-foreground">{`A Regra 3 tem outro custo: ${custo}` /* TEXTO NOVO */}</p>
-          {!soCusto && (
+          <p className="min-w-0 flex-1 text-foreground">{linhaDoCusto}</p>
+          {!soCusto && podeUsarCusto && !somenteLeitura && (
             <Button size="sm" variant="outline" className="h-7 px-2.5 text-[12px]" disabled={ocupado} onClick={onUsarCusto}>
               Usar o da Regra 3{/* TEXTO NOVO */}
             </Button>
@@ -92,19 +108,23 @@ export function AtualizacaoDaRegra3({
         </div>
       )}
 
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        {soCusto ? (
-          <>
-            <Button size="sm" disabled={ocupado} onClick={onUsarCusto}>Usar o da Regra 3{/* TEXTO NOVO */}</Button>
-            <Button size="sm" variant="outline" disabled={ocupado} onClick={onManter}>Dispensar{/* TEXTO NOVO */}</Button>
-          </>
-        ) : (
-          <>
-            <Button size="sm" disabled={ocupado} onClick={onTrazer}>Trazer a mudança{/* TEXTO NOVO */}</Button>
-            <Button size="sm" variant="outline" disabled={ocupado} onClick={onManter}>Manter o meu{/* TEXTO NOVO */}</Button>
-          </>
-        )}
-      </div>
+      {!somenteLeitura && (
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {soCusto ? (
+            <>
+              {podeUsarCusto && (
+                <Button size="sm" disabled={ocupado} onClick={onUsarCusto}>Usar o da Regra 3{/* TEXTO NOVO */}</Button>
+              )}
+              <Button size="sm" variant="outline" disabled={ocupado} onClick={onManter}>Dispensar{/* TEXTO NOVO */}</Button>
+            </>
+          ) : (
+            <>
+              <Button size="sm" disabled={ocupado} onClick={onTrazer}>Trazer a mudança{/* TEXTO NOVO */}</Button>
+              <Button size="sm" variant="outline" disabled={ocupado} onClick={onManter}>Manter o meu{/* TEXTO NOVO */}</Button>
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -158,12 +178,20 @@ export interface NomesDoTipo { um: string; varios: string }
 
 const quantosDe = (n: number, nomes: NomesDoTipo) => `${n} ${n === 1 ? nomes.um : nomes.varios}`;
 
-/** "Trazer todas" e "Manter todas" para os atualizados da lista, cada um com a confirmação. */
-export function AcoesDosAtualizados({ quantos, nomes, comCustoProprio, ocupado, onTrazerTodas, onManterTodas }: {
+/** "1 fica para você decidir o custo um por um." */
+const rotuloDosDeFora = (n: number) =>
+  `${n} ${n === 1 ? 'fica' : 'ficam'} para você decidir o custo um por um.`; // TEXTO NOVO
+
+/**
+ * "Trazer todas" e "Manter todas" para os atualizados da lista, cada um com a confirmação. O custo próprio do
+ * buffet que a Regra 3 mudou fica de fora do lote (`ficamDeFora`): esses o buffet decide um por um.
+ */
+export function AcoesDosAtualizados({ quantos, nomes, ficamDeFora, ocupado, onTrazerTodas, onManterTodas }: {
+  /** Quantos atualizados há na lista. */
   quantos: number;
   nomes: NomesDoTipo;
-  /** Algum deles tem o custo que o buffet digitou (fica como está). */
-  comCustoProprio: boolean;
+  /** Quantos deles têm o custo do buffet e a Regra 3 mudou o custo: ficam fora do "Trazer todas". */
+  ficamDeFora: number;
   ocupado: boolean;
   onTrazerTodas: () => void;
   onManterTodas: () => void;
@@ -171,19 +199,22 @@ export function AcoesDosAtualizados({ quantos, nomes, comCustoProprio, ocupado, 
   const [pergunta, setPergunta] = useState<'trazer' | 'manter' | null>(null);
   if (quantos === 0) return null;
   const qtd = quantosDe(quantos, nomes);
+  const trazidos = quantos - ficamDeFora;
 
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-md border border-primary/25 bg-primary/5 px-3 py-2 text-[12.5px]">
       <span className="min-w-0 flex-1 text-foreground">{`${qtd} com mudança da Regra 3` /* TEXTO NOVO */}</span>
-      <Button size="sm" disabled={ocupado} onClick={() => setPergunta('trazer')}>Trazer todas{/* TEXTO NOVO */}</Button>
+      <Button size="sm" disabled={ocupado || trazidos === 0} onClick={() => setPergunta('trazer')}>
+        Trazer todas{/* TEXTO NOVO */}
+      </Button>
       <Button size="sm" variant="outline" disabled={ocupado} onClick={() => setPergunta('manter')}>
         Manter todas{/* TEXTO NOVO */}
       </Button>
       <ConfirmDialog
         open={pergunta === 'trazer'}
         onOpenChange={(aberto) => { if (!aberto) setPergunta(null); }}
-        title={`Trazer a mudança da Regra 3 em ${qtd}?` /* TEXTO NOVO */}
-        description={comCustoProprio ? 'O custo que você digitou fica como está.' : undefined /* TEXTO NOVO */}
+        title={`Trazer a mudança da Regra 3 em ${quantosDe(trazidos, nomes)}?` /* TEXTO NOVO */}
+        description={ficamDeFora > 0 ? rotuloDosDeFora(ficamDeFora) : undefined}
         confirmLabel="Trazer todas" // TEXTO NOVO
         onConfirm={onTrazerTodas}
       />

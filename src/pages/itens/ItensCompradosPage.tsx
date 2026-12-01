@@ -94,12 +94,12 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   // A Regra 3 mudou o item de que a cópia veio (só o buffet; o admin nunca vê).
   const avisos = useAvisosDaRegra3(escopo);
   const { atualizado: estaAtualizado } = avisos;
-  // Só quem pode mexer no cadastro vê a etiqueta, a marca e o aviso: as escolhas gravam.
+  // Todo o buffet vê a etiqueta, a marca e o aviso; só quem pode mexer no cadastro tem os botões (as escolhas gravam).
   const podeAtualizar = avisos.ativo && podeEditar;
   const [soAtualizados, setSoAtualizados] = useState(false);
   const atualizados = useMemo(
-    () => new Set(podeAtualizar ? itens.filter((i) => estaAtualizado('item', i)).map((i) => i.id) : []),
-    [itens, estaAtualizado, podeAtualizar],
+    () => new Set(itens.filter((i) => estaAtualizado('item', i)).map((i) => i.id)),
+    [itens, estaAtualizado],
   );
 
   const lista = useMemo(() => {
@@ -133,6 +133,8 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
       diferencas={diferencasDoItem(marcado, origemDoMarcado)}
       custoEhDoBuffet={custoEhDoBuffet(marcado)}
       custoDaRegra3={rotuloDoCustoDoItem(origemDoMarcado)}
+      regra3SemPreco={origemDoMarcado.preco_embalagem == null}
+      somenteLeitura={!podeAtualizar}
       ocupado={avisos.ocupado}
       onTrazer={() => avisos.trazer('item', marcado.id, false)}
       onUsarCusto={() => avisos.trazer('item', marcado.id, true)}
@@ -236,7 +238,7 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
             </button>
           )}
           {/* Ligada, a etiqueta fica mesmo com a contagem em zero: senão o filtro prende a lista vazia. */}
-          {podeAtualizar && (atualizados.size > 0 || soAtualizados) && (
+          {avisos.ativo && (atualizados.size > 0 || soAtualizados) && (
             <EtiquetaDosAtualizados
               quantos={atualizados.size}
               ligada={soAtualizados}
@@ -274,9 +276,11 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
               <AcoesDosAtualizados
                 quantos={atualizadosNaLista.length}
                 nomes={{ um: 'item', varios: 'itens' }}
-                comCustoProprio={atualizadosNaLista.some(custoEhDoBuffet)}
+                ficamDeFora={atualizadosNaLista.filter(avisos.custoDoItemFicaDeFora).length}
                 ocupado={avisos.ocupado}
-                onTrazerTodas={() => avisos.trazerTodas('item', atualizadosNaLista.map((i) => i.id))}
+                onTrazerTodas={() => avisos.trazerTodas(
+                  'item', atualizadosNaLista.filter((i) => !avisos.custoDoItemFicaDeFora(i)).map((i) => i.id),
+                )}
                 onManterTodas={() => avisos.manter('item', atualizadosNaLista.map((i) => i.id))}
               />
             )}
