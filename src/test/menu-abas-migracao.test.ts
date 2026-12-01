@@ -71,11 +71,11 @@ describe('a migração das abas do menu', () => {
     expect(exec).not.toMatch(/empresa/i);
   });
 
-  it('o gatilho de update acerta atualizado_em e atualizado_por', () => {
+  it('o gatilho de insert e update acerta atualizado_em e atualizado_por', () => {
     const fn = normal(trecho('create or replace function private.menu_aba_toca()', '$$;', exec) + '$$;');
     expect(fn).toContain('new.atualizado_em := now()');
     expect(fn).toContain('new.atualizado_por := auth.uid()');
-    expect(tudo).toContain('before update on public.menu_aba for each row execute function private.menu_aba_toca()');
+    expect(tudo).toContain('before insert or update on public.menu_aba for each row execute function private.menu_aba_toca()');
     expect(tudo).toContain('revoke execute on function private.menu_aba_toca() from public, anon, authenticated');
   });
 

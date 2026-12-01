@@ -11,6 +11,7 @@ const estado = vi.hoisted(() => ({
   isAdmin: true,
   linhas: [] as { href: string; ligada: boolean; atualizado_em: string }[],
   falhaNaLeitura: false,
+  segurarLeitura: null as Promise<void> | null,
   falhaNaGravacao: null as string | null,
   gravacoes: [] as { href: string; ligada: boolean }[],
   segurar: null as Promise<void> | null,
@@ -21,9 +22,12 @@ vi.mock('@/integrations/supabase/client', () => ({
   cal: () => ({}),
   db: () => ({
     from: () => ({
-      select: () => Promise.resolve(estado.falhaNaLeitura
-        ? { data: null, error: { message: 'sem rede' } }
-        : { data: estado.linhas.map((l) => ({ ...l })), error: null }),
+      select: async () => {
+        if (estado.segurarLeitura) await estado.segurarLeitura;
+        return estado.falhaNaLeitura
+          ? { data: null, error: { message: 'sem rede' } }
+          : { data: estado.linhas.map((l) => ({ ...l })), error: null };
+      },
       upsert: async (linha: { href: string; ligada: boolean }) => {
         if (estado.segurar) await estado.segurar;
         if (estado.falhaNaGravacao) return Promise.resolve({ error: new Error(estado.falhaNaGravacao) });
@@ -71,7 +75,8 @@ const esperarCarregar = () => waitFor(() => expect(within(screen.getByTestId('ab
 
 beforeEach(() => {
   estado.isAdmin = true; estado.linhas = []; estado.falhaNaLeitura = false;
-  estado.falhaNaGravacao = null; estado.gravacoes = []; estado.segurar = null; toastErro.mockReset();
+  estado.falhaNaGravacao = null; estado.gravacoes = []; estado.segurar = null; estado.segurarLeitura = null; toastErro.mockReset();
+  try { window.localStorage.clear(); } catch { /* sem armazenamento */ }
 });
 
 describe('menu filtrado pelas abas ligadas', () => {
@@ -195,6 +200,46 @@ describe('tela Abas do menu', () => {
     await waitFor(() => expect(sw).toBeDisabled());
     soltar();
     await waitFor(() => expect(within(screen.getByTestId('aba-/produtos/lista')).getByRole('switch')).not.toBeDisabled());
+  });
+
+  it('o interruptor tem o grupo no nome (Produtos de Encomendas x Produtos de Itens)', async () => {
+    comProvedor(<AbasDoMenu />, '/admin/menu');
+    await esperarCarregar();
+    expect(screen.getByRole('switch', { name: 'Mostrar Produtos (Encomendas) no menu' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Mostrar Soluções Regra 3 no menu' })).toBeInTheDocument();
+  });
+
+  it('enquanto uma aba grava, todos os interruptores ficam travados', async () => {
+    comProvedor(<AbasDoMenu />, '/admin/menu');
+    await esperarCarregar();
+    let soltar = () => {};
+    estado.segurar = new Promise<void>((ok) => { soltar = ok; });
+    fireEvent.click(within(screen.getByTestId('aba-/produtos/lista')).getByRole('switch'));
+    await waitFor(() => expect(within(screen.getByTestId('aba-/produtos/receitas')).getByRole('switch')).toBeDisabled());
+    expect(within(screen.getByTestId('aba-/nossas-solucoes')).getByRole('switch')).toBeDisabled();
+    soltar();
+    await esperarCarregar();
+  });
+
+  it('erro ao ler: uma linha de aviso e todos os interruptores travados', async () => {
+    estado.falhaNaLeitura = true;
+    comProvedor(<AbasDoMenu />, '/admin/menu');
+    expect(await screen.findByText('Não deu para ler as abas agora. Tente de novo em instantes.', {}, { timeout: 10_000 })).toBeInTheDocument();
+    for (const s of screen.getAllByRole('switch')) expect(s).toBeDisabled();
+  }, 15_000);
+
+  it('o guardado no navegador não destrava a tela: só a leitura de verdade', async () => {
+    window.localStorage.setItem('regra3.menu.abas', JSON.stringify([linha('/produtos/lista', false)]));
+    let soltar = () => {};
+    estado.segurarLeitura = new Promise<void>((ok) => { soltar = ok; });
+    estado.linhas = [linha('/produtos/lista', true)];
+    comProvedor(<AbasDoMenu />, '/admin/menu');
+    const sw = within(screen.getByTestId('aba-/produtos/lista')).getByRole('switch');
+    expect(sw).not.toBeChecked(); // o menu já usa o guardado...
+    expect(sw).toBeDisabled(); // ...mas o admin só mexe depois da leitura
+    soltar();
+    await waitFor(() => expect(within(screen.getByTestId('aba-/produtos/lista')).getByRole('switch')).not.toBeDisabled());
+    expect(within(screen.getByTestId('aba-/produtos/lista')).getByRole('switch')).toBeChecked();
   });
 
   it('em /admin/menu o admin vê a tela; não admin cai em /eventos como nas outras telas', async () => {

@@ -18,7 +18,7 @@
 --    upsert do admin passa por insert + update; o delete também é só dele.
 --
 -- 4. `atualizado_por` nasce com `auth.uid()` e o gatilho abaixo refaz
---    `atualizado_em` e `atualizado_por` a cada update. É um gatilho próprio em
+--    `atualizado_em` e `atualizado_por` a cada insert e update (nem um valor mandado à mão passa). É um gatilho próprio em
 --    vez de `public.crm_touch()` porque esse só acerta `atualizado_em`.
 --
 -- 5. Só acrescenta: nenhuma tabela existente é alterada aqui.
@@ -69,7 +69,7 @@ $$;
 revoke execute on function private.menu_aba_toca() from public, anon, authenticated;
 
 drop trigger if exists trg_menu_aba_toca on public.menu_aba;
-create trigger trg_menu_aba_toca before update on public.menu_aba
+create trigger trg_menu_aba_toca before insert or update on public.menu_aba
   for each row execute function private.menu_aba_toca();
 
 -- ════════════════════════════════════════════════════════════════════════════

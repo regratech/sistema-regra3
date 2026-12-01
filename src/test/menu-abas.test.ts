@@ -6,6 +6,11 @@ import { renderHook, waitFor, act } from '@testing-library/react';
 
 const chamadas: { tabela: string; passos: [string, unknown[]][] }[] = [];
 let resposta: { data: unknown; error: unknown } = { data: [], error: null };
+// Respostas na ordem, antes de cair em `resposta` (para falhar e depois dar certo).
+let fila: { data: unknown; error: unknown }[] = [];
+let segurarLeitura: Promise<void> | null = null;
+const toastErro = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { error: toastErro, success: vi.fn() } }));
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {},
@@ -18,7 +23,11 @@ vi.mock('@/integrations/supabase/client', () => ({
       for (const m of ['select', 'upsert', 'order']) {
         q[m] = (...a: unknown[]) => { registro.passos.push([m, a]); return q; };
       }
-      q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(resposta).then(ok, ko);
+      q.then = (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => {
+        const r = fila.length > 0 ? fila.shift()! : resposta;
+        const espera = registro.passos.some(([m]) => m === 'select') ? segurarLeitura : null;
+        return (espera ? espera.then(() => r) : Promise.resolve(r)).then(ok, ko);
+      };
       return q;
     },
   }),
@@ -28,7 +37,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } 
 import {
   MENU, ITENS_DE_CONFIGURACOES_DO_ADMIN, abaLigada, ehGrupo, type ItemDoMenu, type EstadoDaAba,
 } from '@/lib/menu';
-import { useAbasDoMenu, useLigarAba } from '@/hooks/use-abas-do-menu';
+import { useAbasDoMenu, useLigarAba, CHAVE_NO_NAVEGADOR } from '@/hooks/use-abas-do-menu';
 
 const icone = (() => null) as unknown as ItemDoMenu['icon'];
 const item = (o: Partial<ItemDoMenu> = {}): ItemDoMenu => ({ label: 'X', href: '/x', icon: icone, ...o });
@@ -138,7 +147,20 @@ const embrulho = () => {
   return { client, wrapper };
 };
 
-beforeEach(() => { chamadas.length = 0; resposta = { data: [], error: null }; });
+beforeEach(() => {
+  chamadas.length = 0; resposta = { data: [], error: null }; fila = []; segurarLeitura = null; toastErro.mockReset();
+  window.localStorage.clear();
+});
+
+describe('hrefs do menu', () => {
+  it('são únicos em MENU e nas Configurações do admin (a tabela é chaveada por href)', () => {
+    const hrefs = [
+      ...MENU.flatMap((e) => (ehGrupo(e) ? e.filhos : [e])),
+      ...ITENS_DE_CONFIGURACOES_DO_ADMIN,
+    ].map((i) => i.href);
+    expect(hrefs.filter((h, i) => hrefs.indexOf(h) !== i)).toEqual([]);
+  });
+});
 
 describe('useAbasDoMenu', () => {
   it('lê menu_aba e entrega um Map por href', async () => {
@@ -150,13 +172,59 @@ describe('useAbasDoMenu', () => {
     expect(result.current.estados.get('/itens')?.ligada).toBe(true);
   });
 
-  it('com erro entrega um Map vazio (valem os padrões) e não lança', async () => {
+  it('com erro (depois das novas tentativas) o menu segue os padrões e erro é true', async () => {
     resposta = { data: null, error: new Error('rede') };
     const { wrapper } = embrulho();
     const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
-    await waitFor(() => expect(chamadas.length).toBeGreaterThan(0));
-    await waitFor(() => expect(result.current.carregando).toBe(false));
+    await waitFor(() => expect(result.current.erro).toBe(true), { timeout: 10_000 });
+    expect(chamadas.filter((c) => c.tabela === 'menu_aba').length).toBe(4); // 1 + 3 novas tentativas
     expect(result.current.estados.size).toBe(0);
+    expect(result.current.carregando).toBe(false);
+  }, 15_000);
+
+  it('falha na primeira leitura e dá certo na nova tentativa: sem erro e com as linhas', async () => {
+    fila = [{ data: null, error: new Error('sessão ainda não voltou') }];
+    resposta = { data: [{ href: '/itens', ligada: true, atualizado_em: 't' }], error: null };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
+    await waitFor(() => expect(result.current.estados.size).toBe(1), { timeout: 5_000 });
+    expect(result.current.erro).toBe(false);
+    expect(chamadas.length).toBe(2);
+  });
+
+  it('a leitura boa fica guardada no navegador', async () => {
+    resposta = { data: [{ href: '/itens', ligada: true, atualizado_em: 't' }], error: null };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    expect(JSON.parse(window.localStorage.getItem(CHAVE_NO_NAVEGADOR)!)).toEqual([{ href: '/itens', ligada: true, atualizado_em: 't' }]);
+  });
+
+  it('o guardado serve de ponto de partida, mas carregando só cai com a leitura de verdade', async () => {
+    const guardado = [{ href: '/produtos/lista', ligada: false, atualizado_em: 'g' }];
+    const lido = vi.spyOn(Storage.prototype, 'getItem').mockImplementation((k) => (k === CHAVE_NO_NAVEGADOR ? JSON.stringify(guardado) : null));
+    let soltar = () => {};
+    segurarLeitura = new Promise<void>((ok) => { soltar = ok; });
+    resposta = { data: [{ href: '/produtos/lista', ligada: true, atualizado_em: 'novo' }], error: null };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
+    expect(result.current.estados.get('/produtos/lista')?.ligada).toBe(false);
+    expect(result.current.carregando).toBe(true);
+    soltar();
+    await waitFor(() => expect(result.current.carregando).toBe(false));
+    expect(result.current.estados.get('/produtos/lista')?.ligada).toBe(true);
+    lido.mockRestore();
+  });
+
+  it('armazenamento indisponível (lança) não derruba a leitura', async () => {
+    const a = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('bloqueado'); });
+    const b = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('bloqueado'); });
+    resposta = { data: [{ href: '/itens', ligada: true, atualizado_em: 't' }], error: null };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useAbasDoMenu(), { wrapper });
+    await waitFor(() => expect(result.current.estados.size).toBe(1));
+    expect(result.current.erro).toBe(false);
+    a.mockRestore(); b.mockRestore();
   });
 });
 
@@ -176,5 +244,18 @@ describe('useLigarAba', () => {
     const { wrapper } = embrulho();
     const { result } = renderHook(() => useLigarAba(), { wrapper });
     await expect(result.current.mutateAsync({ href: '/itens', ligada: true })).rejects.toThrow('rls');
+    await waitFor(() => expect(toastErro).toHaveBeenCalledWith('rls'));
+  });
+
+  it.each([
+    ['código PGRST205', { code: 'PGRST205', message: 'x' }],
+    ['código 42P01', { code: '42P01', message: 'relation "menu_aba" does not exist' }],
+    ['texto do PostgREST', { message: "Could not find the table 'public.menu_aba' in the schema cache" }],
+  ])('tabela ainda não criada (%s): avisa que as abas não estão prontas', async (_n, erro) => {
+    resposta = { data: null, error: erro };
+    const { wrapper } = embrulho();
+    const { result } = renderHook(() => useLigarAba(), { wrapper });
+    await act(async () => { result.current.mutate({ href: '/itens', ligada: true }); });
+    await waitFor(() => expect(toastErro).toHaveBeenCalledWith('As abas do menu ainda não estão prontas no banco.'));
   });
 });

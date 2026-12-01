@@ -145,6 +145,8 @@ export const ITENS_DE_CONFIGURACOES_DO_ADMIN: ItemDoMenu[] = [
 ];
 
 // TEXTO NOVO: uma linha de `menu_aba`: o que o admin escolheu para a aba.
+// A tabela é chaveada pelo `href`: renomear uma rota deixa a linha antiga órfã
+// (a aba volta ao padrão do código). Por isso os hrefs têm de ser únicos.
 export interface EstadoDaAba { href: string; ligada: boolean; atualizado_em: string }
 
 // TEXTO NOVO: a aba aparece no menu? Não desligável: sempre. Com linha na
