@@ -56,3 +56,20 @@ export function resumoDaReceita(r: Receita, precos: TabelaDePrecos, cadastro: Ca
     porUnidade: principal && principal.custoPorKg > 0 ? `${formatarReais(principal.custoPorKg)}/kg` : null,
   };
 }
+
+/** As escalas da página da receita (só a vista: não mudam nada guardado). */
+export const ESCALAS = [
+  { valor: 0.5, rotulo: '½×' },
+  { valor: 1, rotulo: '1×' },
+  { valor: 2, rotulo: '2×' },
+  { valor: 3, rotulo: '3×' },
+];
+
+/** Os dados do bloco que a página mostra como etiquetas. */
+export const META_DO_PREPARO = ['Produção', 'Validade', 'Descongelamento', 'Regeneração'];
+
+/** Preparos com até tantos ingredientes não se partem na impressão. */
+export const PREPARO_PEQUENO = 8;
+
+/** A quantidade da receita: até duas casas, no padrão do Brasil. */
+export const numeroDaReceita = (n: number) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 }).format(n);

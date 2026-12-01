@@ -66,10 +66,12 @@ interface Props {
   nomesDosPreparos: string[];
   escala: number;
   aoSalvar(): void;
+  /** Quem só lê (papel `leitura`) vê os valores, sem os campos que gravam. */
+  somenteLeitura?: boolean;
 }
 
 /** Ingredientes de um preparo; na escala 1×, Preço/kg e Custo das linhas próprias são editáveis (tabela de preços global). */
-export function TabelaDeIngredientes({ preparo, nomesDosPreparos, escala, aoSalvar }: Props) {
+export function TabelaDeIngredientes({ preparo, nomesDosPreparos, escala, aoSalvar, somenteLeitura = false }: Props) {
   const consultas = useQueryClient();
   // o aviso do ingrediente marcado como "Não uso" (pedido da dona de 03/11/2026): ele não entra na lista de compras
   const insumos = useInsumos();
@@ -82,7 +84,7 @@ export function TabelaDeIngredientes({ preparo, nomesDosPreparos, escala, aoSalv
       aoSalvar();
     },
   });
-  const editavel = (l: LinhaCalculada) => escala === 1 && l.preparo === null;
+  const editavel = (l: LinhaCalculada) => !somenteLeitura && escala === 1 && l.preparo === null;
 
   return (
     <div className="grid gap-4">
