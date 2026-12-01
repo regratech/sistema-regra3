@@ -32,7 +32,7 @@ export function JanelaDeExcluirPreparo({ preparo, aoFechar, aoConcluir }: { prep
     <Janela titulo={`Excluir: ${emFrase(preparo.nome)}`} aoFechar={aoFechar}>
       <div className="grid gap-4 px-6 pt-4">
         {emUso ? (
-          <Alerta className="mb-0">
+          <div role="status" className="rounded-lg border border-border bg-accent px-3 py-2 text-sm text-accent-foreground">
             <p className="font-semibold">Este preparo não pode ser excluído.</p>
             <ul className="mt-1 grid gap-0.5">
               {preparo.usos.map((u) => (
@@ -44,7 +44,7 @@ export function JanelaDeExcluirPreparo({ preparo, aoFechar, aoConcluir }: { prep
                 ? 'Você pode desativar: ele sai das receitas novas e da cozinha, e o histórico fica guardado.'
                 : 'Ele já está desativado: o histórico fica guardado.'}
             </p>
-          </Alerta>
+          </div>
         ) : (
           <p className="text-sm">O preparo será excluído de vez. Ele nunca foi usado, então nenhum histórico se perde.</p>
         )}

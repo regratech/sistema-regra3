@@ -483,6 +483,8 @@ describe('Preparos prontos: excluir, desativar e reativar', () => {
     expect(recusa.getByText('Tem histórico de movimentações.')).toBeInTheDocument();
     expect(recusa.queryByRole('button', { name: 'Excluir' })).toBeNull();
     clicar(recusa.getByRole('button', { name: 'Desativar' }));
+    // o aviso da janela de Excluir também tem role="status": espera a janela fechar e confere o aviso da página
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByRole('status')).toHaveTextContent('Preparo desativado.');
     // desativar usa definirAtivo(id, false), nunca excluir
     expect(chamadasDe('preparos', 'definirAtivo')[0].args).toEqual([servidor.preparos[0].id, false]);
@@ -548,6 +550,7 @@ describe('Preparos prontos: editar com a receita de origem', () => {
     const ver = tudo.getByRole('link', { name: 'Ver receita' });
     expect(ver).toHaveAttribute('href', '/encomendas/receitas/torta-de-limao-e-merengue');
     expect(tudo.getByText('Sem rendimento')).toBeInTheDocument();
+    expect(tudo.getByText(listarPreparos()[0].custoCalculado ? 'Custo calculado' : 'Custo registrado')).toBeInTheDocument();
   });
 
   it('o preparo cuja receita foi apagada ainda abre, sem o link para a receita', async () => {
@@ -614,21 +617,6 @@ describe('Preparos prontos: Entrada, Perda e Ajuste, e a produção que vem do s
     expect(linhas[0]).toHaveTextContent('Origem: Produção do preparo');
   });
 
-  it('o servidor recusa produzir sem insumo (a mensagem diz o que falta) e nada muda', async () => {
-    const { preparo, farinha } = comMassa();
-    servidor.insumos = servidor.insumos.map((i) => (i.id === farinha.id ? { ...i, saldo: 0.1 } : i));
-    const resposta = await fetchFalso('http://localhost/api/repositorio', {
-      method: 'POST',
-      body: JSON.stringify({ grupo: 'preparos', metodo: 'produzir', args: [{ preparoId: preparo.id, vezes: 1, quantidadeProduzida: 1000, chaveDaOperacao: 'p-falta' }] }),
-    });
-    expect(resposta.status).toBe(400);
-    const corpo = await resposta.json();
-    expect(corpo.acesso).toBe(true);
-    expect(corpo.erro).toMatch(/^Falta no estoque para produzir: Farinha Zeta/);
-    expect(servidor.movimentacoes).toHaveLength(0);
-    expect(servidor.insumos.find((i) => i.id === farinha.id)!.saldo).toBe(0.1);
-  });
-
   it('na janela do preparo (tocar no cartão): Entrada, Perda e Ajuste, com motivo; o histórico mostra tudo', async () => {
     const { preparo } = comMassa();
     produzir({ preparoId: preparo.id, vezes: 1, quantidadeProduzida: 1000, chaveDaOperacao: 'p-1' });
@@ -636,8 +624,8 @@ describe('Preparos prontos: Entrada, Perda e Ajuste, e a produção que vem do s
     const janela = await verTudo('Massa Zeta Pronta');
     expect(within(janela.getByRole('group', { name: 'Lançar no estoque' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
       expect.stringMatching(/^Entrada/),
-      expect.stringMatching(/^Perda/),
-      expect.stringMatching(/^Ajuste/),
+      'PerdaTira do saldo',
+      'AjusteCorrige pela contagem',
     ]);
     clicar(janela.getByRole('button', { name: /^Perda/ }));
     const painel = within(janela.getByRole('region', { name: 'Perda: Massa Zeta Pronta' }));

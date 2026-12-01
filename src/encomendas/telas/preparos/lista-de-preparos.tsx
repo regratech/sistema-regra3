@@ -41,7 +41,7 @@ export function ListaDePreparos() {
   const [aviso, setAviso] = useState('');
 
   // o repositório devolve o preparo com o custo em uso (`PreparoComCusto`)
-  const preparos = (lista.data ?? []) as PreparoComCusto[];
+  const preparos = lista.data ?? [];
   const termo = semAcento(busca.trim());
   const visiveis = preparos
     .filter((p) => !termo || semAcento(p.nome).includes(termo))
