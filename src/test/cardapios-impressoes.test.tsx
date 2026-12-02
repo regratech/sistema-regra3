@@ -44,7 +44,22 @@ vi.mock('@/cardapios/dados/repositorios-supabase', () => ({
   repositoriosNoSupabase: (dono: unknown) => ({ dono }),
   resolverUrlsDasFotos: async () => new Map(),
 }));
-vi.mock('@/cardapios/servidor/app', async (importarOriginal) => {  const original = await importarOriginal<typeof import('@/cardapios/servidor/app')>();  return {    ...original,    criarApp: (...argumentos: Parameters<typeof original.criarApp>) => {      if (!estado.mentira) return original.criarApp(...argumentos);      const { dono } = argumentos[0] as unknown as { dono: unknown };      return {        request: async (caminho: string) => {          estado.pedidos.push({ dono, caminho });          return new Response(JSON.stringify({ erro: 'não encontrado' }), { status: 404, headers: { 'Content-Type': 'application/json' } });        },      } as unknown as ReturnType<typeof original.criarApp>;    },  };});
+vi.mock('@/cardapios/servidor/app', async (importarOriginal) => {
+  const original = await importarOriginal<typeof import('@/cardapios/servidor/app')>();
+  return {
+    ...original,
+    criarApp: (...argumentos: Parameters<typeof original.criarApp>) => {
+      if (!estado.mentira) return original.criarApp(...argumentos);
+      const { dono } = argumentos[0] as unknown as { dono: unknown };
+      return {
+        request: async (caminho: string) => {
+          estado.pedidos.push({ dono, caminho });
+          return new Response(JSON.stringify({ erro: 'não encontrado' }), { status: 404, headers: { 'Content-Type': 'application/json' } });
+        },
+      } as unknown as ReturnType<typeof original.criarApp>;
+    },
+  };
+});
 
 const { default: ImpressaoDoCardapioPage } = await import('@/pages/cardapios/ImpressaoDoCardapioPage');
 const { default: ResumoDaPropostaPage } = await import('@/pages/cardapios/ResumoDaPropostaPage');

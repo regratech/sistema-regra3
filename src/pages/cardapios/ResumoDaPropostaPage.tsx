@@ -7,7 +7,10 @@ import { RotaDoResumoImpresso } from '@/cardapios/telas/proposta-cliente/resumo-
 export default function ResumoDaPropostaPage() {
   return (
     <ServidorDosCardapios>
-      <RotaDoResumoImpresso />
+      {/* MUDANÇA NO REGRA+: o tema dos Cardápios vale para os botões da barra (a impressão fica fora do LayoutDosCardapios) */}
+      <div className="tema-cardapios">
+        <RotaDoResumoImpresso />
+      </div>
     </ServidorDosCardapios>
   );
 }

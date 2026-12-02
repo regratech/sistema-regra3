@@ -8,7 +8,10 @@ import { RotaDeImpressao } from '@/cardapios/telas/proposta/impressao';
 export default function ImpressaoDoCardapioPage() {
   return (
     <ServidorDosCardapios>
-      <RotaDeImpressao />
+      {/* MUDANÇA NO REGRA+: o tema dos Cardápios vale para os botões da barra (a impressão fica fora do LayoutDosCardapios) */}
+      <div className="tema-cardapios">
+        <RotaDeImpressao />
+      </div>
     </ServidorDosCardapios>
   );
 }

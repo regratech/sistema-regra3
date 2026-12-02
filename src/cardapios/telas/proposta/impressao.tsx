@@ -79,8 +79,8 @@ function Impressao({ cardapio, indice, buffet, voltar }: { cardapio: Cardapio; i
   }
   const { largura, altura } = modelo.manifesto.formato;
   return (
-    <div className="bg-muted py-4 print:bg-transparent print:p-0">
-      {/* MUDANÇA NO REGRA+: o fundo branco no papel vale só enquanto esta tela está montada (o body do app tem fundo próprio) */}
+    <div className="impressao-do-cardapio bg-muted py-4 print:bg-transparent print:p-0">
+      {/* MUDANÇA NO REGRA+: a classe `impressao-do-cardapio` prende o CSS da folha a esta tela (ver proposta.css). O fundo branco no papel vale só enquanto esta tela está montada (o body do app tem fundo próprio) */}
       <style>{`@page { size: ${largura}mm ${altura}mm; margin: 0; }\n@media print { body { background: #fff !important; } }`}</style>
       <div className="barra-da-impressao mx-auto mb-4 flex max-w-3xl flex-wrap items-center gap-3 px-4">
         {voltar}

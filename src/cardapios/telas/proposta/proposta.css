@@ -30,7 +30,10 @@
 }
 
 /* Impressão da proposta: uma página do modelo por folha, sem margens. */
-.pagina-impressa {
+/* MUDANÇA NO REGRA+: as regras moram sob `.impressao-do-cardapio` (o div raiz de impressao.tsx). `.pagina-impressa` e
+   `.barra-da-impressao` também são classes de src/proposta/impressao.css (a Precificação e a comanda), e este CSS fica
+   carregado depois de aberta a impressão dos Cardápios: sem o escopo, as regras daqui valeriam nas outras impressões. */
+.impressao-do-cardapio .pagina-impressa {
   width: fit-content;
   margin: 0 auto 16px;
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
@@ -39,11 +42,11 @@
 @media print {
   /* MUDANÇA NO REGRA+: saiu a regra `body { background: #fff !important }`: valia para qualquer impressão do app, já que este
      CSS é carregado junto com a prévia. A tela de impressão (Task 2) põe o fundo branco só nela. */
-  .barra-da-impressao {
+  .impressao-do-cardapio .barra-da-impressao {
     display: none !important;
   }
 
-  .pagina-impressa {
+  .impressao-do-cardapio .pagina-impressa {
     margin: 0;
     box-shadow: none;
     break-after: page;

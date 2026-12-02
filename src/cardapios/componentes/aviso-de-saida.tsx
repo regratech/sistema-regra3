@@ -26,7 +26,9 @@ import { caminhos } from '@/cardapios/telas/caminhos';
  * Limites conhecidos:
  *  - cardápio aberto direto numa aba nova (sem página antes): 500 ms depois vai para a lista, e a gêmea fica atrás dela;
  *  - o Avançar, depois de sair pelo Voltar, precisa de um toque a mais (a sentinela ficou à frente da gêmea);
- *  - voltar várias páginas de uma vez (o menu do botão Voltar, ao segurar) não é segurado.
+ *  - voltar várias páginas de uma vez (o menu do botão Voltar, ao segurar) não é segurado;
+ *  - cardápio existente aberto direto numa aba nova e editado tem um Voltar sem efeito;
+ *  - sair de um passo da proposta por link ou troca de buffet deixa uma entrada repetida do passo 1.
  */
 const SENTINELA = 'r3SentinelaDoCardapio';
 const GEMEA = 'r3GemeaDaSentinela';
