@@ -101,8 +101,8 @@ export function ListaDeFichas({
                     )}
                   >
                     <span className="min-w-0">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate font-medium text-foreground" title={f.nome}>{f.nome}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span className="max-w-full truncate font-medium text-foreground" title={f.nome}>{f.nome}</span>
                         {f.estimada && <Etiqueta>estimada{/* TEXTO NOVO */}</Etiqueta>}
                         {atualizado?.(f.id) && <MarcaDeAtualizado />}
                         {jaTem?.(f.id) && <MarcaJaTem />}

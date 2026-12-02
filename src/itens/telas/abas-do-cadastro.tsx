@@ -26,7 +26,7 @@ export function AbasDoCadastro({ className, marcar }: { className?: string; marc
   return (
     <nav
       aria-label="Partes do cadastro" // TEXTO NOVO
-      className={cn('-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 md:-mx-8 md:px-8 scroll-fino', className)}
+      className={cn('-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-border px-4 md:-mx-8 md:px-8 scroll-fino', className)}
     >
       {PARTES.map(({ rotulo, para }) => (
         <Link
@@ -34,7 +34,7 @@ export function AbasDoCadastro({ className, marcar }: { className?: string; marc
           to={para}
           aria-current={ativa(para) ? 'page' : undefined}
           className={cn(
-            '-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium transition-colors',
+            'shrink-0 whitespace-nowrap border-b-2 px-3 py-2.5 text-[13.5px] font-medium transition-colors',
             ativa(para)
               ? 'border-primary text-foreground'
               : 'border-transparent text-muted-foreground hover:text-foreground',

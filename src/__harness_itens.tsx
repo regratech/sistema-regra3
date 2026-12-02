@@ -599,7 +599,7 @@ function Parte() {
 
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={DA_BIBLIOTECA ? qcBuffet : DAS_FICHAS ? qcFichas : qc}>
-    <MemoryRouter initialEntries={[PARTE === 'biblioteca' ? '/itens/biblioteca?tipo=alimento' : '/']}>
+    <MemoryRouter initialEntries={[PARTE === 'biblioteca' ? '/itens/biblioteca?tipo=alimento' : PARTE === 'inicio' ? '/itens' : '/']}>
       <HeaderActionsProvider>
         <div className="min-h-screen bg-background text-foreground">
           <Parte />
