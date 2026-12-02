@@ -6,6 +6,10 @@
 solta no menu (sem grupo), chamada **"Cadastro de itens"**. As partes viram abas no topo das telas do cadastro.
 Aprovado ("pode fazer").
 
+> **Mudança em 02/12/2026 (pedido do usuário):** "como já temos os cards não é preciso ter as abas, o que podemos ter é uma
+> setinha para sair da página do card; melhore o layout desses cards também". A faixa de abas não existe mais: a navegação são
+> os cartões da Início, e a setinha na barra de cada tela volta para eles. O resto deste plano (a aba única no menu) vale.
+
 **Goal:** no menu, uma aba "Cadastro de itens" (`/itens`) no lugar das 7 subabas; nas telas do cadastro, uma faixa de
 abas Início · Alimentos · Bebidas · Suprimentos · Acervo · Preparos · Fichas.
 
