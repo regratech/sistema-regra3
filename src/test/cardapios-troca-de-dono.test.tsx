@@ -191,6 +191,45 @@ describe('troca de dono', () => {
     expect(estado.apps.map((a) => a.dono)).toEqual([null]); // nenhum app (nem pedido) do outro buffet
   });
 
+  // MUDANÇA NO REGRA+ (parte 3, Task 5): o seletor da faixa do celular (LayoutDosCardapios) mostra o nome do buffet e passa pela mesma guarda
+  it('o seletor da faixa do celular mostra o nome do buffet e também pergunta antes de trocar ("Continuar aqui" fica no dono de antes)', async () => {
+    const usuario = userEvent.setup();
+    estado.admin = true;
+    function CardapioNovoAberto() {
+      return (
+        <>
+          <p>cardápio novo</p>
+          <AvisoDeSaida ativo={() => true} antesDeSair={async () => false} titulo="Sair sem concluir?" texto="Ainda não foi concluído." aoSairMesmoAssim={() => {}} />
+        </>
+      );
+    }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/cardapios/novo']}>
+          <Routes>
+            <Route element={<LayoutDosCardapios />}>
+              <Route path="/cardapios/:id" element={<CardapioNovoAberto />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('cardápio novo', {}, { timeout: 10_000 });
+    const faixa = within(screen.getByTestId('acoes-no-celular'));
+    const seletor = faixa.getByRole('button', { name: /Buffet: Regra 3/ });
+    // O nome do buffet aparece (o span não é "hidden" como no cabeçalho do app)
+    const nome = within(seletor).getByText('Regra 3');
+    expect(nome).not.toHaveClass('hidden');
+
+    await usuario.click(seletor);
+    await usuario.click(await screen.findByText('Buffet B'));
+    const aviso = await screen.findByRole('dialog');
+    await usuario.click(within(aviso).getByRole('button', { name: 'Continuar aqui' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(estado.trocas).toEqual([]);
+    expect(faixa.getByRole('button', { name: /Buffet: Regra 3/ })).toBeInTheDocument();
+  });
+
   it('com um cardápio novo aberto, trocar de buffet e "Sair mesmo assim": descarta no dono antigo, troca uma vez e leva para a lista', async () => {
     const usuario = userEvent.setup();
     estado.admin = true;

@@ -50,10 +50,6 @@
     column-gap: 2rem;
   }
 
-  .resumo-impresso .resumo-um .resumo-momento > h4 {
-    column-span: all;
-  }
-
   .resumo-impresso .resumo-momento > h4,
   .resumo-impresso .resumo-titulo-da-parte,
   .resumo-impresso .resumo-secao {
