@@ -30,5 +30,5 @@ export function estaNaAba(p: Produto, aba: AbaDosProdutos, ehRegra3: boolean): b
   return aba === 'do-regra3' ? doRegra3 : !doRegra3;
 }
 
-/** A receita de um produto, na tela do sistema de sempre (Receitas ainda não veio para o Regra+): abre em outra aba. */
+/** A receita de um produto: o link abre a tela dentro do Regra+, na mesma aba. */
 export const enderecoDaReceita = (receitaId: string): string => `/encomendas/receitas/${encodeURIComponent(receitaId)}`;

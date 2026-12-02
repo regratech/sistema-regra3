@@ -242,7 +242,7 @@ export function ListaDeCompras() {
               Adicionar item
             </Button>
           )}
-          {/* proposta 13c: os insumos (saldo, preço, alertas) a um clique da lista; a tela ainda é a do sistema das Encomendas */}
+          {/* proposta 13c: os insumos (saldo, preço, alertas) a um clique da lista; o link abre a tela dentro do Regra+, na mesma aba */}
           <Button asChild variant="outline">
             <Link to={ENDERECO_DOS_INSUMOS}>
               <Wheat aria-hidden />

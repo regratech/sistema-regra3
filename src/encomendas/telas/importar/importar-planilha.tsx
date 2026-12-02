@@ -55,7 +55,8 @@ export function JanelaDeImportacao({ tipos, aoFechar }: { tipos: TipoDeImportaca
   const [resumo, setResumo] = useState<ResumoDaImportacao | null>(null);
   const [responsavelDigitado, setResponsavelDigitado] = useState('');
   // quem entrou: o nome do perfil do Regra+ (o `useNomeDoAdm` da origem); sem nome, o digitado é a reserva
-  const nomeDaSessao = useMeuPerfil().nome.trim() || undefined;
+  const { nome, carregando: lendoOPerfil } = useMeuPerfil();
+  const nomeDaSessao = nome.trim() || undefined;
 
   const insumos = useInsumos();
   const preparos = usePreparos();
@@ -96,7 +97,7 @@ export function JanelaDeImportacao({ tipos, aoFechar }: { tipos: TipoDeImportaca
   }, [previa]);
   const aplicaveis = grupos.novo.length + grupos.atualizar.length;
   const responsavel = (nomeDaSessao ?? responsavelDigitado).trim();
-  const pedeResponsavel = tipo === 'estoque' && !nomeDaSessao;
+  const pedeResponsavel = tipo === 'estoque' && !nomeDaSessao && !lendoOPerfil;
 
   const importar = useMutation({
     mutationFn: async (): Promise<ResumoDaImportacao> => {

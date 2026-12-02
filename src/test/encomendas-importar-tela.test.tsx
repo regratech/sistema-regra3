@@ -23,11 +23,14 @@ import { gerarModelo } from '@/encomendas/lib/planilha-de-importacao';
 
 vi.setConfig({ testTimeout: 20_000 });
 
-const estado = vi.hoisted(() => ({ nomeDoPerfil: null as string | null, nomeNoMetadata: '' }));
+const estado = vi.hoisted(() => ({ nomeDoPerfil: null as string | null, nomeNoMetadata: '', portaoDoPerfil: null as Promise<void> | null }));
 
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 'token-da-sessao' } } }) } },
-  cal: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: estado.nomeDoPerfil === null ? null : { name: estado.nomeDoPerfil, avatar_url: null }, error: null }) }) }) }) }),
+  cal: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => {
+    if (estado.portaoDoPerfil) await estado.portaoDoPerfil;
+    return { data: estado.nomeDoPerfil === null ? null : { name: estado.nomeDoPerfil, avatar_url: null }, error: null };
+  } }) }) }) }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', user_metadata: { nome: estado.nomeNoMetadata } } }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
@@ -189,6 +192,7 @@ beforeEach(() => {
   servidor.falhas = new Map();
   estado.nomeDoPerfil = null;
   estado.nomeNoMetadata = '';
+  estado.portaoDoPerfil = null;
   fetchFalso.mockClear();
   vi.stubGlobal('fetch', fetchFalso);
 });
@@ -271,6 +275,19 @@ describe('Importar planilha: os casos de sempre', () => {
     clicar(confirmar);
     await janela().findByRole('region', { name: 'Resumo da importação' });
     expect(chamadasDe('importacao', 'aplicarEstoque')[0].args[0]).toMatchObject({ responsavel: 'Dona Regina' });
+  });
+
+  it('estoque: enquanto o perfil carrega o campo "Quem fez a contagem" não aparece; sem nome depois de carregar, aparece', async () => {
+    let liberar!: () => void;
+    estado.portaoDoPerfil = new Promise<void>((resolve) => { liberar = resolve; });
+    servidor.insumos = [insumo('Fava zeta', { precoPorEmbalagem: 12 })];
+    await abrirImportacao(['insumos', 'estoque']);
+    clicar(janela().getByRole('button', { name: 'Estoque' }));
+    await enviar(csv('contagem.csv', 'Código ou descrição*;Quantidade contada*;Unidade*\nfava zeta;2;kg\n'));
+    await janela().findByRole('button', { name: 'Confirmar importação (1)' });
+    expect(janela().queryByLabelText('Quem fez a contagem')).toBeNull();
+    liberar();
+    expect(await janela().findByLabelText('Quem fez a contagem')).toBeInTheDocument();
   });
 
   it('receitas pelo modelo .xlsx (com o passo a passo); ingrediente que falta recusa só aquela receita', async () => {
