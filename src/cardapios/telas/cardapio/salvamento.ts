@@ -1,8 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { UNSAFE_NavigationContext } from 'react-router-dom'; // MUDANÇA NO REGRA+
 import type { Cardapio } from '@/cardapios/nucleo/modelo';
 import { api } from '@/cardapios/dados/api';
 import { chaves } from '@/cardapios/lib/consultas';
+import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 import { useLojaCardapio } from './loja';
 
 export type EstadoDoSalvamento = 'salvo' | 'salvando' | 'erro';
@@ -150,6 +152,50 @@ export function useSalvamento(cardapio: Cardapio | null, espera = 800): Salvamen
   }, [cliente, id]);
 
   return useMemo(() => ({ estado, erro, salvar, temMudancas, porDescartar, descartar }), [estado, erro, salvar, temMudancas, porDescartar, descartar]);
+}
+
+/** Os cardápios em que a pessoa mexeu nesta janela: nunca são apagados sem o aviso (vale entre a tela curta e os 6 passos). */
+const mexidos = new Set<string>();
+
+/**
+ * MUDANÇA NO REGRA+ (parte 3, Task 4): a rede de segurança do aviso de saída. O `useBlocker` do gerador segurava toda saída;
+ * aqui o Voltar do Chrome pode pular a sentinela de quem não tocou na tela (ver aviso-de-saida.tsx), e o cardápio novo
+ * ficaria guardado. Ao desmontar o editor, o cardápio novo E intocado é descartado em silêncio. Na dúvida, fica:
+ *  - qualquer mudança do cardápio, ou qualquer coisa digitada ou escolhida num campo, conta como mexer;
+ *  - ir para outra tela do mesmo cardápio (tela curta, 6 passos, impressão, resumo) não é sair. O mesmo teste cobre a
+ *    montagem dupla do StrictMode, que não muda de endereço;
+ *  - se o guardado no servidor já não é o que foi aberto (outra janela mexeu), fica;
+ *  - o descartado pelo aviso e o concluído já não são "por descartar".
+ * O primeiro pedido sai dentro do próprio desmonte, para o dono de agora (a troca de dono espera os pedidos em andamento).
+ */
+export function useDescartarIntocado(cardapio: Cardapio, salvamento: Salvamento): void {
+  // O endereço para onde o roteador já foi quando a tela desmonta (o `useLocation` desta tela ainda é o de antes). O
+  // histórico do roteador (BrowserRouter e MemoryRouter) tem `location`; sem ele, não dá para saber e nada é descartado.
+  const { navigator } = useContext(UNSAFE_NavigationContext);
+  const atual = useRef(salvamento);
+  atual.current = salvamento;
+  const aberto = useRef(cardapio);
+
+  useEffect(() => {
+    const inicial = aberto.current;
+    const { id } = inicial;
+    const mexeu = () => void mexidos.add(id);
+    document.addEventListener('input', mexeu, true);
+    document.addEventListener('change', mexeu, true);
+    return () => {
+      document.removeEventListener('input', mexeu, true);
+      document.removeEventListener('change', mexeu, true);
+      if (useLojaCardapio.getState().cardapio !== inicial) mexeu();
+      const intocado = () => !mexidos.has(id) && atual.current.porDescartar();
+      const destino = (navigator as { location?: { pathname: string } }).location?.pathname.replace(/[/]$/, '');
+      const doCardapio = [caminhos.cardapio(id), caminhos.proposta(id), caminhos.impressao(id), caminhos.resumo(id)];
+      if (destino === undefined || doCardapio.includes(destino) || !intocado()) return;
+      void api
+        .cardapio(id)
+        .then((guardado) => (guardado.atualizadoEm === inicial.atualizadoEm && intocado() ? atual.current.descartar() : undefined))
+        .catch(() => undefined); // sem conexão ou sem sessão, o cardápio fica na lista
+    };
+  }, [navigator]);
 }
 
 /** Fora do editor (testes de uma tela só), salvar não faz nada e dá certo. */

@@ -21,7 +21,7 @@ import { ProvedorDoEditor, useEditor } from './editor';
 import { useLojaCardapio } from './loja';
 import { Progresso } from './progresso';
 import { Rodape } from './rodape';
-import { SalvamentoContexto, useSalvamento, useSalvar, type EstadoDoSalvamento } from './salvamento';
+import { SalvamentoContexto, useDescartarIntocado, useSalvamento, useSalvar, type EstadoDoSalvamento } from './salvamento';
 
 const TELAS: Record<Etapa, ComponentType> = {
   1: EtapaModelo,
@@ -156,6 +156,7 @@ function VoltarParaATelaCurta() {
 export function MolduraDoEditor({ passos, atalho, children }: { passos: ReactNode; atalho?: ReactNode; children: ReactNode }) {
   const { cardapio, indice } = useEditor();
   const salvamento = useSalvamento(cardapio);
+  useDescartarIntocado(cardapio, salvamento); // MUDANÇA NO REGRA+ (parte 3, Task 4): quem sai sem passar pelo aviso
   // O cardápio novo e não concluído não sai sozinho: a tela pergunta, e "Sair mesmo assim" o descarta
   const antesDeSair = async (): Promise<boolean> => (salvamento.porDescartar() ? false : salvamento.salvar());
   // Em que cardápio se está: o serviço, o formato e os convidados, numa linha discreta
