@@ -40,6 +40,11 @@ const CozinhaPage = lazy(() => import("./pages/encomendas/CozinhaPage"));
 const ProdutosDaLojaPage = lazy(() => import("./pages/encomendas/ProdutosPage"));
 const ProdutoDaLojaPage = lazy(() => import("./pages/encomendas/ProdutoPage"));
 const EmbalagensDaLojaPage = lazy(() => import("./pages/encomendas/EmbalagensPage"));
+const ReceitasDaLojaPage = lazy(() => import("./pages/encomendas/ReceitasPage"));
+const ReceitaDaLojaPage = lazy(() => import("./pages/encomendas/ReceitaPage"));
+const FormularioDaReceitaPage = lazy(() => import("./pages/encomendas/FormularioDaReceitaPage"));
+const InsumosDaLojaPage = lazy(() => import("./pages/encomendas/InsumosPage"));
+const PreparosDaLojaPage = lazy(() => import("./pages/encomendas/PreparosPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -312,6 +317,13 @@ export function AppRoutes() {
             <Route path="/encomendas/produtos" element={<ProdutosDaLojaPage />} />
             <Route path="/encomendas/produtos/:id" element={<ProdutoDaLojaPage />} />
             <Route path="/encomendas/embalagens" element={<EmbalagensDaLojaPage />} />
+            <Route path="/encomendas/receitas" element={<ReceitasDaLojaPage />} />
+            <Route path="/encomendas/receitas/nova" element={<FormularioDaReceitaPage />} />
+            <Route path="/encomendas/receitas/:id" element={<ReceitaDaLojaPage />} />
+            <Route path="/encomendas/receitas/:id/editar" element={<FormularioDaReceitaPage />} />
+            <Route path="/encomendas/insumos" element={<InsumosDaLojaPage />} />
+            <Route path="/encomendas/preparos" element={<PreparosDaLojaPage />} />
+            <Route path="/encomendas/movimentacoes" element={<Navigate to="/encomendas/insumos" replace />} />
           </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />

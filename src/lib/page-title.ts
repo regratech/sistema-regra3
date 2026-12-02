@@ -53,6 +53,11 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/encomendas/cozinha') ? 'Cozinha' :
     path.startsWith('/encomendas/produtos') ? 'Produtos' :
     path.startsWith('/encomendas/embalagens') ? 'Embalagens' :
+    path === '/encomendas/receitas/nova' ? 'Nova receita' :
+    /^\/encomendas\/receitas\/[^/]+\/editar/.test(path) ? 'Editar receita' :
+    path.startsWith('/encomendas/receitas') ? 'Receitas' :
+    path.startsWith('/encomendas/insumos') ? 'Insumos' :
+    path.startsWith('/encomendas/preparos') ? 'Preparos prontos' :
     path.startsWith('/encomendas') ? 'Encomendas' :
     // Cardápios (parte 2): fora do menu por enquanto. O nome do cardápio aberto, se a tela o der, vale como título.
     path.startsWith('/cardapios/banco-de-itens') ? 'Banco de itens' :

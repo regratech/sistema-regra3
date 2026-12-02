@@ -5,7 +5,7 @@
 // rota continuam como estavam.
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import {
-  CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box,
+  CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box, BookOpen, Wheat,
   PackagePlus, ToggleRight,
 } from 'lucide-react';
 import { DocumentosComEngrenagem } from '@/components/icones';
@@ -111,6 +111,9 @@ export const MENU: EntradaDoMenu[] = [
       { label: 'Cozinha',           href: '/encomendas/cozinha',  icon: Soup,         feature: 'encomendas' },
       { label: 'Produtos',          href: '/encomendas/produtos',    icon: Package, feature: 'encomendas' },
       { label: 'Embalagens',        href: '/encomendas/embalagens',  icon: Box,     feature: 'encomendas' },
+      { label: 'Receitas',          href: '/encomendas/receitas',    icon: BookOpen,    feature: 'encomendas' },
+      { label: 'Insumos',           href: '/encomendas/insumos',     icon: Wheat,       feature: 'encomendas' },
+      { label: 'Preparos prontos',  href: '/encomendas/preparos',    icon: CookingPot,  feature: 'encomendas' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel

@@ -5,7 +5,7 @@ import { custoDoProdutoNovo } from '@/encomendas/dominio/cadastro-de-produto';
 import type { FaltasDaProducao, ItemDaLista } from '@/encomendas/dominio/compras';
 import type { ComandaDaCozinha, TarefaNoQuadro } from '@/encomendas/dominio/cozinha';
 import { custoDoProduto, origemDoCusto, type OrigemDoCusto, type TabelaDePrecos } from '@/encomendas/dominio/custos';
-import type { Preparo } from '@/encomendas/dominio/estoque';
+import type { Preparo, PreparoComCusto } from '@/encomendas/dominio/estoque';
 import type { PlanoDeEvento } from '@/encomendas/dominio/evento';
 import type { Insumo } from '@/encomendas/dominio/insumos';
 import type { Produto, Receita } from '@/encomendas/dominio/produtos';
@@ -58,7 +58,7 @@ export function useInsumos() {
 
 /** Os preparos prontos, com o saldo e o custo em uso de cada um. */
 export function usePreparos() {
-  return useQuery({ queryKey: chavesDasEncomendas.preparos, queryFn: () => chamarRepositorio<Preparo[]>('preparos', 'listar') });
+  return useQuery({ queryKey: chavesDasEncomendas.preparos, queryFn: () => chamarRepositorio<PreparoComCusto[]>('preparos', 'listar') });
 }
 
 /** A lista de compras e as faltas marcadas em cada produção; Produção e Lista de compras invalidam as duas juntas. */

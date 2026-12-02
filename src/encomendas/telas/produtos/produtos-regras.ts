@@ -13,7 +13,6 @@ export const ehLojaRegra3 = (lojaId: string | undefined): boolean => lojaId === 
 
 /** Os endereços do sistema de sempre, para as telas que ainda não vieram para o Regra+. */
 export const ENDERECO_DOS_NOSSOS_MODELOS = 'https://menu.festasalva.com.br/adm/nossos-modelos';
-export const ENDERECO_DA_IMPORTACAO_DE_PRODUTOS = 'https://menu.festasalva.com.br/adm/produtos';
 
 export type AbaDosProdutos = 'na-vitrine' | 'meus-produtos' | 'do-regra3';
 
@@ -31,5 +30,5 @@ export function estaNaAba(p: Produto, aba: AbaDosProdutos, ehRegra3: boolean): b
   return aba === 'do-regra3' ? doRegra3 : !doRegra3;
 }
 
-/** A receita de um produto, na tela do sistema de sempre (Receitas ainda não veio para o Regra+): abre em outra aba. */
-export const enderecoDaReceita = (receitaId: string): string => `https://menu.festasalva.com.br/adm/receitas/${encodeURIComponent(receitaId)}`;
+/** A receita de um produto: o link abre a tela dentro do Regra+, na mesma aba. */
+export const enderecoDaReceita = (receitaId: string): string => `/encomendas/receitas/${encodeURIComponent(receitaId)}`;

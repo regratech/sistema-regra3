@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, Copy, FileSpreadsheet, Loader2, Package, Plus, Search, Star, Store } from 'lucide-react';
+import { ChevronRight, Copy, Loader2, Package, Plus, Search, Star, Store } from 'lucide-react';
 import { useState } from 'react';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,7 @@ import {
 import { emFrase } from '@/encomendas/dominio/titulo';
 import { alternarDestaque, comoMostrarTodasDe, destaquesDe, MAXIMO_DE_DESTAQUES_POR_CATEGORIA } from '@/encomendas/dominio/todas-na-vitrine';
 import { cn } from '@/lib/utils';
+import { BotaoImportarPlanilha } from '../importar/botao-importar-planilha';
 import { Alerta } from '../pedidos/alerta';
 import { AbasDasSecoes } from './abas-das-secoes';
 import { JanelaDasCategorias } from './janela-das-categorias';
@@ -33,7 +34,6 @@ import { JanelaDoProduto } from './janela-do-produto';
 import { JanelaDoProdutoNovo } from './novo-produto';
 import {
   ehLojaRegra3,
-  ENDERECO_DA_IMPORTACAO_DE_PRODUTOS,
   estaNaAba,
   semAcento,
   TITULOS_DAS_ABAS,
@@ -139,15 +139,8 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
     <>
       {pronto && (
         <div className="mb-4 flex flex-wrap gap-2">
-          {/* "Importar planilha" ainda é a tela do sistema de sempre, aberta em outra aba; grava produtos, então só o ADM a vê */}
-          {podeGravar && (
-            <Button asChild variant="outline">
-              <a href={ENDERECO_DA_IMPORTACAO_DE_PRODUTOS} target="_blank" rel="noopener noreferrer">
-                <FileSpreadsheet aria-hidden />
-                Importar planilha
-              </a>
-            </Button>
-          )}
+          {/* grava produtos, então só o ADM vê "Importar planilha" */}
+          {podeGravar && <BotaoImportarPlanilha tipos={['produtos']} />}
           {podeGravar && aba === 'na-vitrine' && (
             <Button variant="outline" onClick={() => setCategoriasAbertas(true)}>
               Categorias
