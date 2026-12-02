@@ -274,13 +274,12 @@ describe('Lista de compras', () => {
     expect(within(desfazer).getByText('Desfazer')).toHaveClass('hidden', 'sm:inline');
   });
 
-  it('o link dos insumos abre o sistema das Encomendas em outra aba', async () => {
+  it('o link dos insumos abre a tela dos insumos do app, na mesma aba', async () => {
     manual('Fita de cetim', 'und', 3);
     await abrir();
     const link = screen.getByRole('link', { name: 'Ver insumos' });
-    expect(link).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/insumos');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('href', '/encomendas/insumos');
+    expect(link).not.toHaveAttribute('target');
   });
 
   it('Imprimir chama a impressão', async () => {

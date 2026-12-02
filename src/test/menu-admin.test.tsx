@@ -13,6 +13,7 @@ import type { FuncionalidadeKey } from '@/lib/permissoes';
 
 const estado = vi.hoisted(() => ({ isAdmin: true, semFuncionalidade: [] as string[] }));
 
+vi.mock('@/hooks/use-abas-do-menu', () => ({ useAbasDoMenu: () => ({ estados: new Map(), carregando: false }), useLigarAba: () => ({ mutate: () => {} }) }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: {}, cal: () => ({}) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({

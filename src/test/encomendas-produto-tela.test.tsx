@@ -28,7 +28,7 @@ const TORTA = 'torta-mousse-de-alho-poro';
 const NOME = 'Torta Mousse de Alho Poró';
 const CATEGORIAS = ['Tortas', 'Saladas', 'Pratos Principais', 'Acompanhamentos', 'Sobremesas'];
 const PLANILHA: Embalagem = { id: 'embalagem-da-planilha', nome: 'Embalagem da planilha', custo: 10 };
-const ENDERECO_DA_RECEITA = `https://menu.festasalva.com.br/adm/receitas/${TORTA}`;
+const ENDERECO_DA_RECEITA = `/encomendas/receitas/${TORTA}`;
 /** O endereço completo da loja da entrada (`menu.festasalva.com.br/festa-salva`), de onde a <img> pede a foto guardada. */
 const LOJA = 'https://menu.festasalva.com.br/festa-salva';
 
@@ -328,12 +328,11 @@ describe('Produto: a janela aberta pela lista', () => {
     expect(screen.getByRole('button', { name: new RegExp(`^${NOME}(?!.*: disponibilidade$)`) })).toBeInTheDocument();
   });
 
-  it('"Abrir receita" é um link para a receita no sistema de sempre, em outra aba; sem receita, não aparece', async () => {
+  it('"Abrir receita" é um link para a receita do app, na mesma aba; sem receita, não aparece', async () => {
     const { janela } = await abrirJanela();
     const link = within(janela).getByRole('link', { name: 'Abrir receita' });
     expect(link).toHaveAttribute('href', ENDERECO_DA_RECEITA);
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).not.toHaveAttribute('target');
     cleanup();
     servidor.produtos = servidor.produtos.map((p) => (p.id === TORTA ? { ...p, receitaId: undefined } : p));
     const outra = await abrirJanela();

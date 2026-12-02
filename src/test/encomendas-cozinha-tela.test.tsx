@@ -605,7 +605,7 @@ describe('Cozinha: as comandas', () => {
     expect(await screen.findByText('Pedido pronto na cozinha.')).toBeInTheDocument();
   });
 
-  it('sem saldo: avisa, nada é baixado e deixa decidir; o atalho para registrar a entrada abre os insumos em outra aba; cancelar depois da baixa pede quanto volta', async () => {
+  it('sem saldo: avisa, nada é baixado e deixa decidir; o atalho para registrar a entrada abre os insumos do app; cancelar depois da baixa pede quanto volta', async () => {
     servidor.semSaldo = true;
     const p = criar(1);
     await abrirAComanda(p);
@@ -615,9 +615,8 @@ describe('Cozinha: as comandas', () => {
     const atalho = janela.getByRole('link', {
       name: 'Registrar entrada primeiro',
     });
-    expect(atalho).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/insumos');
-    expect(atalho).toHaveAttribute('target', '_blank');
-    expect(atalho).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(atalho).toHaveAttribute('href', '/encomendas/insumos');
+    expect(atalho).not.toHaveAttribute('target');
     expect(servidor.tarefas).toEqual([]);
     expect(chamadasDe('comecarEtapa')).toHaveLength(0);
     clicar(janela.getByRole('button', { name: 'Prosseguir baixando o que existe' }));
@@ -667,7 +666,7 @@ describe('Cozinha: as comandas', () => {
     const janela = within(await screen.findByRole('dialog', { name: 'Concluir comanda' }));
     expect(janela.getByText('Não há saldo suficiente no estoque para concluir a comanda.')).toBeInTheDocument();
     expect(janela.getByText(/^Falta: .*Farinha de trigo \(faltam/)).toBeInTheDocument();
-    expect(janela.getByRole('link', { name: 'Registrar entrada primeiro' })).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/insumos');
+    expect(janela.getByRole('link', { name: 'Registrar entrada primeiro' })).toHaveAttribute('href', '/encomendas/insumos');
     // não há como concluir "sem querer": o botão é a decisão de seguir baixando o que existe
     expect(janela.queryByRole('button', { name: 'Concluir comanda' })).toBeNull();
     clicar(janela.getByRole('button', { name: 'Prosseguir baixando o que existe' }));

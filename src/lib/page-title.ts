@@ -26,6 +26,7 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/cadastros/equipe') ? 'Equipe' :
     path.startsWith('/cadastros') ? 'Cadastros' :
     // Cadastro novo dos itens comprados (24/11/2026), ainda fora do menu.
+    path === '/itens' ? 'Itens do buffet' : // TEXTO NOVO
     path.startsWith('/itens/alimentos') ? 'Alimentos' :
     path.startsWith('/itens/bebidas') ? 'Bebidas' :
     path.startsWith('/itens/suprimentos') ? 'Suprimentos' :
@@ -34,6 +35,7 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/itens/fichas') ? 'Fichas técnicas' :
     path.startsWith('/itens/preparos') ? 'Preparos' :
     path.startsWith('/itens/acervo') ? 'Acervo de materiais' :
+    path.startsWith('/itens/biblioteca') ? 'Biblioteca da Regra 3' :
     path.startsWith('/produtos/lista') ? 'Produtos' :
     path.startsWith('/produtos/receitas') ? 'Receitas' :
     path === '/produtos/precificacao/novo' ? 'Novo orçamento' :
@@ -51,6 +53,11 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/encomendas/cozinha') ? 'Cozinha' :
     path.startsWith('/encomendas/produtos') ? 'Produtos' :
     path.startsWith('/encomendas/embalagens') ? 'Embalagens' :
+    path === '/encomendas/receitas/nova' ? 'Nova receita' :
+    /^\/encomendas\/receitas\/[^/]+\/editar/.test(path) ? 'Editar receita' :
+    path.startsWith('/encomendas/receitas') ? 'Receitas' :
+    path.startsWith('/encomendas/insumos') ? 'Insumos' :
+    path.startsWith('/encomendas/preparos') ? 'Preparos prontos' :
     path.startsWith('/encomendas') ? 'Encomendas' :
     // Cardápios (parte 2): fora do menu por enquanto. O nome do cardápio aberto, se a tela o der, vale como título.
     path.startsWith('/cardapios/banco-de-itens') ? 'Banco de itens' :
@@ -79,6 +86,7 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     // da tela, e a faixa de subabas diz qual delas está aberta.
     path.startsWith('/admin/emails') ? 'E-mails' :
     path.startsWith('/admin/encomendas') ? 'Encomendas' :
+    path.startsWith('/admin/menu') ? 'Abas do menu' : // TEXTO NOVO
     // As telas de /admin/guru/* saíram com a aba Plataformas (decisão do dono
     // de 16/09/2026). O endereço antigo leva para Clientes antes de chegar
     // aqui, então não precisa de título próprio.

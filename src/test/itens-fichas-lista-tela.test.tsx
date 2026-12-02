@@ -313,7 +313,7 @@ describe('lista de fichas técnicas e preparos', () => {
     expect(app).toContain('<FichasPage key="preparo" tipo="preparo" />');
     expect(app).toMatch(/path="\/itens\/fichas" element={<ProtectedRoute feature="produtos">/);
     expect(app).toMatch(/path="\/itens\/preparos" element={<ProtectedRoute feature="produtos">/);
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
     expect(menu).not.toContain('/itens/fichas');
     expect(menu).not.toContain('/itens/preparos');
   });

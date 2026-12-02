@@ -1,4 +1,5 @@
 import { BookOpen, Calculator, Check, ClipboardList, Pencil, Scale, Tag, type LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { useId, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -213,10 +214,9 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
         <DialogFooter className={cn(ESTILO.rodape, 'mx-0 mb-0')}>
           {p.receitaId ? (
             <Button asChild variant="ghost">
-              {/* a tela de Receitas ainda é a do sistema de sempre: abre em outra aba */}
-              <a href={enderecoDaReceita(p.receitaId)} target="_blank" rel="noopener noreferrer">
+              <Link to={enderecoDaReceita(p.receitaId)}>
                 <BookOpen aria-hidden /> Abrir receita
-              </a>
+              </Link>
             </Button>
           ) : (
             <span />

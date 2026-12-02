@@ -6,14 +6,32 @@
 //   http://localhost:5191/harness-itens.html?parte=lista|formulario|suprimentos|celular
 //   ...parte=fichas|preparos|ficha|ficha-formulario   (fichas técnicas e preparos, passo 2)
 //   ...parte=acervo|acervo-formulario|acervo-celular     (acervo de materiais, 27/11)
+//   ...parte=atualizacao   o bloco "A Regra 3 atualizou…" em 4 painéis: item com mudanças + custo próprio
+//                          (Trazer / Manter + "Usar o da Regra 3"), item só com custo próprio (Usar / Dispensar),
+//                          item só com a marca e material só com a foto (Trazer / Manter)   (biblioteca, 30/11)
+//   ...parte=biblioteca    a BibliotecaPage de verdade para o buffet emp-1: linhas "Já está no seu cadastro", 2
+//                          alimentos + 1 ficha escolhidos (faixa "2 alimentos, 1 ficha") e o botão "Copiar 3"
+//                          (no cabeçalho de mentira, como no TopBar)
+//   ...parte=inicio        a InicioDosItensPage de verdade, com as listas dos cartões (clicar no cartão e voltar pela setinha)
 //
 // Nada é chamado no banco: as consultas já nascem preenchidas (staleTime
 // infinito) e, sem usuário logado, as que dependem de login ficam desligadas.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
+import { HeaderActionsProvider, useHeaderActions } from '@/contexts/HeaderActionsContext';
+import { chaveDoAcesso } from '@/hooks/use-acesso';
+import { chavesDoAcervo } from '@/itens/dados/acervo-consultas';
+import {
+  custoDoAcervoEhDoBuffet, custoEhDoBuffet, diferencasDoAcervo, diferencasDoItem,
+} from '@/itens/dominio/biblioteca';
+import { AtualizacaoDaRegra3 } from '@/itens/telas/atualizacao-da-regra3';
+import { rotuloDoCustoDoAcervo, rotuloDoCustoDoItem } from '@/itens/telas/avisos-da-regra3';
+import BibliotecaPage from '@/pages/itens/BibliotecaPage';
+import InicioDosItensPage from '@/pages/itens/InicioDosItensPage';
+import FichasPage from '@/pages/itens/FichasPage';
+import ItensCompradosPage from '@/pages/itens/ItensCompradosPage';
 import { chavesDosItens } from '@/itens/dados/consultas';
 import { chavesDasFichas } from '@/itens/dados/fichas-consultas';
 import {
@@ -311,11 +329,277 @@ function Acervo({ formularioAberto = false }: { formularioAberto?: boolean }) {
   );
 }
 
+// ---- Biblioteca da Regra 3 (30/11): a biblioteca (empresa_id null) e o cadastro do buffet emp-1 nas chaves reais. ----
+// As páginas de verdade (BibliotecaPage, InicioDosItensPage) rodam sem login porque as consultas de escopo já nascem
+// preenchidas: sem usuário a consulta fica desligada, mas o dado do cache vale (nada de código de produção mudou).
+
+const NA_BIBLIOTECA = { empresa_id: null } as const;
+const DA_REGRA3 = { preco_base_fonte: 'Regra 3', preco_base_data: '2026-11-10' } as const;
+
+/** A biblioteca: cebola, limão e azeite já estão numa versão acima das cópias do buffet. */
+const LB_ITENS: ItemComprado[] = [
+  item('lb-cebola', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Cebola', categoria: 'Hortifrúti', codigo: 'HF001', fc: 1.15, marca: 'Horta Viva',
+    tipo_embalagem: 'saco', preco_embalagem: 150, quantidade_embalagem: 20, versao: 3,
+  }),
+  item('lb-limao', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Limão siciliano', categoria: 'Hortifrúti', codigo: 'HF002', fc: 1.35,
+    preco_embalagem: 16.9, quantidade_embalagem: 1, ...DA_REGRA3, preco_base_data: '2026-11-28', versao: 2,
+  }),
+  item('lb-arroz', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Arroz arbóreo', categoria: 'Secos', codigo: 'SC001', fc: 1, preco_embalagem: 28.9,
+    quantidade_embalagem: 1, ...DA_REGRA3,
+  }),
+  item('lb-salsinha', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Salsinha', categoria: 'Hortifrúti', codigo: 'HF003', fc: 1.6, tipo_embalagem: 'maço',
+    preco_embalagem: 3.2, quantidade_embalagem: 0.2, ...DA_REGRA3,
+  }),
+  item('lb-tomate', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Tomate italiano', categoria: 'Hortifrúti', codigo: 'HF005', fc: 1.1, preco_embalagem: 9.5,
+    quantidade_embalagem: 1, ...DA_REGRA3,
+  }),
+  item('lb-alho', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Alho', categoria: 'Hortifrúti', codigo: 'HF006', fc: 1.05, preco_embalagem: 32,
+    quantidade_embalagem: 1, ...DA_REGRA3,
+  }),
+  item('lb-azeite', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Azeite extra virgem', categoria: 'Secos', codigo: 'SC002', unidade: 'L', fc: 1,
+    tipo_embalagem: 'garrafa', preco_embalagem: 42.5, quantidade_embalagem: 1, ...DA_REGRA3, versao: 2,
+  }),
+  item('lb-cenoura', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Cenoura', categoria: 'Hortifrúti', codigo: 'HF007', fc: 1.2, preco_embalagem: 4.2,
+    quantidade_embalagem: 1, ...DA_REGRA3,
+  }),
+  item('lb-farinha', 'alimento', {
+    ...NA_BIBLIOTECA, nome: 'Farinha de trigo', categoria: 'Secos', codigo: 'SC003', fc: 1, preco_embalagem: 6.8,
+    quantidade_embalagem: 1, ...DA_REGRA3,
+  }),
+  item('lb-suco', 'bebida', {
+    ...NA_BIBLIOTECA, nome: 'Suco de uva integral', categoria: 'Sucos', codigo: 'BB001', unidade: 'L', fc: 1,
+    preco_embalagem: 18, quantidade_embalagem: 1.5, ...DA_REGRA3,
+  }),
+  item('lb-guardanapo', 'suprimento', {
+    ...NA_BIBLIOTECA, nome: 'Guardanapo de papel', categoria: 'Descartáveis', subcategoria: 'Descartáveis', codigo: 'SP001',
+    unidade: 'und', tipo_embalagem: 'fardo', preco_embalagem: 62, quantidade_embalagem: 2000, ...DA_REGRA3,
+  }),
+];
+
+/** O buffet emp-1: cebola (preço dele) e limão atrás da biblioteca; arroz em dia; manteiga e vinho só dele, sem preço. */
+const BF_ITENS: ItemComprado[] = [
+  item('a-cebola', 'alimento', {
+    nome: 'Cebola', categoria: 'Hortifrúti', codigo: 'HF001', fc: 1.1, tipo_embalagem: 'saco',
+    preco_embalagem: 138, quantidade_embalagem: 20, origem_id: 'lb-cebola', origem_versao: 1, // preço dele, sem fonte
+  }),
+  item('a-limao', 'alimento', {
+    nome: 'Limão siciliano', categoria: 'Hortifrúti', codigo: 'HF002', fc: 1.35, preco_embalagem: 14.5,
+    quantidade_embalagem: 1, ...DA_REGRA3, origem_id: 'lb-limao', origem_versao: 1,
+  }),
+  item('a-arroz', 'alimento', {
+    nome: 'Arroz arbóreo', categoria: 'Secos', codigo: 'SC001', fc: 1, preco_embalagem: 28.9, quantidade_embalagem: 1,
+    ...DA_REGRA3, origem_id: 'lb-arroz', origem_versao: 1,
+  }),
+  item('a-manteiga', 'alimento', { nome: 'Manteiga sem sal', categoria: 'Laticínios', fc: 1 }),
+  item('b-vinho', 'bebida', { nome: 'Vinho tinto da casa', categoria: 'Vinhos', unidade: 'L', fc: 1 }),
+];
+
+/** O fogão da biblioteca só trocou de foto (versão 2); o resto é igual à cópia do buffet. */
+const LM_ACERVO: ItemDeAcervo[] = [
+  material('lm-fogao', {
+    ...NA_BIBLIOTECA, nome: 'Fogão industrial 4 bocas', subcategoria: 'Equipamentos', preco_compra: 659.9, medidas: '80 x 60 x 85 cm',
+    quantidade: 2, cor: 'Inox', material: 'Aço inox', foto_caminho: 'regra3/fogao-novo.webp', versao: 2,
+  }),
+  material('lm-prato', {
+    ...NA_BIBLIOTECA, nome: 'Prato raso porcelana 27 cm', subcategoria: 'Pratos e xícaras', preco_compra: 31.25, diametro_cm: 27,
+    quantidade: 240, cor: 'Branco', material: 'Porcelana',
+  }),
+  material('lm-taca', {
+    ...NA_BIBLIOTECA, nome: 'Taça de vinho cristal', subcategoria: 'Copos e Taças', preco_compra: 18.9, volume_l: 0.45, quantidade: 180,
+  }),
+];
+
+const BF_ACERVO: ItemDeAcervo[] = [
+  material('m-fogao', {
+    nome: 'Fogão industrial 4 bocas', subcategoria: 'Equipamentos', preco_compra: 659.9, medidas: '80 x 60 x 85 cm',
+    quantidade: 2, cor: 'Inox', material: 'Aço inox', foto_caminho: `${EMPRESA}/r3-fogao.webp`,
+    origem_id: 'lm-fogao', origem_versao: 1,
+  }),
+  material('m-prato', {
+    nome: 'Prato raso porcelana 27 cm', subcategoria: 'Pratos e xícaras', preco_compra: 31.25, diametro_cm: 27, quantidade: 240,
+    cor: 'Branco', material: 'Porcelana', origem_id: 'lm-prato', origem_versao: 1,
+  }),
+  material('m-bandeja', { nome: 'Bandeja redonda de inox', subcategoria: 'Bandejas e Salvinhas', diametro_cm: 40, quantidade: 12 }),
+];
+
+const LF_FICHAS: FichaTecnica[] = [
+  ficha('lf-risoto', 'prato', {
+    ...NA_BIBLIOTECA, nome: 'Risoto de limão siciliano', categoria: 'Ilha gastronômica',
+    descricao: 'Arroz arbóreo cremoso, finalizado com raspas de limão.', rendimento_quantidade: 5000, rendimento_unidade: 'g',
+    porcao_quantidade: 180, passos: ['Aqueça o caldo.', 'Refogue o arroz e junte o caldo aos poucos.'],
+  }),
+  ficha('lf-caldo', 'preparo', {
+    ...NA_BIBLIOTECA, nome: 'Caldo de legumes', categoria: 'Caldos e fundos', rendimento_quantidade: 4, rendimento_unidade: 'L',
+  }),
+  ficha('lf-bolo', 'prato', {
+    ...NA_BIBLIOTECA, nome: 'Bolo de cenoura', categoria: 'Doces', rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 0.09,
+  }),
+];
+
+const LF_COMPONENTES: ComponenteDaFicha[] = [
+  cmp('lc1', 'lf-risoto', 1, 1.2, 'kg', { item: 'lb-arroz' }),
+  cmp('lc2', 'lf-risoto', 2, 0.3, 'kg', { item: 'lb-limao' }),
+  cmp('lc3', 'lf-risoto', 3, 2, 'L', { preparo: 'lf-caldo' }),
+  cmp('lc4', 'lf-caldo', 1, 2, 'kg', { item: 'lb-cenoura' }),
+  cmp('lc5', 'lf-caldo', 2, 1, 'kg', { item: 'lb-cebola' }),
+  cmp('lc6', 'lf-bolo', 1, 1, 'kg', { item: 'lb-farinha' }),
+];
+
+/** O buffet tem uma cópia do bolo (em dia, estimada) e um preparo só dele, também estimado. */
+const BF_FICHAS: FichaTecnica[] = [
+  ficha('f-bolo', 'prato', {
+    nome: 'Bolo de cenoura', categoria: 'Doces', rendimento_quantidade: 2, rendimento_unidade: 'kg', porcao_quantidade: 0.09,
+    estimada: true, origem_id: 'lf-bolo', origem_versao: 1,
+  }),
+  ficha('f-molho', 'preparo', { nome: 'Molho da casa', categoria: 'Molhos', rendimento_quantidade: 3, rendimento_unidade: 'L', estimada: true }),
+];
+
+const qcBuffet = (() => {
+  const q = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, gcTime: Infinity, retry: false } } });
+  // O escopo: sem usuário as consultas ficam desligadas, mas respondem do cache (papel, vínculo de equipe, empresa).
+  q.setQueryData(chaveDoAcesso(undefined), { admin: false, grupo: null, grupos: [], expira_em: null, funcionalidades: [] });
+  q.setQueryData(['membership', undefined], null);
+  q.setQueryData(['prod', 'empresa', undefined], EMPRESA);
+  for (const [dono, lista] of [['regra3', LB_ITENS], [EMPRESA, BF_ITENS]] as const) {
+    for (const tipo of ['alimento', 'bebida', 'suprimento'] as const) {
+      q.setQueryData(chavesDosItens.itens(tipo, dono), lista.filter((i) => i.tipo === tipo));
+    }
+  }
+  q.setQueryData(chavesDasFichas.fichas('regra3'), LF_FICHAS);
+  q.setQueryData(chavesDasFichas.componentes('regra3'), LF_COMPONENTES);
+  q.setQueryData(chavesDasFichas.fichas(EMPRESA), BF_FICHAS);
+  q.setQueryData(chavesDasFichas.componentes(EMPRESA), []);
+  q.setQueryData(chavesDoAcervo.itens('regra3'), LM_ACERVO);
+  q.setQueryData(chavesDoAcervo.itens(EMPRESA), BF_ACERVO);
+  q.setQueryData(chavesDosItens.ligacoes(EMPRESA), []); // sem fornecedor ligado: nada de rede
+  return q;
+})();
+
+/** O cabeçalho do app, só com o espaço das ações da página (onde mora o "Copiar N" no computador). */
+function CabecalhoDeMentira() {
+  const acoes = useHeaderActions();
+  return (
+    <div className="flex h-12 items-center justify-between border-b border-border px-4 md:px-8">
+      <span className="text-[13px] font-medium text-muted-foreground">Biblioteca da Regra 3</span>
+      <div className="flex items-center gap-2">{acoes}</div>
+    </div>
+  );
+}
+
+/** Espera o elemento existir e age; a página é a de verdade, então a escolha sai de cliques de verdade. */
+function quando(seletor: string, fazer: (el: HTMLElement) => void, tentativas = 40) {
+  const el = document.querySelector<HTMLElement>(seletor);
+  if (el) fazer(el);
+  else if (tentativas > 0) setTimeout(() => quando(seletor, fazer, tentativas - 1), 100);
+}
+
+/** BibliotecaPage com a escolha já feita: 1 ficha (tipo Fichas) e, de volta nos alimentos, 2 alimentos. */
+function BibliotecaComEscolha() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    navigate('/itens/biblioteca?tipo=prato');
+    quando('[aria-label="Selecionar Risoto de limão siciliano"]', (caixa) => {
+      caixa.click();
+      navigate('/itens/biblioteca?tipo=alimento');
+      quando('[aria-label="Selecionar Salsinha"]', (c) => {
+        c.click();
+        quando('[aria-label="Selecionar Tomate italiano"]', (c2) => c2.click());
+      });
+    });
+  }, [navigate]);
+  return (
+    <>
+      <CabecalhoDeMentira />
+      <div className="pt-4"><BibliotecaPage /></div>
+    </>
+  );
+}
+
+const nada = () => {};
+
+/** O bloco "A Regra 3 atualizou…" dentro dos painéis de verdade, com as diferenças calculadas pelo domínio. */
+function Atualizacoes() {
+  const doItem = (meu: ItemComprado, lib: ItemComprado) => (
+    <PainelDoItem
+      item={meu} podeEditar onEditar={nada} onFechar={nada}
+      aviso={(
+        <AtualizacaoDaRegra3
+          tipo="item" diferencas={diferencasDoItem(meu, lib)} custoEhDoBuffet={custoEhDoBuffet(meu)}
+          custoDaRegra3={rotuloDoCustoDoItem(lib)} ocupado={false} onTrazer={nada} onUsarCusto={nada} onManter={nada}
+        />
+      )}
+    />
+  );
+  // 1) Mudanças gerais (fator, marca) + custo próprio diferente: "Trazer a mudança" / "Manter o meu" e "Usar o da Regra 3" na linha do custo.
+  const cebolaMeu = BF_ITENS[0];
+  const cebolaLib = LB_ITENS[0];
+  // 2) Só o custo próprio mudou (azeite comprado a R$ 38,90, sem fonte; a Regra 3 está em R$ 42,50): "Usar o da Regra 3" / "Dispensar".
+  const azeiteLib = LB_ITENS.find((i) => i.id === 'lb-azeite')!;
+  const azeiteMeu = item('a-azeite', 'alimento', {
+    nome: 'Azeite extra virgem', categoria: 'Secos', codigo: 'SC002', unidade: 'L', fc: 1, tipo_embalagem: 'garrafa',
+    preco_embalagem: 38.9, quantidade_embalagem: 1, origem_id: 'lb-azeite', origem_versao: 1,
+  });
+  // 3) Só um campo mudou: a marca da salsinha (preço de base): "Trazer a mudança" / "Manter o meu".
+  const salsinhaLib = { ...LB_ITENS.find((i) => i.id === 'lb-salsinha')!, marca: 'Sítio Verde', versao: 2 };
+  const salsinhaMeu = item('a-salsinha', 'alimento', {
+    nome: 'Salsinha', categoria: 'Hortifrúti', codigo: 'HF003', fc: 1.6, tipo_embalagem: 'maço', preco_embalagem: 3.2,
+    quantidade_embalagem: 0.2, ...DA_REGRA3, origem_id: 'lb-salsinha', origem_versao: 1,
+  });
+  // 4) Só a foto mudou (material).
+  const fogaoMeu = BF_ACERVO[0];
+  const fogaoLib = LM_ACERVO[0];
+  return (
+    <div className="max-w-7xl px-4 py-6 md:px-8">
+      <div className="flex flex-wrap items-start gap-4 [&>*]:w-[320px]">
+        {doItem(cebolaMeu, cebolaLib)}
+        {doItem(azeiteMeu, azeiteLib)}
+        {doItem(salsinhaMeu, salsinhaLib)}
+        <PainelDoAcervo
+          item={fogaoMeu} fotoUrl={fotoDeExemplo('#e7e2d8', '#9aa3ad')} podeEditar onEditar={nada} onFechar={nada}
+          aviso={(
+            <AtualizacaoDaRegra3
+              tipo="acervo" diferencas={diferencasDoAcervo(fogaoMeu, fogaoLib)} custoEhDoBuffet={custoDoAcervoEhDoBuffet(fogaoMeu)}
+              custoDaRegra3={rotuloDoCustoDoAcervo(fogaoLib)} ocupado={false} onTrazer={nada} onUsarCusto={nada} onManter={nada}
+            />
+          )}
+        />
+      </div>
+    </div>
+  );
+}
+
 const PARTE = new URLSearchParams(window.location.search).get('parte') ?? 'lista';
 const DAS_FICHAS = ['fichas', 'preparos', 'ficha', 'ficha-formulario'].includes(PARTE);
+const DA_BIBLIOTECA = ['biblioteca', 'inicio'].includes(PARTE);
+
+/** A Início e as listas para onde os cartões levam, para testar a ida pelo cartão e a volta pela setinha. */
+function InicioComAsListas() {
+  return (
+    <Routes>
+      <Route path="/itens" element={<InicioDosItensPage />} />
+      <Route path="/itens/alimentos" element={<ItensCompradosPage key="alimento" tipo="alimento" />} />
+      <Route path="/itens/bebidas" element={<ItensCompradosPage key="bebida" tipo="bebida" />} />
+      <Route path="/itens/suprimentos" element={<ItensCompradosPage key="suprimento" tipo="suprimento" />} />
+      <Route path="/itens/preparos" element={<FichasPage key="preparo" tipo="preparo" />} />
+      <Route path="/itens/fichas" element={<FichasPage key="prato" tipo="prato" />} />
+      <Route path="/itens/biblioteca" element={<BibliotecaPage />} />
+    </Routes>
+  );
+}
 
 function Parte() {
   const parte = PARTE;
+  if (parte === 'atualizacao') return <Atualizacoes />;
+  if (parte === 'biblioteca') return <BibliotecaComEscolha />;
+  if (parte === 'inicio') return <InicioComAsListas />;
   if (parte === 'acervo' || parte === 'acervo-celular') return <Acervo />;
   if (parte === 'acervo-formulario') return <Acervo formularioAberto />;
   if (parte === 'fichas') return <Fichas tipo="prato" />;
@@ -332,8 +616,8 @@ function Parte() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <QueryClientProvider client={DAS_FICHAS ? qcFichas : qc}>
-    <MemoryRouter>
+  <QueryClientProvider client={DA_BIBLIOTECA ? qcBuffet : DAS_FICHAS ? qcFichas : qc}>
+    <MemoryRouter initialEntries={[PARTE === 'biblioteca' ? '/itens/biblioteca?tipo=alimento' : PARTE === 'inicio' ? '/itens' : '/']}>
       <HeaderActionsProvider>
         <div className="min-h-screen bg-background text-foreground">
           <Parte />

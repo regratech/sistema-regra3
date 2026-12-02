@@ -42,6 +42,11 @@ const CozinhaPage = lazy(() => import("./pages/encomendas/CozinhaPage"));
 const ProdutosDaLojaPage = lazy(() => import("./pages/encomendas/ProdutosPage"));
 const ProdutoDaLojaPage = lazy(() => import("./pages/encomendas/ProdutoPage"));
 const EmbalagensDaLojaPage = lazy(() => import("./pages/encomendas/EmbalagensPage"));
+const ReceitasDaLojaPage = lazy(() => import("./pages/encomendas/ReceitasPage"));
+const ReceitaDaLojaPage = lazy(() => import("./pages/encomendas/ReceitaPage"));
+const FormularioDaReceitaPage = lazy(() => import("./pages/encomendas/FormularioDaReceitaPage"));
+const InsumosDaLojaPage = lazy(() => import("./pages/encomendas/InsumosPage"));
+const PreparosDaLojaPage = lazy(() => import("./pages/encomendas/PreparosPage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -63,10 +68,12 @@ const ClienteDetalhePage = lazy(() => import("./pages/crm/ClienteDetalhePage"));
 const FornecedoresPage = lazy(() => import("./pages/crm/FornecedoresPage"));
 const EquipePage = lazy(() => import("./pages/crm/EquipePage"));
 const ProdutosPage = lazy(() => import("./pages/produtos/ProdutosPage"));
+const InicioDosItensPage = lazy(() => import("./pages/itens/InicioDosItensPage"));
 const ItensCompradosPage = lazy(() => import("./pages/itens/ItensCompradosPage"));
 const FichasPage = lazy(() => import("./pages/itens/FichasPage"));
 const FichaPage = lazy(() => import("./pages/itens/FichaPage"));
 const AcervoPage = lazy(() => import("./pages/itens/AcervoPage"));
+const BibliotecaPage = lazy(() => import("./pages/itens/BibliotecaPage"));
 const ReceitasPage = lazy(() => import("./pages/produtos/ReceitasPage"));
 const PrecificacaoPage = lazy(() => import("./pages/produtos/PrecificacaoPage"));
 const OrcamentoPage = lazy(() => import("./pages/produtos/OrcamentoPage"));
@@ -272,6 +279,7 @@ export function AppRoutes() {
           <Route path="/produtos/precificacao/:id/proposta/imprimir" element={<ProtectedRoute feature="produtos"><PropostaImpressaoPage /></ProtectedRoute>} />
           {/* Cadastro novo dos itens comprados (24/11/2026): mesma permissão de
               Produtos e, por enquanto, fora do menu (só pelo endereço). */}
+          <Route path="/itens" element={<ProtectedRoute feature="produtos"><InicioDosItensPage /></ProtectedRoute>} />
           <Route path="/itens/alimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="alimento" tipo="alimento" /></ProtectedRoute>} />
           <Route path="/itens/bebidas" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="bebida" tipo="bebida" /></ProtectedRoute>} />
           <Route path="/itens/suprimentos" element={<ProtectedRoute feature="produtos"><ItensCompradosPage key="suprimento" tipo="suprimento" /></ProtectedRoute>} />
@@ -281,6 +289,8 @@ export function AppRoutes() {
           <Route path="/itens/fichas/:id" element={<ProtectedRoute feature="produtos"><FichaPage /></ProtectedRoute>} />
           {/* Acervo de materiais (27/11/2026): a mesma permissão e também fora do menu. */}
           <Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />
+          {/* Biblioteca da Regra 3 para o buffet copiar (30/11/2026): a mesma permissão e também fora do menu. */}
+          <Route path="/itens/biblioteca" element={<ProtectedRoute feature="produtos"><BibliotecaPage /></ProtectedRoute>} />
           {/* Cardápios (parte 2): fora do menu até a parte 4. O layout monta o servidor dos cardápios uma vez só. As telas
               entram nas próximas tarefas; as que faltam abrem o aviso. */}
           {/* As duas impressões ficam fora da moldura (ROTA_DE_IMPRESSAO tira o menu e o topo) e montam o servidor dos
@@ -313,6 +323,13 @@ export function AppRoutes() {
             <Route path="/encomendas/produtos" element={<ProdutosDaLojaPage />} />
             <Route path="/encomendas/produtos/:id" element={<ProdutoDaLojaPage />} />
             <Route path="/encomendas/embalagens" element={<EmbalagensDaLojaPage />} />
+            <Route path="/encomendas/receitas" element={<ReceitasDaLojaPage />} />
+            <Route path="/encomendas/receitas/nova" element={<FormularioDaReceitaPage />} />
+            <Route path="/encomendas/receitas/:id" element={<ReceitaDaLojaPage />} />
+            <Route path="/encomendas/receitas/:id/editar" element={<FormularioDaReceitaPage />} />
+            <Route path="/encomendas/insumos" element={<InsumosDaLojaPage />} />
+            <Route path="/encomendas/preparos" element={<PreparosDaLojaPage />} />
+            <Route path="/encomendas/movimentacoes" element={<Navigate to="/encomendas/insumos" replace />} />
           </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />
           <Route path="/meus-dados" element={<ProtectedRoute feature="meus_dados"><MeusDadosPage /></ProtectedRoute>} />

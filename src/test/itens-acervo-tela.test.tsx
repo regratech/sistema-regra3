@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider } from '@/contexts/HeaderActionsContext';
 import type { DadosDoAcervo, ItemDeAcervo } from '@/itens/dominio/acervo';
@@ -79,7 +80,7 @@ function abrir() {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <HeaderActionsProvider><AcervoPage /></HeaderActionsProvider>
+      <MemoryRouter><HeaderActionsProvider><AcervoPage /></HeaderActionsProvider></MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -159,12 +160,13 @@ beforeEach(() => {
 afterEach(() => telaDeComputador(false));
 
 describe('a lista do acervo', () => {
-  it('o título de /itens/acervo, a rota com permissão de Produtos e fora do menu', () => {
+  it('o título de /itens/acervo, a rota com permissão de Produtos e a aba que nasce desligada', () => {
     expect(getPageTitle('/itens/acervo')).toBe('Acervo de materiais');
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />');
-    const menu = readFileSync(join(process.cwd(), 'src/components/Sidebar.tsx'), 'utf8');
+    const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
     expect(menu).not.toContain('/itens/acervo');
+    expect(menu).toMatch(/label: 'Cadastro de itens', href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
   });
 
   it('agrupa na ordem das subcategorias, com a contagem', async () => {

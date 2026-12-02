@@ -15,7 +15,7 @@ import { getPageTitle } from '@/lib/page-title';
 import { FUNCIONALIDADES, rotaInicial } from '@/lib/permissoes';
 
 const ler = (c: string) => readFileSync(join(process.cwd(), c), 'utf8').replace(/\r\n/g, '\n');
-const sidebar = ler('src/components/Sidebar.tsx');
+const sidebar = ler('src/lib/menu.ts');
 const app = ler('src/App.tsx');
 
 describe('endereço antigo do CRM segue para o novo', () => {

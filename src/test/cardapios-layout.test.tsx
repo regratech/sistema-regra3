@@ -243,6 +243,7 @@ describe('títulos e menu', () => {
     // MUDANÇA (parte 3, Task 4): o Sair da conta importa a guarda de saída; fora essa linha, nada de Cardápios no menu
     const comCardapios = ler('src/components/Sidebar.tsx').split('\n').map((linha) => linha.trim()).filter((linha) => linha.includes('/cardapios'));
     expect(comCardapios).toEqual(["import { pedirParaSair } from '@/cardapios/lib/guarda-de-saida';"]);
+    expect(ler('src/lib/menu.ts')).not.toContain('/cardapios');
     const app = ler('src/App.tsx');
     expect(app).toContain('<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>');
     for (const rota of ['/cardapios"', '/cardapios/:id"', '/cardapios/banco-de-itens"', '/cardapios/meu-buffet"', '/cardapios/propostas/:id"']) {

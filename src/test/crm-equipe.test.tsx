@@ -211,7 +211,7 @@ describe('A aba entrou na navegação', () => {
   it('tem rota, item de menu e título próprio', () => {
     // Desde 27/09/2026 a Equipe mora em Cadastros (o antigo CRM).
     expect(ler('src/App.tsx')).toContain('<Route path="/cadastros/equipe" element={<EquipePage />} />');
-    expect(ler('src/components/Sidebar.tsx')).toContain("href: '/cadastros/equipe'");
+    expect(ler('src/lib/menu.ts')).toContain("href: '/cadastros/equipe'");
     expect(ler('src/lib/page-title.ts')).toContain("path.startsWith('/cadastros/equipe') ? 'Equipe' :");
   });
 

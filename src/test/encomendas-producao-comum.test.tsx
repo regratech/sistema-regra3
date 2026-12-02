@@ -90,6 +90,29 @@ describe('Janela', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     expect(aoFechar).toHaveBeenCalledTimes(1);
   });
+  it('não deixa espaço no DialogContent nem margem negativa no cabeçalho (sem rolagem lateral; o rodapé cobre o conteúdo)', () => {
+    render(
+      <Janela titulo="Registrar entrada" aoFechar={() => undefined}>
+        <form className="px-6">
+          <RodapeDaJanela aoCancelar={() => undefined} acao="Salvar" />
+        </form>
+      </Janela>,
+    );
+    const dialogo = screen.getByRole('dialog');
+    expect(dialogo.className).toMatch(/(^| )p-0( |$)/);
+    expect(dialogo.className).toMatch(/sm:p-0/);
+    expect(dialogo.className).toMatch(/overflow-y-auto/);
+    expect(dialogo.className).toMatch(/overflow-x-hidden/);
+    expect(dialogo.className).toContain('max-h-[calc(100dvh-1.5rem)]');
+    const cabecalho = screen.getByText('Registrar entrada').parentElement as HTMLElement;
+    expect(cabecalho.className).toMatch(/(^| )mx-0( |$)/);
+    expect(cabecalho.className).toMatch(/sm:mx-0/);
+    expect(cabecalho.className).toMatch(/sm:mt-0/);
+    expect(cabecalho.className).toMatch(/sm:top-0/);
+    const rodape = screen.getByRole('button', { name: 'Cancelar' }).parentElement as HTMLElement;
+    expect(rodape.className).toMatch(/sticky bottom-0/);
+    expect(rodape.className).toMatch(/-mx-6/);
+  });
   it('sem erros, a lista não aparece', () => {
     render(<ListaDeErros erros={[]} />);
     expect(screen.queryByRole('alert')).toBeNull();
