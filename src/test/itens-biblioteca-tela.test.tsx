@@ -205,6 +205,7 @@ describe('o tipo, a busca e os filtros', () => {
     abrir();
     await linhaDe('Feijão carioca');
     expect(screen.queryByText('Suco de uva')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Voltar para o cadastro de itens' })).toHaveAttribute('href', '/itens');
   });
 
   it('?tipo=bebida abre as bebidas', async () => {

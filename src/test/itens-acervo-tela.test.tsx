@@ -165,7 +165,8 @@ describe('a lista do acervo', () => {
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens/acervo" element={<ProtectedRoute feature="produtos"><AcervoPage key="acervo" /></ProtectedRoute>} />');
     const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
-    expect(menu).toMatch(/href: '\/itens\/acervo',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
+    expect(menu).not.toContain('/itens/acervo');
+    expect(menu).toMatch(/label: 'Cadastro de itens', href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
   });
 
   it('agrupa na ordem das subcategorias, com a contagem', async () => {

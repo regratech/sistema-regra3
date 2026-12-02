@@ -27,6 +27,7 @@ import {
   AcoesDosAtualizados, AtualizacaoDaRegra3, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca,
 } from '@/itens/telas/atualizacao-da-regra3';
 import { rotuloDoCustoDoItem, useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
+import { VoltarAoCadastro } from '@/itens/telas/voltar-ao-cadastro';
 import { FornecedoresDoItem } from '@/itens/telas/fornecedores-do-item';
 import { FormularioDoItem } from '@/itens/telas/formulario-do-item';
 import { ListaDeItens } from '@/itens/telas/lista-de-itens';
@@ -191,12 +192,13 @@ export default function ItensCompradosPage({ tipo }: { tipo: TipoDeItem }) {
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
       <BarraFixa className="mb-4">
-        <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <VoltarAoCadastro />
           <CampoBusca
             value={busca}
             onChange={setBusca}
             placeholder="Buscar por nome ou código" // TEXTO NOVO
-            className="min-w-0 flex-1 sm:basis-0"
+            className="min-w-[9rem] flex-1 basis-0"
           />
           <FiltroDropdown
             multi

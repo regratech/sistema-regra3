@@ -67,29 +67,20 @@ describe('MENU', () => {
     return g && ehGrupo(g) ? g.filhos : [];
   };
 
-  it('Produtos e preços tem as 10 abas, na ordem', () => {
+  it('Produtos e preços tem as 3 abas, na ordem, e nenhuma /itens', () => {
     expect(filhos('Produtos e preços').map((f) => [f.label, f.href])).toEqual([
       ['Produtos', '/produtos/lista'],
       ['Receitas', '/produtos/receitas'],
       ['Precificação', '/produtos/precificacao'],
-      ['Início', '/itens'],
-      ['Alimentos', '/itens/alimentos'],
-      ['Bebidas', '/itens/bebidas'],
-      ['Suprimentos', '/itens/suprimentos'],
-      ['Acervo de materiais', '/itens/acervo'],
-      ['Preparos', '/itens/preparos'],
-      ['Fichas técnicas', '/itens/fichas'],
     ]);
   });
 
-  it('o Início de /itens é exato e as 7 novas nascem desligadas, na funcionalidade produtos', () => {
-    const fs = filhos('Produtos e preços');
-    expect(fs.find((f) => f.href === '/itens')?.exato).toBe(true);
-    for (const f of fs.slice(3)) {
-      expect(f.ligadaDePadrao).toBe(false);
-      expect(f.feature).toBe('produtos');
-    }
-    for (const f of fs.slice(0, 3)) expect(f.ligadaDePadrao).toBeUndefined();
+  it('Cadastro de itens é uma aba solta logo depois de Produtos e preços, nasce desligada e acende em /itens/...', () => {
+    const i = MENU.findIndex((e) => ehGrupo(e) && e.label === 'Produtos e preços');
+    const e = MENU[i + 1];
+    expect(ehGrupo(e)).toBe(false);
+    expect(e).toMatchObject({ label: 'Cadastro de itens', href: '/itens', feature: 'produtos', ligadaDePadrao: false });
+    expect((e as { exato?: boolean }).exato).toBeUndefined();
   });
 
   it('a Biblioteca não é uma aba', () => {
@@ -103,7 +94,6 @@ describe('MENU', () => {
       ? {
           label: e.label,
           filhos: e.filhos
-            .filter((x) => !(e.label === 'Produtos e preços' && x.href.startsWith('/itens')))
             .map((x) => f(x.label, x.href, x.feature, { soAdmin: x.soAdmin, exato: x.exato })),
         }
       : f(e.label, e.href, e.feature, { soAdmin: e.soAdmin, exato: e.exato })));
@@ -115,6 +105,7 @@ describe('MENU', () => {
       { label: 'Comercial', filhos: [a('Funil', '/comercial/funil', 'crm'), a('Agenda', '/comercial/agenda', 'crm'), a('Conversas', '/comercial/conversas', 'conversas')] },
       { label: 'Cadastros', filhos: [a('Clientes', '/cadastros/clientes', 'crm'), a('Fornecedores', '/cadastros/fornecedores', 'crm'), a('Parceiros', '/cadastros/parceiros', 'crm'), a('Equipe', '/cadastros/equipe', 'crm')] },
       { label: 'Produtos e preços', filhos: [a('Produtos', '/produtos/lista', 'produtos'), a('Receitas', '/produtos/receitas', 'produtos'), a('Precificação', '/produtos/precificacao', 'produtos')] },
+      a('Cadastro de itens', '/itens', 'produtos'),
       {
         label: 'Encomendas',
         filhos: [

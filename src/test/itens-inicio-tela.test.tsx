@@ -1,7 +1,7 @@
 // A tela Início do cadastro de itens (30/11/2026): o aviso "A Regra 3 atualizou N itens que você copiou", os cartões
 // por tipo com a contagem e as pendências, o "Copiar da biblioteca →" nos vazios e o cartão da Biblioteca. Fora do menu.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { readFileSync } from 'node:fs';
@@ -137,7 +137,7 @@ function abrir(rota = '/itens') {
 }
 
 const cartao = async (nome: string) =>
-  (await screen.findByRole('link', { name: new RegExp(`^${nome}`) }, ESPERA)).closest('[data-cartao]') as HTMLElement;
+  (await screen.findByRole('link', { name: nome }, ESPERA)).closest('[data-cartao]') as HTMLElement;
 
 beforeEach(() => {
   estado.isAdmin = false;
@@ -153,7 +153,8 @@ describe('a rota', () => {
     const app = readFileSync(join(process.cwd(), 'src/App.tsx'), 'utf8');
     expect(app).toContain('<Route path="/itens" element={<ProtectedRoute feature="produtos"><InicioDosItensPage /></ProtectedRoute>} />');
     const menu = readFileSync(join(process.cwd(), 'src/lib/menu.ts'), 'utf8');
-    expect(menu).toMatch(/href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', exato: true, ligadaDePadrao: false/);
+    expect(menu).toMatch(/label: 'Cadastro de itens', href: '\/itens',\s+icon: \w+,\s+feature: 'produtos', ligadaDePadrao: false/);
+    expect(menu).not.toMatch(/href: '\/itens',[^}]*exato/);
   });
 });
 
@@ -231,7 +232,7 @@ describe('o buffet', () => {
       ['Biblioteca da Regra 3', '/itens/biblioteca'],
     ];
     for (const [nome, rota] of rotas) {
-      expect((await screen.findByRole('link', { name: new RegExp(`^${nome}`) }, ESPERA)).getAttribute('href')).toBe(rota);
+      expect((await screen.findByRole('link', { name: nome }, ESPERA)).getAttribute('href')).toBe(rota);
     }
   });
 
@@ -276,6 +277,49 @@ describe('o buffet', () => {
     await screen.findByText('A Regra 3 atualizou 3 itens que você copiou', {}, ESPERA);
     await cartao('Bebidas');
     expect(screen.queryByRole('link', { name: /Copiar da biblioteca/ })).toBeNull();
+  });
+});
+
+describe('o que os cartões contam', () => {
+  it('as categorias saem do campo certo: categoria nos itens e fichas, subcategoria no acervo', async () => {
+    abrir();
+    expect(within(await cartao('Alimentos')).getByText('Grãos')).toBeTruthy();
+    expect(within(await cartao('Fichas técnicas')).getByText('Risotos')).toBeTruthy();
+    expect(within(await cartao('Acervo de materiais')).getByText('Pratos')).toBeTruthy();
+  });
+
+  it('a Biblioteca diz quanto há para copiar, sem o que a Regra 3 desativou', async () => {
+    BIBLIOTECA.acervo[1].ativo = false;
+    try {
+      abrir();
+      expect(within(await cartao('Biblioteca da Regra 3')).getByText('3 itens, 2 fichas e 1 material para copiar')).toBeTruthy();
+    } finally {
+      BIBLIOTECA.acervo[1].ativo = true;
+    }
+  });
+
+  it('sem a biblioteca: o cartão dela não dá números e nenhum outro afirma "Tudo em dia"', async () => {
+    estado.bibliotecaFalha = true;
+    abrir();
+    expect(within(await cartao('Biblioteca da Regra 3')).getByText('Itens, fichas e materiais para copiar')).toBeTruthy();
+    expect(screen.queryByText('Tudo em dia')).toBeNull(); // as fichas técnicas não têm pendência própria
+  });
+
+  it('o número grande não rouba o clique do cartão', async () => {
+    abrir();
+    expect(within(await cartao('Alimentos')).getByText('3').className).toContain('pointer-events-none');
+  });
+});
+
+describe('ir pelo cartão e voltar pela setinha', () => {
+  it.each(['Alimentos', 'Fichas técnicas', 'Acervo de materiais'])('%s', async (nome) => {
+    abrir();
+    fireEvent.click(await screen.findByRole('link', { name: nome }, ESPERA));
+    const setinha = await screen.findByRole('link', { name: 'Voltar para o cadastro de itens' }, ESPERA);
+    expect(screen.queryByText('O que você compra')).toBeNull();
+    fireEvent.click(setinha);
+    await screen.findByText('O que você compra', {}, ESPERA);
+    expect(screen.queryByRole('link', { name: 'Voltar para o cadastro de itens' })).toBeNull();
   });
 });
 

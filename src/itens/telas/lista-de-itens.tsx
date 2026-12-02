@@ -71,8 +71,8 @@ export function ListaDeItens({
                     )}
                   >
                     <span className="min-w-0">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
+                      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span className="max-w-full truncate font-medium text-foreground" title={i.nome}>{i.nome}</span>
                         {atualizado?.(i.id) && <MarcaDeAtualizado />}
                         {jaTem?.(i.id) && <MarcaJaTem />}
                         {!i.ativo && (
