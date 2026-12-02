@@ -676,7 +676,7 @@ describe('Produto: a janela não passa para o lado', () => {
     expect(cabecalho).toHaveClass('sm:-top-5', 'sm:-mx-5', 'sm:-mt-5', 'sm:px-5');
     expect(cabecalho).not.toHaveClass('sm:-mx-6');
     const rodape = within(janela).getByRole('button', { name: 'Salvar' }).closest('.border-t')!;
-    expect(rodape).toHaveClass('mx-0', 'mb-0');
+    expect(rodape).toHaveClass('mx-0', 'mb-0', 'sm:mx-0', 'sm:mb-0');
     expect(rodape).not.toHaveClass('-mx-4');
     // a linha da embalagem escolhida quebra em vez de alargar a tabela (a janela rolava para o lado no celular)
     const botao = within(janela).queryByRole('button', { name: /^(Trocar|Escolher embalagem)$/ });

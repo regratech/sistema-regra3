@@ -3,7 +3,7 @@
 // Regra 3 (Oferecer, Eventos, Avisar as lojas) são da Administração geral. Casos novos do Regra+: o que é relido depois de
 // copiar, o produto que fica por ter encomenda em aberto, a foto que não carrega, o ícone do evento e o papel `leitura`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PRODUTOS_DA_PLANILHA, RECEITAS } from '@/test/fixtures-encomendas/semente';
@@ -368,9 +368,25 @@ describe('Modelos festa salva: as listas', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Você não tem permissão para isso.');
     expect(screen.getAllByRole('tab')).toHaveLength(3);
   });
+
+  it('a releitura que falha não tira a lista da tela nem o que está marcado', async () => {
+    const { qc } = await abrir();
+    clicar(painel().getByRole('checkbox', { name: 'Salada de grãos (Saladas)' }));
+    servidor.falhas.set('/api/nossos-modelos', { status: 500, erro: 'Erro interno.' });
+    await act(async () => { await qc.invalidateQueries({ queryKey: ['encomendas', 'nossos-modelos'] }); });
+    await waitFor(() => expect(qc.getQueryState(['encomendas', 'nossos-modelos'])?.status).toBe('error'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(painel().getByRole('checkbox', { name: 'Salada de grãos (Saladas)' })).toBeChecked();
+    expect(painel().getByRole('button', { name: 'Copiar para a minha loja' })).toBeEnabled();
+  });
 });
 
 describe('Modelos festa salva: os eventos', () => {
+  it('a faixa das categorias rola nela mesma, sem alargar a página no celular (a grade não cresce com o conteúdo)', async () => {
+    await abrir('/encomendas/modelos?aba=eventos');
+    expect(painel().getByRole('region', { name: 'Natal' }).parentElement).toHaveClass('grid', 'grid-cols-1');
+  });
+
   it('um cartão por evento, com quantos itens tem, as datas, a descrição e o ícone; a loja não cria nem muda', async () => {
     await abrir('/encomendas/modelos?aba=eventos');
     const natal = painel().getByRole('region', { name: 'Natal' });

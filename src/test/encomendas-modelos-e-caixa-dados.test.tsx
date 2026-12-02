@@ -200,9 +200,9 @@ describe('caixa-de-entrada: a fila das marcas de lido', () => {
   }
   const passar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-  it('marca na tela na hora e junta as abertas em até 2 s numa gravação só', async () => {
+  it('marca na tela na hora e junta as abertas logo em seguida numa gravação só', async () => {
     const { m, result } = await abrir();
-    expect(m.ESPERA_PARA_GRAVAR_AS_LIDAS).toBe(2_000);
+    expect(m.ESPERA_PARA_GRAVAR_AS_LIDAS).toBe(300);
     expect(result.current.caixa.data!.naoLidas).toBe(3);
     act(() => result.current.marcas.marcarNaTela('a1'));
     await waitFor(() => expect(result.current.caixa.data!.naoLidas).toBe(2));
@@ -239,6 +239,40 @@ describe('caixa-de-entrada: a fila das marcas de lido', () => {
     act(() => result.current.marcas.gravarPendentes());
     await passar(5_000);
     expect(gravadas()).toEqual([{ caminho: '/api/caixa-de-entrada/lidas', metodo: 'POST', corpo: { ids: ['a1'] }, keepalive: true }]);
+  });
+
+  it('ao sair, o pedido sai antes de qualquer espera (a página fecha), com o token da última chamada da mesma conta', async () => {
+    const { result } = await abrir();
+    act(() => result.current.marcas.marcarNaTela('a1'));
+    act(() => {
+      result.current.marcas.gravarPendentes({ aoSair: true });
+      // sem dar a vez: ler a sessão levaria o pedido para depois do fechamento
+      expect(gravadas()).toHaveLength(1);
+    });
+    expect(chamadas.at(-1)!.token).toBe('Bearer t');
+    await passar(50);
+  });
+
+  it('o token lembrado só serve para a conta dele, e é esquecido quando a sessão acaba ou é recusada', async () => {
+    const m = await carregar();
+    const aoSair = (daConta: string) => m.marcarComoLidas(['a1'], { aoSair: true, daConta });
+    await m.lerCaixa();
+    await expect(aoSair('u2')).rejects.toMatchObject({ status: 401 });
+    // a sessão acabou
+    estado.token = null;
+    await expect(m.lerCaixa()).rejects.toMatchObject({ status: 401 });
+    await expect(aoSair('u1')).rejects.toMatchObject({ status: 401 });
+    // o servidor recusou o token: o próximo pedido lê a sessão de novo
+    estado.token = 't';
+    await m.lerCaixa();
+    const antes = responder;
+    responder = () => json({ erro: 'x' }, 401);
+    await expect(m.lerCaixa()).rejects.toMatchObject({ status: 401 });
+    responder = antes;
+    estado.token = 'novo';
+    await aoSair('u1');
+    expect(gravadas()).toHaveLength(1);
+    expect(chamadas.at(-1)!.token).toBe('Bearer novo');
   });
 
   it('esquecerPendentes (depois de "Marcar todas"): nada mais é gravado', async () => {

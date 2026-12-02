@@ -73,7 +73,8 @@ export function ModelosFestaSalva() {
       <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`}>
         {lista.isLoading ? (
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />
-        ) : lista.isError || !dados ? (
+        ) : !dados ? (
+          // a releitura que falha não tira da tela a lista já lida, nem o que está marcado nela
           <Alerta>{lista.error instanceof Error ? lista.error.message : 'Não foi possível carregar.'}</Alerta>
         ) : aba === 'produtos' ? (
           <ListaParaCopiar key="produtos" rotulo="Produtos" rotuloDaBusca="Buscar produto" itens={dados.produtos.map(doProduto)} {...dosProdutos} />
@@ -90,7 +91,7 @@ export function ModelosFestaSalva() {
         ) : dados.eventos.length === 0 ? (
           <p className="py-8 text-center text-muted-foreground">{NENHUM_EVENTO}</p>
         ) : (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {dados.eventos.map((e) => (
               <EventoParaCopiar key={e.id} evento={e} produtos={produtosDoEvento(e, dados.produtos)} {...dosProdutos} />
             ))}

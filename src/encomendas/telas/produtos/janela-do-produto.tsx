@@ -211,7 +211,7 @@ export function JanelaDoProduto({ produto: guardado, embalagens, aoFechar }: { p
 
         {/* no celular a janela não tem espaço por dentro (p-0): sem as margens negativas de sempre o rodapé não passa da
             borda e o Salvar não fica cortado */}
-        <DialogFooter className={cn(ESTILO.rodape, 'mx-0 mb-0')}>
+        <DialogFooter className={ESTILO.rodape}>
           {p.receitaId ? (
             <Button asChild variant="ghost">
               <Link to={enderecoDaReceita(p.receitaId)}>

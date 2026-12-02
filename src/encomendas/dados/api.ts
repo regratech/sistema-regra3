@@ -26,14 +26,26 @@ export class ErroDasEncomendas extends Error {
   }
 }
 
+// A conta e o token da última chamada que deu certo, só na memória desta aba (ver `aoSair`). Esquecidos quando a sessão
+// acaba ou quando o servidor recusa o token.
+let sessaoLembrada: { usuarioId: string; token: string } | undefined;
+
 /**
  * `daConta`: o pedido só sai se a sessão de agora ainda for desta conta (o que ficou guardado para depois nunca vai com o
  * token de quem entrou em seguida na mesma aba).
+ * `aoSair` (com `daConta`): a página está fechando e não dá tempo de ler a sessão, que é assíncrona. O pedido sai na hora,
+ * com o token da última chamada que deu certo desta mesma conta; sem ele, pelo caminho de sempre.
  */
-export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}, { daConta }: { daConta?: string } = {}): Promise<T> {
-  const { data } = await supabase.auth.getSession();
-  const token = data?.session?.access_token;
-  if (!token || (daConta !== undefined && data.session?.user?.id !== daConta)) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
+export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}, { daConta, aoSair }: { daConta?: string; aoSair?: boolean } = {}): Promise<T> {
+  let usuarioId = daConta;
+  let token = aoSair && daConta !== undefined && sessaoLembrada?.usuarioId === daConta ? sessaoLembrada.token : undefined;
+  if (!token) {
+    const { data } = await supabase.auth.getSession();
+    token = data?.session?.access_token;
+    usuarioId = data?.session?.user?.id;
+    if (!token || usuarioId !== sessaoLembrada?.usuarioId) sessaoLembrada = undefined;
+    if (!token || (daConta !== undefined && usuarioId !== daConta)) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
+  }
   let resposta: Response;
   try {
     resposta = await fetch(ENDERECO_DAS_ENCOMENDAS + caminho, {
@@ -49,6 +61,8 @@ export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {
     // Rede fora do ar ou bloqueio de CORS: o "Failed to fetch" do navegador não serve para a tela.
     throw new ErroDasEncomendas(MENSAGEM_PADRAO, 0);
   }
+  if (resposta.ok && usuarioId) sessaoLembrada = { usuarioId, token };
+  if (resposta.status === 401) sessaoLembrada = undefined;
   if (resposta.status === 204) return undefined as T;
   const corpo = await resposta.json().catch(() => null);
   // Sessão do Regra+ recusada pelo servidor: a mesma mensagem de quando nem há token.

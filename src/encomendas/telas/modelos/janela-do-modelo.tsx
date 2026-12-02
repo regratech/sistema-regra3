@@ -65,7 +65,7 @@ export function JanelaDoModelo({ item, id, aoFechar }: { item: 'produto' | 'rece
           {copiar.isError && <Alerta className="mb-0">{copiar.error instanceof Error ? copiar.error.message : 'Não foi possível copiar.'}</Alerta>}
         </div>
         {/* sem as margens negativas de sempre, o rodapé não passa da borda da janela (p-0) */}
-        <DialogFooter className={cn(ESTILO.rodape, 'mx-0 mb-0')}>
+        <DialogFooter className={ESTILO.rodape}>
           <span role="status" className="inline-flex items-center gap-1 text-[13px] font-semibold text-foreground">
             {copiar.isSuccess && (
               <>

@@ -25,10 +25,11 @@ export async function lerCaixa(): Promise<CaixaDeEntrada> {
 
 /**
  * `aoSair`: a aba está fechando ou indo para o fundo; o pedido vai com `keepalive`, para o navegador terminar de mandar
- * mesmo depois de a página fechar. `daConta`: só manda se a sessão ainda for desta conta (a fila usa).
+ * mesmo depois de a página fechar, e sem esperar a leitura da sessão. `daConta`: só manda se a sessão ainda for desta
+ * conta (a fila usa).
  */
 export async function marcarComoLidas(ids: string[], { aoSair, daConta }: { aoSair?: boolean; daConta?: string } = {}): Promise<void> {
-  await chamarEncomendas(`${BASE}/lidas`, { method: 'POST', body: JSON.stringify({ ids }), ...(aoSair && { keepalive: true }) }, { daConta });
+  await chamarEncomendas(`${BASE}/lidas`, { method: 'POST', body: JSON.stringify({ ids }), ...(aoSair && { keepalive: true }) }, { daConta, aoSair });
 }
 
 export async function marcarTodas(): Promise<void> {
@@ -70,7 +71,7 @@ const filaVazia = (dono?: Dono): Fila => ({ dono, aGravar: new Set(), emGravacao
 let fila = filaVazia();
 
 /** Quanto a gravação espera, depois de abrir um item, pelos outros abertos logo em seguida. */
-export const ESPERA_PARA_GRAVAR_AS_LIDAS = 2_000;
+export const ESPERA_PARA_GRAVAR_AS_LIDAS = 300;
 
 const mesmoDono = (a: Dono | undefined, b: Dono | undefined) => !!a && !!b && a.usuarioId === b.usuarioId && a.lojaId === b.lojaId;
 
