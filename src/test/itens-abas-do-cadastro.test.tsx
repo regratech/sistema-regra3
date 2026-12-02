@@ -45,6 +45,11 @@ describe('AbasDoCadastro', () => {
     expect(atual()).toEqual([parte]);
   });
 
+  it('marcar força a parte marcada (preparo aberto em /itens/fichas/abc marca Preparos)', () => {
+    render(<MemoryRouter initialEntries={['/itens/fichas/abc']}><AbasDoCadastro marcar="/itens/preparos" /></MemoryRouter>);
+    expect(atual()).toEqual(['Preparos']);
+  });
+
   it('na Biblioteca nenhuma parte fica marcada', () => {
     abrir('/itens/biblioteca');
     expect(atual()).toEqual([]);
@@ -56,6 +61,6 @@ describe('a faixa está nas telas do cadastro', () => {
     '%s usa a faixa', (pagina) => {
       const fonte = readFileSync(join(process.cwd(), `src/pages/itens/${pagina}.tsx`), 'utf8');
       expect(fonte).toContain("from '@/itens/telas/abas-do-cadastro'");
-      expect(fonte).toMatch(/<AbasDoCadastro( className="[^"]*")? \/>/);
+      expect(fonte).toContain('<AbasDoCadastro');
     });
 });

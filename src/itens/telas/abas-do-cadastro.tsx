@@ -16,16 +16,17 @@ const PARTES: { rotulo: string; para: string }[] = [
   { rotulo: 'Fichas', para: '/itens/fichas' },
 ];
 
-export function AbasDoCadastro({ className }: { className?: string } = {}): JSX.Element {
+// `marcar` força a parte marcada (a ficha aberta de um preparo marca Preparos).
+export function AbasDoCadastro({ className, marcar }: { className?: string; marcar?: string } = {}): JSX.Element {
   const { pathname } = useLocation();
   // Só o Início é exato (todo o resto começa por /itens); as outras valem também
   // para o que vem depois (a ficha aberta, /itens/fichas/:id).
-  const ativa = (para: string) => pathname === para || (para !== '/itens' && pathname.startsWith(`${para}/`));
+  const ativa = (para: string) => marcar ? para === marcar : pathname === para || (para !== '/itens' && pathname.startsWith(`${para}/`));
 
   return (
     <nav
       aria-label="Partes do cadastro" // TEXTO NOVO
-      className={cn('-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 md:-mx-8 md:px-8 scroll-menu', className)}
+      className={cn('-mx-4 flex gap-1 overflow-x-auto border-b border-border px-4 md:-mx-8 md:px-8 scroll-fino', className)}
     >
       {PARTES.map(({ rotulo, para }) => (
         <Link
