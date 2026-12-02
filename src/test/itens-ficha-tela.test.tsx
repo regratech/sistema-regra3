@@ -225,17 +225,6 @@ describe('a ficha técnica aberta', () => {
     expect(screen.queryByText('Canapé de manteiga')).not.toBeInTheDocument();
   });
 
-  it('a faixa do cadastro marca Fichas na ficha de prato e Preparos na de preparo', async () => {
-    const marcada = () => screen.getAllByRole('link').filter((a) => a.closest('nav')?.getAttribute('aria-label') === 'Partes do cadastro' && a.getAttribute('aria-current') === 'page').map((a) => a.textContent);
-    const { unmount } = abrir('canape');
-    await esperarFicha('Canapé de manteiga');
-    expect(marcada()).toEqual(['Fichas']);
-    unmount();
-    abrir('caldo');
-    await esperarFicha('Caldo de legumes');
-    expect(marcada()).toEqual(['Preparos']);
-  });
-
   it('o preparo mostra só Rende e o custo por unidade, sem custo por convidado', async () => {
     abrir('caldo');
     await esperarFicha('Caldo de legumes');
@@ -293,8 +282,7 @@ describe('a ficha técnica aberta', () => {
     abrir('alheia');
     expect(await screen.findByText('Ficha não encontrada.', {}, ESPERA)).toBeInTheDocument();
     expect(screen.queryByText('Ficha de outro buffet')).not.toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Partes do cadastro' })).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('link', { name: /fichas/i }).find((a) => !a.closest('nav'))!);
+    fireEvent.click(screen.getByRole('link', { name: /fichas/i }));
     expect(await screen.findByText('lista das fichas', {}, ESPERA)).toBeInTheDocument();
   });
 

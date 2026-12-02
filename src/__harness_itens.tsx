@@ -12,13 +12,13 @@
 //   ...parte=biblioteca    a BibliotecaPage de verdade para o buffet emp-1: linhas "Já está no seu cadastro", 2
 //                          alimentos + 1 ficha escolhidos (faixa "2 alimentos, 1 ficha") e o botão "Copiar 3"
 //                          (no cabeçalho de mentira, como no TopBar)
-//   ...parte=inicio        a InicioDosItensPage de verdade: cartões com contagens, pendências e o aviso do topo
+//   ...parte=inicio        a InicioDosItensPage de verdade, com as listas dos cartões (clicar no cartão e voltar pela setinha)
 //
 // Nada é chamado no banco: as consultas já nascem preenchidas (staleTime
 // infinito) e, sem usuário logado, as que dependem de login ficam desligadas.
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MemoryRouter, useNavigate } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HeaderActionsProvider, useHeaderActions } from '@/contexts/HeaderActionsContext';
 import { chaveDoAcesso } from '@/hooks/use-acesso';
@@ -30,6 +30,8 @@ import { AtualizacaoDaRegra3 } from '@/itens/telas/atualizacao-da-regra3';
 import { rotuloDoCustoDoAcervo, rotuloDoCustoDoItem } from '@/itens/telas/avisos-da-regra3';
 import BibliotecaPage from '@/pages/itens/BibliotecaPage';
 import InicioDosItensPage from '@/pages/itens/InicioDosItensPage';
+import FichasPage from '@/pages/itens/FichasPage';
+import ItensCompradosPage from '@/pages/itens/ItensCompradosPage';
 import { chavesDosItens } from '@/itens/dados/consultas';
 import { chavesDasFichas } from '@/itens/dados/fichas-consultas';
 import {
@@ -477,6 +479,7 @@ const qcBuffet = (() => {
   q.setQueryData(chavesDasFichas.componentes(EMPRESA), []);
   q.setQueryData(chavesDoAcervo.itens('regra3'), LM_ACERVO);
   q.setQueryData(chavesDoAcervo.itens(EMPRESA), BF_ACERVO);
+  q.setQueryData(chavesDosItens.ligacoes(EMPRESA), []); // sem fornecedor ligado: nada de rede
   return q;
 })();
 
@@ -577,11 +580,26 @@ const PARTE = new URLSearchParams(window.location.search).get('parte') ?? 'lista
 const DAS_FICHAS = ['fichas', 'preparos', 'ficha', 'ficha-formulario'].includes(PARTE);
 const DA_BIBLIOTECA = ['biblioteca', 'inicio'].includes(PARTE);
 
+/** A Início e as listas para onde os cartões levam, para testar a ida pelo cartão e a volta pela setinha. */
+function InicioComAsListas() {
+  return (
+    <Routes>
+      <Route path="/itens" element={<InicioDosItensPage />} />
+      <Route path="/itens/alimentos" element={<ItensCompradosPage key="alimento" tipo="alimento" />} />
+      <Route path="/itens/bebidas" element={<ItensCompradosPage key="bebida" tipo="bebida" />} />
+      <Route path="/itens/suprimentos" element={<ItensCompradosPage key="suprimento" tipo="suprimento" />} />
+      <Route path="/itens/preparos" element={<FichasPage key="preparo" tipo="preparo" />} />
+      <Route path="/itens/fichas" element={<FichasPage key="prato" tipo="prato" />} />
+      <Route path="/itens/biblioteca" element={<BibliotecaPage />} />
+    </Routes>
+  );
+}
+
 function Parte() {
   const parte = PARTE;
   if (parte === 'atualizacao') return <Atualizacoes />;
   if (parte === 'biblioteca') return <BibliotecaComEscolha />;
-  if (parte === 'inicio') return <InicioDosItensPage />;
+  if (parte === 'inicio') return <InicioComAsListas />;
   if (parte === 'acervo' || parte === 'acervo-celular') return <Acervo />;
   if (parte === 'acervo-formulario') return <Acervo formularioAberto />;
   if (parte === 'fichas') return <Fichas tipo="prato" />;

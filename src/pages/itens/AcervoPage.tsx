@@ -21,7 +21,7 @@ import {
   AcoesDosAtualizados, AtualizacaoDaRegra3, BotaoCopiarDaBiblioteca, EtiquetaDosAtualizados, LinkCopiarDaBiblioteca,
 } from '@/itens/telas/atualizacao-da-regra3';
 import { rotuloDoCustoDoAcervo, useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
-import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
+import { VoltarAoCadastro } from '@/itens/telas/voltar-ao-cadastro';
 import { FormularioDoAcervo } from '@/itens/telas/formulario-do-acervo';
 import { ListaDoAcervo } from '@/itens/telas/lista-do-acervo';
 import { PainelDoAcervo } from '@/itens/telas/painel-do-acervo';
@@ -142,14 +142,14 @@ export default function AcervoPage() {
 
   return (
     <div className="max-w-7xl px-4 pb-6 md:px-8">
-      <AbasDoCadastro />
       <BarraFixa className="mb-4">
-        <div className="flex items-center gap-1.5 sm:flex-wrap sm:gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          <VoltarAoCadastro />
           <CampoBusca
             value={busca}
             onChange={setBusca}
             placeholder="Buscar material" // TEXTO NOVO
-            className="min-w-0 flex-1 sm:basis-0"
+            className="min-w-[9rem] flex-1 basis-0"
           />
           <FiltroDropdown
             multi

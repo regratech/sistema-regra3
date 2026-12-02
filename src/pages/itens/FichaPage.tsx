@@ -12,7 +12,6 @@ import { useProdutosEscopo } from '@/hooks/use-produtos';
 import { useCadastroDasFichas } from '@/itens/dados/fichas-consultas';
 import { diferencasDaFicha } from '@/itens/dominio/biblioteca';
 import { calcularFicha, type ComponenteDaFicha } from '@/itens/dominio/fichas';
-import { AbasDoCadastro } from '@/itens/telas/abas-do-cadastro';
 import { AtualizacaoDaRegra3 } from '@/itens/telas/atualizacao-da-regra3';
 import { useAvisosDaRegra3 } from '@/itens/telas/avisos-da-regra3';
 import { FichaTecnicaAberta } from '@/itens/telas/ficha-tecnica';
@@ -58,8 +57,7 @@ export default function FichaPage() {
 
   if (!ficha || !calculo) {
     return (
-      <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
-        <AbasDoCadastro className="mb-4" marcar="/itens/fichas" />
+      <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
         <div className="rounded-lg border border-dashed border-border px-6 py-14 text-center text-[13px] text-muted-foreground">
           <p>Ficha não encontrada.{/* TEXTO NOVO */}</p>
           <Link to="/itens/fichas" className="mt-2 inline-block font-medium text-primary hover:underline">
@@ -92,8 +90,7 @@ export default function FichaPage() {
   ) : null;
 
   return (
-    <div className="max-w-7xl px-4 pb-4 md:px-8 md:pb-6 animate-fade-in">
-      <AbasDoCadastro className="mb-4" marcar={lista.para === '/itens/preparos' ? '/itens/preparos' : '/itens/fichas'} />
+    <div className="max-w-7xl px-4 py-4 md:px-8 md:py-6 animate-fade-in">
       <Link to={lista.para} className={`${VOLTAR} mb-3`}>
         <ArrowLeft className="h-4 w-4" aria-hidden />
         {lista.rotulo}

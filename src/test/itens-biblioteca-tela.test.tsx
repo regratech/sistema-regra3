@@ -250,7 +250,7 @@ describe('o tipo, a busca e os filtros', () => {
     expect(screen.getByRole('link', { name: 'Caldo de legumes' })).toHaveAttribute(
       'href', '/itens/biblioteca?tipo=preparo&ficha=b-caldo',
     );
-    fireEvent.click(screen.getAllByRole('link', { name: /Fichas/ }).find((a) => !a.closest('nav'))!);
+    fireEvent.click(screen.getByRole('link', { name: /Fichas/ }));
     await linhaDe('Risoto de limão');
   });
 });
