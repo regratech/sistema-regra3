@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { getAllOwners } from '@/lib/supabase-store';
 import { desligarLoja, ligarLoja, listarVinculos, MENSAGEM_PADRAO } from '@/encomendas/dados/api';
+import { esquecerALojaLigada } from '@/encomendas/dados/caixa-de-entrada';
 import FiltroDropdown from '@/components/FiltroDropdown';
 import InfoDica from '@/components/InfoDica';
 
@@ -21,7 +22,11 @@ export default function LojasDasEncomendas() {
     mutationFn: ({ donoId, lojaId }: { donoId: string; lojaId: string | null }) =>
       lojaId ? ligarLoja(donoId, lojaId) : desligarLoja(donoId),
     onError: (e) => toast.error((e as Error).message || MENSAGEM_PADRAO),
-    onSettled: () => qc.invalidateQueries({ queryKey: CHAVE_VINCULOS }),
+    onSettled: () => {
+      // também na falha: sem a resposta, não dá para saber se o vínculo mudou
+      esquecerALojaLigada(qc);
+      return qc.invalidateQueries({ queryKey: CHAVE_VINCULOS });
+    },
   });
 
   const lojas = vinculos.data?.lojas ?? [];

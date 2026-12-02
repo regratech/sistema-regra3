@@ -92,10 +92,11 @@ function filaDe(dono: Dono): Fila {
 function gravar(f: Fila, consultas: QueryClient, aoSair = false) {
   pararRelogio(f);
   if (f !== fila || !f.dono || !f.aGravar.size) return;
-  // a entrada já diz que a conta é de outra loja: estas marcas não são dela
+  // a entrada já diz que a conta é de outra loja (estas marcas não são dela) ou que só vê (não marca nada)
   const entrada = consultas.getQueryData<EntradaNasEncomendas>(['encomendas', 'entrada', f.dono.usuarioId]);
-  if (entrada && entrada.loja?.id !== f.dono.lojaId) {
+  if (entrada && (entrada.loja?.id !== f.dono.lojaId || entrada.papel !== 'adm')) {
     f.aGravar.clear();
+    void consultas.invalidateQueries({ queryKey: CHAVE_DA_CAIXA });
     return;
   }
   const ids = [...f.aGravar];
@@ -115,6 +116,17 @@ function gravar(f: Fila, consultas: QueryClient, aoSair = false) {
       }
     },
   );
+}
+
+/**
+ * Depois de ligar ou desligar uma loja nesta aba: a conta pode ser de outra loja, e a entrada guardada ainda diria a
+ * antiga. Sai a fila das marcas e tudo o que foi lido das Encomendas, a entrada também; o que está na tela é lido de novo.
+ * Ficam as consultas da própria tela dos vínculos (`['encomendas','admin',...]`), que não são de loja nenhuma.
+ */
+export function esquecerALojaLigada(consultas: QueryClient): void {
+  pararRelogio(fila);
+  fila = filaVazia();
+  void consultas.resetQueries({ queryKey: ['encomendas'], predicate: (q) => q.queryKey[1] !== 'admin' });
 }
 
 /** A caixa com as marcas ainda não gravadas desta aba (só as do mesmo dono). */

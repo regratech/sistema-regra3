@@ -2,15 +2,20 @@
 // origem), a fila das marcas de lido (presa à conta e à loja) e os arquivos protegidos. Os servidores de mentira
 // respondem com a forma das rotas de server/app.ts das Encomendas.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, type ReactNode } from 'react';
+
+vi.setConfig({ testTimeout: 20_000 });
 
 const estado = vi.hoisted(() => ({ token: 't' as string | null, sessao: 'u1', tela: 'u1' }));
 vi.mock('@/integrations/supabase/client', () => ({
   supabase: {
     auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token, user: { id: estado.sessao } } : null } }) },
   },
+}));
+vi.mock('@/lib/supabase-store', () => ({
+  getAllOwners: async () => [{ user_id: 'u1', name: 'Buffet Um', email: 'um@x.com', created_at: '', avatar_url: null }],
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: estado.tela } }) }));
 
@@ -40,8 +45,8 @@ async function carregar() {
   return { ...modelos, ...caixaDeEntrada, ...midias, ...api };
 }
 
-function cliente() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function cliente(staleTime = 0) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime } } });
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return { qc, wrapper };
 }
@@ -274,6 +279,88 @@ describe('caixa-de-entrada: a fila das marcas de lido', () => {
     act(() => result.current.marcas.marcarNaTela('i1'));
     await passar(2_100);
     expect(gravadas()[1].corpo).toEqual({ ids: ['i1'] });
+  });
+
+  it('relida com a gravação ainda a caminho: o item lido não volta a não lido', async () => {
+    const { result } = await abrir();
+    const antes = responder;
+    let terminar!: (r: Response) => void;
+    responder = (c) => (c.caminho.endsWith('/lidas') ? new Promise<Response>((r) => { terminar = r; }) : antes(c));
+    act(() => result.current.marcas.marcarNaTela('a1'));
+    await passar(2_100);
+    expect(gravadas()).toHaveLength(1);
+    const leituras = chamadas.length;
+    await act(async () => { await result.current.caixa.refetch(); });
+    await passar(50);
+    expect(chamadas).toHaveLength(leituras + 1);
+    expect(result.current.caixa.data!.festaSalva[0].lida).toBe(true);
+    expect(result.current.caixa.data!.naoLidas).toBe(2);
+    lidas.add('a1');
+    await act(async () => terminar(json({ ok: true })));
+    await passar(50);
+    expect(result.current.caixa.data!.naoLidas).toBe(2);
+  });
+
+  it('a conta passou a só ver: as marcas pendentes são esquecidas, sem pedir ao servidor', async () => {
+    const { qc, result } = await abrir();
+    act(() => result.current.marcas.marcarNaTela('a1'));
+    papel = 'leitura';
+    await act(async () => { await qc.invalidateQueries({ queryKey: ['encomendas', 'entrada'] }); });
+    await waitFor(() => expect(result.current.entrada.data!.papel).toBe('leitura'));
+    await passar(5_000);
+    act(() => result.current.marcas.gravarPendentes());
+    await passar(50);
+    expect(gravadas()).toEqual([]);
+    expect(result.current.caixa.data!.naoLidas).toBe(3);
+  });
+
+  it.each([
+    ['a ligação deu certo', 204],
+    ['a resposta da ligação se perdeu', 500],
+  ])('a loja trocada em Admin nesta aba (%s): nada da loja velha é usado nem gravado na nova', async (_caso, status) => {
+    const m = await carregar();
+    const { default: LojasDasEncomendas } = await import('@/components/admin/LojasDasEncomendas');
+    const { qc, wrapper } = cliente(60_000); // como no App: a entrada guardada ainda vale ao voltar
+    const abrirACaixa = () =>
+      renderHook(() => ({ entrada: m.useEntradaNasEncomendas(), caixa: m.useCaixaDeEntrada(true), marcas: m.useMarcasDeLido() }), { wrapper });
+    const antes = responder;
+    const lojas = [{ id: 'l1', nome: 'Loja Alfa', endereco: 'alfa' }, { id: 'l2', nome: 'Loja Beta', endereco: 'beta' }];
+    responder = (c) => {
+      if (c.caminho === '/api/regramais/vinculos') return json({ vinculos: [{ donoId: 'u1', buffetId: loja }], lojas });
+      if (c.caminho !== '/api/regramais/vinculos/u1') return antes(c);
+      loja = 'l2';
+      return status === 204 ? new Response(null, { status }) : json({ erro: 'Erro interno.' }, status);
+    };
+    const primeira = abrirACaixa();
+    await waitFor(() => expect(primeira.result.current.caixa.data && primeira.result.current.entrada.data).toBeTruthy());
+    qc.setQueryData(['encomendas', 'produtos'], [{ id: 'da-l1' }]);
+    falhar = true;
+    act(() => primeira.result.current.marcas.marcarNaTela('a1'));
+    await passar(2_100);
+    primeira.unmount();
+    const tentativas = gravadas().length;
+    expect(tentativas).toBe(1);
+    falhar = false;
+
+    const admin = render(<LojasDasEncomendas />, { wrapper });
+    const linha = (await screen.findByText('Buffet Um')).closest('tr') as HTMLElement;
+    const botao = within(linha).getByRole('button', { name: /Loja/ });
+    fireEvent.pointerDown(botao, { button: 0, ctrlKey: false });
+    fireEvent.keyDown(botao, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: 'Loja Beta' }));
+    await waitFor(() => expect(pedidos()).toContainEqual({ caminho: '/api/regramais/vinculos/u1', metodo: 'PUT', corpo: { buffetId: 'l2' } }));
+    await passar(50);
+    admin.unmount();
+
+    const volta = abrirACaixa();
+    act(() => volta.result.current.marcas.gravarPendentes());
+    await passar(5_000);
+    act(() => volta.result.current.marcas.gravarPendentes());
+    await passar(50);
+    expect(gravadas()).toHaveLength(tentativas);
+    expect(volta.result.current.entrada.data?.loja.id).toBe('l2');
+    expect(volta.result.current.caixa.data!.naoLidas).toBe(3);
+    expect(qc.getQueryData(['encomendas', 'produtos'])).toBeUndefined();
   });
 
   it('a tela fechou e a loja mudou antes dos 2 s: o relógio não grava na loja nova', async () => {
