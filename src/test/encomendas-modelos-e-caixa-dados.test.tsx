@@ -477,6 +477,21 @@ describe('arquivos protegidos', () => {
     expect(liberados).toHaveLength(criados.length);
   });
 
+  it('uma tentativa nova pede outro endereço para o mesmo arquivo (o assinado vence); o blob antigo é liberado', async () => {
+    const m = await carregar();
+    let dados = 0;
+    responder = (c) => (c.caminho.endsWith('?endereco=1') ? json({ url: dados++ ? null : 'https://armazenamento.exemplo/a?t=1' }) : new Response('bytes'));
+    const { result, rerender, unmount } = renderHook(({ t }: { t?: number }) => m.useArquivoProtegido(CAMINHO, t), { initialProps: {} });
+    await waitFor(() => expect(result.current.url).toBe('https://armazenamento.exemplo/a?t=1'));
+    rerender({ t: 1 });
+    expect(result.current).toEqual({ falhou: false });
+    await waitFor(() => expect(result.current.url).toBe('blob:regramais/1'));
+    rerender({ t: 2 });
+    expect(liberados).toEqual(['blob:regramais/1']);
+    await waitFor(() => expect(result.current.url).toBe('blob:regramais/2'));
+    unmount();
+  });
+
   it('recusado, apagado ou sem conexão: falhou, sem endereço; sem caminho, nada', async () => {
     const m = await carregar();
     responder = () => json({ erro: 'Arquivo não encontrado' }, 404);

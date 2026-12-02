@@ -105,10 +105,11 @@ async function buscarArquivoProtegido(caminho: string): Promise<Blob> {
  * Uma foto ou um vídeo protegido (os modelos do Festa salva, os anexos dos avisos) para a <img> ou o <video>: pede
  * `<caminho>?endereco=1`; com o endereço assinado, usa ele (o vídeo toca aos pedaços, sem o token); sem ele (o servidor
  * local), busca o arquivo com o token e vira um `blob:`, liberado ao desmontar ou ao trocar de caminho. Recusado, apagado
- * ou sem conexão: `falhou`. Enquanto carrega e sem caminho: nem endereço nem falha.
+ * ou sem conexão: `falhou`. Enquanto carrega e sem caminho: nem endereço nem falha. O endereço assinado vale 1 hora:
+ * outra `tentativa` (o número mudou) pede um endereço novo para o mesmo arquivo.
  */
-export function useArquivoProtegido(caminho: string | undefined): { url?: string; falhou: boolean } {
-  const [lido, setLido] = useState<{ caminho: string; url?: string; falhou: boolean }>();
+export function useArquivoProtegido(caminho: string | undefined, tentativa = 0): { url?: string; falhou: boolean } {
+  const [lido, setLido] = useState<{ caminho: string; tentativa: number; url?: string; falhou: boolean }>();
   useEffect(() => {
     if (!caminho) return;
     let vivo = true;
@@ -122,9 +123,9 @@ export function useArquivoProtegido(caminho: string | undefined): { url?: string
           if (!vivo) return;
           url = blob = URL.createObjectURL(arquivo);
         }
-        setLido({ caminho, url, falhou: false });
+        setLido({ caminho, tentativa, url, falhou: false });
       } catch {
-        if (vivo) setLido({ caminho, falhou: true });
+        if (vivo) setLido({ caminho, tentativa, falhou: true });
       }
     })();
     return () => {
@@ -132,8 +133,8 @@ export function useArquivoProtegido(caminho: string | undefined): { url?: string
       if (blob) URL.revokeObjectURL(blob);
       setLido(undefined); // voltar a este caminho não mostra o endereço já liberado
     };
-  }, [caminho]);
-  if (!caminho || lido?.caminho !== caminho) return { falhou: false };
+  }, [caminho, tentativa]);
+  if (!caminho || lido?.caminho !== caminho || lido.tentativa !== tentativa) return { falhou: false };
   return { ...(lido.url && { url: lido.url }), falhou: lido.falhou };
 }
 
