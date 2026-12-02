@@ -26,10 +26,14 @@ export class ErroDasEncomendas extends Error {
   }
 }
 
-export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}): Promise<T> {
+/**
+ * `daConta`: o pedido só sai se a sessão de agora ainda for desta conta (o que ficou guardado para depois nunca vai com o
+ * token de quem entrou em seguida na mesma aba).
+ */
+export async function chamarEncomendas<T>(caminho: string, init: RequestInit = {}, { daConta }: { daConta?: string } = {}): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data?.session?.access_token;
-  if (!token) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
+  if (!token || (daConta !== undefined && data.session?.user?.id !== daConta)) throw new ErroDasEncomendas(MENSAGEM_SESSAO_TERMINOU, 401);
   let resposta: Response;
   try {
     resposta = await fetch(ENDERECO_DAS_ENCOMENDAS + caminho, {
