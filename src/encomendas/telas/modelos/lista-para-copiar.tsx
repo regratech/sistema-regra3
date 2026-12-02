@@ -156,8 +156,9 @@ export function ListaParaCopiar({
                     </div>
                     {i.noBuffet && (
                       <div className={cn('flex w-full pb-3 pr-4 sm:w-auto sm:shrink-0 sm:justify-end sm:py-3 sm:pl-4', podeGravar ? 'pl-11' : 'pl-4')}>
-                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success/10 px-2.5 py-1 text-[12px] font-medium text-success">
-                          <Check className="h-3.5 w-3.5" aria-hidden />
+                        {/* o `success` do Regra+ é o mesmo laranja do fundo da linha marcada: a cor fica só no ícone */}
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success/10 px-2.5 py-1 text-[12px] font-medium text-foreground">
+                          <Check className="h-3.5 w-3.5 text-success" aria-hidden />
                           Já está na sua loja
                         </span>
                       </div>

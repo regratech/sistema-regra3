@@ -119,7 +119,10 @@ async function rota({ caminho, corpo }: Pedido): Promise<Response> {
     return json({ excluidos: { produtos: saem.length, receitas: 0, insumos: 0, mantidos } });
   }
   if (caminho === '/api/nossos-modelos/receitas/copiar') {
-    ids.forEach((id) => servidor.noBuffet.add(id));
+    for (const id of ids) {
+      servidor.noBuffet.add(id);
+      servidor.receitas = [...servidor.receitas, { ...RECEITA_COPIADA, id: `copia-${id}`, origemNoRegra3: id }];
+    }
     return json({ copiadas: { receitas: ids.length } });
   }
   if (caminho === '/api/nossos-modelos')
@@ -307,6 +310,36 @@ describe('Modelos festa salva: as listas', () => {
     expect(painel().queryByText(NOME_DO_COPIADO)).toBeNull();
   });
 
+  it('o marcado que a busca esconde fica de fora de "Copiar" e de "Excluir"', async () => {
+    servidor.noBuffet.add('salada');
+    await abrir();
+    clicar(painel().getByLabelText('Marcar todos'));
+    expect(painel().getByText('3 selecionados')).toBeInTheDocument();
+    // só a salada à vista (a loja já tem): o bolo, escondido, não é copiado; o outro copiado, escondido, não sai
+    digitar(painel().getByLabelText('Buscar produto'), 'salada');
+    expect(painel().getByText('1 selecionado')).toBeInTheDocument();
+    expect(painel().getByRole('button', { name: 'Copiar para a minha loja' })).toBeDisabled();
+    clicar(painel().getByRole('button', { name: 'Excluir' }));
+    clicar(within(painel().getByRole('alertdialog')).getByRole('button', { name: 'Excluir' }));
+    await waitFor(() => expect(corposDe('/api/produtos-festasalva/excluir')).toEqual([{ ids: ['salada'] }]));
+    await waitFor(() => expect(linhaDa('Salada de grãos').queryByText('Já está na sua loja')).toBeNull());
+    // agora copiar: a salada e o bolo faltam, e só o que está à vista vai
+    await waitFor(() => expect(painel().getByText('Nenhum selecionado')).toBeInTheDocument());
+    digitar(painel().getByLabelText('Buscar produto'), '');
+    clicar(painel().getByLabelText('Marcar todos'));
+    digitar(painel().getByLabelText('Buscar produto'), 'bolo');
+    clicar(painel().getByRole('button', { name: 'Copiar para a minha loja' }));
+    await waitFor(() => expect(corposDe('/api/produtos-festasalva/importar')).toEqual([{ ids: ['bolo'] }]));
+  });
+
+  it('a marca "Já está na sua loja" não é laranja sobre a linha marcada (laranja)', async () => {
+    await abrir();
+    clicar(painel().getByLabelText(`${NOME_DO_COPIADO} (Tortas)`));
+    const marca = linhaDa(NOME_DO_COPIADO).getByText('Já está na sua loja');
+    expect(marca).toHaveClass('text-foreground');
+    expect(marca).not.toHaveClass('text-success');
+  });
+
   it('Receitas: a busca pelo nome; copia só a receita, sem "Excluir"', async () => {
     await abrir();
     clicar(aba('Receitas'));
@@ -399,6 +432,29 @@ describe('Modelos festa salva: depois de gravar', () => {
     expect(await j.findByText('Já está na sua loja')).toBeInTheDocument();
     expect(corposDe('/api/nossos-modelos/receitas/copiar')).toEqual([{ ids: ['r-molho'] }]);
     esperarTudoRelido(qc);
+  });
+
+  it('a recusa ao copiar pela janela aparece nela, que continua aberta para tentar de novo', async () => {
+    servidor.falhas.set('/api/produtos-festasalva/importar', { status: 400, erro: PRODUTO_DESCONHECIDO });
+    await abrir();
+    clicar(painel().getByRole('button', { name: 'Bolo de cenoura' }));
+    const j = await janela();
+    await j.findByText('Sem preço de venda');
+    clicar(j.getByRole('button', { name: 'Copiar para a minha loja' }));
+    expect(await j.findByRole('alert')).toHaveTextContent(PRODUTO_DESCONHECIDO);
+    expect(j.queryByText('Já está na sua loja')).toBeNull();
+    expect(j.getByRole('button', { name: 'Copiar para a minha loja' })).toBeEnabled();
+  });
+
+  it('a receita copiada agora há pouco abre a página da cópia, mesmo com a lista de Receitas lida antes da cópia', async () => {
+    const { qc } = await abrir('/encomendas/modelos?aba=receitas');
+    qc.setQueryData(['encomendas', 'receitas'], [...RECEITAS]);
+    clicar(painel().getByLabelText('Molho da salada (Saladas)'));
+    clicar(painel().getByRole('button', { name: 'Copiar para a minha loja' }));
+    await waitFor(() => expect(linhaDa('Molho da salada').getByText('Já está na sua loja')).toBeInTheDocument());
+    clicar(painel().getByRole('button', { name: 'Molho da salada' }));
+    expect(await screen.findByText('Página da receita copia-r-molho')).toBeInTheDocument();
+    expect(servidor.pedidos.some((p) => p.caminho === '/api/nossos-modelos/receitas/r-molho')).toBe(false);
   });
 
   it('o produto com encomenda em aberto fica, com o aviso, e os outros saem', async () => {

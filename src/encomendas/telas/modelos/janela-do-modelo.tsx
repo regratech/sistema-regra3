@@ -66,10 +66,10 @@ export function JanelaDoModelo({ item, id, aoFechar }: { item: 'produto' | 'rece
         </div>
         {/* sem as margens negativas de sempre, o rodapé não passa da borda da janela (p-0) */}
         <DialogFooter className={cn(ESTILO.rodape, 'mx-0 mb-0')}>
-          <span role="status" className="inline-flex items-center gap-1 text-[13px] font-semibold text-success">
+          <span role="status" className="inline-flex items-center gap-1 text-[13px] font-semibold text-foreground">
             {copiar.isSuccess && (
               <>
-                <Check aria-hidden className="h-4 w-4" />
+                <Check aria-hidden className="h-4 w-4 text-success" />
                 Já está na sua loja
               </>
             )}
