@@ -53,6 +53,7 @@ const { caminhos } = await import('@/cardapios/telas/caminhos');
 const { getPageTitle } = await import('@/lib/page-title');
 const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
 const { Cabecalho } = await import('@/cardapios/componentes/pagina');
+const { MENU, ehGrupo } = await import('@/lib/menu');
 
 const AVISO_SO_LEITURA = 'Seu acesso a Cardápios é só para ver. Peça a quem administra o buffet para liberar a edição.';
 const ESPERA = { timeout: 10_000 };
@@ -197,6 +198,28 @@ describe('LayoutDosCardapios', () => {
     await within(screen.getByTestId('cabecalho')).findByRole('button', { name: 'Novo cardápio' }, ESPERA);
   });
 
+  // MUDANÇA NO REGRA+ (parte 3, Task 5): o cabeçalho do app só existe de 1024 px para cima; abaixo disso a faixa do alto do conteúdo leva as ações
+  it('a faixa do celular leva o seletor do admin, a InfoDica e a ação da tela, e some no desktop (lg:hidden)', async () => {
+    estado.isAdmin = true;
+    estado.empresaId = null;
+    montar('/cardapios', () => <Cabecalho titulo="Meus cardápios" texto="Explicação." acao={<button type="button">Novo cardápio</button>} />);
+    const faixa = await screen.findByTestId('acoes-no-celular', {}, ESPERA);
+    expect(faixa).toHaveClass('lg:hidden', 'flex-wrap');
+    await within(faixa).findByRole('button', { name: 'Novo cardápio' }, ESPERA);
+    expect(within(faixa).getByRole('button', { name: /Buffet: Regra 3/ })).toBeInTheDocument();
+    expect(within(faixa).getByRole('button', { name: 'Sobre Meus cardápios' })).toBeInTheDocument();
+    // A mesma coisa vai ao cabeçalho do app (a InfoDica antes da ação) e não sobra uma linha só para o "i" no corpo
+    const cab = screen.getByTestId('cabecalho');
+    const botoes = within(cab).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent);
+    expect(botoes.indexOf('Sobre Meus cardápios')).toBeLessThan(botoes.indexOf('Novo cardápio'));
+  });
+
+  it('sem ação nem seletor a faixa do celular nem existe', async () => {
+    montar('/cardapios');
+    await screen.findByText('tela Meus cardápios', {}, ESPERA);
+    expect(screen.queryByTestId('acoes-no-celular')).toBeNull();
+  });
+
   it('/cardapios/propostas/x abre dentro da moldura', async () => {
     montar('/cardapios/propostas/x');
     expect(await screen.findByText('tela Proposta', {}, ESPERA)).toBeInTheDocument();
@@ -238,12 +261,15 @@ describe('títulos e menu', () => {
     expect(getPageTitle('/cardapios/banco-de-itens', 'Casamento Ana')).toBe('Banco de itens');
   });
 
-  it('nada de Cardápios no menu e as rotas estão atrás de produtos', () => {
+  it('o menu tem Cardápios (desligado de padrão) e as rotas estão atrás de produtos', () => {
     const ler = (c: string) => readFileSync(join(process.cwd(), c), 'utf8');
     // MUDANÇA (parte 3, Task 4): o Sair da conta importa a guarda de saída; fora essa linha, nada de Cardápios no menu
     const comCardapios = ler('src/components/Sidebar.tsx').split('\n').map((linha) => linha.trim()).filter((linha) => linha.includes('/cardapios'));
     expect(comCardapios).toEqual(["import { pedirParaSair } from '@/cardapios/lib/guarda-de-saida';"]);
-    expect(ler('src/lib/menu.ts')).not.toContain('/cardapios');
+    // MUDANÇA (aprovada em 02/12): o item entra no grupo 'Produtos e preços', desligado de padrão (o admin liga em /admin/menu)
+    const grupo = MENU.find((entrada) => ehGrupo(entrada) && entrada.label === 'Produtos e preços');
+    const item = grupo && ehGrupo(grupo) ? grupo.filhos.find((filho) => filho.href === '/cardapios') : undefined;
+    expect(item).toMatchObject({ label: 'Cardápios', feature: 'produtos', ligadaDePadrao: false });
     const app = ler('src/App.tsx');
     expect(app).toContain('<ProtectedRoute feature="produtos"><LayoutDosCardapios /></ProtectedRoute>');
     for (const rota of ['/cardapios"', '/cardapios/:id"', '/cardapios/banco-de-itens"', '/cardapios/meu-buffet"', '/cardapios/propostas/:id"']) {

@@ -177,7 +177,7 @@ describe('troca de dono', () => {
     );
     await screen.findByText('cardápio novo do dono null', {}, { timeout: 10_000 });
 
-    await usuario.click(screen.getByRole('button', { name: /Buffet: Regra 3/ }));
+    await usuario.click(screen.getAllByRole('button', { name: /Buffet: Regra 3/ })[0]);
     await usuario.click(await screen.findByText('Buffet B'));
     const aviso = await screen.findByRole('dialog');
     expect(within(aviso).getByRole('heading', { name: 'Sair sem concluir?' })).toBeInTheDocument();
@@ -185,7 +185,7 @@ describe('troca de dono', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
     expect(estado.trocas).toEqual([]); // a escolha não chegou ao escopo: o seletor fica no dono de antes
-    expect(screen.getByRole('button', { name: /Buffet: Regra 3/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Buffet: Regra 3/ })[0]).toBeInTheDocument();
     expect(screen.getByText('cardápio novo do dono null')).toBeInTheDocument();
     expect(descartar).not.toHaveBeenCalled();
     expect(estado.apps.map((a) => a.dono)).toEqual([null]); // nenhum app (nem pedido) do outro buffet
@@ -224,7 +224,7 @@ describe('troca de dono', () => {
       </QueryClientProvider>,
     );
     await screen.findByText('cardápio novo', {}, { timeout: 10_000 });
-    await usuario.click(screen.getByRole('button', { name: /Buffet: Regra 3/ }));
+    await usuario.click(screen.getAllByRole('button', { name: /Buffet: Regra 3/ })[0]);
     await usuario.click(await screen.findByText('Buffet B'));
     await usuario.click(await screen.findByRole('button', { name: 'Sair mesmo assim' }));
 

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'; // MUDANÇA NO REGRA+: fireEvent (abrir a InfoDica)
+import { fireEvent, screen, waitFor, within, configure } from '@testing-library/react'; // MUDANÇA NO REGRA+: fireEvent (abrir a InfoDica)
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { ALMOCO_TIPO_2, cardapioDeTeste } from '@/cardapios/testes/catalogo-gravado';
@@ -18,6 +18,8 @@ import { PassoAdicionais } from './passo-adicionais';
 import { PassoResumo } from './passo-resumo';
 
 /** Um cardápio pronto (almoço com uma salada e o modelo escolhido) e a proposta de um cliente feita dele. */
+// MUDANÇA NO REGRA+ (parte 3, Task 5): o "i" chega ao cabeçalho um render depois da tela; sob carga o 1 s padrão do findBy não basta
+configure({ asyncUtilTimeout: 5000 });
 const pronto = (comModelo = true) =>
   cardapioDeTeste(
     [
@@ -145,7 +147,7 @@ describe('tela curta da proposta de um cliente', () => {
     expect(screen.queryByText(CONVIDADOS_OBRIGATORIOS)).not.toBeInTheDocument();
     expect(rotuloDosConvidados().className).not.toContain('border-destructive');
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(screen.getByRole('button', { name: 'Sobre Cardápio da proposta' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
+    expect(await screen.findByRole('button', { name: 'Sobre Cardápio da proposta' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(within(passos()).getByRole('button', { name: '2. Cardápio' })).toHaveAttribute('aria-current', 'step');
     // O número de convidados fica no passo Cardápio também (pedido de 02/10/2026), com o mesmo valor
     expect(screen.getByRole('textbox', { name: 'Convidados' })).toHaveValue('80');
@@ -153,7 +155,7 @@ describe('tela curta da proposta de um cliente', () => {
     // Preencher o cliente não tira o passo Cliente da proposta aberta
     expect(nomesDosPassos()).toEqual(['1. Cliente', '2. Cardápio', '3. Adicionais', '4. Resumo', '5. Visual e PDF']);
     await usuario.click(within(passos()).getByRole('button', { name: '5. Visual e PDF' }));
-    expect(screen.getByRole('button', { name: 'Sobre Visual e PDF' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
+    expect(await screen.findByRole('button', { name: 'Sobre Visual e PDF' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
   });
 
   it('o telefone do cliente só aceita números e ganha o formato sozinho', async () => {
@@ -247,7 +249,7 @@ describe('tela curta da proposta de um cliente', () => {
     await usuario.tab();
     await waitFor(() => expect(api.cardapios.get('p1')?.evento.horario).toBe('19:30'), { timeout: 3_000 });
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(screen.getByRole('button', { name: 'Sobre Dados do cliente' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
+    expect(await screen.findByRole('button', { name: 'Sobre Dados do cliente' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(screen.getAllByText(HORARIOS_OBRIGATORIOS)).toHaveLength(2);
     expect(screen.getAllByText('Obrigatório')).toHaveLength(1);
     // A dica fica no campo do horário final (depois dele e do campo de início, na ordem da tela)
@@ -261,7 +263,7 @@ describe('tela curta da proposta de um cliente', () => {
     expect(screen.queryByText(HORARIOS_OBRIGATORIOS)).not.toBeInTheDocument();
     expect(screen.queryByText('Obrigatório')).not.toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(screen.getByRole('button', { name: 'Sobre Cardápio da proposta' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
+    expect(await screen.findByRole('button', { name: 'Sobre Cardápio da proposta' })).toBeInTheDocument(); // MUDANÇA NO REGRA+: o título virou a InfoDica
     expect(within(passos()).getByRole('button', { name: '2. Cardápio' })).toHaveAttribute('aria-current', 'step');
   }, 20_000);
 

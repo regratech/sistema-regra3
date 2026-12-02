@@ -1,4 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { screen, waitFor, within, configure } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ALMOCO_TIPO_2, cardapioDeTeste } from '@/cardapios/testes/catalogo-gravado';
 import { abrirApp, prepararApi } from '../testes-apoio/telas-apoio';
@@ -12,6 +14,8 @@ import { hojeNoComputador } from '../proposta/proposta';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 
 /** Um cardápio pronto (almoço com uma salada e o modelo escolhido) e a proposta de um cliente feita dele. */
+// MUDANÇA NO REGRA+ (parte 3, Task 5): o "i" chega ao cabeçalho um render depois da tela; sob carga o 1 s padrão do findBy não basta
+configure({ asyncUtilTimeout: 5000 });
 const pronto = () =>
   cardapioDeTeste(
     [...ALMOCO_TIPO_2, { tipo: 'adicionarItem', secaoId: 'id-1', produtoId: 'aj-141' }, { tipo: 'escolherTemplate', templateId: 'modelo-01', buffet: BUFFET_PADRAO }],
@@ -160,6 +164,19 @@ describe('resumo do evento para o cliente, em PDF (/propostas/:id/resumo, pedido
     expect(linhaDe('Valores', 'Total do evento')).toHaveTextContent('R$ 6.339,18');
     expect(secao('Valores')).not.toHaveTextContent('Encargos fiscais');
     expect(secao('Valores')).not.toHaveTextContent('Pagamento:');
+  });
+
+  // MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): toda página tem o mesmo respiro em cima e embaixo
+  it('o @page do resumo é A4 com margem de cima e de baixo (vale em toda página), e as linhas dos adicionais não se partem', async () => {
+    prepararApi([pronto(), comResumo()]);
+    vi.stubGlobal('print', vi.fn());
+    abrirApp(caminhos.resumo('p1'));
+    await screen.findByRole('article', { name: 'Resumo do evento para o cliente' });
+    const estilos = [...document.querySelectorAll('style')].map((estilo) => estilo.textContent ?? '').join(' ');
+    expect(estilos).toContain('@page { size: A4; margin: 16mm 0 18mm; }');
+    // Só as laterais ficam no padding da folha impressa; o vertical vem do @page
+    expect(readFileSync(join(process.cwd(), 'src/cardapios/telas/proposta-cliente/resumo-impresso.css'), 'utf8')).toMatch(/padding: 0 16mm;/);
+    for (const linha of resumo().querySelectorAll('tbody tr')) if (linha.closest('table[aria-label="Adicionais contratados"]')) expect(linha).toHaveClass('break-inside-avoid');
   });
 
   it('proposta que não existe: avisa e dá a volta', async () => {

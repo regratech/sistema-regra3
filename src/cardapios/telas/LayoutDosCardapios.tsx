@@ -97,6 +97,14 @@ function Moldura() {
           </Link>
         ))}
       </nav>
+      {/* MUDANÇA NO REGRA+: o cabeçalho do app (TopBar) só existe de 1024 px para cima (`hidden lg:flex`); abaixo disso as
+          ações (seletor do admin, InfoDica e botões da tela) moram nesta faixa. As duas cópias montam juntas (como EventosPage):
+          as ações são botões soltos, sem id, ref nem diálogo dentro; os diálogos ficam nas telas. */}
+      {noCabecalho && (
+        <div data-testid="acoes-no-celular" className="mb-4 flex min-w-0 flex-wrap items-center gap-2 lg:hidden [&>*]:max-w-full">
+          {noCabecalho}
+        </div>
+      )}
       <AcoesDaMoldura.Provider value={setAcaoDaTela}>
         <Outlet />
       </AcoesDaMoldura.Provider>
