@@ -164,7 +164,9 @@ const mexidos = new Set<string>();
  *  - qualquer mudança do cardápio, ou qualquer coisa digitada ou escolhida num campo, conta como mexer;
  *  - ir para outra tela do mesmo cardápio (tela curta, 6 passos, impressão, resumo) não é sair. O mesmo teste cobre a
  *    montagem dupla do StrictMode, que não muda de endereço;
- *  - se o guardado no servidor já não é o que foi aberto (outra janela mexeu), fica;
+ *  - se o guardado no servidor já teve alguma gravação depois de criado (`atualizadoEm` diferente de `criadoEm`), fica. Não
+ *    basta ser igual ao que foi aberto aqui: ele pode ter sido renomeado pela lista, ou mudado em outra janela, antes de
+ *    abrir. "Criar novo" e "Usar para um cliente" gravam a mesma hora nos dois campos, e toda gravação muda o `atualizadoEm`;
  *  - o descartado pelo aviso e o concluído já não são "por descartar".
  * O primeiro pedido sai dentro do próprio desmonte, para o dono de agora (a troca de dono espera os pedidos em andamento).
  */
@@ -192,7 +194,7 @@ export function useDescartarIntocado(cardapio: Cardapio, salvamento: Salvamento)
       if (destino === undefined || doCardapio.includes(destino) || !intocado()) return;
       void api
         .cardapio(id)
-        .then((guardado) => (guardado.atualizadoEm === inicial.atualizadoEm && intocado() ? atual.current.descartar() : undefined))
+        .then((guardado) => (guardado.atualizadoEm === guardado.criadoEm && intocado() ? atual.current.descartar() : undefined))
         .catch(() => undefined); // sem conexão ou sem sessão, o cardápio fica na lista
     };
   }, [navigator]);

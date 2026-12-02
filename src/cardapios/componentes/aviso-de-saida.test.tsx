@@ -230,6 +230,31 @@ describe('AvisoDeSaida e o Voltar do navegador', () => {
     await waitFor(() => expect(onde()).toHaveTextContent('/antes'));
   });
 
+  it('o toque com a guarda ainda inativa não gasta a vez: quando ela vale, o Voltar pergunta', async () => {
+    const usuario = userEvent.setup();
+    guarda.ativo = false;
+    const { semSentinela } = abrirNoNavegador();
+    await tocar(usuario);
+    expect(window.history.length).toBe(semSentinela);
+    guarda.ativo = true;
+    await tocar(usuario);
+    expect(window.history.length).toBe(semSentinela + 1);
+    voltar();
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('pedirParaSair com a sentinela no lugar e a guarda já inativa: responde true sem aviso, fora da sentinela', async () => {
+    const usuario = userEvent.setup();
+    abrirNoNavegador();
+    await tocar(usuario);
+    guarda.ativo = false; // salvou: não há mais o que perder
+    expect(window.history.state?.r3SentinelaDoCardapio).toBe(true);
+    await expect(pedirParaSair()).resolves.toBe(true);
+    expect(window.history.state?.r3SentinelaDoCardapio).toBeUndefined();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(aoSairMesmoAssim).not.toHaveBeenCalled();
+  });
+
   it('no React StrictMode (montar duas vezes) empurra uma sentinela só', async () => {
     const usuario = userEvent.setup();
     const { semSentinela } = abrirNoNavegador({ estrito: true });

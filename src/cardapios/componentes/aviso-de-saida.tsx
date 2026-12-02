@@ -12,8 +12,8 @@ import { caminhos } from '@/cardapios/telas/caminhos';
  *  - As marcas ficam no `history.state` (o React Router ignora as chaves a mais; `usr`, `key` e `idx` são copiados). Quem
  *    manda é o histórico, não a memória da tela: montar de novo em cima de uma sentinela (StrictMode, recarregar) não
  *    empurra outra, e a sentinela de antes de ir à impressão e voltar continua valendo.
- *  - A sentinela só nasce no primeiro toque da pessoa com a tela aberta (clique, dedo ou tecla, uma vez), nunca ao montar nem
- *    dentro do `popstate`: o Chrome pula no Voltar as entradas empilhadas sem toque, e o clique que abriu o cardápio foi na
+ *  - A sentinela só nasce depois de um toque da pessoa com a tela aberta (clique, dedo ou tecla) e com algo a perder, uma
+ *    vez: no próprio toque, ou logo depois, quando a mudança que ele fez vale. Nunca ao montar nem dentro do `popstate`: o Chrome pula no Voltar as entradas empilhadas sem toque, e o clique que abriu o cardápio foi na
  *    tela de antes. Depois de um Voltar com aviso, o próximo toque ("Continuar aqui") arma de novo. Quem sai sem ter tocado
  *    em nada cai na rede da MolduraDoEditor (o cardápio novo e intocado é descartado ao desmontar).
  *  - Com a sentinela como entrada atual, um `pushState` para OUTRO caminho (Link, `navigate` de Concluir ou Baixar PDF) a
@@ -104,8 +104,11 @@ export function AvisoDeSaida({
     destinoAtual.current = para;
     setDestino(para);
   };
-  /** O próximo toque da pessoa empurra a sentinela (se a guarda estiver ativa). */
+  /** Falta empurrar a sentinela: só deixa de faltar quando ela é empurrada (um toque sem nada a perder não gasta a vez). */
   const armar = useRef(false);
+  /** A pessoa já tocou na tela desde que ela abriu (ou desde o último Voltar). */
+  const tocou = useRef(false);
+  const tentarArmar = useRef(() => {});
   /** Uma volta pedida por esta tela: o `popstate` dela é desta tela, não da pessoa. */
   const esperaDaVolta = useRef<(() => void) | null>(null);
 
@@ -204,13 +207,19 @@ export function AvisoDeSaida({
     // O primeiro toque da pessoa arma a sentinela (ver no topo). Só conta o que o navegador conta como toque: o dedo e a
     // caneta valem ao soltar, e o Esc não vale.
     armar.current = !naSentinela();
+    tocou.current = false;
+    tentarArmar.current = () => {
+      // Num passo, o Voltar não sai do cardápio: espera
+      if (!armar.current || !tocou.current || emUmPasso() || naSentinela() || !atual.current.ativo()) return;
+      armar.current = false;
+      criarSentinela(deVerdade);
+    };
     const aoTocar = (e: Event) => {
       if (e.type === 'keydown' && (e as KeyboardEvent).key === 'Escape') return;
       const semMouse = ['touch', 'pen'].includes((e as PointerEvent).pointerType);
       if ((e.type === 'pointerdown' && semMouse) || (e.type === 'pointerup' && !semMouse)) return;
-      if (!armar.current || emUmPasso()) return; // num passo, o Voltar não sai do cardápio: espera
-      armar.current = false;
-      if (atual.current.ativo() && !naSentinela()) criarSentinela(deVerdade);
+      tocou.current = true;
+      tentarArmar.current();
     };
     const TOQUES = ['pointerdown', 'pointerup', 'keydown'];
     TOQUES.forEach((tipo) => document.addEventListener(tipo, aoTocar, true));
@@ -230,6 +239,7 @@ export function AvisoDeSaida({
       }
       // A sentinela volta no próximo toque (o "Continuar aqui" ou o "Sair mesmo assim"), não aqui dentro do `popstate`
       armar.current = true;
+      tocou.current = false;
       if (!destinoAtual.current) parar({ tipo: 'voltar' });
     };
     window.addEventListener('popstate', aoVoltar);
@@ -237,15 +247,18 @@ export function AvisoDeSaida({
     const perguntarAPessoa = () =>
       new Promise<boolean>((responder) => {
         if (destinoAtual.current) return responder(false);
+        // Nada a perder, mas a sentinela ficou: só a tira, para quem sai trocar a entrada certa do histórico
+        if (!atual.current.ativo()) return void sairDaSentinela().then(() => responder(true));
         parar({ tipo: 'pedido', responder });
       });
-    const desfazerGuarda = registrarGuarda({ ativo: () => atual.current.ativo(), perguntar: perguntarAPessoa });
+    const desfazerGuarda = registrarGuarda({ ativo: () => atual.current.ativo() || naSentinela(), perguntar: perguntarAPessoa });
 
     return () => {
       desfazerGuarda();
       window.removeEventListener('popstate', aoVoltar);
       TOQUES.forEach((tipo) => document.removeEventListener(tipo, aoTocar, true));
       clearTimeout(reserva.current); // já saiu: a reserva não leva para a lista
+      tentarArmar.current = () => {};
       if (h.pushState === empurrar) {
         if (proprias.empurrar) h.pushState = deVerdade.empurrar;
         else delete (h as Partial<History>).pushState;
@@ -258,6 +271,9 @@ export function AvisoDeSaida({
       if (pendente?.tipo === 'pedido') pendente.responder(false);
     };
   }, [pathname]); // mudar de caminho arma de novo; a busca (`?passo=`) não
+
+  // O toque vem antes da mudança que ele faz: a cada pintura, confere se a guarda passou a valer
+  useEffect(() => tentarArmar.current());
 
   useEffect(() => {
     if (!parado) {
