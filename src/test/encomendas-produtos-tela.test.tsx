@@ -3,7 +3,7 @@
 // Produtos de produtos-festasalva e de festa-salva-lote-e-categorias, e janela-das-categorias), com um servidor de
 // mentira no lugar do repositório local. Ficaram para a tarefa 6 os casos da janela e da página do produto (as seções
 // da planilha, o salvar manual, o aviso de sair, a embalagem na janela). Casos novos do Regra+: o papel `leitura`, o
-// "Importar planilha" (botão que abre a janela da importação) e o "Ver em Modelos festa salva" como link para o sistema de sempre, a loja Regra 3 pelo id da
+// "Importar planilha" (botão que abre a janela da importação) e o "Ver em Modelos festa salva" como link para /encomendas/modelos, a loja Regra 3 pelo id da
 // entrada, as estrelas de destaque e as fotos que chegam com o endereço completo da loja.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -433,9 +433,8 @@ describe('Produtos: "Produtos Festa salva" e a loja Regra 3', () => {
     clicar(abaDe('Produtos Festa salva'));
     const painel = screen.getByRole('tabpanel');
     const ver = within(painel).getByRole('link', { name: 'Ver em Modelos festa salva' });
-    expect(ver).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/nossos-modelos?aba=produtos');
-    expect(ver).toHaveAttribute('target', '_blank');
-    expect(ver).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(ver).toHaveAttribute('href', '/encomendas/modelos?aba=produtos');
+    expect(ver).not.toHaveAttribute('target');
     const linha = within(painel).getByText(regexDe(NOME)).closest('li')!;
     expect(within(linha).getByRole('button', { name: `${NOME}: disponibilidade` })).toBeInTheDocument();
     expect(within(painel).getAllByRole('listitem')).toHaveLength(1);
@@ -765,7 +764,8 @@ describe('Produtos: papel leitura', () => {
     clicar(abaDe('Na vitrine'));
     await waitFor(() => expect(chamadasDe("configuracao", "obter").length).toBeGreaterThan(0));
     clicar(abaDe('Produtos Festa salva'));
-    expect(screen.queryByRole('link', { name: 'Ver em Modelos festa salva' })).toBeNull();
+    // quem só lê também vê os modelos
+    expect(screen.getByRole('link', { name: 'Ver em Modelos festa salva' })).toHaveAttribute('href', '/encomendas/modelos?aba=produtos');
     clicar(abaDe('Na vitrine'));
     expect(screen.queryByRole('button', { name: 'Categorias' })).toBeNull();
     expect(screen.queryAllByRole('button', { name: 'Destaque na categoria' })).toHaveLength(0);

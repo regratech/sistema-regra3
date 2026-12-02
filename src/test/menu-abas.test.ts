@@ -113,6 +113,7 @@ describe('MENU', () => {
           a('Pedidos', '/encomendas/pedidos', 'encomendas'), a('Entregas', '/encomendas/entregas', 'encomendas'),
           a('Avaliações', '/encomendas/avaliacoes', 'encomendas'), a('Ordem de produção', '/encomendas/producao', 'encomendas'),
           a('Lista de compras', '/encomendas/compras', 'encomendas'), a('Cozinha', '/encomendas/cozinha', 'encomendas'),
+          a('Modelos festa salva', '/encomendas/modelos', 'encomendas'),
           a('Produtos', '/encomendas/produtos', 'encomendas'), a('Embalagens', '/encomendas/embalagens', 'encomendas'),
           a('Receitas', '/encomendas/receitas', 'encomendas'), a('Insumos', '/encomendas/insumos', 'encomendas'),
           a('Preparos prontos', '/encomendas/preparos', 'encomendas'),

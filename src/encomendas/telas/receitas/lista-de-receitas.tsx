@@ -130,7 +130,7 @@ export function ListaDeReceitas() {
           </div>
           <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`}>
             {/* proposta 12: copiar outras receitas do Festa salva é em Nossos modelos */}
-            {podeGravar && aba === 'do-regra3' && <VerEmNossosModelos aba="receitas" />}
+            {aba === 'do-regra3' && <VerEmNossosModelos aba="receitas" />}
             <div className="relative mb-3">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input type="search" aria-label="Buscar receita" placeholder="Receita ou ingrediente" className="pl-10" value={busca} onChange={(e) => setBusca(e.target.value)} />

@@ -12,6 +12,7 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
+import SinoDasEncomendas from '@/components/SinoDasEncomendas';
 import { LogOut, Menu, X, Settings, ChevronDown } from 'lucide-react';
 import { useAbasDoMenu } from '@/hooks/use-abas-do-menu';
 import { MENU, ITENS_DE_CONFIGURACOES_DO_ADMIN, abaLigada, ehGrupo, type ItemDoMenu as Item, type GrupoDoMenu as Grupo, type EntradaDoMenu as Entrada } from '@/lib/menu';
@@ -286,7 +287,8 @@ export default function Sidebar() {
             {tituloTela}
           </h1>
         )}
-        {/* O atalho da Agenda, como no cabeçalho do computador. */}
+        {/* O sino das Encomendas e o atalho da Agenda, como no cabeçalho do computador. */}
+        <SinoDasEncomendas className="h-9 w-9 text-[hsl(var(--sidebar-foreground))] hover:text-white aria-[current=page]:text-white" />
         <AtalhoAgenda className="h-9 w-9 text-[hsl(var(--sidebar-foreground))] hover:text-white aria-[current=page]:text-white" />
         <button type="button" onClick={() => setOpen(true)} aria-label="Abrir menu" className="rounded-md p-2 text-[hsl(var(--sidebar-foreground))] hover:text-white">
           <Menu className="h-5 w-5" />

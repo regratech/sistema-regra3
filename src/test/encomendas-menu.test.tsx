@@ -55,6 +55,11 @@ vi.mock('@/pages/encomendas/FormularioDaReceitaPage', () => ({ default: () => <p
 vi.mock('@/pages/encomendas/InsumosPage', () => ({ default: () => <p>tela Insumos</p> }));
 vi.mock('@/pages/encomendas/PreparosPage', () => ({ default: () => <p>tela Preparos prontos</p> }));
 
+vi.mock('@/pages/encomendas/ModelosPage', () => ({ default: () => <p>tela Modelos</p> }));
+vi.mock('@/pages/encomendas/CaixaDeEntradaPage', () => ({ default: () => <p>tela Caixa</p> }));
+// O sino do cabeçalho tem os testes dele (encomendas-rotas-dos-modelos e encomendas-sino-do-cabecalho).
+vi.mock('@/encomendas/telas/caixa/sino-da-caixa', () => ({ default: () => null }));
+
 const { default: Sidebar } = await import('@/components/Sidebar');
 const { AppRoutes } = await import('@/App');
 const { getPageTitle } = await import('@/lib/page-title');
@@ -92,6 +97,7 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(href('Ordem de produção')).toContain('/encomendas/producao');
     expect(href('Lista de compras')).toContain('/encomendas/compras');
     expect(href('Cozinha')).toContain('/encomendas/cozinha');
+    expect(href('Modelos festa salva')).toContain('/encomendas/modelos');
     expect(href('Produtos')).toContain('/encomendas/produtos');
     expect(href('Embalagens')).toContain('/encomendas/embalagens');
     expect(href('Receitas')).toContain('/encomendas/receitas');
@@ -99,8 +105,8 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(href('Preparos prontos')).toContain('/encomendas/preparos');
   }, 60_000); // várias consultas por papel no menu inteiro: sob carga do npm test passava dos 20 s
 
-  it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha', '/encomendas/produtos', '/encomendas/embalagens',
-  '/encomendas/receitas', '/encomendas/insumos', '/encomendas/preparos'])(
+  it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha', '/encomendas/modelos', '/encomendas/produtos',
+  '/encomendas/embalagens', '/encomendas/receitas', '/encomendas/insumos', '/encomendas/preparos'])(
     'menu: em %s o grupo Encomendas já nasce aberto e só o item da tela fica marcado',
     (caminho) => {
       render(<MemoryRouter initialEntries={[caminho]}><Sidebar /></MemoryRouter>);
@@ -137,6 +143,7 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(screen.queryByRole('link', { name: 'Ordem de produção' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Lista de compras' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Cozinha' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Modelos festa salva' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Embalagens' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Insumos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Preparos prontos' })).not.toBeInTheDocument();
@@ -175,6 +182,8 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     ['/encomendas/producao', 'tela Ordem de produção'],
     ['/encomendas/compras', 'tela Lista de compras'],
     ['/encomendas/cozinha', 'tela Cozinha'],
+    ['/encomendas/modelos', 'tela Modelos'],
+    ['/encomendas/caixa-de-entrada', 'tela Caixa'],
     ['/encomendas/produtos', 'tela Produtos'],
     ['/encomendas/produtos/p-123', 'tela Produto'],
     ['/encomendas/embalagens', 'tela Embalagens'],
@@ -256,6 +265,8 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(getPageTitle('/encomendas/producao')).toBe('Ordem de produção');
     expect(getPageTitle('/encomendas/compras')).toBe('Lista de compras');
     expect(getPageTitle('/encomendas/cozinha')).toBe('Cozinha');
+    expect(getPageTitle('/encomendas/modelos')).toBe('Modelos festa salva');
+    expect(getPageTitle('/encomendas/caixa-de-entrada')).toBe('Caixa de entrada');
     expect(getPageTitle('/encomendas/produtos')).toBe('Produtos');
     expect(getPageTitle('/encomendas/produtos/abc')).toBe('Produtos');
     expect(getPageTitle('/encomendas/embalagens')).toBe('Embalagens');

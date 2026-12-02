@@ -4,6 +4,7 @@ import { useNomeDoTitulo } from '@/lib/nome-no-titulo';
 import { getPageTitle } from '@/lib/page-title';
 import { cn } from '@/lib/utils';
 import AtalhoAgenda from './AtalhoAgenda';
+import SinoDasEncomendas from './SinoDasEncomendas';
 
 // Header superior (desktop): título da página à esquerda e os botões de ação
 // da página à direita (ex.: "Novo evento"). A conta do usuário fica no rodapé
@@ -28,8 +29,12 @@ export default function TopBar() {
           pesado do topo — quem manda na hierarquia é o título.
         */}
         <div className="flex items-center gap-2">
-          {/* O atalho da Agenda fica fora do bloco das ações: aquele bloco
-              encolhe os botões de cada tela, e o atalho tem tamanho próprio. */}
+          {/* O sino e o atalho da Agenda ficam fora do bloco das ações: aquele
+              bloco encolhe os botões de cada tela, e os dois têm tamanho próprio.
+              O sino vem antes: quando ele aparece, a Agenda não muda de lugar. */}
+          <SinoDasEncomendas
+            className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
+          />
           <AtalhoAgenda
             className="h-8 w-8 text-muted-foreground hover:bg-muted hover:text-foreground aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary"
           />

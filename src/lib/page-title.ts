@@ -1,3 +1,5 @@
+import { NOME_DOS_MODELOS } from '@/encomendas/dominio/nome-dos-modelos';
+
 // Título da tela a partir da rota. Serve às duas barras fixas do app: o TopBar
 // (desktop) e a barra da marca (mobile) — assim o título aparece uma vez só,
 // no cabeçalho, e nenhuma tela precisa repetir um <h1> no corpo.
@@ -51,6 +53,8 @@ export function getPageTitle(path: string, nomeDoCardapio?: string): string {
     path.startsWith('/encomendas/producao') ? 'Ordem de produção' :
     path.startsWith('/encomendas/compras') ? 'Lista de compras' :
     path.startsWith('/encomendas/cozinha') ? 'Cozinha' :
+    path.startsWith('/encomendas/modelos') ? NOME_DOS_MODELOS :
+    path.startsWith('/encomendas/caixa-de-entrada') ? 'Caixa de entrada' :
     path.startsWith('/encomendas/produtos') ? 'Produtos' :
     path.startsWith('/encomendas/embalagens') ? 'Embalagens' :
     path === '/encomendas/receitas/nova' ? 'Nova receita' :

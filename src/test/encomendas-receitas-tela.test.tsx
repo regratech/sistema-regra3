@@ -4,7 +4,7 @@
 // festa-salva-lote-e-categorias.test.tsx: as abas, a seleção e as ações em lote), com um servidor de mentira no lugar do
 // repositório local. A página da receita (escala, passos, preço/kg) é da tarefa 4. Casos novos do Regra+: o papel
 // `leitura`, o "Importar planilha" (o botão que abre a janela da importação), o "Ver em Modelos festa salva" como link para
-// o sistema de sempre, a loja Regra 3 pelo id da entrada, a recusa do servidor no lote e o
+// /encomendas/modelos, a loja Regra 3 pelo id da entrada, a recusa do servidor no lote e o
 // `ExcluirReceita` da página da receita.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -325,8 +325,8 @@ describe('Receitas: as abas e os botões', () => {
     clicar(abaDe('Receitas Festa salva'));
     const painel = screen.getByRole('tabpanel');
     const ver = within(painel).getByRole('link', { name: 'Ver em Modelos festa salva' });
-    expect(ver).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/nossos-modelos?aba=receitas');
-    expect(ver).toHaveAttribute('target', '_blank');
+    expect(ver).toHaveAttribute('href', '/encomendas/modelos?aba=receitas');
+    expect(ver).not.toHaveAttribute('target');
     expect(within(painel).getAllByRole('link', { name: /preparo|ingrediente/ })).toHaveLength(1);
     expect(within(painel).getByRole('link', { name: /Beijinho do teste/ })).toHaveAttribute('href', '/encomendas/receitas/r-beijinho');
     expect(within(painel).getByLabelText('Selecionar Beijinho do teste')).toBeInTheDocument();
@@ -624,7 +624,8 @@ describe('Receitas: quem só lê', () => {
     buscar('damasco');
     expect(link(/Couscous marroquino com frutas secas/)).toHaveAttribute('href', '/encomendas/receitas/couscous-marroquino-fruta-seca');
     clicar(abaDe('Receitas Festa salva'));
-    expect(semLink('Ver em Modelos festa salva')).toBeNull();
+    // quem só lê também vê os modelos
+    expect(link('Ver em Modelos festa salva')).toHaveAttribute('href', '/encomendas/modelos?aba=receitas');
   });
 
   it('enquanto o papel não chega (a entrada ainda não respondeu), nada que grava aparece', async () => {

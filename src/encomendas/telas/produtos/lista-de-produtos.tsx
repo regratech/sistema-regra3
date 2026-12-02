@@ -172,7 +172,7 @@ export function ListaDeProdutos({ aoAbrir }: { aoAbrir?(id: string): void }) {
           </div>
           <div role="tabpanel" id={`painel-${aba}`} aria-labelledby={`aba-${aba}`}>
             {/* proposta 12: copiar outros produtos do Festa salva é em Nossos modelos */}
-            {podeGravar && aba === 'do-regra3' && <VerEmNossosModelos aba="produtos" />}
+            {aba === 'do-regra3' && <VerEmNossosModelos aba="produtos" />}
             <div className="mb-4">{campoDeBusca}</div>
             {pilulas}
             {podeGravar && lista.length > 0 && (

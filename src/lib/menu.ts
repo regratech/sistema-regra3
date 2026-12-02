@@ -6,9 +6,10 @@
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import {
   CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box, BookOpen, Wheat,
-  PackagePlus, ToggleRight,
+  PackagePlus, ToggleRight, LibraryBig,
 } from 'lucide-react';
 import { DocumentosComEngrenagem } from '@/components/icones';
+import { NOME_DOS_MODELOS } from '@/encomendas/dominio/nome-dos-modelos';
 
 export type Icone = typeof CalendarDays;
 
@@ -109,6 +110,7 @@ export const MENU: EntradaDoMenu[] = [
       { label: 'Ordem de produção', href: '/encomendas/producao', icon: ListChecks,   feature: 'encomendas' },
       { label: 'Lista de compras',  href: '/encomendas/compras',  icon: ShoppingCart, feature: 'encomendas' },
       { label: 'Cozinha',           href: '/encomendas/cozinha',  icon: Soup,         feature: 'encomendas' },
+      { label: NOME_DOS_MODELOS,    href: '/encomendas/modelos',  icon: LibraryBig,   feature: 'encomendas' },
       { label: 'Produtos',          href: '/encomendas/produtos',    icon: Package, feature: 'encomendas' },
       { label: 'Embalagens',        href: '/encomendas/embalagens',  icon: Box,     feature: 'encomendas' },
       { label: 'Receitas',          href: '/encomendas/receitas',    icon: BookOpen,    feature: 'encomendas' },
