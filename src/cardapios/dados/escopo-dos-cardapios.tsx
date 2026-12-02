@@ -22,6 +22,8 @@ export interface CardapiosEscopo {
   simulando: boolean;
   /** O seletor de buffet para o cabeçalho (só o admin). */
   seletor: ReactNode;
+  /** MUDANÇA NO REGRA+: o mesmo seletor para a faixa de ações do celular (LayoutDosCardapios), com o nome do buffet à mostra. */
+  seletorNoCelular: ReactNode;
 }
 
 export function useCardapiosEscopo(): CardapiosEscopo {
@@ -31,7 +33,7 @@ export function useCardapiosEscopo(): CardapiosEscopo {
   const { isAdmin, empresaId, podeEditar, pronto, carregando, erro } = bruto;
   const crm = useEscopo();
   return useMemo<CardapiosEscopo>(() => {
-    if (!isAdmin) return { dono: empresaId, isAdmin, podeEditar, pronto, carregando, erro, simulando: false, seletor: null };
+    if (!isAdmin) return { dono: empresaId, isAdmin, podeEditar, pronto, carregando, erro, simulando: false, seletor: null, seletorNoCelular: null };
     // 'meu' e 'todos' são a Regra 3; só um buffet específico muda o dono.
     const dono = crm.ehMeu || crm.verTodos ? null : crm.empresaAlvo;
     // MUDANÇA NO REGRA+ (parte 3, Task 4): a troca de buffet só segue depois de `pedirParaSair()` (o cardápio novo aberto
@@ -53,6 +55,7 @@ export function useCardapiosEscopo(): CardapiosEscopo {
       erro,
       simulando: dono !== null,
       seletor: <PonteDoEscopo valor={comGuarda}>{/* TEXTO NOVO: a opção do admin que mostra os cardápios da Regra 3 se chama "Regra 3" */}<BuffetPicker compacto rotuloMeu="Regra 3" /></PonteDoEscopo>,
+      seletorNoCelular: <PonteDoEscopo valor={comGuarda}><BuffetPicker compacto nomeSempre rotuloMeu="Regra 3" /></PonteDoEscopo>,
     };
   }, [isAdmin, empresaId, podeEditar, pronto, carregando, erro, crm]);
 }

@@ -59,7 +59,7 @@ function abaDoCaminho(pathname: string): string {
 }
 
 function Moldura() {
-  const { podeEditar, seletor } = useCardapiosEscopo();
+  const { podeEditar, seletor, seletorNoCelular } = useCardapiosEscopo();
   const { pathname } = useLocation();
   const [acaoDaTela, setAcaoDaTela] = useState<ReactNode>(null);
 
@@ -70,6 +70,12 @@ function Moldura() {
     [seletor, acaoDaTela],
   );
   useSetHeaderActions(noCabecalho, [noCabecalho]);
+
+  // A faixa do celular mostra o nome do buffet no seletor (no cabeçalho do app ele já aparece)
+  const naFaixa = useMemo(
+    () => (seletorNoCelular || acaoDaTela ? <>{seletorNoCelular}{acaoDaTela}</> : null),
+    [seletorNoCelular, acaoDaTela],
+  );
 
   if (!podeEditar) {
     return (
@@ -99,10 +105,10 @@ function Moldura() {
       </nav>
       {/* MUDANÇA NO REGRA+: o cabeçalho do app (TopBar) só existe de 1024 px para cima (`hidden lg:flex`); abaixo disso as
           ações (seletor do admin, InfoDica e botões da tela) moram nesta faixa. As duas cópias montam juntas (como EventosPage):
-          as ações são botões soltos, sem id, ref nem diálogo dentro; os diálogos ficam nas telas. */}
-      {noCabecalho && (
+          as ações são botões soltos, sem id, ref nem diálogo dentro; os diálogos ficam nas telas. Limite: um popover (o do seletor, o da InfoDica) deixado aberto enquanto a janela cruza 1024 px perde o ponto de apoio até ser fechado. */}
+      {naFaixa && (
         <div data-testid="acoes-no-celular" className="mb-4 flex min-w-0 flex-wrap items-center gap-2 lg:hidden [&>*]:max-w-full">
-          {noCabecalho}
+          {naFaixa}
         </div>
       )}
       <AcoesDaMoldura.Provider value={setAcaoDaTela}>

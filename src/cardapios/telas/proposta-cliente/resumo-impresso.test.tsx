@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { screen, waitFor, within, configure } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ALMOCO_TIPO_2, cardapioDeTeste } from '@/cardapios/testes/catalogo-gravado';
 import { abrirApp, prepararApi } from '../testes-apoio/telas-apoio';
@@ -14,8 +14,6 @@ import { hojeNoComputador } from '../proposta/proposta';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 
 /** Um cardápio pronto (almoço com uma salada e o modelo escolhido) e a proposta de um cliente feita dele. */
-// MUDANÇA NO REGRA+ (parte 3, Task 5): o "i" chega ao cabeçalho um render depois da tela; sob carga o 1 s padrão do findBy não basta
-configure({ asyncUtilTimeout: 5000 });
 const pronto = () =>
   cardapioDeTeste(
     [...ALMOCO_TIPO_2, { tipo: 'adicionarItem', secaoId: 'id-1', produtoId: 'aj-141' }, { tipo: 'escolherTemplate', templateId: 'modelo-01', buffet: BUFFET_PADRAO }],
@@ -173,10 +171,14 @@ describe('resumo do evento para o cliente, em PDF (/propostas/:id/resumo, pedido
     abrirApp(caminhos.resumo('p1'));
     await screen.findByRole('article', { name: 'Resumo do evento para o cliente' });
     const estilos = [...document.querySelectorAll('style')].map((estilo) => estilo.textContent ?? '').join(' ');
-    expect(estilos).toContain('@page { size: A4; margin: 16mm 0 18mm; }');
+    expect(estilos).toContain('@page { size: A4; margin: 16mm 0 18mm;');
+    // Os 6 quadros de margem vazios: sem eles o Chrome imprime o cabeçalho e o rodapé dele (data, título, endereço, página) na margem nova
+    for (const quadro of ['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right']) expect(estilos).toContain(`@${quadro} { content: ''; }`);
     // Só as laterais ficam no padding da folha impressa; o vertical vem do @page
     expect(readFileSync(join(process.cwd(), 'src/cardapios/telas/proposta-cliente/resumo-impresso.css'), 'utf8')).toMatch(/padding: 0 16mm;/);
-    for (const linha of resumo().querySelectorAll('tbody tr')) if (linha.closest('table[aria-label="Adicionais contratados"]')) expect(linha).toHaveClass('break-inside-avoid');
+    const linhas = [...secao('Adicionais').querySelectorAll('tbody tr')];
+    expect(linhas.length).toBeGreaterThan(0);
+    for (const linha of linhas) expect(linha).toHaveClass('break-inside-avoid');
   });
 
   it('proposta que não existe: avisa e dá a volta', async () => {

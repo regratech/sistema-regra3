@@ -89,7 +89,8 @@ qc.setQueryData(['membership', ID_DO_USUARIO], null);
 qc.setQueryData(chaveDoMeuPerfil(ID_DO_USUARIO), { name: 'Admin da prévia', avatar_url: null });
 qc.setQueryData(['crm', 'empresa', ID_DO_USUARIO], 'empresa-regra3');
 qc.setQueryData(['crm', 'buffets'], [BUFFET_DE_EXEMPLO]);
-qc.setQueryData(CHAVE_DAS_ABAS, []); // as abas do menu (tabela menu_aba): vazio = cada aba no padrão do código, sem consulta
+// As abas do menu (tabela menu_aba), sem consulta: só o item Cardápios (desligado de padrão) vem ligado, para aparecer na prévia
+qc.setQueryData(CHAVE_DAS_ABAS, [{ href: '/cardapios', ligada: true, atualizado_em: '2026-12-02T00:00:00Z' }]);
 
 // ---- Os servidores em memória: um por dono, como os repositórios do Supabase (cada buffet tem os seus dados). ----
 const servidores = new Map<string | null, ServidorEmMemoria>();

@@ -17,9 +17,9 @@ import { FALTAM_OS_CONVIDADOS } from './pagina-proposta';
 import { PassoAdicionais } from './passo-adicionais';
 import { PassoResumo } from './passo-resumo';
 
-/** Um cardápio pronto (almoço com uma salada e o modelo escolhido) e a proposta de um cliente feita dele. */
 // MUDANÇA NO REGRA+ (parte 3, Task 5): o "i" chega ao cabeçalho um render depois da tela; sob carga o 1 s padrão do findBy não basta
 configure({ asyncUtilTimeout: 5000 });
+/** Um cardápio pronto (almoço com uma salada e o modelo escolhido) e a proposta de um cliente feita dele. */
 const pronto = (comModelo = true) =>
   cardapioDeTeste(
     [

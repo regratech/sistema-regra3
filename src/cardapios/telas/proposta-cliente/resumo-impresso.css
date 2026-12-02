@@ -24,6 +24,46 @@
     display: none !important;
   }
 
+  /*
+   * MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): com o respiro de cima e de baixo em toda página, o bloco
+   * de um serviço inteiro (break-inside: avoid) pulava para a página 2 e deixava a 1ª pela metade. Agora o serviço pode quebrar
+   * entre os grupos; cada grupo (título + itens) fica junto, e os títulos nunca ficam sozinhos no fim da página. O contêiner
+   * deixa de ser grade (item de grade fragmenta mal no Chrome) e vira colunas, só na impressão; a tela não muda. Com um serviço
+   * só, ele ocupa a largura toda e os grupos correm em duas colunas.
+   */
+  .resumo-impresso .resumo-momentos {
+    display: block;
+    columns: 2;
+    column-gap: 2rem;
+  }
+
+  .resumo-impresso .resumo-momentos.resumo-um {
+    columns: 1;
+  }
+
+  .resumo-impresso .resumo-momento {
+    margin-bottom: 1.25rem;
+  }
+
+  .resumo-impresso .resumo-um .resumo-momento {
+    columns: 2;
+    column-gap: 2rem;
+  }
+
+  .resumo-impresso .resumo-um .resumo-momento > h4 {
+    column-span: all;
+  }
+
+  .resumo-impresso .resumo-momento > h4,
+  .resumo-impresso .resumo-titulo-da-parte,
+  .resumo-impresso .resumo-secao {
+    break-after: avoid;
+  }
+
+  .resumo-impresso .resumo-parte {
+    break-inside: avoid;
+  }
+
   .resumo-impresso .resumo-folha {
     max-width: none;
     /* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): só as laterais; o respiro de cima e de baixo vem das margens do @page (em toda página) */

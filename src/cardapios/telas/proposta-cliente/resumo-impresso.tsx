@@ -68,8 +68,8 @@ function ResumoImpresso({ cardapio, indice, buffet, voltar }: { cardapio: Cardap
 
   return (
     <div className="resumo-impresso min-h-screen bg-muted/40 py-6 print:bg-white print:py-0">
-      {/* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): a margem de cima e de baixo está no @page (vale em toda página; antes só a 1ª tinha o respiro da folha e as outras começavam rente à borda). O @page e o fundo branco do papel saíram do CSS global e moram aqui, como no impressao.tsx: saem junto com a tela */}
-      <style>{`@page { size: A4; margin: 16mm 0 18mm; }\n@media print { body { background: #fff !important; } }`}</style>
+      {/* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): os 6 quadros de margem vazios impedem o Chrome de imprimir o cabeçalho e o rodapé dele (data, título, endereço, número da página) na margem que agora existe; a margem de cima e de baixo está no @page (vale em toda página; antes só a 1ª tinha o respiro da folha e as outras começavam rente à borda). O @page e o fundo branco do papel saíram do CSS global e moram aqui, como no impressao.tsx: saem junto com a tela */}
+      <style>{`@page { size: A4; margin: 16mm 0 18mm; @top-left { content: ''; } @top-center { content: ''; } @top-right { content: ''; } @bottom-left { content: ''; } @bottom-center { content: ''; } @bottom-right { content: ''; } }\n@media print { body { background: #fff !important; } }`}</style>
       <div className="barra-do-resumo mx-auto mb-5 flex max-w-[190mm] flex-wrap items-center justify-between gap-3 px-4 print:hidden">
         {voltar}
         <Button onClick={() => window.print()}>Salvar como PDF</Button>
@@ -152,16 +152,16 @@ export function DocumentoDoResumo({ cardapio, resultado, dados, hoje }: { cardap
       {momentos.length > 0 && (
         <section className="mt-7" aria-label="Cardápio">
           <h3 className="resumo-secao">Cardápio</h3>
-          <div className="mt-3 grid gap-5 sm:grid-cols-2">
+          <div className={`resumo-momentos mt-3 grid gap-5 sm:grid-cols-2${momentos.length === 1 ? ' resumo-um' : ''}`}>
             {momentos.map((momento) => (
-              <div key={momento.id} className="break-inside-avoid">
+              <div key={momento.id} className="resumo-momento">
                 <h4 className="font-titulo text-[12.5pt] font-semibold uppercase tracking-wide text-[#1f3b2e]">
                   {momento.titulo}
                   {momento.horario.trim() !== '' && <span className="ml-2 font-sans text-[9pt] font-normal normal-case tracking-normal text-[#6b6b6b]">{momento.horario}</span>}
                 </h4>
                 {momento.partes.map((parte) => (
-                  <div key={parte.id} className="mt-2">
-                    {parte.titulo.trim() !== '' && <p className="text-[8.5pt] font-semibold uppercase tracking-wide text-[#b8791c]">{parte.titulo}</p>}
+                  <div key={parte.id} className="resumo-parte mt-2">
+                    {parte.titulo.trim() !== '' && <p className="resumo-titulo-da-parte text-[8.5pt] font-semibold uppercase tracking-wide text-[#b8791c]">{parte.titulo}</p>}
                     <ul className="mt-0.5 list-none pl-0">
                       {parte.itens.map((item) => (
                         <li key={item.id} className="text-[10.5pt] leading-snug">
