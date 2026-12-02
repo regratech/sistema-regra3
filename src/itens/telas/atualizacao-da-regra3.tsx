@@ -254,7 +254,7 @@ export function BotaoCopiarDaBiblioteca({ tipo }: { tipo: TipoNaBiblioteca }) {
 /** O caminho na lista vazia. */
 export function LinkCopiarDaBiblioteca({ tipo }: { tipo: TipoNaBiblioteca }) {
   return (
-    <Link to={paraBiblioteca(tipo)} className="mt-2 inline-block font-medium text-primary hover:underline">
+    <Link to={paraBiblioteca(tipo)} className="mt-2 inline-block rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       Copiar da biblioteca →{/* TEXTO NOVO */}
     </Link>
   );

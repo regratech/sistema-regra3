@@ -41,18 +41,22 @@ const TOM: Record<TomDoCartao, string> = {
 };
 
 const PENDENCIA = 'inline-flex items-center gap-1.5 text-[12.5px] font-medium';
+const FOCO = 'rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const Ponto = ({ className }: { className: string }) => (
   <span aria-hidden className={cn('h-1.5 w-1.5 shrink-0 rounded-full', className)} />
 );
 
-export function CartaoDoTipo({ cartao, tom, mostrarCopiar }: {
+export function CartaoDoTipo({ cartao, tom, mostrarCopiar, semNovidades = false }: {
   cartao: CartaoDoCadastro;
   tom: TomDoCartao;
   mostrarCopiar: boolean;
+  /** Não deu para ler a biblioteca: sem saber das novidades, o cartão não afirma "Tudo em dia". */
+  semNovidades?: boolean;
 }) {
   const { titulo, rota, icone: Icone, contagem: c } = cartao;
   const vazio = c.total === 0;
   const pendente = c.semPreco > 0 || c.estimadas > 0 || c.atualizados > 0;
+  const emDia = !vazio && !pendente && !semNovidades;
 
   return (
     <Card data-cartao className={cn(CARTAO, 'flex flex-col')}>
@@ -69,7 +73,8 @@ export function CartaoDoTipo({ cartao, tom, mostrarCopiar }: {
         </div>
         <span
           className={cn(
-            'font-display text-[26px] font-semibold leading-10 tabular-nums sm:absolute sm:right-5 sm:top-5 sm:text-[30px]',
+            // Por cima do link do cartão (é `absolute`): o clique tem de passar por ele.
+            'pointer-events-none font-display text-[26px] font-semibold leading-10 tabular-nums sm:absolute sm:right-5 sm:top-5 sm:text-[30px]',
             vazio ? 'text-muted-foreground/60' : 'text-foreground',
           )}
         >
@@ -77,13 +82,13 @@ export function CartaoDoTipo({ cartao, tom, mostrarCopiar }: {
         </span>
       </div>
 
-      {(!vazio || mostrarCopiar) && (
+      {(pendente || emDia || (vazio && mostrarCopiar)) && (
         <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2 sm:px-5">
           {vazio && (
             // A margem do link é da lista vazia; aqui ele já está na linha certa.
             <span className="relative text-[12.5px] [&>a]:mt-0"><LinkCopiarDaBiblioteca tipo={cartao.tipo} /></span>
           )}
-          {!vazio && !pendente && (
+          {emDia && (
             <span className={cn(PENDENCIA, 'text-muted-foreground')}>
               <Check className="h-3.5 w-3.5" aria-hidden />
               Tudo em dia{/* TEXTO NOVO */}
@@ -102,7 +107,7 @@ export function CartaoDoTipo({ cartao, tom, mostrarCopiar }: {
             </span>
           )}
           {c.atualizados > 0 && (
-            <Link to={`${rota}?atualizados=1`} className={cn(PENDENCIA, 'relative text-primary hover:underline')}>
+            <Link to={`${rota}?atualizados=1`} className={cn(PENDENCIA, FOCO, 'relative text-primary hover:underline')}>
               <Ponto className="bg-primary" />
               {/* As fichas são "atualizadas", como na lista delas. */}
               {rotuloDosAtualizados(c.atualizados, cartao.tipo === 'prato')}

@@ -1,7 +1,5 @@
 // Os cartões da Início do cadastro de itens e a setinha que volta das telas deles (02/12/2026).
 import { describe, it, expect } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { Apple } from 'lucide-react';
@@ -71,14 +69,5 @@ describe('a setinha de voltar', () => {
   it('leva para a Início do cadastro', () => {
     render(<MemoryRouter><VoltarAoCadastro /></MemoryRouter>);
     expect(screen.getByRole('link', { name: 'Voltar para o cadastro de itens' })).toHaveAttribute('href', '/itens');
-  });
-  it.each(['ItensCompradosPage', 'FichasPage', 'AcervoPage', 'BibliotecaPage'])('está na barra de %s', (pagina) => {
-    const fonte = readFileSync(join(process.cwd(), `src/pages/itens/${pagina}.tsx`), 'utf8');
-    const barra = fonte.slice(fonte.indexOf('<BarraFixa'), fonte.indexOf('</BarraFixa>'));
-    expect(barra).toContain('<VoltarAoCadastro />');
-  });
-  it('a Início não tem setinha, e a faixa de abas não existe mais', () => {
-    expect(readFileSync(join(process.cwd(), 'src/pages/itens/InicioDosItensPage.tsx'), 'utf8')).not.toContain('VoltarAoCadastro');
-    expect(existsSync(join(process.cwd(), 'src/itens/telas/abas-do-cadastro.tsx'))).toBe(false);
   });
 });

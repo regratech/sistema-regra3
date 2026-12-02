@@ -91,8 +91,8 @@ export const MENU: EntradaDoMenu[] = [
     ],
   },
   // TEXTO NOVO: o cadastro dos itens do buffet (alimentos, bebidas, suprimentos,
-  // acervo, preparos e fichas) é UMA aba solta; as partes viram a faixa de abas
-  // no topo das telas (src/itens/telas/abas-do-cadastro.tsx). Sem `exato`: fica
+  // acervo, preparos e fichas) é UMA aba solta. As partes são os cartões da
+  // Início (/itens), e a setinha de cada tela volta para eles. Sem `exato`: fica
   // acesa em qualquer /itens/..., ficha aberta e Biblioteca incluídas. Nasce
   // desligada: o admin liga em /admin/menu.
   { label: 'Cadastro de itens', href: '/itens', icon: PackagePlus, feature: 'produtos', ligadaDePadrao: false },

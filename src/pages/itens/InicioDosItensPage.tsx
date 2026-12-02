@@ -147,10 +147,10 @@ export default function InicioDosItensPage() {
           )}
 
           <Secao titulo="O que você compra">{/* TEXTO NOVO */}
-            {cartoes.compra.map((c) => <CartaoDoTipo key={c.tipo} cartao={c} tom="compra" mostrarCopiar={mostrarCopiar} />)}
+            {cartoes.compra.map((c) => <CartaoDoTipo key={c.tipo} cartao={c} tom="compra" mostrarCopiar={mostrarCopiar} semNovidades={!!bibliotecaErro} />)}
           </Secao>
           <Secao titulo="O que você tem e o que você prepara">{/* TEXTO NOVO */}
-            {cartoes.tem.map((c) => <CartaoDoTipo key={c.tipo} cartao={c} tom="tem" mostrarCopiar={mostrarCopiar} />)}
+            {cartoes.tem.map((c) => <CartaoDoTipo key={c.tipo} cartao={c} tom="tem" mostrarCopiar={mostrarCopiar} semNovidades={!!bibliotecaErro} />)}
           </Secao>
 
           {avisos.ativo && <CartaoDaBiblioteca oQueTem={oQueTemNaBiblioteca} />}
