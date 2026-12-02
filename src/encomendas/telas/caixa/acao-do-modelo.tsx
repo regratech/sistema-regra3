@@ -1,4 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Check } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -78,7 +79,8 @@ export function AcaoDoModelo({ aviso, acao }: { aviso: CaixaDeEntrada['festaSalv
 
 function Feito({ children }: { children: ReactNode }) {
   return (
-    <p role="status" className={cn(ESTILO_DA_LINHA.aberto, 'text-[13px] font-medium text-success')}>
+    <p role="status" className={cn(ESTILO_DA_LINHA.aberto, 'flex items-center gap-1 text-[13px] font-semibold text-foreground')}>
+      <Check aria-hidden className="h-4 w-4 text-success" />
       {children}
     </p>
   );

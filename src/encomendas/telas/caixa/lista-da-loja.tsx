@@ -6,7 +6,7 @@ import { ESTILO_DA_LINHA, quando } from './caixa-regras';
 /** "Minha loja": cada item leva à encomenda ou ao produto. */
 export function ListaDaLoja({ itens, aoAbrir }: { itens: ComLida<ItemDoBuffet>[]; aoAbrir(i: ComLida<ItemDoBuffet>): void }) {
   return (
-    <ul aria-label="Minha loja" className="grid gap-2">
+    <ul aria-label="Minha loja" className="grid grid-cols-1 gap-2">
       {itens.map((i) => {
         const conteudo = (
           <>

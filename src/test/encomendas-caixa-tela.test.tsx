@@ -46,6 +46,7 @@ const inicio = () => ({
   atualizados: new Set<string>(),
   noBuffet: new Set([COPIADO.id, RECEITA_COPIADA.id]),
   caixaFalha: false,
+  marcarTodasFalha: false,
   /** Os anexos que a rota não acha mais. */
   anexosApagados: new Set<string>(),
   enderecosDados: 0,
@@ -101,6 +102,7 @@ async function rota({ caminho, corpo }: Pedido): Promise<Response> {
     return json({ festaSalva, meuBuffet, naoLidas: [...festaSalva, ...meuBuffet].filter((x) => !x.lida).length });
   }
   if (caminho === LIDAS) {
+    if (corpo?.todas === true && servidor.marcarTodasFalha) return json({ erro: 'Não foi possível concluir.' }, 500);
     (corpo?.todas === true ? [...avisos, ...itens].map((x) => x.id) : (corpo?.ids as string[])).forEach((id) => lidas.add(id));
     return json({ ok: true });
   }
@@ -360,6 +362,18 @@ describe('a caixa de entrada da loja', () => {
     expect(lidasGravadas()).toEqual([{ todas: true }]);
   });
 
+  it('"Marcar todas" que falha não esquece o aviso aberto há pouco: ele continua lido e a marca dele vai', async () => {
+    servidor.marcarTodasFalha = true;
+    await abrirACaixa();
+    await abrirAviso(/Modelos de Natal/);
+    clicar(screen.getByRole('button', { name: 'Marcar todas como lidas' }));
+    await waitFor(() => expect(lidasGravadas()).toEqual([{ todas: true }]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Marcar todas como lidas' })).toBeEnabled());
+    expect(screen.getByRole('tab', { name: 'Festa salva' })).toBeInTheDocument();
+    await waitFor(() => expect(lidasGravadas()).toEqual([{ todas: true }, { ids: ['a1'] }]), { timeout: 5000 });
+    expect(screen.getByRole('link', { name: 'Caixa de entrada, 2 não lidas' })).toBeInTheDocument();
+  });
+
   it('a caixa vazia: "Nenhuma mensagem no momento." nas duas abas', async () => {
     servidor.avisos = [];
     servidor.itens = [];
@@ -533,6 +547,18 @@ describe('os anexos do aviso', () => {
     clicar(anexos.getByRole('button', { name: 'Ver Mesa posta maior' }));
     const maior = within(await screen.findByRole('dialog', { name: 'Mesa posta' }));
     expect(await maior.findByRole('img', { name: 'Mesa posta' })).toHaveAttribute('src');
+  });
+
+  it('nomes compridos são cortados em vez de alargar a página (as grades não crescem com o conteúdo)', async () => {
+    const link = 'Ver todas as fotos da mesa posta de Natal no site do Festa salva';
+    servidor.avisos = [{ ...COM_ANEXOS, anexos: COM_ANEXOS.anexos!.map((a) => (a.id === 'l1' ? { ...a, nome: link } : a)) }];
+    await abrirACaixa();
+    expect(screen.getByRole('list', { name: 'Festa salva' })).toHaveClass('grid-cols-1');
+    const anexos = await abrirOsAnexos();
+    expect(screen.getByRole('group', { name: 'Anexos' })).toHaveClass('grid-cols-1');
+    expect(anexos.getByRole('link', { name: link })).toHaveClass('max-w-full');
+    expect(anexos.getByText(link)).toHaveClass('truncate');
+    expect(anexos.getByRole('button', { name: 'Baixar Catálogo.pdf' }).parentElement).toHaveClass('grid-cols-1', 'max-w-full');
   });
 
   it('a foto, o vídeo e o PDF que não carregam: o resto do aviso continua', async () => {

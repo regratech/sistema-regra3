@@ -22,7 +22,7 @@ export default function SinoDaCaixa({ className }: { className?: string }) {
       title="Caixa de entrada"
       aria-label={naoLidas > 0 ? `Caixa de entrada, ${naoLidas} não ${naoLidas === 1 ? 'lida' : 'lidas'}` : 'Caixa de entrada'}
       aria-current={aqui ? 'page' : undefined}
-      className={cn('relative inline-flex shrink-0 items-center justify-center rounded-md transition-colors print:hidden', className)}
+      className={cn('relative inline-flex shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring print:hidden', className)}
     >
       <Bell className="h-[18px] w-[18px]" aria-hidden />
       {naoLidas > 0 && (

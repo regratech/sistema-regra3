@@ -21,7 +21,7 @@ export function AnexosDoAviso({ avisoId, anexos, className }: { avisoId: string;
   const videos = anexos.filter((a) => a.tipo === 'video');
   const outros = anexos.filter((a) => a.tipo === 'link' || a.tipo === 'arquivo');
   return (
-    <div className={cn('grid gap-3', className)} aria-label="Anexos" role="group">
+    <div className={cn('grid grid-cols-1 gap-3', className)} aria-label="Anexos" role="group">
       {fotos.length > 0 && (
         <ul className="flex flex-wrap gap-2" aria-label="Fotos">
           {fotos.map((a, i) => (
@@ -38,10 +38,10 @@ export function AnexosDoAviso({ avisoId, anexos, className }: { avisoId: string;
         <div className="flex flex-wrap gap-2">
           {outros.map((a) =>
             a.tipo === 'link' ? (
-              <Button key={a.id} asChild variant="outline" size="sm">
+              <Button key={a.id} asChild variant="outline" size="sm" className="max-w-full">
                 <a href={a.url} target="_blank" rel="noopener noreferrer">
                   <ExternalLink aria-hidden />
-                  {rotuloDoLink(a)}
+                  <span className="truncate">{rotuloDoLink(a)}</span>
                 </a>
               </Button>
             ) : (
@@ -137,7 +137,7 @@ function Video({ caminho, nome }: { caminho: string; nome: string }) {
 function BaixarPdf({ caminho, nome }: { caminho: string; nome?: string }) {
   const baixar = useMutation({ mutationFn: () => baixarArquivoProtegido(caminho, nome ?? 'arquivo.pdf') });
   return (
-    <div className="grid max-w-full justify-items-start gap-2">
+    <div className="grid max-w-full grid-cols-1 justify-items-start gap-2">
       <Button type="button" variant="outline" size="sm" className="max-w-full" disabled={baixar.isPending} onClick={() => baixar.mutate()}>
         <Download aria-hidden />
         <span className="truncate">{`Baixar ${nome ?? 'PDF'}`}</span>

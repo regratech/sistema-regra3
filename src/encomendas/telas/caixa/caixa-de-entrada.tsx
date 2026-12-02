@@ -26,10 +26,10 @@ export function CaixaDeEntrada() {
   const [escolhida, setEscolhida] = useState<AbaDaCaixa | null>(null);
   const todas = useMutation({
     mutationFn: marcarTodas,
-    // as desta aba ficam marcadas na tela até a gravação de todas terminar e a caixa ser relida
-    onSettled: async () => {
+    // as desta aba ficam marcadas na tela até a gravação de todas terminar e a caixa ser relida; falhou: continuam na fila
+    onSettled: async (_resposta, erro) => {
       await consultas.invalidateQueries({ queryKey: CHAVE_DA_CAIXA });
-      marcas.esquecerPendentes();
+      if (!erro) marcas.esquecerPendentes();
     },
   });
 
@@ -113,7 +113,7 @@ function AvisosNaAdministracaoGeral() {
   return (
     <p className="py-8 text-center text-muted-foreground">
       {AVISOS_NA_ADMINISTRACAO_GERAL}{' '}
-      <a href={ENDERECO_DOS_AVISOS} target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline-offset-4 hover:underline">
+      <a href={ENDERECO_DOS_AVISOS} target="_blank" rel="noopener noreferrer" className="font-medium text-foreground underline underline-offset-4">
         Ir para Avisos
       </a>
     </p>

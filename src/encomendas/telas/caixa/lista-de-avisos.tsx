@@ -21,7 +21,7 @@ export function ListaDeAvisos({ avisos, aoAbrir }: { avisos: Aviso[]; aoAbrir(a:
     setAbertos(novo);
   }
   return (
-    <ul aria-label="Festa salva" className="grid gap-2">
+    <ul aria-label="Festa salva" className="grid grid-cols-1 gap-2">
       {avisos.map((a) => {
         const aberto = abertos.has(a.id);
         const anexos = anexosDoAviso(a);
@@ -62,7 +62,7 @@ export function ListaDeAvisos({ avisos, aoAbrir }: { avisos: Aviso[]; aoAbrir(a:
  */
 function MarcaDoAviso({ conteudo }: { conteudo: boolean }) {
   return (
-    <span className={cn('mb-1 inline-block rounded-full px-2 py-px text-[11px] font-semibold leading-4', conteudo ? 'bg-accent text-accent-foreground' : 'bg-muted text-muted-foreground')}>
+    <span className={cn('mb-1 inline-block rounded-full px-2 py-px text-[11px] font-semibold leading-4', conteudo ? 'bg-accent/15 text-foreground' : 'bg-muted text-muted-foreground')}>
       {conteudo ? 'Conteúdo' : 'Aviso'}
     </span>
   );
