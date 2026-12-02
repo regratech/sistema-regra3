@@ -1,5 +1,6 @@
 import type { DadosProposta } from '@/cardapios/nucleo/proposta/dados';
 import { caixa } from '../comum/folha';
+import { larguraDoTexto } from '../comum/larguras';
 import { Texto } from '../comum/texto';
 
 /** Folha A4 vertical do Modelo Bar (mm). */
@@ -46,15 +47,23 @@ export function Anel(props: { x: number; y: number; lado: number }) {
   );
 }
 
+const ESPACO_DO_ORNAMENTO = 0.42;
+/** Distância (mm) do centro até o começo de cada fio: 20 para os rótulos curtos ("BAR", "continuação") e, nos longos, a metade do texto mais 2,5 mm de folga. */
+export function vaoDoOrnamento(texto: string, pt: number): number {
+  // MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): os fios ficavam a 20 mm do centro para qualquer rótulo e passavam por cima de "FORMA DE PAGAMENTO"
+  const metade = larguraDoTexto(texto.toUpperCase(), 'Jost 700', pt, ESPACO_DO_ORNAMENTO) / 2;
+  return Math.max(20, metade + 2.5);
+}
+
 /** Um rótulo pequeno em cobre, centrado, com dois fios curtos aos lados ("BAR", "continuação"). */
 export function Ornamento(props: { texto: string; base: number; pt?: number }) {
   const pt = props.pt ?? 11;
   const fio = 14;
-  const vao = 20;
+  const vao = vaoDoOrnamento(props.texto, pt);
   return (
     <>
       <Fio x={CENTRO - vao - fio} y={props.base - 1.4} largura={fio} />
-      <Texto x={CENTRO} base={props.base} fonte="Jost" pt={pt} peso={700} espaco={0.42} maiusculas alinhar="centro" cor={COBRE}>
+      <Texto x={CENTRO} base={props.base} fonte="Jost" pt={pt} peso={700} espaco={ESPACO_DO_ORNAMENTO} maiusculas alinhar="centro" cor={COBRE}>
         {props.texto}
       </Texto>
       <Fio x={CENTRO + vao} y={props.base - 1.4} largura={fio} />

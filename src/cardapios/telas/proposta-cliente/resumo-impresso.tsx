@@ -68,8 +68,8 @@ function ResumoImpresso({ cardapio, indice, buffet, voltar }: { cardapio: Cardap
 
   return (
     <div className="resumo-impresso min-h-screen bg-muted/40 py-6 print:bg-white print:py-0">
-      {/* MUDANÇA NO REGRA+: o @page e o fundo branco do papel saíram do CSS global e moram aqui, como no impressao.tsx: saem junto com a tela */}
-      <style>{`@page { size: A4; margin: 0; }\n@media print { body { background: #fff !important; } }`}</style>
+      {/* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): a margem de cima e de baixo está no @page (vale em toda página; antes só a 1ª tinha o respiro da folha e as outras começavam rente à borda). O @page e o fundo branco do papel saíram do CSS global e moram aqui, como no impressao.tsx: saem junto com a tela */}
+      <style>{`@page { size: A4; margin: 16mm 0 18mm; }\n@media print { body { background: #fff !important; } }`}</style>
       <div className="barra-do-resumo mx-auto mb-5 flex max-w-[190mm] flex-wrap items-center justify-between gap-3 px-4 print:hidden">
         {voltar}
         <Button onClick={() => window.print()}>Salvar como PDF</Button>

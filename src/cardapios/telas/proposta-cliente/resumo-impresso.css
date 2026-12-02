@@ -26,7 +26,8 @@
 
   .resumo-impresso .resumo-folha {
     max-width: none;
-    padding: 16mm 16mm 18mm;
+    /* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): só as laterais; o respiro de cima e de baixo vem das margens do @page (em toda página) */
+    padding: 0 16mm;
     box-shadow: none;
   }
 }
