@@ -67,12 +67,21 @@ describe('MENU', () => {
     return g && ehGrupo(g) ? g.filhos : [];
   };
 
-  it('Produtos e preços tem as 3 abas, na ordem, e nenhuma /itens', () => {
+  it('Produtos e preços tem as 4 abas, na ordem (Cardápios depois da Precificação), e nenhuma /itens', () => {
     expect(filhos('Produtos e preços').map((f) => [f.label, f.href])).toEqual([
       ['Produtos', '/produtos/lista'],
       ['Receitas', '/produtos/receitas'],
       ['Precificação', '/produtos/precificacao'],
+      ['Cardápios', '/cardapios'],
     ]);
+  });
+
+  it('Cardápios nasce desligado (sem linha), liga com a linha ligada e não é exato', () => {
+    const cardapios = filhos('Produtos e preços').find((f) => f.href === '/cardapios')!;
+    expect(cardapios).toMatchObject({ feature: 'produtos', ligadaDePadrao: false });
+    expect(cardapios.exato).toBeUndefined();
+    expect(abaLigada(cardapios, new Map())).toBe(false);
+    expect(abaLigada(cardapios, mapa(estado('/cardapios', true)))).toBe(true);
   });
 
   it('Cadastro de itens é uma aba solta logo depois de Produtos e preços, nasce desligada e acende em /itens/...', () => {
@@ -104,7 +113,7 @@ describe('MENU', () => {
       { label: 'Gerenciar eventos', filhos: [a('Operações', '/operacoes', 'operacoes'), a('Próximas ações', '/operacoes-acoes', 'operacoes_acoes'), admin('Editar ações de eventos', '/editar-acoes-eventos')] },
       { label: 'Comercial', filhos: [a('Funil', '/comercial/funil', 'crm'), a('Agenda', '/comercial/agenda', 'crm'), a('Conversas', '/comercial/conversas', 'conversas')] },
       { label: 'Cadastros', filhos: [a('Clientes', '/cadastros/clientes', 'crm'), a('Fornecedores', '/cadastros/fornecedores', 'crm'), a('Parceiros', '/cadastros/parceiros', 'crm'), a('Equipe', '/cadastros/equipe', 'crm')] },
-      { label: 'Produtos e preços', filhos: [a('Produtos', '/produtos/lista', 'produtos'), a('Receitas', '/produtos/receitas', 'produtos'), a('Precificação', '/produtos/precificacao', 'produtos')] },
+      { label: 'Produtos e preços', filhos: [a('Produtos', '/produtos/lista', 'produtos'), a('Receitas', '/produtos/receitas', 'produtos'), a('Precificação', '/produtos/precificacao', 'produtos'), a('Cardápios', '/cardapios', 'produtos')] },
       a('Cadastro de itens', '/itens', 'produtos'),
       {
         label: 'Encomendas',

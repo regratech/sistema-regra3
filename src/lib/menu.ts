@@ -6,7 +6,7 @@
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import {
   CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box, BookOpen, Wheat,
-  PackagePlus, ToggleRight,
+  PackagePlus, ToggleRight, UtensilsCrossed,
 } from 'lucide-react';
 import { DocumentosComEngrenagem } from '@/components/icones';
 
@@ -88,6 +88,9 @@ export const MENU: EntradaDoMenu[] = [
       { label: 'Produtos', href: '/produtos/lista', icon: Package, feature: 'produtos' },
       { label: 'Receitas', href: '/produtos/receitas', icon: CookingPot, feature: 'produtos' },
       { label: 'Precificação', href: '/produtos/precificacao', icon: Calculator, feature: 'produtos' },
+      // TEXTO NOVO: os Cardápios (parte 3). Nasce DESLIGADA: o admin liga em /admin/menu. A Precificação continua aqui até a troca
+      // (parte 4). Sem `exato`: fica acesa em todo /cardapios/... (o Sidebar compara por prefixo).
+      { label: 'Cardápios', href: '/cardapios', icon: UtensilsCrossed, feature: 'produtos', ligadaDePadrao: false },
     ],
   },
   // TEXTO NOVO: o cadastro dos itens do buffet (alimentos, bebidas, suprimentos,
