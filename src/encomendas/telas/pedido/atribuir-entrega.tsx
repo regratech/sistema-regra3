@@ -17,6 +17,7 @@ import {
 import { NOME_DO_TIPO_DE_VEICULO, NOME_DO_VINCULO, TIPOS_DE_VEICULO, type EntregadorNaTela, type TipoDeVeiculo } from '@/encomendas/dominio/entregadores';
 import { numeroDoPedido, type Pedido } from '@/encomendas/dominio/pedidos';
 import { MENSAGEM_VEICULO_SEM_TIPO, rotuloDoVeiculo, veiculosDoTipo, type Veiculo } from '@/encomendas/dominio/veiculos';
+import { CAMINHO_DOS_ACESSOS } from '../acessos/acessos-regras';
 import { Alerta } from '../pedidos/alerta';
 import { CampoDeFiltro } from '../pedidos/campo-de-filtro';
 import { motivoDaFalha } from '../pedidos/regras';
@@ -120,9 +121,9 @@ function Formulario({ pedido: p, aoFechar }: { pedido: Pedido; aoFechar(): void 
               // padrão-dos-textos: manter (nome de tela)
               <p className="text-[13px] text-muted-foreground">
                 Nenhum entregador cadastrado. Cadastre em{' '}
-                <a href="https://menu.festasalva.com.br/adm/configuracoes/acessos" target="_blank" rel="noopener noreferrer" className={LINK}>
+                <Link to={CAMINHO_DOS_ACESSOS} onClick={aoFechar} className={LINK}>
                   Configurações › Acessos da equipe
-                </a>
+                </Link>
                 .
               </p>
             )}

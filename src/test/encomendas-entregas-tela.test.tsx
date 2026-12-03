@@ -234,14 +234,13 @@ describe('Entregas: o quadro', () => {
     expect(document.querySelector('select')).toBeNull();
   });
 
-  it('"Entregadores" abre Configurações do Encomendas em outra aba; "Veículos" abre o cadastro', async () => {
+  it('"Entregadores" leva aos Acessos da equipe, no cadastro dos entregadores; "Veículos" abre o cadastro', async () => {
     pedidoNa('A preparar');
     await abrir();
     await screen.findByRole('link', { name: '#5400' });
     const link = screen.getByRole('link', { name: 'Entregadores' });
-    expect(link).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/configuracoes');
-    expect(link).toHaveAttribute('target', '_blank');
-    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(link).toHaveAttribute('href', '/encomendas/configuracoes/acessos#entregadores');
+    expect(link).not.toHaveAttribute('target');
     clicar(botao('Veículos'));
     expect(await screen.findByRole('dialog', { name: 'Veículos' })).toBeInTheDocument();
   });

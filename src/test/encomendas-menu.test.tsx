@@ -57,6 +57,9 @@ vi.mock('@/pages/encomendas/PreparosPage', () => ({ default: () => <p>tela Prepa
 
 vi.mock('@/pages/encomendas/ModelosPage', () => ({ default: () => <p>tela Modelos</p> }));
 vi.mock('@/pages/encomendas/CaixaDeEntradaPage', () => ({ default: () => <p>tela Caixa</p> }));
+vi.mock('@/pages/encomendas/RelatorioPage', () => ({ default: () => <p>tela Relatório</p> }));
+vi.mock('@/pages/encomendas/ConfiguracoesDaLojaPage', () => ({ default: () => <p>tela Configurações da loja</p> }));
+vi.mock('@/pages/encomendas/AcessosDaEquipePage', () => ({ default: () => <p>tela Acessos da equipe</p> }));
 // O sino do cabeçalho tem os testes dele (encomendas-rotas-dos-modelos e encomendas-sino-do-cabecalho).
 vi.mock('@/encomendas/telas/caixa/sino-da-caixa', () => ({ default: () => null }));
 
@@ -103,10 +106,12 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(href('Receitas')).toContain('/encomendas/receitas');
     expect(href('Insumos')).toContain('/encomendas/insumos');
     expect(href('Preparos prontos')).toContain('/encomendas/preparos');
+    expect(href('Relatório')).toContain('/encomendas/relatorio');
+    expect(href('Configurações da loja')).toContain('/encomendas/configuracoes');
   }, 60_000); // várias consultas por papel no menu inteiro: sob carga do npm test passava dos 20 s
 
   it.each(['/encomendas/producao', '/encomendas/compras', '/encomendas/cozinha', '/encomendas/modelos', '/encomendas/produtos',
-  '/encomendas/embalagens', '/encomendas/receitas', '/encomendas/insumos', '/encomendas/preparos'])(
+  '/encomendas/embalagens', '/encomendas/receitas', '/encomendas/insumos', '/encomendas/preparos', '/encomendas/relatorio', '/encomendas/configuracoes'])(
     'menu: em %s o grupo Encomendas já nasce aberto e só o item da tela fica marcado',
     (caminho) => {
       render(<MemoryRouter initialEntries={[caminho]}><Sidebar /></MemoryRouter>);
@@ -126,6 +131,12 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
       expect(receitas.className).not.toBe(inicio.className);
     },
   );
+
+  it('menu: em Acessos da equipe o grupo nasce aberto e Configurações da loja fica marcada', () => {
+    render(<MemoryRouter initialEntries={['/encomendas/configuracoes/acessos']}><Sidebar /></MemoryRouter>);
+    const inicio = screen.getAllByRole('link', { name: 'Início' }).find((a) => a.getAttribute('href') === '/encomendas')!;
+    expect(screen.getAllByRole('link', { name: 'Configurações da loja' })[0].className).not.toBe(inicio.className);
+  });
 
   it('menu: em Pedidos só Pedidos fica marcado, Início não', () => {
     render(<MemoryRouter initialEntries={['/encomendas/pedidos']}><Sidebar /></MemoryRouter>);
@@ -147,6 +158,8 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(screen.queryByRole('link', { name: 'Embalagens' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Insumos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Preparos prontos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Relatório' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Configurações da loja' })).not.toBeInTheDocument();
     expect(screen.queryAllByRole('link', { name: 'Receitas' }).map((a) => a.getAttribute('href'))).not.toContain('/encomendas/receitas');
     const produtos = screen.queryAllByRole('link', { name: 'Produtos' }).map((a) => a.getAttribute('href'));
     expect(produtos).not.toContain('/encomendas/produtos');
@@ -194,6 +207,9 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     ['/encomendas/insumos', 'tela Insumos'],
     ['/encomendas/preparos', 'tela Preparos prontos'],
     ['/encomendas/movimentacoes', 'tela Insumos'],
+    ['/encomendas/relatorio', 'tela Relatório'],
+    ['/encomendas/configuracoes', 'tela Configurações da loja'],
+    ['/encomendas/configuracoes/acessos', 'tela Acessos da equipe'],
   ])('rota %s abre %s, com a barra do app em volta', async (caminho, tela) => {
     const { container } = abrirApp(caminho);
     expect(await screen.findByText(tela, {}, { timeout: 8000 })).toBeInTheDocument();
@@ -276,8 +292,12 @@ describe('Encomendas no menu, nas rotas e nos títulos', () => {
     expect(getPageTitle('/encomendas/receitas/abc/editar')).toBe('Editar receita');
     expect(getPageTitle('/encomendas/insumos')).toBe('Insumos');
     expect(getPageTitle('/encomendas/preparos')).toBe('Preparos prontos');
+    expect(getPageTitle('/encomendas/relatorio')).toBe('Relatório');
+    expect(getPageTitle('/encomendas/configuracoes')).toBe('Configurações da loja');
+    expect(getPageTitle('/encomendas/configuracoes/acessos')).toBe('Acessos da equipe');
     // os títulos das outras áreas não mudam
     expect(getPageTitle('/produtos/receitas')).toBe('Receitas');
+    expect(getPageTitle('/configuracoes')).toBe('Configurações');
     expect(getPageTitle('/admin/encomendas')).toBe('Encomendas');
   });
 });

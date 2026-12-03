@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Car, ChevronLeft, ChevronRight, Loader2, Users } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useSetTelaLarga } from '@/contexts/HeaderActionsContext';
 import { chamarRepositorio, chavesDasEncomendas, usePapelNasEncomendas } from '@/encomendas/dados/repositorio';
@@ -9,6 +9,7 @@ import { perguntaVeiculo } from '@/encomendas/dominio/atribuicao';
 import { ehRetirada, MENSAGEM_AGUARDANDO_CONFIRMACAO, podeMudarEntrega, SITUACOES_DA_ENTREGA, type Pedido, type SituacaoDaEntrega } from '@/encomendas/dominio/pedidos';
 import { emFrase } from '@/encomendas/dominio/titulo';
 import { cn } from '@/lib/utils';
+import { ANCORA_DOS_ENTREGADORES, CAMINHO_DOS_ACESSOS } from '../acessos/acessos-regras';
 import { AtribuirEntrega } from '../pedido/atribuir-entrega';
 import { useEntregadores, useVeiculos } from '../pedido/dados';
 import { EscolherVeiculo } from '../pedido/escolher-veiculo';
@@ -17,9 +18,6 @@ import { motivoDaFalha } from '../pedidos/regras';
 import { CartaoDaEntrega } from './cartao-da-entrega';
 import { JanelaDeVeiculos } from './janela-de-veiculos';
 import { useMudarEntrega } from './usar-mudar-entrega';
-
-/** Os entregadores se cadastram em Configurações do Encomendas, até a parte 7 trazer essa tela para o Regra+. */
-const ENDERECO_DOS_ENTREGADORES = 'https://menu.festasalva.com.br/adm/configuracoes';
 
 /** Sombras nas bordas do quadro quando há mais colunas para o lado (só quando ele precisa rolar). */
 function useSombrasDaRolagem() {
@@ -120,10 +118,10 @@ export function QuadroDeEntregas() {
       <div className="mb-4 flex flex-wrap justify-end gap-2">
         {podeMexer && (
           <Button asChild variant="outline">
-            <a href={ENDERECO_DOS_ENTREGADORES} target="_blank" rel="noopener noreferrer">
+            <Link to={`${CAMINHO_DOS_ACESSOS}#${ANCORA_DOS_ENTREGADORES}`}>
               <Users aria-hidden />
               Entregadores
-            </a>
+            </Link>
           </Button>
         )}
         <Button variant="outline" onClick={() => mudarVeiculos(true)}>

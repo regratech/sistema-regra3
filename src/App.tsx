@@ -50,6 +50,9 @@ const ReceitaDaLojaPage = lazy(() => import("./pages/encomendas/ReceitaPage"));
 const FormularioDaReceitaPage = lazy(() => import("./pages/encomendas/FormularioDaReceitaPage"));
 const InsumosDaLojaPage = lazy(() => import("./pages/encomendas/InsumosPage"));
 const PreparosDaLojaPage = lazy(() => import("./pages/encomendas/PreparosPage"));
+const RelatorioDaLojaPage = lazy(() => import("./pages/encomendas/RelatorioPage"));
+const ConfiguracoesDaLojaPage = lazy(() => import("./pages/encomendas/ConfiguracoesDaLojaPage"));
+const AcessosDaEquipePage = lazy(() => import("./pages/encomendas/AcessosDaEquipePage"));
 const NossasSolucoesPage = lazy(() => import("./pages/NossasSolucoesPage"));
 const MeusDadosPage = lazy(() => import("./pages/MeusDadosPage"));
 const ConfiguracoesPage = lazy(() => import("./pages/ConfiguracoesPage"));
@@ -337,6 +340,9 @@ export function AppRoutes() {
             <Route path="/encomendas/receitas/:id/editar" element={<FormularioDaReceitaPage />} />
             <Route path="/encomendas/insumos" element={<InsumosDaLojaPage />} />
             <Route path="/encomendas/preparos" element={<PreparosDaLojaPage />} />
+            <Route path="/encomendas/relatorio" element={<RelatorioDaLojaPage />} />
+            <Route path="/encomendas/configuracoes" element={<ConfiguracoesDaLojaPage />} />
+            <Route path="/encomendas/configuracoes/acessos" element={<AcessosDaEquipePage />} />
             <Route path="/encomendas/movimentacoes" element={<Navigate to="/encomendas/insumos" replace />} />
           </Route>
           <Route path="/nossas-solucoes" element={<ProtectedRoute feature="solucoes"><NossasSolucoesPage /></ProtectedRoute>} />

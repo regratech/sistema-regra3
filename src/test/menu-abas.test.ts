@@ -126,6 +126,8 @@ describe('MENU', () => {
           a('Produtos', '/encomendas/produtos', 'encomendas'), a('Embalagens', '/encomendas/embalagens', 'encomendas'),
           a('Receitas', '/encomendas/receitas', 'encomendas'), a('Insumos', '/encomendas/insumos', 'encomendas'),
           a('Preparos prontos', '/encomendas/preparos', 'encomendas'),
+          a('Relatório', '/encomendas/relatorio', 'encomendas'),
+          a('Configurações da loja', '/encomendas/configuracoes', 'encomendas'),
         ],
       },
       { label: 'Financeiro', filhos: [a('Painel', '/financeiro/painel', 'financeiro'), a('Custos fixos', '/financeiro/custos', 'financeiro'), a('Faturamento', '/financeiro/faturamento', 'financeiro')] },

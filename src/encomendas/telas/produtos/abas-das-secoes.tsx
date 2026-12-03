@@ -21,7 +21,7 @@ function useTelaLarga() {
 
 /**
  * As páginas das Configurações (pedido da dona de 16/10/2026): a lista fica na vertical, à esquerda, presa logo abaixo da
- * barra do topo ao rolar (a coluna de ~14rem, a partir de xl; 10/11/2026: no lg, com o menu do ADM aberto, a coluna
+ * barra do topo ao rolar (a do Regra+ tem 2.75rem; a coluna de ~14rem, a partir de xl; 10/11/2026: no lg, com o menu do ADM aberto, a coluna
  * apertava os campos); abaixo disso, a mesma lista vira um bloco compacto em cima, em duas ou três colunas,
  * sem rolar a página para o lado. `deitadas`: as abas lado a lado em qualquer largura, sem a coluna do lg. A página escolhida fica no endereço (`?aba=frete`). As setas do teclado, Home e End
  * andam entre as páginas e já abrem a página escolhida.
@@ -61,7 +61,7 @@ export function AbasDasSecoes({
       role="tablist"
       aria-label={rotulo}
       aria-orientation={larga && !deitadas ? 'vertical' : 'horizontal'}
-      className={cn('min-w-0', deitadas ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:sticky xl:top-[calc(4rem+1.5rem+var(--altura-do-aviso,0px))] xl:grid-cols-1 xl:gap-1')}
+      className={cn('min-w-0', deitadas ? 'flex flex-wrap gap-1.5' : 'grid grid-cols-2 gap-1.5 sm:grid-cols-3 xl:sticky xl:top-[calc(2.75rem+1.5rem)] xl:grid-cols-1 xl:gap-1')}
     >
       {partes.map(({ id, titulo, icone: Icone }, indice) => {
         const escolhida = id === ativa;

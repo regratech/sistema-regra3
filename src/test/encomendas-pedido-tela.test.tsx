@@ -222,6 +222,7 @@ function montar(id: string) {
           <Route path="/encomendas/pedidos/:id" element={<><LocalAtual /><PedidoPage /></>} />
           <Route path="/encomendas/pedidos/:id/comanda" element={<><LocalAtual /><p>COMANDA</p></>} />
           <Route path="/encomendas/entregas" element={<><LocalAtual /><p>ENTREGAS</p></>} />
+          <Route path="/encomendas/configuracoes/acessos" element={<><LocalAtual /><p>ACESSOS</p></>} />
         </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
@@ -873,10 +874,12 @@ describe('Pedido: quem leva a entrega', () => {
     escolher('Modalidade', 'Entregador particular', dialogo);
     expect(await within(dialogo).findByText(/Nenhum entregador cadastrado. Cadastre em/)).toBeInTheDocument();
     const acessos = within(dialogo).getByRole('link', { name: 'Configurações › Acessos da equipe' });
-    expect(acessos).toHaveAttribute('href', 'https://menu.festasalva.com.br/adm/configuracoes/acessos');
-    expect(acessos).toHaveAttribute('target', '_blank');
-    expect(acessos).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(acessos).toHaveAttribute('href', '/encomendas/configuracoes/acessos');
+    expect(acessos).not.toHaveAttribute('target');
     expect(await within(dialogo).findByRole('link', { name: 'Entregas › Veículos' })).toHaveAttribute('href', '/encomendas/entregas?veiculos=1');
+    clicar(acessos);
+    expect(await screen.findByText('ACESSOS')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('pedido antigo com o carro do buffet: aparece como Entregador particular com Carro e a janela abre já assim, pedindo só o entregador', async () => {

@@ -6,7 +6,7 @@
 import type { FuncionalidadeKey } from '@/lib/permissoes';
 import {
   CalendarDays, ListChecks, Lightbulb, Settings, Contact, Megaphone, PartyPopper, ClipboardList, KanbanSquare, Users, Users2, Truck, Handshake, Wallet, Gauge, Receipt, TrendingUp, ShieldCheck, Mail, Briefcase, CalendarClock, MessagesSquare, ShoppingBasket, Package, CookingPot, Calculator, ShoppingBag, List, Star, ShoppingCart, Soup, Box, BookOpen, Wheat,
-  PackagePlus, ToggleRight, LibraryBig, UtensilsCrossed,
+  PackagePlus, ToggleRight, LibraryBig, UtensilsCrossed, BarChart3,
 } from 'lucide-react';
 import { DocumentosComEngrenagem } from '@/components/icones';
 import { NOME_DOS_MODELOS } from '@/encomendas/dominio/nome-dos-modelos';
@@ -119,6 +119,9 @@ export const MENU: EntradaDoMenu[] = [
       { label: 'Receitas',          href: '/encomendas/receitas',    icon: BookOpen,    feature: 'encomendas' },
       { label: 'Insumos',           href: '/encomendas/insumos',     icon: Wheat,       feature: 'encomendas' },
       { label: 'Preparos prontos',  href: '/encomendas/preparos',    icon: CookingPot,  feature: 'encomendas' },
+      { label: 'Relatório',         href: '/encomendas/relatorio',   icon: BarChart3,   feature: 'encomendas' },
+      // TEXTO NOVO: na origem é só "Configurações", que aqui já é o nome da tela do próprio Regra+.
+      { label: 'Configurações da loja', href: '/encomendas/configuracoes', icon: Settings, feature: 'encomendas' },
     ],
   },
   // O ciclo do DINHEIRO. A ordem é a da pergunta do dono: primeiro o painel
