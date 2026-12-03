@@ -32,3 +32,12 @@ Limites conhecidos do aviso de saída, descritos no topo de `src/cardapios/compo
 - voltar várias páginas de uma vez (segurando o botão Voltar) não é segurado pelo aviso;
 - cardápio que já existia, aberto direto numa aba nova e editado: um Voltar não faz nada;
 - sair de um passo da proposta por um link ou pela troca de buffet deixa uma entrada repetida do passo 1.
+
+## Da última conferência (03/12/2026)
+
+- **Botões da pergunta "Sair?" durante o descarte.** Enquanto o "Sair mesmo assim" apaga o cardápio, o "Continuar aqui" e
+  o Esc ainda funcionam (`src/cardapios/componentes/aviso-de-saida.tsx`). Quem clica nesse instante fica num cardápio que
+  está sendo apagado. Conserto: travar os botões até o descarte terminar.
+- **Salvamento com erro + Voltar/Avançar do navegador** entre os dados do cliente e os passos da proposta
+  (`src/cardapios/telas/proposta-cliente/pagina-proposta.tsx`). A proposta é lida de novo sem perguntar, e a mudança que não
+  salvou some da tela. Só o botão "Abrir a proposta" está protegido.
