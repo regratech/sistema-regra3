@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label';
 import { useFrete } from '@/encomendas/dados/consultas-das-configuracoes';
 import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import { ENDERECO_VAZIO, formatarEndereco, type Endereco } from '@/encomendas/dominio/contas';
-import { lerNumero } from '@/encomendas/dominio/dinheiro';
 import {
   enderecoCompletoParaOFrete,
   errosDaConfiguracaoDoFrete,
@@ -24,6 +23,7 @@ import { Alerta } from '../pedidos/alerta';
 import { apararEndereco } from './aparar-endereco';
 import { Campo } from './campo';
 import { CamposDoEndereco } from './campos-do-endereco';
+import { lerValor } from './ler-valor';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
 import { usePodeGravar } from './secao-regras';
 
@@ -106,7 +106,7 @@ export function SecaoFrete() {
   function enviar(e: FormEvent) {
     e.preventDefault();
     setSalvo(false);
-    const valor = lerNumero(valorProprio);
+    const valor = lerValor(valorProprio);
     const c: ConfiguracaoDoFrete = {
       ...REGRA_PADRAO_DO_FRETE,
       modo,

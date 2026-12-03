@@ -15,6 +15,7 @@ import { configuracaoDoFreteLida, configuracaoDoFreteParaGuardar, errosDaConfigu
 import { errosDoHorarioDeFuncionamento, HORARIO_VAZIO, type HorarioDeFuncionamento } from '@/encomendas/dominio/retirada';
 import { SecaoCuponsDeDesconto } from '@/encomendas/telas/configuracoes/cupons';
 import { SecaoFrete } from '@/encomendas/telas/configuracoes/frete';
+import { lerValor } from '@/encomendas/telas/configuracoes/ler-valor';
 import { Retirada } from '@/encomendas/telas/configuracoes/retirada';
 
 vi.setConfig({ testTimeout: 20_000 });
@@ -147,6 +148,23 @@ const botao = (nome: string) => screen.getByRole('button', { name: nome });
 const campo = (rotulo: string, dentro: Onde = screen) => dentro.getByLabelText(rotulo);
 const digitar = (rotulo: string, texto: string, dentro?: Onde) => fireEvent.change(campo(rotulo, dentro), { target: { value: texto } });
 const comSegundaAberta = (): HorarioDeFuncionamento => ({ ...HORARIO_VAZIO, dias: HORARIO_VAZIO.dias.map((d, i) => (i === 1 ? { aberto: true, inicio: '09:00', fim: '12:00' } : d)) });
+
+// ---------- os números digitados ----------
+
+it.each([
+  ['1.000', 1000],
+  ['2.500,50', 2500.5],
+  ['12.500', 12500],
+  ['1.000.000', 1000000],
+  [' 1.000,00 ', 1000],
+  // como antes
+  ['12.50', 12.5],
+  ['12,5', 12.5],
+  ['1000', 1000],
+  ['0.500', 0.5],
+  ['1.00,5', null],
+  ['', null],
+])('lerValor(%j) = %j', (texto, valor) => expect(lerValor(texto)).toBe(valor));
 
 // ---------- Retirada ----------
 
@@ -397,6 +415,19 @@ describe('Frete', () => {
     await waitFor(() => expect(servidor.frete).toEqual({ modo: 'sistema', valorProprio: 20.5 }));
   });
 
+  it.each([
+    ['1.000,00', 1000],
+    ['12.500', 12500],
+    ['12.50', 12.5],
+  ])('frete próprio: "%s" cabe no campo e grava %d', async (texto, valor) => {
+    const u = await abrirFrete();
+    await u.click(screen.getByRole('radio', { name: PROPRIO }));
+    await u.type(campo('Valor do frete'), texto);
+    expect(campo('Valor do frete')).toHaveValue(texto);
+    await u.click(botao('Salvar frete'));
+    await waitFor(() => expect(servidor.frete).toEqual({ modo: 'proprio', valorProprio: valor }));
+  });
+
   it('a saída das entregas: o endereço de retirada em uma linha, com o link para a aba Retirada', async () => {
     servidor.configuracao.retirada = BUFFET;
     const u = await abrirFrete();
@@ -569,6 +600,34 @@ describe('Cupons de desconto', () => {
     await waitFor(() => expect(servidor.gravadas).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(servidor.cupons).toEqual([grande]);
+  });
+
+  it('os milhares digitados com ponto valem: desconto, pedido mínimo e limite de usos', async () => {
+    servidor.cupons = [FIXO];
+    const u = await abrirCupons();
+    await u.click(tabela().getByRole('button', { name: 'Editar FIXO20' }));
+    const janela = within(await screen.findByRole('dialog', { name: 'FIXO20' }));
+    digitar('Desconto', '1.000', janela);
+    digitar('Pedido mínimo', '2.500,50', janela);
+    digitar('Limite de usos', '12.500', janela);
+    await u.click(janela.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(servidor.cupons).toEqual([{ ...FIXO, desconto: 1000, pedidoMinimo: 2500.5, limiteDeUsos: 12500 }]);
+  });
+
+  it('apagar a data, o pedido mínimo e o limite tira as três regras do cupom', async () => {
+    servidor.cupons = [{ ...FIXO, validoAte: '2026-12-24', pedidoMinimo: 150, limiteDeUsos: 50 }];
+    const u = await abrirCupons();
+    await u.click(tabela().getByRole('button', { name: 'Editar FIXO20' }));
+    const janela = within(await screen.findByRole('dialog', { name: 'FIXO20' }));
+    for (const [rotulo, guardado] of [['Válido até', '2026-12-24'], ['Pedido mínimo', '150'], ['Limite de usos', '50']]) {
+      expect(campo(rotulo, janela)).toHaveValue(guardado);
+      digitar(rotulo, '', janela);
+    }
+    await u.click(janela.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(servidor.cupons).toEqual([FIXO]);
+    await waitFor(() => expect(celulas(/FIXO20/)).toEqual(['FIXO20', 'R$ 20,00', '', '', '', '2', '', '']));
   });
 
   it('um código que já é de outro cupom (sem diferença de maiúsculas nem espaços) avisa e não grava', async () => {

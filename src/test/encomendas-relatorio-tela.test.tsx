@@ -1,7 +1,7 @@
 // O Relatório das Encomendas dentro do Regra+ (/encomendas/relatorio): os casos da tela de origem
 // (adm/producao-comanda-relatorio.test.tsx e adm/venda-por-peso-telas.test.tsx), com um servidor de mentira no lugar do
 // repositório local. Casos novos: o que fica fora da conta (cancelado, lixeira, teste), o pedido a combinar, o período
-// invertido, a falha ao carregar e o papel `leitura`.
+// invertido e a falha ao carregar. A tela só lê e não pergunta o papel: não há caso da `leitura`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -20,7 +20,7 @@ const { default: RelatorioPage } = await import('@/pages/encomendas/RelatorioPag
 const LIMAO = { produtoId: 'torta-de-limao', nome: 'Torta de Limão com Merengue Tostado - 20cm' };
 const ALHO = { produtoId: 'torta-de-alho', nome: 'Torta Mousse de Alho Poró' };
 
-const servidor = { pedidos: [] as Pedido[], papel: 'adm' as 'adm' | 'leitura', falha: false, chamadas: [] as string[] };
+const servidor = { pedidos: [] as Pedido[], falha: false, chamadas: [] as string[] };
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
 
 function pedido(extra: Partial<Pedido> = {}) {
@@ -43,15 +43,13 @@ function pedido(extra: Partial<Pedido> = {}) {
 }
 
 beforeEach(() => {
-  Object.assign(servidor, { pedidos: [], papel: 'adm', falha: false, chamadas: [] });
+  Object.assign(servidor, { pedidos: [], falha: false, chamadas: [] });
   // só o relógio da data: as esperas continuam de verdade
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 11, 20, 10));
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (url: string, init?: { body?: string }) => {
-      const caminho = new URL(url).pathname;
-      if (caminho === '/api/regramais/entrada') return json({ loja: { id: 'l1', nome: 'Loja', endereco: 'https://menu.festasalva.com.br/loja' }, papel: servidor.papel, plataforma: false });
+    vi.fn(async (_url: string, init?: { body?: string }) => {
       const { grupo, metodo } = JSON.parse(init!.body!) as { grupo: string; metodo: string };
       servidor.chamadas.push(`${grupo}.${metodo}`);
       if (servidor.falha) return json({ erro: 'Não deu.' }, 500);
@@ -156,16 +154,5 @@ describe('Relatório', () => {
     servidor.falha = true;
     await abrir();
     expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar os pedidos.');
-  });
-
-  it('o papel leitura vê o mesmo, e o período muda', async () => {
-    servidor.papel = 'leitura';
-    pedido({ situacaoDoPagamento: 'Confirmado' });
-    await abrir();
-    expect(numeros()).toEqual(['Pedidos: 1', 'Total vendido: R$ 100,00', 'Pagamento confirmado: R$ 100,00', 'Ticket médio: R$ 100,00']);
-    expect(screen.getAllByRole('table')).toHaveLength(3);
-    expect(screen.getByLabelText('De')).toBeEnabled();
-    mudar('De', '2026-12-15');
-    expect(screen.getByText('Nenhum pedido no período.')).toBeInTheDocument();
   });
 });

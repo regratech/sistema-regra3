@@ -8,16 +8,17 @@ import { Label } from '@/components/ui/label';
 import { useCupons } from '@/encomendas/dados/consultas-das-configuracoes';
 import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import { codigoRepetido, MENSAGEM_CODIGO_REPETIDO, NOME_DO_TIPO_DE_DESCONTO, normalizarCodigo, TIPOS_DE_DESCONTO, type Cupom, type TipoDeDesconto } from '@/encomendas/dominio/cupons';
-import { formatarReais, lerNumero, numeroBR } from '@/encomendas/dominio/dinheiro';
+import { formatarReais, numeroBR } from '@/encomendas/dominio/dinheiro';
 import { cn } from '@/lib/utils';
 import { Alerta } from '../pedidos/alerta';
 import { Janela, RodapeDaJanela } from '../producao/janela';
 import { TABELA } from '../producao/regras-da-producao';
 import { Campo } from './campo';
+import { lerValor } from './ler-valor';
 import { CorpoDaSecao, SecaoDeConfiguracao } from './secao';
 import { usePodeGravar } from './secao-regras';
 
-/** O número no campo, sem o ponto dos milhares: `lerNumero` leria "1.000" como 1 (na origem, salvar assim mudava o cupom). */
+/** O número no campo, sem o ponto dos milhares. */
 const textoDoNumero = (n?: number) => (n === undefined ? '' : String(n).replace('.', ','));
 const textoDoDesconto = (c: Pick<Cupom, 'tipo' | 'desconto'>) => (c.tipo === 'porcentagem' ? `${numeroBR(c.desconto, 2)}%` : formatarReais(c.desconto));
 /** 'AAAA-MM-DD' → 'DD/MM/AAAA'. */
@@ -56,15 +57,15 @@ function FormularioDoCupom({
 
   /** A porcentagem fica em no máximo 100 (digitar acima do máximo fica no máximo). */
   const comLimite = (texto: string, t: TipoDeDesconto = tipo) => {
-    const n = lerNumero(texto);
+    const n = lerValor(texto);
     return t === 'porcentagem' && n !== null && n > 100 ? '100' : texto;
   };
 
   function enviar(e: FormEvent) {
     e.preventDefault();
-    const valor = lerNumero(desconto);
-    const minimo = pedidoMinimo.trim() ? lerNumero(pedidoMinimo) : undefined;
-    const limite = limiteDeUsos.trim() ? lerNumero(limiteDeUsos) : undefined;
+    const valor = lerValor(desconto);
+    const minimo = pedidoMinimo.trim() ? lerValor(pedidoMinimo) : undefined;
+    const limite = limiteDeUsos.trim() ? lerValor(limiteDeUsos) : undefined;
     const novos = {
       codigo: codigoRepetido(codigo, inicial?.id, guardados) ? MENSAGEM_CODIGO_REPETIDO : undefined,
       desconto: valor !== null && valor > 0 ? undefined : 'Use um valor maior que zero.',
