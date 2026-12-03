@@ -14,8 +14,13 @@ import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
 /** A confirmação antes de salvar um nome que muda o link (o endereço novo, mostrado sem o `https://`). */
 const textoDoLinkNovo = (endereco: string) => `O link da vitrine vai mudar para ${endereco.replace(/^https?:\/\//, '')}. O link antigo para de abrir na hora.`;
 
-/** A recusa do servidor como veio; sem conexão ou com erro interno, a frase dos outros cartões. */
-const textoDaFalha = (falha: unknown) => (falha instanceof ErroDasEncomendas && falha.status >= 400 && falha.status < 500 ? falha.message : 'Não foi possível salvar.');
+const limpar = (nome: string) => nome.replace(/\s+/g, ' ').trim();
+
+/** O servidor recusou e nada foi gravado; sem conexão (a resposta pode ter se perdido) e o erro interno não dizem isso. */
+const foiRecusa = (falha: unknown): falha is ErroDasEncomendas => falha instanceof ErroDasEncomendas && falha.status >= 400 && falha.status < 500;
+
+/** A recusa do servidor como veio; o resto, a frase dos outros cartões. */
+const textoDaFalha = (falha: unknown) => (foiRecusa(falha) ? falha.message : 'Não foi possível salvar.');
 
 /**
  * Mudar nome da loja (pedido da dona de 09/11/2026): o nome oficial (o do cadastro, o que as telas mostram). O link da
@@ -24,13 +29,14 @@ const textoDaFalha = (falha: unknown) => (falha instanceof ErroDasEncomendas && 
  */
 export function SecaoNomeDaLoja() {
   const consultas = useQueryClient();
-  const lojaId = useEntradaNasEncomendas().data?.loja?.id;
+  const entrada = useEntradaNasEncomendas();
+  const lojaId = entrada.data?.loja?.id;
   const atual = useConfiguracao();
   const [nome, setNome] = useState('');
   const [erro, setErro] = useState<string>();
   const [salvo, setSalvo] = useState(false);
   /** O nome e o link novo (o endereço inteiro) esperando a confirmação. */
-  const [aConfirmar, setAConfirmar] = useState<{ nome: string; endereco: string }>();
+  const [aConfirmar, setAConfirmar] = useState<{ nome: string; endereco: string; lojaId: string }>();
   const [ocupado, setOcupado] = useState(false);
 
   // vem do que está guardado uma vez só: salvar outra parte não apaga o que está sendo digitado aqui
@@ -54,22 +60,34 @@ export function SecaoNomeDaLoja() {
     }
   }
 
-  async function salvarONome(novo: string, endereco?: string) {
-    await salvarNomeDaLoja(novo);
-    await relerALojaRenomeada(consultas, novo, endereco);
+  /** `daLoja`: a loja em que o nome foi conferido. A conta pode ter passado a outra (em outra aba): não muda o nome dela. */
+  async function salvarONome(novo: string, daLoja: string, endereco?: string) {
+    const { data } = await entrada.refetch({ throwOnError: true });
+    if (data?.loja?.id !== daLoja) throw new Error('a conta é de outra loja');
+    try {
+      await salvarNomeDaLoja(novo);
+    } catch (falha) {
+      // o link pode ter mudado mesmo assim (a resposta se perdeu, ou o servidor falhou depois de mudá-lo)
+      if (!foiRecusa(falha)) await relerALojaRenomeada(consultas);
+      throw falha;
+    }
+    await relerALojaRenomeada(consultas, { nome: novo, endereco });
+    // o nome como foi guardado, se o campo não mudou enquanto salvava
+    setNome((n) => (limpar(n) === novo ? novo : n));
     setSalvo(true);
   }
 
   function enviar(e: FormEvent) {
     e.preventDefault();
+    if (!lojaId) return;
     setSalvo(false);
     setErro(undefined);
-    const novo = nome.replace(/\s+/g, ' ').trim();
+    const novo = limpar(nome);
     void fazer(async () => {
       const link = await linkDoNome(novo);
       if (link.erro) setErro(link.erro);
-      else if (link.muda && link.endereco) setAConfirmar({ nome: novo, endereco: link.endereco });
-      else await salvarONome(novo);
+      else if (link.muda && link.endereco) setAConfirmar({ nome: novo, endereco: link.endereco, lojaId });
+      else await salvarONome(novo, lojaId);
     });
   }
 
@@ -102,7 +120,7 @@ export function SecaoNomeDaLoja() {
                   <Button
                     type="button"
                     disabled={ocupado}
-                    onClick={() => aConfirmar && void fazer(() => salvarONome(aConfirmar.nome, aConfirmar.endereco).finally(() => setAConfirmar(undefined)))}
+                    onClick={() => aConfirmar && void fazer(() => salvarONome(aConfirmar.nome, aConfirmar.lojaId, aConfirmar.endereco).finally(() => setAConfirmar(undefined)))}
                   >
                     Salvar
                   </Button>

@@ -36,8 +36,10 @@ const inicio = () => ({
   configuracaoFalha: false,
   salvarFalha: 0,
   link: { muda: true, endereco: `${API}/casa-da-ana` } as { muda: boolean; endereco?: string; erro?: string },
-  /** A recusa de `POST /api/buffet/nome`. */
-  nomeRecusado: undefined as (() => Response) | undefined,
+  /** Outra resposta de `POST /api/buffet/nome`. */
+  aoRenomear: undefined as (() => Response | Promise<Response>) | undefined,
+  /** As gravações só respondem quando esta promessa termina. */
+  salvarPreso: undefined as Promise<void> | undefined,
   chamadas: [] as string[],
 });
 let servidor = inicio();
@@ -59,6 +61,7 @@ async function rota(url: string, init: RequestInit = {}): Promise<Response> {
     const quem = `${grupo}.${metodo}`;
     servidor.chamadas.push(quem);
     if (metodo === 'salvar' && servidor.papel !== 'adm') return recusa('Você não tem permissão para isso.', 403);
+    if (metodo === 'salvar') await servidor.salvarPreso;
     if (metodo === 'salvar' && servidor.salvarFalha > 0) {
       servidor.salvarFalha--;
       return json({ erro: 'Não foi possível concluir.' }, 500);
@@ -83,7 +86,8 @@ async function rota(url: string, init: RequestInit = {}): Promise<Response> {
   servidor.chamadas.push(`${init.method ?? 'GET'} ${caminho}${corpo ? ` ${JSON.stringify(corpo)}` : ''}`);
   if (caminho.startsWith('/api/buffet/link')) return json(servidor.link);
   if (caminho === '/api/buffet/nome') {
-    if (servidor.nomeRecusado) return servidor.nomeRecusado();
+    if (servidor.aoRenomear) return servidor.aoRenomear();
+    if (!corpo.nome) return recusa('Informe o nome da loja.');
     servidor.loja = { ...servidor.loja, nome: corpo.nome, endereco: servidor.link.endereco ?? servidor.loja.endereco };
     return json({});
   }
@@ -300,6 +304,23 @@ describe('Vitrine aberta', () => {
   });
 });
 
+describe('Vitrine aberta: o botão e o Salvar esperam um pelo outro', () => {
+  it.each([
+    ['Vitrine Ligada', 'Salvar vitrine'],
+    ['Salvar vitrine', /^Vitrine (Ligada|Desligada)$/],
+  ])('%s gravando: o outro fica parado', async (primeiro, outro) => {
+    let soltar!: () => void;
+    servidor.salvarPreso = new Promise<void>((ok) => (soltar = ok));
+    await abrir();
+    const p = parte('Vitrine aberta');
+    clicar(p, primeiro);
+    await waitFor(() => expect(servidor.chamadas).toContain('configuracao.salvar'));
+    expect(p.getByRole('button', { name: outro })).toBeDisabled();
+    soltar();
+    await waitFor(() => expect(p.getByRole('button', { name: outro })).toBeEnabled());
+  });
+});
+
 describe('Avaliações', () => {
   it('desligadas sem nunca ligar; o botão liga e desliga na hora; se não gravar, volta', async () => {
     await abrir();
@@ -391,6 +412,7 @@ describe('Mudar nome da loja', () => {
     expect(await p.findByText('Salvo')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(gravacoes()).toEqual(['POST /api/buffet/nome {"nome":"Casa da Ana"}']);
+    expect(p.getByLabelText('Nome da loja')).toHaveValue('Casa da Ana'); // sem os espaços a mais, como foi guardado
     expect(abrirAVitrine()).toHaveAttribute('href', `${API}/casa-da-ana`);
     expect(screen.getByAltText('logo')).toHaveAttribute('src', `${API}/casa-da-ana/api/midia/logo`);
     await waitFor(() => expect(screen.getByAltText('miniatura')).toHaveAttribute('src', `${API}/casa-da-ana/api/midia/mini`));
@@ -408,7 +430,11 @@ describe('Mudar nome da loja', () => {
     await abrir();
     const p = await mudarONome();
     const j = await janela();
-    servidor.entradaFalha = 1;
+    servidor.aoRenomear = () => {
+      servidor.loja = { ...servidor.loja, nome: 'Casa da Ana', endereco: `${API}/casa-da-ana` };
+      servidor.entradaFalha = 1;
+      return json({});
+    };
     fireEvent.click(j.getByRole('button', { name: 'Salvar' }));
     expect(await p.findByText('Salvo')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -435,7 +461,7 @@ describe('Mudar nome da loja', () => {
   });
 
   it('o servidor recusa ao salvar: a janela fecha, o erro no campo e o endereço continua', async () => {
-    servidor.nomeRecusado = () => recusa('Este endereço já está em uso.');
+    servidor.aoRenomear = () => recusa('Este endereço já está em uso.');
     await abrir();
     const p = await mudarONome();
     fireEvent.click((await janela()).getByRole('button', { name: 'Salvar' }));
@@ -447,12 +473,87 @@ describe('Mudar nome da loja', () => {
 
   it('sem conexão ao salvar: "Não foi possível salvar.", e não o texto de carregar', async () => {
     servidor.link = { muda: false };
-    servidor.nomeRecusado = () => {
+    servidor.aoRenomear = () => {
       throw new TypeError('Failed to fetch');
     };
     await abrir();
     const p = await mudarONome();
     expect(await p.findByText('Não foi possível salvar.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['a resposta se perdeu', () => { throw new TypeError('Failed to fetch'); }],
+    ['o servidor mudou o link e falhou depois', () => json({ erro: 'Não foi possível concluir.' }, 500)],
+  ])('gravado com erro (%s): mostra o erro, e o endereço e as fotos são os que valem no servidor', async (_caso, responder) => {
+    servidor.aoRenomear = () => {
+      servidor.loja = { ...servidor.loja, endereco: `${API}/casa-da-ana` };
+      return responder();
+    };
+    const { qc } = await abrir({ emVolta: true });
+    const p = await mudarONome();
+    fireEvent.click((await janela()).getByRole('button', { name: 'Salvar' }));
+    expect(await p.findByText('Não foi possível salvar.')).toBeInTheDocument();
+    expect(abrirAVitrine()).toHaveAttribute('href', `${API}/casa-da-ana`);
+    expect(screen.getByAltText('logo')).toHaveAttribute('src', `${API}/casa-da-ana/api/midia/logo`);
+    await waitFor(() => expect(screen.getByAltText('miniatura')).toHaveAttribute('src', `${API}/casa-da-ana/api/midia/mini`));
+    // o nome que o servidor não confirmou não entra
+    expect(qc.getQueryData(['encomendas', 'entrada', 'u1'])).toMatchObject({ loja: { nome: 'Buffet A' } });
+    expect(p.queryByText('Salvo')).toBeNull();
+  });
+
+  it('erro ao salvar e a entrada também não responde: nada sem confirmação entra na tela', async () => {
+    servidor.aoRenomear = () => {
+      servidor.entradaFalha = 1;
+      throw new TypeError('Failed to fetch');
+    };
+    const { qc } = await abrir();
+    const p = await mudarONome();
+    fireEvent.click((await janela()).getByRole('button', { name: 'Salvar' }));
+    expect(await p.findByText('Não foi possível salvar.')).toBeInTheDocument();
+    expect(servidor.entradaFalha).toBe(0);
+    expect(qc.getQueryData(['encomendas', 'entrada', 'u1'])).toMatchObject({ loja: { nome: 'Buffet A', endereco: `${API}/buffet-a` } });
+  });
+
+  it('a conta passou a outra loja com a janela aberta: não muda o nome da outra', async () => {
+    await abrir();
+    const p = await mudarONome();
+    const j = await janela();
+    servidor.loja = { id: 'l2', nome: 'Buffet B', endereco: `${API}/buffet-b` };
+    fireEvent.click(j.getByRole('button', { name: 'Salvar' }));
+    expect(await p.findByText('Não foi possível salvar.')).toBeInTheDocument();
+    expect(gravacoes()).toEqual([]);
+    expect(servidor.loja.nome).toBe('Buffet B');
+  });
+
+  it('enquanto salva, os botões da janela ficam parados: dois cliques gravam uma vez só', async () => {
+    let soltar!: () => void;
+    const preso = new Promise<void>((ok) => (soltar = ok));
+    servidor.aoRenomear = async () => {
+      await preso;
+      return json({});
+    };
+    await abrir();
+    const p = await mudarONome();
+    const j = await janela();
+    const botao = j.getByRole('button', { name: 'Salvar' });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    expect(botao).toBeDisabled();
+    expect(j.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    await waitFor(() => expect(gravacoes()).toHaveLength(1));
+    soltar();
+    expect(await p.findByText('Salvo')).toBeInTheDocument();
+    expect(gravacoes()).toHaveLength(1);
+  });
+
+  it('sem nome: a recusa do servidor no campo', async () => {
+    servidor.link = { muda: false };
+    await abrir();
+    const p = parte(TITULO);
+    escrever(p, 'Nome da loja', '   ');
+    clicar(p, 'Salvar nome');
+    expect(await p.findByText('Informe o nome da loja.')).toBeInTheDocument();
+    expect(servidor.loja.nome).toBe('Buffet A');
   });
 
   it('na loja Regra 3 o cartão não aparece', async () => {
@@ -492,6 +593,20 @@ describe('Rodapé da loja', () => {
     await p.findByText('Salvo');
     expect(servidor.configuracao.contatoPublico).toEqual({ telefone: '(11) 3111-2222', instagram: 'meu.buffet' });
     expect(p.getByLabelText('Instagram')).toHaveValue('@meu.buffet');
+  });
+
+  it('o Instagram digitado com @; um link já guardado, editado e salvo de novo', async () => {
+    servidor.configuracao.contatoPublico = { links: [{ nome: 'Blog', endereco: 'https://blog.com.br' }] };
+    const p = await abrirRodape();
+    escrever(p, 'Instagram', '@meu.buffet');
+    escrever(p, 'Nome do link', 'Nosso blog');
+    clicar(p, 'Salvar rodapé');
+    await p.findByText('Salvo');
+    expect(servidor.configuracao.contatoPublico).toEqual({ instagram: 'meu.buffet', links: [{ nome: 'Nosso blog', endereco: 'https://blog.com.br' }] });
+    escrever(p, 'Endereço do link', 'blog.com.br/novo');
+    clicar(p, 'Salvar rodapé');
+    await p.findByText('Salvo');
+    expect(servidor.configuracao.contatoPublico).toMatchObject({ links: [{ nome: 'Nosso blog', endereco: 'https://blog.com.br/novo' }] });
   });
 
   it('os links próprios: até 3, o erro de cada linha, o https:// entra sozinho, e remover', async () => {
