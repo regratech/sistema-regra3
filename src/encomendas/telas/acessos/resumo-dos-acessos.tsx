@@ -19,7 +19,7 @@ export function SecaoAcessosDaEquipe() {
     <SecaoDeConfiguracao titulo="Acessos da equipe" icone={Users} livre>
       {() => (
         <CorpoDaSecao>
-          {lista.isError ? (
+          {lista.isError && !lista.data ? (
             <Alerta className="mb-0">Não foi possível carregar os acessos.</Alerta>
           ) : (
             <dl className="grid grid-cols-2 gap-3 text-sm">

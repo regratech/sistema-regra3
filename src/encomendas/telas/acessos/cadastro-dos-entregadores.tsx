@@ -131,7 +131,7 @@ export function CadastroDosEntregadores() {
       {ativar.isError && <Alerta className="mb-0">{motivoDaFalha(ativar.error)}</Alerta>}
       {lista.isLoading ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />
-      ) : lista.isError ? (
+      ) : lista.isError && !lista.data ? (
         <Alerta className="mb-0">Não foi possível carregar os entregadores.</Alerta>
       ) : ordenados.length ? (
         <ul aria-label="Lista de entregadores" className="grid grid-cols-1 gap-3 sm:grid-cols-2">

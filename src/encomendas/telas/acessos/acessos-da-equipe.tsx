@@ -102,7 +102,7 @@ export function AcessosDaEquipe() {
   // `#entregadores` no endereço: a Entrega só existe depois que a lista chega, e o navegador já desistiu de procurar
   const { hash } = useLocation();
   const entrega = useRef<HTMLElement>(null);
-  const chegou = lista.isSuccess;
+  const chegou = !!lista.data;
   useEffect(() => {
     if (chegou && hash === `#${ANCORA_DOS_ENTREGADORES}`) entrega.current?.scrollIntoView({ block: 'start' });
   }, [chegou, hash]);
@@ -121,7 +121,7 @@ export function AcessosDaEquipe() {
       {ativar.isError && <Alerta className="mb-0">{motivoDaFalha(ativar.error)}</Alerta>}
       {lista.isLoading ? (
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />
-      ) : lista.isError ? (
+      ) : lista.isError && !lista.data ? (
         <Alerta className="mb-0">Não foi possível carregar os acessos.</Alerta>
       ) : (
         DEPARTAMENTOS.map((d) => {

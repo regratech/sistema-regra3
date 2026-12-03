@@ -4,7 +4,7 @@
 // dados/repositorios-entregas.ts. Só muda a montagem e a escolha nas listas (FiltroDropdown). Casos novos do Regra+: a
 // recusa do servidor, o papel `leitura` e a senha que não fica guardada em lugar nenhum da tela.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -28,6 +28,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } 
 
 const { default: AcessosDaEquipePage } = await import('@/pages/encomendas/AcessosDaEquipePage');
 const { SecaoAcessosDaEquipe } = await import('@/encomendas/telas/acessos/resumo-dos-acessos');
+const { ESPERA_DA_RELEITURA } = await import('@/encomendas/telas/acessos/usar-gravar-acesso');
 
 // ---------- o servidor de mentira ----------
 
@@ -42,6 +43,10 @@ const servidor = {
   falhas: new Map<string, { status: number; corpo: unknown }>(),
   /** Segura as gravações até ser resolvida. */
   segurar: undefined as Promise<void> | undefined,
+  /** Segura as listas até ser resolvida. */
+  segurarLeitura: undefined as Promise<void> | undefined,
+  /** Grava e mesmo assim recusa com este texto (o cadastro foi, o acesso não). */
+  recusaDepoisDeGravar: undefined as string | undefined,
   proximo: 1,
 };
 const json = (corpo: unknown, status = 200) => new Response(JSON.stringify(corpo), { status });
@@ -99,17 +104,18 @@ const fetchFalso = vi.fn(async (url: string, init: { body?: string } = {}) => {
   if (!url.endsWith('/api/repositorio')) return json({ erro: 'não esperado' }, 500);
   const { grupo, metodo, args } = JSON.parse(init.body!) as Chamada;
   servidor.chamadas.push({ grupo, metodo, args });
-  if (metodo === 'salvar') await servidor.segurar;
+  await (metodo === 'salvar' ? servidor.segurar : servidor.segurarLeitura);
   const falha = servidor.falhas.get(`${grupo}.${metodo}`);
   if (falha) return json(falha.corpo, falha.status);
   if (metodo === 'listar') return json({ resultado: grupo === 'usuarios' ? servidor.contas : lidos(), versao: 1 });
   if (servidor.papel !== 'adm') return json({ erro: 'Sem permissão.', acesso: true }, 403);
   const r = grupo === 'usuarios' ? salvarConta(args[0] as DadosDaConta) : salvarEntregador(args[0] as DadosDoEntregador);
-  return typeof r === 'string' ? recusa(r) : json({ resultado: r, versao: 2 });
+  if (typeof r === 'string') return recusa(r);
+  return servidor.recusaDepoisDeGravar ? recusa(servidor.recusaDepoisDeGravar) : json({ resultado: r, versao: 2 });
 });
 
 beforeEach(() => {
-  Object.assign(servidor, { papel: 'adm', contas: [], entregadores: [], senhas: new Map(), chamadas: [], falhas: new Map(), segurar: undefined, proximo: 1 });
+  Object.assign(servidor, { papel: 'adm', contas: [], entregadores: [], senhas: new Map(), chamadas: [], falhas: new Map(), segurar: undefined, segurarLeitura: undefined, recusaDepoisDeGravar: undefined, proximo: 1 });
   vi.stubGlobal('fetch', fetchFalso);
 });
 afterEach(() => {
@@ -375,6 +381,65 @@ describe('Acessos da equipe', () => {
     expect(within(screen.getByRole('listitem', { name: 'Rita Cozinha' })).queryByText('Desativado')).toBeNull();
   });
 
+  it('a janela só fecha com a lista relida: reaberta em seguida, já mostra o que foi salvo', async () => {
+    preparar();
+    const { u } = montar();
+    await u.click(await screen.findByRole('button', { name: 'Editar Rita Cozinha' }));
+    const aberta = await janela('Editar acesso');
+    await u.clear(aberta.getByLabelText('E-mail'));
+    await u.type(aberta.getByLabelText('E-mail'), 'rita.nova@equipe.com');
+    let soltar!: () => void;
+    servidor.segurarLeitura = new Promise((r) => (soltar = r));
+    const leituras = servidor.chamadas.filter((c) => c.metodo === 'listar').length;
+    await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+    // gravou e está relendo as duas listas
+    await waitFor(() => expect(servidor.chamadas.filter((c) => c.metodo === 'listar')).toHaveLength(leituras + 2));
+    expect(servidor.contas.find((c) => c.perfil === 'cozinha')!.login).toBe('rita.nova@equipe.com');
+    expect(screen.getByRole('dialog', { name: 'Editar acesso' })).toBeInTheDocument();
+    expect(aberta.getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    soltar();
+    await semJanela();
+    await u.click(screen.getByRole('button', { name: 'Redefinir senha de Rita Cozinha' }));
+    expect((await janela('Editar acesso')).getByLabelText('E-mail')).toHaveValue('rita.nova@equipe.com');
+  });
+
+  it('a releitura que falha ou que não volta não prende a janela, e a lista de antes continua', async () => {
+    preparar();
+    const { u } = montar();
+    const salvarNome = async (nome: string) => {
+      await u.click(await screen.findByRole('button', { name: 'Editar Rita Cozinha' }));
+      const aberta = await janela('Editar acesso');
+      await u.clear(aberta.getByLabelText('Nome'));
+      await u.type(aberta.getByLabelText('Nome'), nome);
+      await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+      await waitFor(() => expect(servidor.contas.some((c) => c.nome === nome)).toBe(true));
+    };
+    await screen.findByRole('button', { name: 'Editar Rita Cozinha' });
+    servidor.falhas.set('usuarios.listar', { status: 500, corpo: { erro: 'x' } });
+    servidor.falhas.set('entregadores.listar', { status: 500, corpo: { erro: 'x' } });
+    await salvarNome('Rita Um');
+    await semJanela();
+    expect(screen.getByRole('listitem', { name: 'Rita Cozinha' })).toBeInTheDocument();
+    expect(screen.getByRole('listitem', { name: 'João Entregador' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    servidor.segurarLeitura = new Promise(() => undefined);
+    await salvarNome('Rita Dois');
+    expect(screen.getByRole('dialog', { name: 'Editar acesso' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull(), { timeout: ESPERA_DA_RELEITURA + 4000 });
+  });
+
+  it('gravado mas recusado em seguida (o acesso não foi atualizado): o texto do servidor e o cartão como ficou', async () => {
+    preparar();
+    const { u } = montar();
+    servidor.recusaDepoisDeGravar = 'O cadastro foi salvo, mas o acesso não foi atualizado. Salve de novo.';
+    await u.click(await screen.findByRole('button', { name: 'Desativar Rita Cozinha' }));
+    await u.click((await janela('Desativar Rita Cozinha?')).getByRole('button', { name: 'Desativar' }));
+    expect(await screen.findByText(servidor.recusaDepoisDeGravar)).toBeInTheDocument();
+    await semJanela();
+    expect(within(screen.getByRole('listitem', { name: 'Rita Cozinha' })).getByText('Desativado')).toBeInTheDocument();
+  });
+
   it('a leitura que falha avisa', async () => {
     servidor.falhas.set('usuarios.listar', { status: 500, corpo: { erro: 'x' } });
     montar();
@@ -424,6 +489,108 @@ describe('Acessos da equipe › Entrega', () => {
     expect(await entrega.findByText('Só à tarde')).toBeInTheDocument();
     expect(gravacoes().at(-1)!.args[0]).not.toHaveProperty('senha');
     expect(servidor.senhas.get(joao.id)).toBe('entrega1');
+  });
+
+  it('editar o do cadastro (o id dele não é o da conta) manda tudo como estava, só com o nome novo', async () => {
+    const conta = salvarConta({ nome: 'Duda', contato: '(11) 95555-1111', login: 'duda@equipe.com', perfil: 'entregador', senha: 'entrega2' }) as ContaDaEquipe;
+    servidor.entregadores = [
+      {
+        id: 'e-duda',
+        nome: 'Duda',
+        telefones: ['(11) 95555-1111', '(11) 3333-1111'],
+        vinculo: 'particular',
+        tipoDeVeiculo: 'carro',
+        observacoes: 'Só de manhã',
+        ativo: true,
+        contaId: conta.id,
+        criadoEm: '2026-12-01T12:00:00.000Z',
+      },
+    ];
+    const { u } = montar();
+    await u.click(await screen.findByRole('button', { name: 'Editar Duda' }));
+    const aberta = await janela('Editar entregador');
+    expect(botaoDaLista('Da loja ou particular')).toHaveTextContent('Particular');
+    expect(botaoDaLista('Veículo de costume')).toHaveTextContent('Carro');
+    await u.type(aberta.getByLabelText('Nome'), ' Lima');
+    await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+    await semJanela();
+    // sem `senha` e sem `ativo`
+    expect(gravacoes()).toEqual([
+      {
+        grupo: 'entregadores',
+        metodo: 'salvar',
+        args: [
+          {
+            id: 'e-duda',
+            nome: 'Duda Lima',
+            telefones: ['(11) 95555-1111', '(11) 3333-1111'],
+            vinculo: 'particular',
+            tipoDeVeiculo: 'carro',
+            observacoes: 'Só de manhã',
+            login: 'duda@equipe.com',
+          },
+        ],
+      },
+    ]);
+    expect(servidor.contas).toHaveLength(1);
+    expect(servidor.senhas.get(conta.id)).toBe('entrega2');
+  });
+
+  it('o entregador sem acesso: edita e desativa sem e-mail; dar o e-mail pede a senha e cria uma conta só', async () => {
+    servidor.entregadores = [{ id: 'e-caio', nome: 'Caio', telefones: ['(11) 95555-2222'], vinculo: 'buffet', ativo: true, criadoEm: '2026-12-01T12:00:00.000Z' }];
+    const { u } = montar();
+    const cartao = () => within(screen.getByRole('listitem', { name: 'Caio' }));
+    await screen.findByRole('button', { name: 'Editar Caio' });
+    expect(cartao().getByText('Sem acesso à tela do entregador')).toBeInTheDocument();
+    expect(cartao().queryByRole('button', { name: /Redefinir senha/ })).toBeNull();
+
+    await u.click(cartao().getByRole('button', { name: 'Editar Caio' }));
+    let aberta = await janela('Editar entregador');
+    await u.type(aberta.getByLabelText('Observações (opcional)'), 'Só à noite');
+    await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+    await semJanela();
+    expect(gravacoes().at(-1)!.args).toEqual([
+      { id: 'e-caio', nome: 'Caio', telefones: ['(11) 95555-2222'], vinculo: 'buffet', tipoDeVeiculo: '', observacoes: 'Só à noite', login: '' },
+    ]);
+    expect(servidor.contas).toEqual([]);
+
+    await u.click(cartao().getByRole('button', { name: 'Desativar Caio' }));
+    await u.click((await janela('Desativar Caio?')).getByRole('button', { name: 'Desativar' }));
+    await semJanela();
+    expect(gravacoes().at(-1)!.args[0]).toMatchObject({ id: 'e-caio', login: '', ativo: false });
+    expect(servidor.contas).toEqual([]);
+    await u.click(await screen.findByRole('button', { name: 'Reativar Caio' }));
+    await u.click(await screen.findByRole('button', { name: 'Editar Caio' }));
+
+    aberta = await janela('Editar entregador');
+    expect(aberta.getByLabelText('Senha')).toHaveValue('');
+    await u.type(aberta.getByLabelText('E-mail'), 'caio@equipe.com');
+    await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+    expect(aberta.getByText('Use pelo menos 6 caracteres.')).toBeInTheDocument();
+    await u.type(aberta.getByLabelText('Senha'), 'entrega3');
+    await u.click(aberta.getByRole('button', { name: 'Salvar' }));
+    await semJanela();
+    expect(servidor.contas).toHaveLength(1);
+    expect(servidor.contas[0]).toMatchObject({ nome: 'Caio', login: 'caio@equipe.com', perfil: 'entregador' });
+    expect(servidor.senhas.get(servidor.contas[0].id)).toBe('entrega3');
+    expect(servidor.entregadores).toHaveLength(1);
+    expect(cartao().getByText('caio@equipe.com')).toBeInTheDocument();
+    expect(cartao().getByRole('button', { name: 'Redefinir senha de Caio' })).toBeInTheDocument();
+  });
+
+  it('a releitura de fundo que falha não fecha o formulário que está sendo digitado', async () => {
+    preparar();
+    const { u, qc } = montar();
+    await u.click(await screen.findByRole('button', { name: 'Editar João Entregador' }));
+    const aberta = await janela('Editar entregador');
+    await u.type(aberta.getByLabelText('Observações (opcional)'), 'No meio');
+    servidor.falhas.set('usuarios.listar', { status: 500, corpo: { erro: 'x' } });
+    servidor.falhas.set('entregadores.listar', { status: 500, corpo: { erro: 'x' } });
+    await act(() => qc.invalidateQueries({ queryKey: ['encomendas'] }));
+    expect(qc.getQueryState(['encomendas', 'usuarios'])?.status).toBe('error');
+    await act(() => new Promise((r) => setTimeout(r, 50))); // a tela fica sabendo um instante depois
+    expect(screen.getByLabelText('Observações (opcional)')).toHaveValue('No meio');
+    expect(screen.getByRole('listitem', { name: 'João Entregador', hidden: true })).toBeInTheDocument();
   });
 
   it('o "Novo acesso › Entregador" guarda todos os dados e cria o acesso; desativar pergunta antes e tira o acesso; reativar devolve', async () => {
