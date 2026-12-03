@@ -4,6 +4,7 @@ import type { NovaAtribuicao } from '@/encomendas/dominio/atribuicao';
 import type { EntregadorNaTela } from '@/encomendas/dominio/entregadores';
 import type { Pedido } from '@/encomendas/dominio/pedidos';
 import type { Veiculo } from '@/encomendas/dominio/veiculos';
+import type { Configuracao } from '../produtos/usar-salvar-configuracao';
 
 /** O pedido do endereço; `null` = não existe (ou não é desta loja). */
 export function usePedido(id: string) {
@@ -13,9 +14,9 @@ export function usePedido(id: string) {
   });
 }
 
-/** A configuração da loja (aqui, só o endereço de retirada dos pedidos antigos). */
+/** A configuração da loja inteira, como o servidor devolve (`retirada` e `enderecoRetirada` sempre vêm). */
 export function useConfiguracao() {
-  return useQuery({ queryKey: chavesDasEncomendas.configuracao, queryFn: () => chamarRepositorio<{ enderecoRetirada?: string }>('configuracao', 'obter') });
+  return useQuery({ queryKey: chavesDasEncomendas.configuracao, queryFn: () => chamarRepositorio<Configuracao>('configuracao', 'obter') });
 }
 
 export function useVeiculos() {

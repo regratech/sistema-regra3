@@ -155,6 +155,12 @@ export const chavesDasEncomendas = {
   fornecedores: ['encomendas', 'fornecedores'] as const,
   categorias: ['encomendas', 'categorias'] as const,
   iconesDasCategorias: ['encomendas', 'categorias', 'icones'] as const,
+  // Configurações da loja (a configuração e os entregadores estão no começo)
+  frete: ['encomendas', 'frete'] as const,
+  cupons: ['encomendas', 'cupons'] as const,
+  contatoDoBuffet: ['encomendas', 'contato-do-buffet'] as const,
+  usuarios: ['encomendas', 'usuarios'] as const,
+  identidade: ['encomendas', 'identidade'] as const,
 };
 
 /** O papel da conta na loja: 'adm' mexe, 'leitura' só vê. Indefinido enquanto a entrada não chegou. */
