@@ -25,8 +25,9 @@ import { useSalvarConfiguracao } from '@/encomendas/telas/produtos/usar-salvar-c
 
 vi.setConfig({ testTimeout: 20_000 });
 
+const estado = vi.hoisted(() => ({ sessao: 'u1' }));
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't', user: { id: 'u1' } } } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't', user: { id: estado.sessao } } } }) } },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 
@@ -42,9 +43,13 @@ const servidor = {
   ceps: {} as Record<string, () => Promise<Response>>,
   chamadas: [] as string[],
   falhaAoSalvar: 0,
+  /** Segura as chamadas da configuração (o servidor demorando): `obter` ou `salvar`. */
+  segurar: undefined as { metodo: string; ate: Promise<void> } | undefined,
 };
 
 beforeEach(() => {
+  estado.sessao = 'u1';
+  servidor.segurar = undefined;
   servidor.papel = 'adm';
   servidor.entrada = undefined;
   // `campoNovo`: o que o servidor guarda e esta versão das telas não conhece
@@ -69,6 +74,7 @@ beforeEach(() => {
       if (caminho === '/api/repositorio') {
         const { grupo, metodo, args } = JSON.parse(init.body!) as { grupo: string; metodo: string; args: unknown[] };
         servidor.chamadas.push(`${grupo}.${metodo}`);
+        if (servidor.segurar?.metodo === metodo) await servidor.segurar.ate;
         if (grupo === 'configuracao' && metodo === 'obter') {
           const lida = servidor.configuracao;
           await new Promise((r) => setTimeout(r, 10));
@@ -164,6 +170,25 @@ describe('gravar uma parte da configuração', () => {
     expect(servidor.configuracao).toMatchObject({ chavePix: 'pix', whatsapp: '555' });
   });
 
+  it.each(['obter', 'salvar'])('a conta troca enquanto o %s do primeiro não volta: nada mais é gravado com a sessão nova', async (metodo) => {
+    let soltar = () => undefined as void;
+    servidor.segurar = { metodo, ate: new Promise((r) => (soltar = r)) };
+    const { wrapper } = cliente();
+    const { result } = renderHook(() => ({ a: useSalvarConfiguracao(() => undefined), b: useSalvarConfiguracao(() => undefined) }), { wrapper });
+    act(() => {
+      result.current.a.mutate({ chavePix: 'da conta u1' });
+      result.current.b.mutate({ whatsapp: 'da conta u1' });
+    });
+    await waitFor(() => expect(servidor.chamadas.at(-1)).toBe(`configuracao.${metodo}`));
+    const antes = [...servidor.chamadas];
+    estado.sessao = 'u2';
+    await act(async () => soltar());
+    await waitFor(() => expect(result.current.b.isError).toBe(true));
+    expect(servidor.chamadas).toEqual(antes); // nem lida nem gravada com a conta nova
+    expect(result.current.a.isError).toBe(metodo === 'obter');
+    expect(servidor.configuracao.whatsapp).toBe('119');
+  });
+
   it('salvar um cartão relê a configuração sem apagar o que está sendo digitado em outro', async () => {
     const { wrapper: Envolver } = cliente();
     function Pix() {
@@ -254,6 +279,7 @@ describe('SecaoDeConfiguracao', () => {
     await abrir(<Cartao />);
     expect(screen.getByLabelText('Nome')).toBeDisabled();
     expect(screen.getByLabelText('Nome')).toHaveValue('Festa');
+    expect(screen.getByRole('group', { name: 'Endereço de retirada' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Salvar endereço' })).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.click(screen.getByRole('switch', { name: 'Ligar' }));

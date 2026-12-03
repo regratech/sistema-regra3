@@ -24,7 +24,7 @@ import { cadastroDe, lerCadastro } from '@/encomendas/telas/produtos/cadastro-re
 import { useAvisoDeSair, useRascunhoDoProduto } from '@/encomendas/telas/produtos/rascunho-do-produto';
 
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't' } } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't', user: { id: 'u1' } } } }) } },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 

@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 20_000 });
 const estado = vi.hoisted(() => ({ token: 'token-da-sessao' as string | null }));
 
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token } : null } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: estado.token ? { access_token: estado.token, user: { id: 'u1' } } : null } }) } },
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));

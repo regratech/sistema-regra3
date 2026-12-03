@@ -1,17 +1,17 @@
 import { Bell } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { useEntradaNasEncomendas } from '@/encomendas/dados/api';
 import { useCaixaDeEntrada } from '@/encomendas/dados/caixa-de-entrada';
+import { useCacheDestaLoja } from '@/encomendas/dados/dono-do-cache';
 import { cn } from '@/lib/utils';
 import { CAMINHO_DA_CAIXA } from './caixa-regras';
 
 /**
- * O sino do cabeçalho: leva à caixa de entrada, com o número das não lidas. Só com a entrada lida (a conta tem loja); antes
- * dela nada é pedido à caixa. Quem só lê (papel `leitura`) também vê. O tamanho e as cores vêm do cabeçalho, como no
+ * O sino do cabeçalho: leva à caixa de entrada, com o número das não lidas. Só com a entrada lida (a conta tem loja) e o
+ * cache já desta conta e desta loja; antes disso nada é pedido à caixa nem mostrado. Quem só lê (papel `leitura`) também vê. O tamanho e as cores vêm do cabeçalho, como no
  * `AtalhoAgenda`.
  */
 export default function SinoDaCaixa({ className }: { className?: string }) {
-  const ligado = useEntradaNasEncomendas().data !== undefined;
+  const ligado = useCacheDestaLoja();
   const consulta = useCaixaDeEntrada(ligado);
   const aqui = useLocation().pathname === CAMINHO_DA_CAIXA;
   if (!ligado) return null;

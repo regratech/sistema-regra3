@@ -50,7 +50,7 @@ async function mandarPelaPonte(caminho: string, cabecalhos: Record<string, strin
  * token), o arquivo vai para lá (sem o token: o endereço assinado já basta) e no lugar dele segue só a referência
  * `envio:<id>`. Qualquer falha para tudo antes da chamada do repositório: nada é gravado pela metade.
  */
-async function enviarArquivos(valor: unknown): Promise<unknown> {
+async function enviarArquivos(valor: unknown, daConta?: string): Promise<unknown> {
   if (typeof valor === 'string') {
     const achado = /^data:([^;,]+);base64,/.exec(valor.slice(0, 200));
     if (!achado) return valor;
@@ -61,7 +61,7 @@ async function enviarArquivos(valor: unknown): Promise<unknown> {
       destino = await chamarEncomendas('/api/envios', {
         method: 'POST',
         body: JSON.stringify({ tipo: achado[1], tamanho: bytes.length }),
-      });
+      }, { daConta });
     } catch (erro) {
       // a recusa do servidor (tipo ou tamanho) e a sessão terminada seguem com o texto delas; rede fora, 5xx e a
       // resposta sem texto viram a mensagem do envio
@@ -84,9 +84,9 @@ async function enviarArquivos(valor: unknown): Promise<unknown> {
     if (!resposta.ok) throw new ErroDasEncomendas(MENSAGEM_ENVIO_FALHOU, resposta.status);
     return destino.referencia;
   }
-  if (Array.isArray(valor)) return Promise.all(valor.map((v) => enviarArquivos(v)));
+  if (Array.isArray(valor)) return Promise.all(valor.map((v) => enviarArquivos(v, daConta)));
   if (valor && typeof valor === 'object') {
-    const pares = await Promise.all(Object.entries(valor).map(async ([k, v]) => [k, await enviarArquivos(v)] as const));
+    const pares = await Promise.all(Object.entries(valor).map(async ([k, v]) => [k, await enviarArquivos(v, daConta)] as const));
     return Object.fromEntries(pares);
   }
   return valor;
@@ -111,15 +111,18 @@ function comEnderecoDasMidias(valor: unknown, loja: string | undefined): unknown
   return valor;
 }
 
-export async function chamarRepositorio<T>(grupo: string, metodo: string, ...args: unknown[]): Promise<T> {
+export const chamarRepositorio = <T>(grupo: string, metodo: string, ...args: unknown[]): Promise<T> => chamarRepositorioDaConta<T>(undefined, grupo, metodo, ...args);
+
+/** O mesmo, só se a sessão ainda for da conta `daConta`; senão recusa sem pedir nada ao servidor (`undefined`: qualquer uma). */
+export async function chamarRepositorioDaConta<T>(daConta: string | undefined, grupo: string, metodo: string, ...args: unknown[]): Promise<T> {
   // JSON troca `undefined` por `null` dentro de listas: argumentos opcionais vazios do fim não vão
   const enviados = [...args];
   while (enviados.length && enviados[enviados.length - 1] === undefined) enviados.pop();
-  const comEnvios = (await enviarArquivos(enviados)) as unknown[];
+  const comEnvios = (await enviarArquivos(enviados, daConta)) as unknown[];
   const corpo = await chamarEncomendas<RespostaDoRepositorio<T>>('/api/repositorio', {
     method: 'POST',
     body: JSON.stringify({ grupo, metodo, args: comEnvios }),
-  });
+  }, { daConta });
   const resultado = corpo.vazio ? undefined : corpo.resultado;
   if (!temMidiaDaLoja(resultado)) return resultado as T;
   // a loja ainda não é conhecida para o usuário da sessão (ou o vínculo mudou): lê a entrada antes (sem ela, os

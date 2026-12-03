@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-route
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { useAcesso, useStatusDaSessao, useVigiaDoAcesso } from "@/hooks/use-acesso";
 import { useAcoesAoVivo } from "@/hooks/use-acoes-ao-vivo";
+import { useEsquecerAsEncomendasAoSair } from "@/encomendas/dados/dono-do-cache";
 import type { FuncionalidadeKey } from "@/lib/permissoes";
 import { enderecoNovoDoCrm } from "@/lib/rotas-comercial";
 import { cn } from "@/lib/utils";
@@ -209,6 +210,9 @@ export function AppRoutes() {
   // Um ouvinte de ações para o app inteiro: mudou numa aba, aparece na outra
   // (e no navegador do colega) sem ninguém recarregar a página.
   useAcoesAoVivo(!!user);
+
+  // Quem sai não deixa os dados da loja das Encomendas na memória da aba.
+  useEsquecerAsEncomendasAoSair();
 
   return (
     <HeaderActionsProvider>

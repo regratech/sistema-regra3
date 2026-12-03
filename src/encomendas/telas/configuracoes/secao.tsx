@@ -65,6 +65,8 @@ export function SecaoDeConfiguracao({
       ) : (
         <fieldset
           disabled={travada}
+          // travado, o leitor de tela anuncia o grupo com o nome da parte; solto, o fieldset não é grupo nenhum
+          {...(travada ? { 'aria-labelledby': id } : { role: 'none' })}
           // travado, mas para ler: o apagado de sempre dos campos desabilitados ficaria fraco demais
           className={cn('min-w-0', travada && '[&_:disabled]:opacity-80')}
           {...(travada && { onPointerDownCapture: barrarControle, onClickCapture: barrarControle, onDropCapture: barrarArquivo })}
