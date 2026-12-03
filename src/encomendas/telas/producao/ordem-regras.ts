@@ -12,11 +12,12 @@ import { cn } from '@/lib/utils';
 /** O visual dos blocos da janela do pedido e da visão por item (o ESTILO de adm/janela-do-produto.tsx, sobre os tokens do Regra+). */
 export const ESTILO = {
   janela: cn(
-    'flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-2xl flex-col gap-0 overflow-hidden border-border bg-muted p-0 sm:h-auto sm:max-h-[92vh] sm:w-[calc(100%-2rem)]',
+    'flex h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-2xl flex-col gap-0 overflow-hidden border-border bg-muted p-0 sm:h-auto sm:p-0 sm:max-h-[92vh] sm:w-[calc(100%-2rem)]',
     '[&>button:last-child]:right-4 [&>button:last-child]:top-4 [&>button:last-child]:rounded-full [&>button:last-child]:border [&>button:last-child]:border-border [&>button:last-child]:bg-card [&>button:last-child]:p-1.5 [&>button:last-child]:text-foreground [&>button:last-child]:shadow-sm',
   ),
   conteudo: 'flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4 sm:p-5',
-  rodape: 'flex-row items-center justify-between gap-2 border-t border-border bg-muted px-4 py-3 sm:justify-between sm:px-5',
+  // sem as margens negativas do DialogFooter: a janela não tem espaço nas bordas (p-0) e cortaria o rodapé
+  rodape: 'mx-0 mb-0 flex-row items-center justify-between gap-2 border-t border-border bg-muted px-4 py-3 sm:mx-0 sm:mb-0 sm:justify-between sm:px-5',
   bloco: 'rounded-xl border border-border bg-card p-4 sm:p-5',
   tituloDoBloco: 'mb-3 flex items-center gap-2.5 text-lg font-semibold',
   icone: 'grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground [&_svg]:h-[18px] [&_svg]:w-[18px]',

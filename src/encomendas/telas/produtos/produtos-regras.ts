@@ -11,8 +11,8 @@ export const ID_DA_LOJA_REGRA_3 = '00000000-0000-4000-8000-000000000001';
 /** A loja da entrada é a do Regra 3? (Ali todos os produtos são "meus" e não há a aba "Produtos Festa salva".) */
 export const ehLojaRegra3 = (lojaId: string | undefined): boolean => lojaId === ID_DA_LOJA_REGRA_3;
 
-/** Os endereços do sistema de sempre, para as telas que ainda não vieram para o Regra+. */
-export const ENDERECO_DOS_NOSSOS_MODELOS = 'https://menu.festasalva.com.br/adm/nossos-modelos';
+/** A tela Modelos festa salva, onde se copiam os itens do Festa salva. */
+export const CAMINHO_DOS_MODELOS = '/encomendas/modelos';
 
 export type AbaDosProdutos = 'na-vitrine' | 'meus-produtos' | 'do-regra3';
 

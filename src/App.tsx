@@ -39,6 +39,8 @@ const AvaliacoesPage = lazy(() => import("./pages/encomendas/AvaliacoesPage"));
 const ProducaoPage = lazy(() => import("./pages/encomendas/ProducaoPage"));
 const ComprasPage = lazy(() => import("./pages/encomendas/ComprasPage"));
 const CozinhaPage = lazy(() => import("./pages/encomendas/CozinhaPage"));
+const ModelosFestaSalvaPage = lazy(() => import("./pages/encomendas/ModelosPage"));
+const CaixaDeEntradaPage = lazy(() => import("./pages/encomendas/CaixaDeEntradaPage"));
 const ProdutosDaLojaPage = lazy(() => import("./pages/encomendas/ProdutosPage"));
 const ProdutoDaLojaPage = lazy(() => import("./pages/encomendas/ProdutoPage"));
 const EmbalagensDaLojaPage = lazy(() => import("./pages/encomendas/EmbalagensPage"));
@@ -320,6 +322,8 @@ export function AppRoutes() {
             <Route path="/encomendas/producao" element={<ProducaoPage />} />
             <Route path="/encomendas/compras" element={<ComprasPage />} />
             <Route path="/encomendas/cozinha" element={<CozinhaPage />} />
+            <Route path="/encomendas/modelos" element={<ModelosFestaSalvaPage />} />
+            <Route path="/encomendas/caixa-de-entrada" element={<CaixaDeEntradaPage />} />
             <Route path="/encomendas/produtos" element={<ProdutosDaLojaPage />} />
             <Route path="/encomendas/produtos/:id" element={<ProdutoDaLojaPage />} />
             <Route path="/encomendas/embalagens" element={<EmbalagensDaLojaPage />} />
