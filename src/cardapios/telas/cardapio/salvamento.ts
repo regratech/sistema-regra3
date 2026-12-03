@@ -28,8 +28,11 @@ export interface Salvamento {
   temMudancas: () => boolean;
   /** O cardápio foi criado agora e ainda não foi concluído: ao sair, é descartado. */
   porDescartar: () => boolean;
-  /** Tira o cardápio novo e não concluído do servidor (da lista e da Lixeira). */
-  descartar: () => Promise<void>;
+  /**
+   * Tira o cardápio novo e não concluído do servidor (da lista e da Lixeira). MUDANÇA NO REGRA+: com `aindaIntocado`, só tira o
+   * que nunca foi gravado depois de criado e em que ninguém mexeu (conferido na hora).
+   */
+  descartar: (aindaIntocado?: () => boolean) => Promise<void>;
 }
 
 /**
@@ -140,16 +143,33 @@ export function useSalvamento(cardapio: Cardapio | null, espera = 800): Salvamen
     return id !== undefined && novos.has(id) && (alvo ?? salvo.current)?.status !== 'pronto';
   }, [id, naLoja]);
 
-  const descartar = useCallback(async (): Promise<void> => {
-    if (id === undefined) return;
-    novos.delete(id);
-    // O app guarda o que sai da lista na Lixeira; o cardápio em que ninguém mexeu sai de lá também
-    await api.arquivarCardapio(id);
-    const { itens } = await api.lixeira();
-    const doCardapio = itens.find((item) => item.resumo.id === id);
-    if (doCardapio) await api.apagarDeVez(doCardapio.chave);
-    await Promise.all([cliente.invalidateQueries({ queryKey: chaves.cardapios }), cliente.invalidateQueries({ queryKey: chaves.lixeira })]);
-  }, [cliente, id]);
+  // MUDANÇA NO REGRA+ (parte 3, revisão final): o gerador é de uma pessoa só e apagava de vez sem conferir. Aqui:
+  //  - tudo roda como um envio do cardápio (`emSeguida`): espera a gravação em andamento, e quem o abre espera o descarte;
+  //  - só apaga de vez a versão que esta janela conhece. Se outra janela gravou depois, o cardápio para na Lixeira. Conferido no
+  //    que já está na Lixeira, onde ninguém grava mais: não há intervalo entre conferir e apagar.
+  const descartar = useCallback(
+    async (aindaIntocado?: () => boolean): Promise<void> => {
+      if (id === undefined) return;
+      if (!aindaIntocado) novos.delete(id);
+      const tirou = await api.emSeguida(id, async () => {
+        if (aindaIntocado) {
+          const guardado = await api.cardapioGuardado(id);
+          if (guardado.atualizadoEm !== guardado.criadoEm || !aindaIntocado()) return false;
+        }
+        // O app guarda o que sai da lista na Lixeira; o cardápio em que ninguém mexeu sai de lá também
+        await api.arquivarCardapio(id);
+        const { itens } = await api.lixeira();
+        const doCardapio = itens.find((item) => item.resumo.id === id);
+        const conhecido = doCardapio !== undefined && doCardapio.resumo.atualizadoEm === versao.current;
+        if (conhecido && (!aindaIntocado || aindaIntocado())) await api.apagarDeVez(doCardapio.chave);
+        novos.delete(id);
+        return true;
+      });
+      if (!tirou) return;
+      await Promise.all([cliente.invalidateQueries({ queryKey: chaves.cardapios }), cliente.invalidateQueries({ queryKey: chaves.lixeira })]);
+    },
+    [cliente, id],
+  );
 
   return useMemo(() => ({ estado, erro, salvar, temMudancas, porDescartar, descartar }), [estado, erro, salvar, temMudancas, porDescartar, descartar]);
 }
@@ -168,7 +188,8 @@ const mexidos = new Set<string>();
  *    basta ser igual ao que foi aberto aqui: ele pode ter sido renomeado pela lista, ou mudado em outra janela, antes de
  *    abrir. "Criar novo" e "Usar para um cliente" gravam a mesma hora nos dois campos, e toda gravação muda o `atualizadoEm`;
  *  - o descartado pelo aviso e o concluído já não são "por descartar".
- * O primeiro pedido sai dentro do próprio desmonte, para o dono de agora (a troca de dono espera os pedidos em andamento).
+ * O primeiro pedido sai dentro do próprio desmonte, para o dono de agora (a troca de dono espera os pedidos em andamento), e
+ * abrir o cardápio de novo espera o descarte terminar (ver `descartar`).
  */
 export function useDescartarIntocado(cardapio: Cardapio, salvamento: Salvamento): void {
   // O endereço para onde o roteador já foi quando a tela desmonta (o `useLocation` desta tela ainda é o de antes). O
@@ -192,10 +213,7 @@ export function useDescartarIntocado(cardapio: Cardapio, salvamento: Salvamento)
       const destino = (navigator as { location?: { pathname: string } }).location?.pathname.replace(/[/]$/, '');
       const doCardapio = [caminhos.cardapio(id), caminhos.proposta(id), caminhos.impressao(id), caminhos.resumo(id)];
       if (destino === undefined || doCardapio.includes(destino) || !intocado()) return;
-      void api
-        .cardapio(id)
-        .then((guardado) => (guardado.atualizadoEm === guardado.criadoEm && intocado() ? atual.current.descartar() : undefined))
-        .catch(() => undefined); // sem conexão ou sem sessão, o cardápio fica na lista
+      void atual.current.descartar(intocado).catch(() => undefined); // sem conexão ou sem sessão, o cardápio fica na lista
     };
   }, [navigator]);
 }

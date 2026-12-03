@@ -2,7 +2,7 @@
 // de dados: abrir qualquer cardápio caía. Aqui o cardápio abre num MemoryRouter comum, como no app, e o aviso de saída segura
 // os links internos quando há o que perder.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { describe, expect, it } from 'vitest';
@@ -18,6 +18,9 @@ import { RotaDaProposta } from '../proposta-cliente/pagina-proposta';
 import { caminhos } from '../caminhos';
 import { RotaDoCardapio } from './pagina-cardapio';
 import { marcarComoNovo } from './salvamento';
+
+// Reabrir o cardápio (catálogo, leitura, editor) passa do 1 s padrão do findBy com a máquina carregada
+configure({ asyncUtilTimeout: 5000 });
 
 function Onde() {
   const { pathname, search } = useLocation();
@@ -77,19 +80,23 @@ function abrirNoNavegador(endereco: string) {
  * O servidor em memória com um relógio que anda a cada gravação, como o de verdade (o `prepararApi` usa a hora fixa).
  * `segurar` prende os próximos pedidos que batem com o padrão até `soltar`.
  */
+let criados = 0;
 function prepararComRelogio() {
   let minuto = 0;
   const servidor = criarServidorEmMemoria({
     catalogo: catalogoGravado(),
     agora: () => new Date(Date.UTC(2026, 8, 17, 10, minuto++)).toISOString(),
+    novoId: () => `novo-com-relogio-${++criados}`, // um por teste: "novo" e "mexido" ficam na memória da janela
   });
   const pedidos: string[] = [];
   let preso: { padrao: RegExp; solto: Promise<void> } | null = null;
+  let falhando = false;
   ligarServidor({
     request: async (entrada, opcoes) => {
       const pedido = `${(opcoes as RequestInit | undefined)?.method ?? 'GET'} ${String(entrada)}`;
       pedidos.push(pedido);
       if (preso?.padrao.test(pedido)) await preso.solto;
+      if (falhando && pedido.startsWith('PUT')) return Response.json({ erro: 'Sem conexão' }, { status: 500 });
       return servidor.app.request(String(entrada), opcoes as RequestInit | undefined);
     },
   });
@@ -102,7 +109,8 @@ function prepararComRelogio() {
       soltar();
     };
   };
-  return { ...servidor, descartes: () => pedidos.filter((pedido) => pedido.startsWith('DELETE')), segurar };
+  const comMetodo = (metodo: string) => pedidos.filter((pedido) => pedido.startsWith(`${metodo} `));
+  return { ...servidor, descartes: () => comMetodo('DELETE'), gravacoes: () => comMetodo('PUT'), segurar, falharGravacoes: () => void (falhando = true) };
 }
 
 /** A lista e o cardápio de verdade, no histórico do navegador. */
@@ -269,6 +277,141 @@ describe('cardápio sob o roteador comum do app (sem roteador de dados)', () => 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  // TEXTO NOVO (parte 3, revisão final): a moldura da proposta remonta ao trocar `?dados=cliente` por outro endereço da mesma
+  // proposta; sem ler o cardápio de novo, a versão de base ficava a da loja (hora do computador) e todo salvamento dava 409
+  describe('da tela "Alterar dados do cliente" para a proposta', () => {
+    const abrirOsDados = async (navegador = false) => {
+      const servidor = prepararComRelogio();
+      const base = cardapioDeTeste(ALMOCO_TIPO_2, { id: 'festa', nome: 'Festa' });
+      servidor.cardapios.set('p-dados', {
+        ...copiarParaCliente(base, { id: 'p-dados', agora: '2026-09-17T09:00:00.000Z' }),
+        convidados: 100,
+        evento: { cliente: 'Ana Souza', horario: '19:30', horarioFim: '23:00' },
+      });
+      (navegador ? abrirNoNavegador : abrir)('/cardapios/propostas/p-dados?dados=cliente');
+      const usuario = userEvent.setup();
+      await usuario.type(await screen.findByRole('textbox', { name: 'Cidade' }), 'Campinas');
+      return { servidor, usuario };
+    };
+    const renomear = async (usuario: ReturnType<typeof userEvent.setup>, nome: string) => {
+      const campo = await screen.findByRole('textbox', { name: 'Nome da proposta' });
+      await usuario.clear(campo);
+      await usuario.type(campo, nome);
+      await usuario.tab();
+    };
+
+    it('mudar um dado, "Abrir a proposta" e mudar outra coisa: as duas mudanças são gravadas, sem "mudado em outra aba"', async () => {
+      const { servidor, usuario } = await abrirOsDados();
+      await usuario.click(screen.getByRole('link', { name: 'Abrir a proposta' }));
+      await renomear(usuario, 'Festa da Ana');
+      await waitFor(() => expect(servidor.cardapios.get('p-dados')?.nome).toBe('Festa da Ana'));
+      expect(servidor.cardapios.get('p-dados')?.evento.cidade).toBe('Campinas');
+      expect(screen.queryByText(/mudado em outra aba/)).not.toBeInTheDocument();
+    });
+
+    it('com o histórico do navegador: ir à proposta e o Voltar para os dados leem o guardado de novo, e o salvamento segue', async () => {
+      const { servidor, usuario } = await abrirOsDados(true);
+      await usuario.click(screen.getByRole('link', { name: 'Abrir a proposta' }));
+      await renomear(usuario, 'Festa da Ana');
+      act(() => window.history.back()); // com o nome novo ainda por enviar
+      const cidade = await screen.findByRole('textbox', { name: 'Cidade' });
+      expect(cidade).toHaveValue('Campinas');
+      await usuario.type(cidade, ' SP');
+      await usuario.tab();
+      await waitFor(() => expect(servidor.cardapios.get('p-dados')).toMatchObject({ nome: 'Festa da Ana', evento: { cidade: 'Campinas SP' } }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('se o salvamento falha, "Abrir a proposta" não troca de tela: o que foi escrito não se perde', async () => {
+      const { servidor, usuario } = await abrirOsDados();
+      servidor.falharGravacoes();
+      await usuario.click(screen.getByRole('link', { name: 'Abrir a proposta' }));
+      expect(await screen.findByText(/Não foi possível salvar/)).toBeInTheDocument();
+      expect(screen.getByTestId('onde')).toHaveTextContent('p-dados?dados=cliente');
+      expect(screen.getByRole('textbox', { name: 'Cidade' })).toHaveValue('Campinas');
+    });
+
+    it('proposta nova: trocar de tela não a descarta, e a guarda do Voltar continua a perguntar', async () => {
+      const usuario = userEvent.setup();
+      const base = cardapioDeTeste(ALMOCO_TIPO_2, { id: 'festa', nome: 'Festa' });
+      const api = prepararApi([
+        base,
+        { ...copiarParaCliente(base, { id: 'p-nova-dados', agora: '2026-09-20T15:00:00.000Z' }), convidados: 100, evento: { cliente: 'Ana', horario: '19:30', horarioFim: '23:00' } },
+      ]);
+      marcarComoNovo('p-nova-dados');
+      abrirNoNavegador('/cardapios/propostas/p-nova-dados?dados=cliente');
+      await usuario.click(await screen.findByRole('link', { name: 'Abrir a proposta' }));
+      await screen.findByRole('navigation', { name: 'Passos da proposta' });
+      await act(() => new Promise((ok) => setTimeout(ok, 150)));
+      expect(api.cardapios.has('p-nova-dados')).toBe(true);
+      expect(api.pedidos.filter((pedido) => pedido.startsWith('DELETE'))).toEqual([]);
+
+      act(() => window.history.back()); // volta aos dados (mesma proposta): não pergunta
+      await screen.findByRole('textbox', { name: 'Cidade' });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      act(() => window.history.back()); // agora sai da proposta: pergunta
+      const aviso = await screen.findByRole('dialog');
+      await usuario.click(within(aviso).getByRole('button', { name: 'Sair mesmo assim' }));
+      expect(await screen.findByText('Lista')).toBeInTheDocument();
+      expect(api.cardapios.has('p-nova-dados')).toBe(false);
+    });
+  });
+
+  // TEXTO NOVO (parte 3, revisão final): "Sair mesmo assim" só apaga de vez a versão que esta janela conhece
+  describe('"Sair mesmo assim" num cardápio novo', () => {
+    const criarEMexer = async (usuario: ReturnType<typeof userEvent.setup>) => {
+      const servidor = prepararComRelogio();
+      abrirAListaNoNavegador();
+      await usuario.click(await screen.findByRole('button', { name: 'Criar novo cardápio' }));
+      await usuario.click(await screen.findByRole('button', { name: '2. Serviços' }));
+      const id = [...servidor.cardapios.keys()][0];
+      await waitFor(() => expect(servidor.cardapios.get(id)?.etapa).toBe(2)); // o salvamento automático desta janela
+      await waitFor(() => expect(screen.getAllByRole('status')[0]).toHaveTextContent('Salvo'));
+      return { servidor, id };
+    };
+    const sairMesmoAssim = async (usuario: ReturnType<typeof userEvent.setup>) => {
+      await usuario.click(screen.getByRole('link', { name: 'Meus cardápios' }));
+      await usuario.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sair mesmo assim' }));
+      expect(await screen.findByRole('button', { name: 'Criar novo cardápio' })).toBeInTheDocument();
+    };
+
+    it('mudado só aqui (e já gravado): sai da lista e da Lixeira', async () => {
+      const usuario = userEvent.setup();
+      const { servidor, id } = await criarEMexer(usuario);
+      await sairMesmoAssim(usuario);
+      expect(servidor.cardapios.has(id)).toBe(false);
+      expect(servidor.lixeira.size).toBe(0);
+    });
+
+    it('com a gravação daqui ainda em andamento: espera por ela, e sai da lista e da Lixeira', async () => {
+      const usuario = userEvent.setup();
+      const { servidor, id } = await criarEMexer(usuario);
+      const soltar = servidor.segurar(/^PUT /);
+      await usuario.click(screen.getByRole('button', { name: '1. Modelo' }));
+      await waitFor(() => expect(servidor.gravacoes()).toHaveLength(2));
+      await usuario.click(screen.getByRole('link', { name: 'Meus cardápios' }));
+      await usuario.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Sair mesmo assim' }));
+      soltar();
+      expect(await screen.findByRole('button', { name: 'Criar novo cardápio' })).toBeInTheDocument();
+      expect(servidor.cardapios.has(id)).toBe(false);
+      expect(servidor.lixeira.size).toBe(0);
+    });
+
+    it('mudado em outra janela: para na Lixeira, com o que a outra janela gravou', async () => {
+      const usuario = userEvent.setup();
+      const { servidor, id } = await criarEMexer(usuario);
+      const resposta = await servidor.app.request(`/api/cardapios/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...servidor.cardapios.get(id)!, convidados: 80 }),
+      });
+      expect(resposta.status).toBe(200);
+      await sairMesmoAssim(usuario);
+      expect(servidor.cardapios.has(id)).toBe(false);
+      expect([...servidor.lixeira.values()].map((cardapio) => cardapio.convidados)).toEqual([80]);
+    });
+  });
+
   // A rede de segurança: quem sai sem passar pelo aviso (o Chrome pode pular a sentinela de quem não tocou na tela)
   describe('sair sem passar pelo aviso', () => {
     const abrirNovo = async (id: string, opcoes?: { estrito?: boolean }) => {
@@ -407,6 +550,47 @@ describe('cardápio sob o roteador comum do app (sem roteador de dados)', () => 
       await abrirPelaListaEVoltar(usuario, 'Novo cardápio');
       await waitFor(() => expect(servidor.descartes()).toHaveLength(2));
       expect(servidor.cardapios.has(id)).toBe(false);
+    });
+
+    // TEXTO NOVO (parte 3, revisão final): abrir espera o descarte em andamento, e não abre um cardápio que vai sumir
+    it.each([
+      ['a leitura', /^GET \/api\/cardapios\/./],
+      ['o arquivamento', /^DELETE \/api\/cardapios\/./],
+      ['o apagar de vez', /^DELETE \/api\/lixeira\/./],
+    ])('aberto de novo enquanto é descartado (com %s ainda em andamento): diz que não existe', async (_qual, padrao) => {
+      const usuario = userEvent.setup();
+      const servidor = prepararComRelogio();
+      const id = await criarESairAbrindo(servidor, usuario);
+      await usuario.click(await screen.findByRole('link', { name: 'Abrir Novo cardápio' }));
+      await screen.findByRole('navigation', { name: 'Etapas do cardápio' });
+      const soltar = servidor.segurar(padrao);
+      act(() => window.history.back());
+      await screen.findByRole('button', { name: 'Criar novo cardápio' });
+      await esperarUmPouco();
+      act(() => window.history.forward());
+      expect(await screen.findByText('Abrindo o cardápio…')).toBeInTheDocument();
+      await esperarUmPouco();
+      expect(screen.getByText('Abrindo o cardápio…')).toBeInTheDocument();
+      soltar();
+      expect(await screen.findByText('Este cardápio não existe ou foi arquivado.')).toBeInTheDocument();
+      expect(servidor.cardapios.has(id)).toBe(false);
+      expect(servidor.lixeira.size).toBe(0);
+    });
+
+    it('gravado em outra janela entre a conferência e o arquivamento: para na Lixeira, não é apagado de vez', async () => {
+      const usuario = userEvent.setup();
+      const servidor = prepararComRelogio();
+      const id = await criarESairAbrindo(servidor, usuario);
+      await usuario.click(await screen.findByRole('link', { name: 'Abrir Novo cardápio' }));
+      await screen.findByRole('navigation', { name: 'Etapas do cardápio' });
+      const soltar = servidor.segurar(/^DELETE \/api\/cardapios\/./);
+      act(() => window.history.back());
+      await waitFor(() => expect(servidor.descartes()).toHaveLength(1));
+      servidor.cardapios.set(id, { ...servidor.cardapios.get(id)!, convidados: 80, atualizadoEm: '2030-01-01T00:00:00.000Z' });
+      soltar();
+      await waitFor(() => expect(servidor.cardapios.has(id)).toBe(false));
+      await esperarUmPouco();
+      expect([...servidor.lixeira.values()].map((cardapio) => cardapio.convidados)).toEqual([80]);
     });
 
     // A rede só descarta com `atualizadoEm === criadoEm`: os dois jeitos de criar têm que gravar a mesma hora nos dois campos

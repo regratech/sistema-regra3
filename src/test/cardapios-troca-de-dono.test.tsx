@@ -199,7 +199,7 @@ describe('troca de dono', () => {
       return (
         <>
           <p>cardápio novo</p>
-          <AvisoDeSaida ativo={() => true} antesDeSair={async () => false} titulo="Sair sem concluir?" texto="Ainda não foi concluído." aoSairMesmoAssim={() => {}} />
+          <AvisoDeSaida ativo={() => true} antesDeSair={async () => false} titulo="Sair sem concluir?" texto="Ainda não foi concluído." aoSairMesmoAssim={async () => {}} />
         </>
       );
     }

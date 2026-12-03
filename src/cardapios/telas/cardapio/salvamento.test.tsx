@@ -250,7 +250,8 @@ describe('cardápio recém-criado', () => {
   });
 
   const novo = (id: string, nome = 'carregado'): Cardapio => ({ ...versao(nome), id });
-  const daLixeira = (id: string, chave: string) => ({ chave, apagadoEm: null, resumo: { id } }) as unknown as CardapioNaLixeira;
+  // MUDANÇA NO REGRA+ (parte 3, revisão final): com a versão, que é conferida antes de apagar de vez
+  const daLixeira = (id: string, chave: string, atualizadoEm = novo(id).atualizadoEm) => ({ chave, apagadoEm: null, resumo: { id, atualizadoEm } }) as unknown as CardapioNaLixeira;
 
   it('sem a marca de novo, o cardápio não é para descartar', () => {
     enviosControlados();
@@ -328,6 +329,20 @@ describe('cardápio recém-criado', () => {
     expect(api.lixeira).toHaveBeenCalledTimes(1);
     expect(vi.mocked(api.apagarDeVez).mock.calls).toEqual([['chave-do-novo']]);
     expect(result.current.porDescartar()).toBe(false);
+  });
+
+  // MUDANÇA NO REGRA+ (parte 3, revisão final)
+  it('descartar para na Lixeira quando a versão de lá não é a que esta janela conhece', async () => {
+    enviosControlados();
+    vi.mocked(api.lixeira).mockResolvedValue({ itens: [daLixeira('novo-6', 'chave-do-novo', '2030-01-01T00:00:00.000Z')] });
+    marcarComoNovo('novo-6');
+    const { result } = abrir(novo('novo-6'));
+
+    await act(async () => {
+      await result.current.descartar();
+    });
+    expect(vi.mocked(api.arquivarCardapio).mock.calls).toEqual([['novo-6']]);
+    expect(api.apagarDeVez).not.toHaveBeenCalled();
   });
 
   it('descartar não apaga nada da Lixeira quando o cardápio não está lá', async () => {

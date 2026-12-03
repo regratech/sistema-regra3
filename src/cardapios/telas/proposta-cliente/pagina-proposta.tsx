@@ -1,5 +1,5 @@
 import { LayoutTemplate } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { CampoTexto } from '@/cardapios/componentes/campo-texto';
 import { TrilhaDePassos } from '@/cardapios/componentes/trilha-de-passos';
@@ -7,7 +7,7 @@ import { Alerta, Cabecalho } from '@/cardapios/componentes/pagina';
 import { Button } from '@/components/ui/button';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 import { useEditor } from '../cardapio/editor';
-import { AbrirCardapio, MolduraDoEditor } from '../cardapio/pagina-cardapio';
+import { AbrirCardapio, MolduraDoEditor, useIrSalvando } from '../cardapio/pagina-cardapio';
 import { RodapeDePassos } from '../cardapio/rodape';
 import { useSalvar } from '../cardapio/salvamento';
 import { CampoConvidados } from '../cardapio/campo-convidados';
@@ -29,8 +29,14 @@ export const FALTAM_OS_CONVIDADOS = 'Informe a quantidade de convidados para con
 /** Rota /propostas/:id — a tela curta da proposta de um cliente (cópia de um cardápio pronto). */
 export function RotaDaProposta() {
   const { id = '' } = useParams();
+  // MUDANÇA NO REGRA+ (parte 3, revisão final; defeito também do gerador): "Alterar dados do cliente" (`?dados=cliente`) e o passo
+  // a passo têm cada um a sua moldura, com um salvamento novo. Sem abrir o cardápio de novo, a versão de base desse salvamento
+  // saía da loja (a hora do computador na última mudança), e toda gravação era recusada como "mudado em outra aba". Com o
+  // `dados` na chave, o cardápio é lido de novo, depois do envio que a outra tela fez ao fechar. O `?passo=` fica fora: trocar de
+  // passo não troca a moldura.
+  const [parametros] = useSearchParams();
   return (
-    <AbrirCardapio key={id} id={id}>
+    <AbrirCardapio key={`${id}|${parametros.get('dados') ?? ''}`} id={id}>
       <EditorDaProposta />
     </AbrirCardapio>
   );
@@ -118,12 +124,34 @@ function AlterarDadosDoCliente() {
           <Button asChild>
             <Link to={caminhos.inicio + '?aba=propostas'}>Pronto</Link>
           </Button>
-          <Button variant="outline" asChild>
-            <Link to={caminhos.proposta(cardapio.id)}>Abrir a proposta</Link>
-          </Button>
+          <AbrirAProposta />
         </div>
       </section>
     </MolduraDoEditor>
+  );
+}
+
+/**
+ * MUDANÇA NO REGRA+ (parte 3, revisão final): a proposta abre lendo o guardado (ver RotaDaProposta), e o aviso de saída não
+ * pergunta no mesmo caminho. Com algo por salvar, salva antes, como o "Voltar à tela curta": se não der, fica aqui, com o erro
+ * na tela e o que foi escrito.
+ */
+function AbrirAProposta() {
+  const { cardapio } = useEditor();
+  const { temMudancas } = useSalvar();
+  const irSalvando = useIrSalvando();
+  const destino = caminhos.proposta(cardapio.id);
+  const aoClicar = (evento: MouseEvent<HTMLAnchorElement>) => {
+    if (evento.button !== 0 || evento.metaKey || evento.ctrlKey || evento.shiftKey || evento.altKey || !temMudancas()) return;
+    evento.preventDefault();
+    void irSalvando(destino);
+  };
+  return (
+    <Button variant="outline" asChild>
+      <Link to={destino} onClick={aoClicar}>
+        Abrir a proposta
+      </Link>
+    </Button>
   );
 }
 
