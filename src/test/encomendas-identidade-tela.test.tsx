@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import {
   bannerValido,
   errosDoBanner,
@@ -37,16 +37,18 @@ import { ORIENTACAO_DA_FOTO_DO_BANNER, ORIENTACAO_DO_LOGO, ORIENTACAO_DO_VIDEO_D
 import { LADO_MAXIMO_DO_LOGO, limitesDoConteudo, medidasDoLogoAparado } from '@/encomendas/lib/aparar-logo';
 import { LARGURA_MAXIMA_DA_FOTO_DO_BANNER, medidasPelaLargura } from '@/encomendas/lib/comprimir-imagem';
 import { ALTURA_DO_ALTO, fatorDaAltura, LARGURA_MAXIMA_DO_LOGO, medidasDoLogo } from '@/encomendas/lib/medidas-do-logo';
+import LayoutDasEncomendas from '@/encomendas/telas/LayoutDasEncomendas';
 import { IdentidadeVisualDaLoja } from '@/encomendas/telas/configuracoes/identidade-visual';
 import type { FotoPronta } from '@/encomendas/telas/produtos/comprimir-imagem';
 import { ID_DA_LOJA_REGRA_3 } from '@/encomendas/telas/produtos/produtos-regras';
 
 vi.setConfig({ testTimeout: 20_000 });
 
+const sessao = vi.hoisted(() => ({ conta: 'u1' }));
 vi.mock('@/integrations/supabase/client', () => ({
-  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't', user: { id: 'u1' } } } }) } },
+  supabase: { auth: { getSession: async () => ({ data: { session: { access_token: 't', user: { id: sessao.conta } } } }) } },
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: sessao.conta } }) }));
 /** A redução da foto do banner: a de verdade, menos nos testes que dão outra. */
 const reducao = vi.hoisted(() => ({ outra: undefined as undefined | ((arquivo: File) => Promise<unknown>), chamadas: [] as File[] }));
 vi.mock('@/encomendas/lib/comprimir-imagem', async (original) => {
@@ -77,6 +79,7 @@ const servidor = {
   contador: 0,
   antesDeLerAConfiguracao: undefined as Promise<void> | undefined,
   antesDeSalvar: undefined as Promise<void> | undefined,
+  antesDeReceberOArquivo: undefined as Promise<void> | undefined,
   /** A resposta das gravações, no lugar da de sempre. */
   recusa: undefined as { corpo: unknown; status: number } | undefined,
   falhaDoEnvio: false,
@@ -155,14 +158,17 @@ beforeEach(() => {
     contador: 0,
     antesDeLerAConfiguracao: undefined,
     antesDeSalvar: undefined,
+    antesDeReceberOArquivo: undefined,
     recusa: undefined,
     falhaDoEnvio: false,
   });
+  sessao.conta = 'u1';
   reducao.outra = undefined;
   reducao.chamadas = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string, init: { body?: string } = {}) => {
+      if (url.startsWith(ARMAZENAMENTO)) await servidor.antesDeReceberOArquivo;
       if (url.startsWith(ARMAZENAMENTO)) return new Response(null, { status: servidor.falhaDoEnvio ? 500 : 200 });
       const caminho = url.replace(API, '');
       if (caminho === '/api/regramais/entrada') return json({ loja: { id: servidor.lojaId, nome: 'Festa Boa', endereco: servidor.endereco }, papel: servidor.papel, plataforma: false });
@@ -230,6 +236,12 @@ const miniaturas = (secao: HTMLElement) => within(secao).getByRole('group', { na
 const botaoSalvar = (secao: HTMLElement) => within(secao).getByRole('button', { name: 'Salvar identidade visual' });
 const caixa = (previa: HTMLElement, modo: 'Modo claro' | 'Modo escuro') => within(previa).getByRole('group', { name: modo });
 const cor = (el: Element, variavel: string) => getComputedStyle(el).getPropertyValue(variavel).trim();
+/** Uma espera que o teste solta. */
+function segurar() {
+  let soltar: () => void = () => undefined;
+  const espera = new Promise<void>((r) => (soltar = r));
+  return { espera, soltar };
+}
 async function salvar({ u, secao }: Aberta) {
   await u.click(botaoSalvar(secao));
   await within(secao).findByText('Salvo');
@@ -343,6 +355,38 @@ describe('os conjuntos de cores e a prévia', () => {
     await waitFor(() => expect(servidor.identidade.fraseDaVitrine).toBe('Natal'));
     await waitFor(() => expect(botaoSalvar(secao)).toBeEnabled());
     expect(frase).toHaveValue('Natal em casa');
+  });
+
+  it('as cores trocadas em outro aparelho: sem escolha aqui, a tela acompanha, o Salvar não liga e salvar a frase não as desfaz', async () => {
+    const { u, qc, secao, previa } = await abrir();
+    // escolher e voltar para o guardado é não ter escolhido
+    await u.click(within(secao).getByRole('radio', { name: 'Roxo' }));
+    await u.click(within(secao).getByRole('radio', { name: 'Ocre' }));
+    servidor.identidade = { conjunto: 'vinho' };
+    await qc.invalidateQueries({ queryKey: ['encomendas', 'identidade'] });
+    await waitFor(() => expect(within(secao).getByRole('radio', { name: 'Vinho' })).toBeChecked());
+    expect(caixa(previa, 'Modo claro')).toHaveAttribute('data-previa-da-identidade', 'vinho');
+    expect(botaoSalvar(secao)).toBeDisabled();
+    await u.type(within(secao).getByLabelText('Frase da vitrine'), 'Natal');
+    await u.click(botaoSalvar(secao));
+    await within(secao).findByText('Salvo');
+    expect(servidor.identidade).toEqual({ conjunto: 'vinho', fraseDaVitrine: 'Natal' });
+  });
+
+  it('o conjunto escolhido aqui continua escolhido depois de uma releitura, e voltar atrás enquanto grava também fica', async () => {
+    const { u, qc, secao } = await abrir();
+    await u.click(within(secao).getByRole('radio', { name: 'Roxo' }));
+    servidor.identidade = { conjunto: 'vinho' };
+    await qc.invalidateQueries({ queryKey: ['encomendas', 'identidade'] });
+    expect(within(secao).getByRole('radio', { name: 'Roxo' })).toBeChecked();
+    const { espera, soltar } = segurar();
+    servidor.antesDeSalvar = espera;
+    await u.click(botaoSalvar(secao));
+    await u.click(within(secao).getByRole('radio', { name: 'Vinho' }));
+    soltar();
+    await waitFor(() => expect(servidor.identidade.conjunto).toBe('roxo'));
+    await waitFor(() => expect(botaoSalvar(secao)).toBeEnabled());
+    expect(within(secao).getByRole('radio', { name: 'Vinho' })).toBeChecked();
   });
 
   it('sem conseguir carregar: o aviso, sem campos e sem Salvar', async () => {
@@ -540,6 +584,62 @@ describe('os dois logos', () => {
     expect(servidor.identidade).toEqual({ conjunto: 'ocre', logo });
   });
 
+  it('o logo guardado de fundo claro: trocar e depois remover mexem só nele; sem ele, volta o logo do sistema', async () => {
+    servidor.lojaId = ID_DA_LOJA_REGRA_3;
+    const logoEscuro = { tipo: 'image/png', versao: 'b' };
+    servidor.identidade = { conjunto: 'ocre', logo: { tipo: 'image/png', versao: 'a' }, logoEscuro };
+    const tela = await abrir();
+    const { u, secao, previa } = tela;
+    await u.upload(claro(secao).getByLabelText('Trocar logo'), png('novo.png'));
+    await waitFor(() => expect(claro(secao).getByRole('img', { name: 'Logo da loja' }).getAttribute('src')).toMatch(/^data:/));
+    await salvar(tela);
+    expect(ultima('identidade.salvar')).toEqual({ conjunto: 'ocre', logo: 'envio:1' });
+    expect(servidor.identidade.logo!.versao).not.toBe('a');
+
+    await u.click(claro(secao).getByRole('button', { name: 'Remover logo' }));
+    expect(within(caixa(previa, 'Modo claro')).getByRole('img', { name: 'Regra 3' })).toBeInTheDocument();
+    await salvar(tela);
+    expect(ultima('identidade.salvar')).toEqual({ conjunto: 'ocre', logo: null });
+    expect(servidor.identidade).toEqual({ conjunto: 'ocre', logoEscuro });
+    expect(claro(secao).getByRole('img', { name: 'Regra 3' })).toBeInTheDocument();
+    expect(claro(secao).getByLabelText('Enviar logo')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Logo para fundo claro', 'logo'],
+    ['Logo para fundo escuro', 'logoEscuro'],
+  ] as const)('%s: remover o logo novo enquanto ele é gravado fica para o próximo Salvar', async (nome, campo) => {
+    const tela = await abrir();
+    const { u, secao } = tela;
+    await u.upload(grupo(secao, nome).getByLabelText('Enviar logo'), png());
+    await grupo(secao, nome).findByRole('button', { name: 'Remover logo' });
+    const { espera, soltar } = segurar();
+    servidor.antesDeSalvar = espera;
+    await u.click(botaoSalvar(secao));
+    await u.click(grupo(secao, nome).getByRole('button', { name: 'Remover logo' }));
+    soltar();
+    await waitFor(() => expect(servidor.identidade[campo]).toBeDefined());
+    await waitFor(() => expect(botaoSalvar(secao)).toBeEnabled());
+    expect(grupo(secao, nome).queryByRole('button', { name: 'Remover logo' })).toBeNull();
+    await salvar(tela);
+    expect(ultima('identidade.salvar')).toEqual({ conjunto: 'ocre', [campo]: null });
+    expect(servidor.identidade).toEqual({ conjunto: 'ocre' });
+  });
+
+  it('remover o logo novo enquanto ele é gravado, e a gravação falha: não sobra nada para salvar', async () => {
+    const { u, secao } = await abrir();
+    await u.upload(claro(secao).getByLabelText('Enviar logo'), png());
+    await claro(secao).findByRole('button', { name: 'Remover logo' });
+    const { espera, soltar } = segurar();
+    servidor.antesDeSalvar = espera;
+    servidor.recusa = { corpo: { erro: 'x' }, status: 500 };
+    await u.click(botaoSalvar(secao));
+    await u.click(claro(secao).getByRole('button', { name: 'Remover logo' }));
+    soltar();
+    await within(secao).findByRole('alert');
+    expect(botaoSalvar(secao)).toBeDisabled();
+  });
+
   it('desistir de um logo recém-escolhido (sem logo guardado) não deixa nada para salvar', async () => {
     const { u, secao } = await abrir();
     await u.upload(claro(secao).getByLabelText('Enviar logo'), png());
@@ -711,6 +811,24 @@ describe('o banner e a frase da vitrine', () => {
     await waitFor(() => expect(miniaturas(secao)).toHaveLength(1));
     expect(campoDoBanner(secao).getByRole('radio', { name: 'Manual' })).toBeChecked();
   });
+
+  it('salvar enquanto outra foto é preparada: ela entra no banner que acabou de ser gravado', async () => {
+    const tela = await abrir();
+    const { u, secao } = tela;
+    await u.click(campoDoBanner(secao).getByRole('radio', { name: 'Carrossel' }));
+    await u.upload(campoDoBanner(secao).getByLabelText('Adicionar mídia'), png('a.png'));
+    await waitFor(() => expect(miniaturas(secao)).toHaveLength(1));
+    let entregar: (foto: FotoPronta) => void = () => undefined;
+    reducao.outra = () => new Promise<FotoPronta>((r) => (entregar = r));
+    await u.upload(campoDoBanner(secao).getByLabelText('Adicionar mídia'), png('b.png'));
+    await salvar(tela);
+    const idDaPrimeira = servidor.identidade.banner!.midias[0].id;
+    entregar({ tipo: 'image/webp', conteudo: 'data:image/webp;base64,AAAA', tamanho: 4 });
+    await waitFor(() => expect(miniaturas(secao)).toHaveLength(2));
+    expect(campoDoBanner(secao).getByRole('radio', { name: 'Carrossel' })).toBeChecked();
+    await salvar(tela);
+    expect(servidor.identidade.banner).toMatchObject({ modo: 'carrossel', midias: [{ id: idDaPrimeira, tipo: 'image/png' }, { tipo: 'image/webp' }] });
+  });
 });
 
 // ---------- Produtos na loja ----------
@@ -760,12 +878,109 @@ describe('Produtos na loja', () => {
     expect(opcao(produtos, 'No celular', 'Cartões')).toBeChecked();
   });
 
+  it('o cartão escolhido tem um contorno fino, e o foco do teclado aparece por fora dele', async () => {
+    const { produtos } = await abrirProdutos();
+    for (const cartao of [opcao(produtos, 'No celular', 'Lista'), opcao(produtos, 'Como mostrar os produtos', /Com “Ver todas”/)].map((r) => r.closest('label')!)) {
+      expect(cartao).toHaveClass('border-primary', 'ring-1', 'ring-primary');
+      expect(cartao).toHaveClass('has-[:focus-visible]:outline-2', 'has-[:focus-visible]:outline-offset-2', 'has-[:focus-visible]:outline-foreground');
+      expect(cartao.className).not.toMatch(/ring-\[3px\]|focus-within:/);
+    }
+  });
+
   it('a falha ao salvar aparece no cartão', async () => {
     const { u, produtos, salvarProdutos } = await abrirProdutos();
     servidor.recusa = { corpo: { erro: 'x', acesso: true }, status: 400 };
     await waitFor(() => expect(salvarProdutos).toBeEnabled());
     await u.click(salvarProdutos);
     expect(await within(produtos).findByRole('alert')).toHaveTextContent('Não foi possível salvar.');
+  });
+});
+
+// ---------- outra conta na mesma aba ----------
+
+describe('a conta troca na mesma aba enquanto uma gravação está no meio', () => {
+  async function abrirNoLayout() {
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const arvore = () => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <Routes>
+            <Route element={<LayoutDasEncomendas />}>
+              <Route path="*" element={<IdentidadeVisualDaLoja />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
+    const { rerender } = render(arvore());
+    const pronta = async () => {
+      const secao = await screen.findByRole('region', { name: 'Identidade visual' });
+      await within(secao).findByRole('button', { name: 'Salvar identidade visual' });
+      return secao;
+    };
+    const secao = await pronta();
+    const trocarDeConta = async () => {
+      sessao.conta = 'u2';
+      rerender(arvore());
+      await waitFor(() => expect(secao).not.toBeInTheDocument());
+      return pronta();
+    };
+    return { u: userEvent.setup(), qc, secao, trocarDeConta };
+  }
+  const guardadoNaAba = (qc: QueryClient) => qc.getQueryData(['encomendas', 'identidade']);
+  const PROPRIOS = [{ id: 'c1', nome: 'Rosa', cor: '#b03060' }];
+
+  it('o arquivo ainda estava sendo enviado: nada é gravado com a sessão da outra conta', async () => {
+    const { u, secao, trocarDeConta } = await abrirNoLayout();
+    await u.upload(claro(secao).getByLabelText('Enviar logo'), png());
+    await claro(secao).findByRole('button', { name: 'Remover logo' });
+    const { espera, soltar } = segurar();
+    servidor.antesDeReceberOArquivo = espera;
+    await u.click(botaoSalvar(secao));
+    await waitFor(() => expect(servidor.envios.size).toBe(1));
+    await trocarDeConta();
+    soltar();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(gravacoes()).toEqual([]);
+  });
+
+  it.each([
+    [
+      'identidade.salvar',
+      async (u: Aberta['u'], secao: HTMLElement) => {
+        await u.click(within(secao).getByRole('radio', { name: 'Vinho' }));
+        await u.click(botaoSalvar(secao));
+      },
+    ],
+    [
+      'identidade.salvarConjunto',
+      async (u: Aberta['u'], secao: HTMLElement) => {
+        await u.click(within(secao).getByRole('button', { name: 'Novo conjunto de cores' }));
+        await u.type(within(secao).getByLabelText('Nome do conjunto'), 'Mar');
+        await u.click(within(secao).getByRole('button', { name: 'Salvar conjunto' }));
+      },
+    ],
+    [
+      'identidade.removerConjunto',
+      async (u: Aberta['u'], secao: HTMLElement) => {
+        await u.click(within(secao).getByRole('button', { name: 'Excluir o conjunto Rosa' }));
+        await u.click(within(secao).getByRole('button', { name: 'Excluir' }));
+      },
+    ],
+  ] as const)('%s: a resposta atrasada não entra no que a outra conta vê', async (metodo, gravar) => {
+    servidor.identidade = { conjunto: 'ocre', proprios: PROPRIOS };
+    const { u, qc, secao, trocarDeConta } = await abrirNoLayout();
+    const { espera, soltar } = segurar();
+    servidor.antesDeSalvar = espera;
+    await gravar(u, secao);
+    await waitFor(() => expect(gravacoes().map((g) => g.metodo)).toEqual([metodo]));
+    await trocarDeConta();
+    const daOutra = guardadoNaAba(qc);
+    expect(daOutra).toEqual({ conjunto: 'ocre', proprios: PROPRIOS });
+    soltar();
+    await waitFor(() => expect(servidor.identidade).not.toEqual(daOutra));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(guardadoNaAba(qc)).toBe(daOutra);
   });
 });
 

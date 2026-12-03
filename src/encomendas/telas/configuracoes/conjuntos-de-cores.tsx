@@ -1,10 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import {
   conjuntoDoProprio,
   corHexValida,
@@ -18,7 +17,7 @@ import {
 } from '@/encomendas/dominio/identidade-visual';
 import { Alerta } from '../pedidos/alerta';
 import { motivoDaFalha } from '../pedidos/regras';
-import { CONJUNTOS_LEGIVEIS, conjuntoMarcado } from './identidade-regras';
+import { CONJUNTOS_LEGIVEIS, conjuntoMarcado, useIdentidadeDaConta } from './identidade-regras';
 import { usePodeGravar } from './secao-regras';
 
 /** O id do conjunto que ainda está sendo criado ou editado (só existe na prévia). */
@@ -163,7 +162,7 @@ export function EscolhaDoConjunto(props: {
 }) {
   const { marcado, guardado, aoMarcar, aoMudarRascunho } = props;
   const pode = usePodeGravar();
-  const consultas = useQueryClient();
+  const { gravar, guardarNoCache } = useIdentidadeDaConta();
   /** O formulário de conjunto próprio aberto: 'novo', o id do que está sendo editado ou nenhum. */
   const [editando, setEditando] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState<string | null>(null);
@@ -171,16 +170,16 @@ export function EscolhaDoConjunto(props: {
   const proprios = guardado.proprios ?? [];
 
   const remover = useMutation({
-    mutationFn: (id: string) => chamarRepositorio<IdentidadeVisual>('identidade', 'removerConjunto', id),
+    mutationFn: (id: string) => gravar<IdentidadeVisual>('removerConjunto', id),
     onSuccess: (nova) => {
-      consultas.setQueryData(chavesDasEncomendas.identidade, nova);
+      guardarNoCache(nova);
       setExcluindo(null);
     },
   });
 
   async function salvarConjunto(dados: DadosDoConjunto) {
-    const resposta = await chamarRepositorio<{ conjunto: ConjuntoProprio; identidade: IdentidadeVisual }>('identidade', 'salvarConjunto', dados);
-    consultas.setQueryData(chavesDasEncomendas.identidade, resposta.identidade);
+    const resposta = await gravar<{ conjunto: ConjuntoProprio; identidade: IdentidadeVisual }>('salvarConjunto', dados);
+    guardarNoCache(resposta.identidade);
     // o conjunto salvo fica marcado: aparece na prévia e vai para as telas com o "Salvar identidade visual"
     aoMarcar(resposta.conjunto.id);
     setEditando(null);

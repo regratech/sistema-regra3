@@ -51,6 +51,12 @@ export function useCacheDestaLoja(): boolean {
   return dono !== undefined && guardado === dono;
 }
 
+/**
+ * De quem são os dados guardados agora (a conta e a loja). Para a resposta de uma gravação que vai direto para o cache: quem
+ * guarda compara com o dono de quando a tela abriu, porque a resposta pode chegar depois de a conta ou a loja trocar.
+ */
+export const donoDoCache = (consultas: QueryClient): string | undefined => donos.get(consultas);
+
 /** Saiu ou trocou de conta: os dados da anterior não ficam na memória da aba. Montado uma vez, no app inteiro. */
 export function useEsquecerAsEncomendasAoSair(): void {
   const consultas = useQueryClient();

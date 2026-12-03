@@ -1,9 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Palette } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useEntradaNasEncomendas } from '@/encomendas/dados/api';
 import { useIdentidadeVisual } from '@/encomendas/dados/consultas-das-configuracoes';
-import { chamarRepositorio, chavesDasEncomendas } from '@/encomendas/dados/repositorio';
+import { chavesDasEncomendas } from '@/encomendas/dados/repositorio';
 import { enderecoDoLogo, MAXIMO_DA_FRASE_DA_VITRINE, type ConjuntoDeCores, type IdentidadeVisual, type NovaIdentidadeVisual } from '@/encomendas/dominio/identidade-visual';
 import { Alerta } from '../pedidos/alerta';
 import { motivoDaFalha } from '../pedidos/regras';
@@ -12,7 +12,7 @@ import { Campo } from './campo';
 import { CampoDoBanner } from './campo-do-banner';
 import { CampoDoLogo, QuadroImportarLogo } from './campo-do-logo';
 import { EscolhaDoConjunto } from './conjuntos-de-cores';
-import { bannerParaEditar, bannerParaGravar, conjuntoMarcado, useConjuntoMarcado, type BannerEmEdicao } from './identidade-regras';
+import { bannerParaEditar, bannerParaGravar, conjuntoEscolhido, conjuntoMarcado, soOQueMudou, useIdentidadeDaConta, type MudancasDaIdentidade } from './identidade-regras';
 import { PreviaDaIdentidade } from './previa-da-identidade';
 import { SecaoProdutosNaLoja } from './produtos-na-loja';
 import { CorpoDaSecao, GrupoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
@@ -20,15 +20,6 @@ import { usePodeGravar } from './secao-regras';
 
 /** A dica do logo fora da loja Regra 3, no lugar de "aparece o logo do sistema" (05/11/2026). */
 const DICA_SEM_LOGO_DOS_OUTROS = 'Sem logo próprio, aparece o nome da loja.';
-
-/** O que muda nesta tela até o Salvar; `undefined`: fica o guardado. */
-interface Mudancas {
-  /** `null`: tirar o logo; texto: o arquivo novo (dataURL). Um para cada fundo. */
-  logo?: string | null;
-  logoEscuro?: string | null;
-  banner?: BannerEmEdicao;
-  frase?: string;
-}
 
 /**
  * Identidade visual: uma identidade só para todas as telas da loja (pedido da dona de 10/11/2026: as páginas dos clientes,
@@ -45,34 +36,52 @@ export function SecaoIdentidadeVisual() {
   // fora da loja Regra 3, sem logo próprio: "Importar logo" (05/11/2026) ou, para quem só vê, o nome escrito
   const semLogo = ehRegra3 ? undefined : pode ? <QuadroImportarLogo /> : <span className="min-w-0 truncate text-[15px] font-semibold">{loja?.nome}</span>;
   const guardado = atual.data;
-  const [conjunto, setConjunto] = useConjuntoMarcado(guardado);
-  const [mudancas, setMudancas] = useState<Mudancas>({});
+  const { gravar, guardarNoCache } = useIdentidadeDaConta();
+  const [mudancas, setMudancas] = useState<MudancasDaIdentidade>({});
+  const gravando = useRef(false);
   const [salvo, setSalvo] = useState(false);
   const [rascunho, setRascunho] = useState<ConjuntoDeCores | null>(null);
-  const mudar = (parte: Mudancas) => {
-    setMudancas((m) => ({ ...m, ...parte }));
+  /** O guardado de agora, e não o do desenho em que o arquivo foi escolhido: uma gravação pode ter terminado no meio. */
+  const guardadoAgora = () => consultas.getQueryData<IdentidadeVisual>(chavesDasEncomendas.identidade);
+  const mudar = (parte: MudancasDaIdentidade | ((m: MudancasDaIdentidade, agora: IdentidadeVisual) => MudancasDaIdentidade)) => {
+    const agora = guardadoAgora();
+    if (!agora) return;
+    // enquanto grava, o guardado vai mudar: voltar atrás também é uma mudança, para o próximo Salvar
+    const comparar = !gravando.current;
+    setMudancas((m) => {
+      const nova = { ...m, ...(typeof parte === 'function' ? parte(m, agora) : parte) };
+      return comparar ? soOQueMudou(nova, agora) : nova;
+    });
     setSalvo(false);
   };
 
   const salvar = useMutation({
-    mutationFn: ({ marcado, logo, logoEscuro, banner, frase }: Mudancas & { marcado: string }) =>
-      chamarRepositorio<IdentidadeVisual>('identidade', 'salvar', {
-        conjunto: marcado,
+    mutationFn: ({ mudancas: { logo, logoEscuro, banner, frase }, conjunto }: { mudancas: MudancasDaIdentidade; conjunto: string }) =>
+      gravar<IdentidadeVisual>('salvar', {
+        conjunto,
         logo,
         logoEscuro,
         banner: banner && bannerParaGravar(banner),
         fraseDaVitrine: frase,
       } satisfies NovaIdentidadeVisual),
-    onSuccess: (salva, enviado) => {
-      consultas.setQueryData(chavesDasEncomendas.identidade, salva);
+    onSuccess: (salva, { mudancas: enviado }) => {
+      gravando.current = false;
+      guardarNoCache(salva);
       // sai o que foi gravado; o que mudou enquanto gravava continua para o próximo Salvar
-      setMudancas((m) => ({
+      const semOEnviado = (m: MudancasDaIdentidade): MudancasDaIdentidade => ({
+        conjunto: m.conjunto === enviado.conjunto ? undefined : m.conjunto,
         logo: m.logo === enviado.logo ? undefined : m.logo,
         logoEscuro: m.logoEscuro === enviado.logoEscuro ? undefined : m.logoEscuro,
         banner: m.banner === enviado.banner ? undefined : m.banner,
         frase: m.frase === enviado.frase ? undefined : m.frase,
-      }));
+      });
+      setMudancas((m) => soOQueMudou(semOEnviado(m), salva));
       setSalvo(true);
+    },
+    onError: () => {
+      gravando.current = false;
+      const agora = guardadoAgora();
+      if (agora) setMudancas((m) => soOQueMudou(m, agora));
     },
   });
 
@@ -81,20 +90,20 @@ export function SecaoIdentidadeVisual() {
       {() => conteudo}
     </SecaoDeConfiguracao>
   );
-  // o conjunto marcado chega logo depois do guardado: até lá, ainda está carregando
-  if (atual.isLoading || (guardado && conjunto === undefined))
+  if (atual.isLoading)
     return secao(
       <CorpoDaSecao>
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />
       </CorpoDaSecao>,
     );
-  if (!guardado || conjunto === undefined)
+  if (!guardado)
     return secao(
       <CorpoDaSecao>
         <Alerta className="mb-0">Não foi possível carregar a identidade visual.</Alerta>
       </CorpoDaSecao>,
     );
 
+  const conjunto = conjuntoEscolhido(mudancas.conjunto, guardado);
   const claro = mudancas.logo === null ? undefined : (mudancas.logo ?? (guardado.logo && enderecoDoLogo(guardado.logo)));
   const escuro = mudancas.logoEscuro === null ? undefined : (mudancas.logoEscuro ?? (guardado.logoEscuro && enderecoDoLogo(guardado.logoEscuro, 'escuro')));
   const frase = mudancas.frase ?? guardado.fraseDaVitrine ?? '';
@@ -118,8 +127,8 @@ export function SecaoIdentidadeVisual() {
               escuro={escuro}
               semLogo={semLogo}
               aoEscolher={(logo) => mudar({ logo })}
-              // sem logo guardado, tirar o arquivo recém-escolhido é só desistir dele
-              aoRemover={() => mudar({ logo: guardado.logo ? null : undefined })}
+              // sem logo guardado, tirar o arquivo recém-escolhido é só desistir dele (`soOQueMudou`)
+              aoRemover={() => mudar({ logo: null })}
             />
             <CampoDoLogo
               fundo="escuro"
@@ -133,7 +142,7 @@ export function SecaoIdentidadeVisual() {
               escuro={escuro}
               semLogo={semLogo}
               aoEscolher={(logoEscuro) => mudar({ logoEscuro })}
-              aoRemover={() => mudar({ logoEscuro: guardado.logoEscuro ? null : undefined })}
+              aoRemover={() => mudar({ logoEscuro: null })}
             />
           </div>
         </GrupoDaSecao>
@@ -142,10 +151,7 @@ export function SecaoIdentidadeVisual() {
           <EscolhaDoConjunto
             marcado={conjunto}
             guardado={guardado}
-            aoMarcar={(id) => {
-              setConjunto(id);
-              setSalvo(false);
-            }}
+            aoMarcar={(id) => mudar({ conjunto: id })}
             aoMudarRascunho={setRascunho}
           />
         </GrupoDaSecao>
@@ -161,10 +167,7 @@ export function SecaoIdentidadeVisual() {
           <CampoDoBanner
             banner={mudancas.banner ?? bannerParaEditar(guardado)}
             capa={guardado.capa}
-            aoMudar={(mudarBanner) => {
-              setMudancas((m) => ({ ...m, banner: mudarBanner(m.banner ?? bannerParaEditar(guardado)) }));
-              setSalvo(false);
-            }}
+            aoMudar={(mudarBanner) => mudar((m, agora) => ({ banner: mudarBanner(m.banner ?? bannerParaEditar(agora)) }))}
           />
         </GrupoDaSecao>
 
@@ -177,7 +180,15 @@ export function SecaoIdentidadeVisual() {
 
         {salvar.isError && <Alerta className="mb-0">{motivoDaFalha(salvar.error)}</Alerta>}
       </CorpoDaSecao>
-      <RodapeDaSecao rotulo="Salvar identidade visual" salvo={salvo && !mudou} desabilitado={salvar.isPending || !mudou} aoClicar={() => salvar.mutate({ ...mudancas, marcado: conjunto })} />
+      <RodapeDaSecao
+        rotulo="Salvar identidade visual"
+        salvo={salvo && !mudou}
+        desabilitado={salvar.isPending || !mudou}
+        aoClicar={() => {
+          gravando.current = true;
+          salvar.mutate({ mudancas, conjunto });
+        }}
+      />
     </>,
   );
 }

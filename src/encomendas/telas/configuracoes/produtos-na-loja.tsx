@@ -60,8 +60,8 @@ export function SecaoProdutosNaLoja() {
                       <label
                         key={m.id}
                         className={cn(
-                          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-md border bg-card px-3 py-3 text-center transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring',
-                          escolhido ? 'border-primary ring-[3px] ring-accent' : 'border-input hover:border-primary/50',
+                          'relative flex cursor-pointer flex-col items-center gap-1.5 rounded-md border bg-card px-3 py-3 text-center transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground',
+                          escolhido ? 'border-primary ring-1 ring-primary' : 'border-input hover:border-primary/50',
                         )}
                       >
                         <input
@@ -95,8 +95,8 @@ export function SecaoProdutosNaLoja() {
                     <label
                       key={o.id}
                       className={cn(
-                        'relative flex cursor-pointer flex-col gap-0.5 rounded-md border bg-card px-3 py-3 transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-ring',
-                        escolhido ? 'border-primary ring-[3px] ring-accent' : 'border-input hover:border-primary/50',
+                        'relative flex cursor-pointer flex-col gap-0.5 rounded-md border bg-card px-3 py-3 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-foreground',
+                        escolhido ? 'border-primary ring-1 ring-primary' : 'border-input hover:border-primary/50',
                       )}
                     >
                       <input
