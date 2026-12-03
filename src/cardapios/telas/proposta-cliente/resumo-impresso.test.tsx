@@ -181,6 +181,29 @@ describe('resumo do evento para o cliente, em PDF (/propostas/:id/resumo, pedido
     for (const linha of linhas) expect(linha).toHaveClass('break-inside-avoid');
   });
 
+  // MUDANÇA NO REGRA+ (parte 3, revisão final): o CSS do resumo da Precificação fica carregado na mesma sessão, e o dele tem !important
+  it('nenhuma regra do resumo da Precificação alcança este documento, e nenhuma deste alcança o de lá', async () => {
+    /** Os seletores de um arquivo CSS, sem os comentários e sem os @. */
+    const seletores = (arquivo: string) =>
+      [...readFileSync(join(process.cwd(), arquivo), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{/g)]
+        .map(([, seletor]) => seletor.trim())
+        .filter((seletor) => !seletor.startsWith('@'))
+        .flatMap((seletor) => seletor.split(',').map((um) => um.trim()));
+    prepararApi([pronto(), comResumo()]);
+    vi.stubGlobal('print', vi.fn());
+    abrirApp(caminhos.resumo('p1'));
+    await screen.findByRole('article', { name: 'Resumo do evento para o cliente' });
+
+    const daPrecificacao = seletores('src/components/proposta/resumo-impresso.css').filter((seletor) => seletor !== 'body');
+    expect(daPrecificacao).toContain('.resumo-folha');
+    for (const seletor of daPrecificacao) expect(document.querySelector(seletor), seletor).toBeNull();
+
+    const daqui = seletores('src/cardapios/telas/proposta-cliente/resumo-impresso.css');
+    expect(daqui).toContain('.resumo-impresso .folha-do-resumo-cardapios');
+    expect(resumo()).toHaveClass('folha-do-resumo-cardapios');
+    for (const seletor of daqui) expect(seletor).toMatch(/^\.(resumo-impresso|folha-do-resumo-cardapios)\b/);
+  });
+
   it('proposta que não existe: avisa e dá a volta', async () => {
     prepararApi([pronto()]);
     const imprimir = vi.fn();

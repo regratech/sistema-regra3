@@ -115,7 +115,7 @@ export function DocumentoDoResumo({ cardapio, resultado, dados, hoje }: { cardap
   const cabecalhoDaTabela = 'text-left text-[8.5pt] uppercase tracking-wide text-[#8a8a8a]';
 
   return (
-    <article className="resumo-folha mx-auto max-w-[190mm] bg-white px-[14mm] py-[14mm] text-[11pt] leading-relaxed text-[#1c1c1c] shadow-sm" aria-label="Resumo do evento para o cliente">
+    <article className="folha-do-resumo-cardapios mx-auto max-w-[190mm] bg-white px-[14mm] py-[14mm] text-[11pt] leading-relaxed text-[#1c1c1c] shadow-sm" aria-label="Resumo do evento para o cliente">
       {/* Cabeçalho: o buffet à esquerda, o documento à direita */}
       <header className="flex flex-wrap items-start justify-between gap-6 border-b border-[#e6e1d6] pb-6">
         <div className="flex items-center gap-4">

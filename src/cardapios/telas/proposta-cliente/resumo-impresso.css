@@ -1,5 +1,12 @@
-/* O resumo do evento para o cliente (pedido de 06/10/2026): um documento A4 com bastante respiro. */
-.resumo-secao {
+/*
+ * O resumo do evento para o cliente (pedido de 06/10/2026): um documento A4 com bastante respiro.
+ *
+ * MUDANÇA NO REGRA+ (parte 3, revisão final): a folha era `.resumo-folha`, o mesmo nome da folha do resumo da Precificação
+ * (src/components/proposta/resumo-impresso.css), que tem um `padding` com !important na impressão. Aquele CSS fica carregado depois
+ * da Precificação, e as margens deste PDF saíam dobradas. Aqui a folha é `.folha-do-resumo-cardapios`, e o `.resumo-secao`, que
+ * lá também existe, só vale dentro dela.
+ */
+.folha-do-resumo-cardapios .resumo-secao {
   font-size: 8.5pt;
   font-weight: 600;
   letter-spacing: 0.18em;
@@ -60,7 +67,7 @@
     break-inside: avoid;
   }
 
-  .resumo-impresso .resumo-folha {
+  .resumo-impresso .folha-do-resumo-cardapios {
     max-width: none;
     /* MUDANÇA NO REGRA+ (pedido da dona, 02/12: defeito do PDF do gerador): só as laterais; o respiro de cima e de baixo vem das margens do @page (em toda página) */
     padding: 0 16mm;
