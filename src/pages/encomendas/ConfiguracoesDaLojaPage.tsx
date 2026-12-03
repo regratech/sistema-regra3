@@ -8,7 +8,7 @@ import { SecaoFrete } from '@/encomendas/telas/configuracoes/frete';
 import { IdentidadeVisualDaLoja } from '@/encomendas/telas/configuracoes/identidade-visual';
 import { InformacoesDaLoja } from '@/encomendas/telas/configuracoes/informacoes-da-loja';
 import { Retirada } from '@/encomendas/telas/configuracoes/retirada';
-import { useConfiguracao } from '@/encomendas/telas/pedido/dados';
+import { useConfiguracaoDaPagina } from '@/encomendas/telas/configuracoes/usar-configuracao-da-pagina';
 import { Alerta } from '@/encomendas/telas/pedidos/alerta';
 import { AbasDasSecoes } from '@/encomendas/telas/produtos/abas-das-secoes';
 
@@ -33,7 +33,7 @@ const paginaDaAba = (aba: string | null) => (PAGINAS.find((p) => p.id === aba ||
  * montadas, só escondidas (`hidden` e a classe `hidden`): trocar de página não perde o que está sendo digitado.
  */
 export default function ConfiguracoesDaLojaPage() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDaPagina();
   const [busca, setBusca] = useSearchParams();
   const ativa = paginaDaAba(busca.get('aba'));
   const escolher = (id: string) =>

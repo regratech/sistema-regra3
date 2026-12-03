@@ -127,7 +127,7 @@ const LINHA = 'grid grid-cols-2 gap-x-4 gap-y-2.5 border-b border-border/60 py-3
 /** No celular cada célula leva o nome da coluna em cima (`data-coluna`) e a vazia some. */
 const CELULA = cn(
   TABELA.celula,
-  'md:pr-4',
+  'md:pr-4 md:align-middle',
   'max-md:min-w-0 max-md:border-b-0 max-md:py-0 max-md:text-left max-md:empty:hidden',
   'max-md:before:mb-0.5 max-md:before:block max-md:before:text-[12px] max-md:before:font-normal max-md:before:text-muted-foreground max-md:before:content-[attr(data-coluna)]',
 );
@@ -163,6 +163,7 @@ export function SecaoCuponsDeDesconto() {
           )}
           {salvar.isError && aberto === null && <Alerta className="mb-0">Não foi possível salvar.</Alerta>}
           {lista.isLoading && <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-label="Carregando" />}
+          {!lista.isLoading && !lista.data && <Alerta className="mb-0">Não foi possível carregar.</Alerta>}
           {!!lista.data?.length && (
             <table aria-label="Cupons de desconto" className={cn(TABELA.tabela, 'block md:table')}>
               <thead className="sr-only md:not-sr-only md:table-header-group">

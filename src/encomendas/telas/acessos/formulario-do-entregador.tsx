@@ -130,7 +130,7 @@ export function FormularioDoEntregador(props: {
                   variant="ghost"
                   size="icon"
                   // na altura do campo, embaixo do rótulo
-                  className="mt-5 shrink-0"
+                  className="mt-[1.875rem] shrink-0"
                   aria-label={`Remover o ${rotuloDoTelefone(i)}`}
                   title="Remover"
                   onClick={() => mudarTelefones(telefones.filter((_, j) => j !== i))}

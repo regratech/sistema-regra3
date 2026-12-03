@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { enderecoDaLojaDaEntrada, type EntradaNasEncomendas } from './api';
+import { enderecoDaLojaDaEntrada, esquecerOEnderecoDaLoja, type EntradaNasEncomendas } from './api';
 
 const ENTRADA = ['encomendas', 'entrada'] as const;
 
@@ -17,6 +17,8 @@ const ENTRADA = ['encomendas', 'entrada'] as const;
 export async function relerALojaRenomeada(consultas: QueryClient, confirmado?: { nome: string; endereco?: string }): Promise<void> {
   // só a entrada em uso: a de outra conta, guardada nesta aba, seria lida com a sessão desta
   await consultas.refetchQueries({ queryKey: ENTRADA, type: 'active' });
+  // a entrada que não respondeu deixa lembrado o endereço de antes, que pode não abrir mais
+  if (consultas.getQueryCache().findAll({ queryKey: ENTRADA, type: 'active' }).some((q) => q.state.status === 'error')) esquecerOEnderecoDaLoja();
   if (enderecoDaLojaDaEntrada() === undefined) {
     if (confirmado) {
       // gravou, mas a entrada não foi relida agora: a tela não fica com o link que já não abre

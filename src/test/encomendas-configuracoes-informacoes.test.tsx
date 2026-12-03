@@ -440,6 +440,8 @@ describe('Mudar nome da loja', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(servidor.entradaFalha).toBe(0);
     expect(abrirAVitrine()).toHaveAttribute('href', `${API}/casa-da-ana`);
+    // o link antigo já não abre: as fotos não ficam com ele
+    expect(enderecoDaMidia('/api/midia/logo')).not.toContain('buffet-a');
   });
 
   it('o link não muda: salva sem perguntar, e o nome novo vale nas outras telas', async () => {

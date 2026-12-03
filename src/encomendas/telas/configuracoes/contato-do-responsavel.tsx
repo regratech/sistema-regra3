@@ -110,7 +110,7 @@ export function SecaoContatoDoResponsavel() {
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="mt-5 shrink-0"
+                      className="mt-[1.875rem] shrink-0"
                       aria-label={`Remover o ${rotuloDoTelefone(i)}`}
                       title="Remover"
                       onClick={() => mudar(telefones.filter((_, j) => j !== i))}

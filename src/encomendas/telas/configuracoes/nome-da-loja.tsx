@@ -6,10 +6,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ErroDasEncomendas, useEntradaNasEncomendas } from '@/encomendas/dados/api';
 import { linkDoNome, salvarNomeDaLoja } from '@/encomendas/dados/consultas-das-configuracoes';
 import { relerALojaRenomeada } from '@/encomendas/dados/loja-renomeada';
-import { useConfiguracao } from '../pedido/dados';
 import { ehLojaRegra3 } from '../produtos/produtos-regras';
 import { Campo } from './campo';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 /** A confirmação antes de salvar um nome que muda o link (o endereço novo, mostrado sem o `https://`). */
 const textoDoLinkNovo = (endereco: string) => `O link da vitrine vai mudar para ${endereco.replace(/^https?:\/\//, '')}. O link antigo para de abrir na hora.`;
@@ -31,7 +31,7 @@ export function SecaoNomeDaLoja() {
   const consultas = useQueryClient();
   const entrada = useEntradaNasEncomendas();
   const lojaId = entrada.data?.loja?.id;
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const [nome, setNome] = useState('');
   const [erro, setErro] = useState<string>();
   const [salvo, setSalvo] = useState(false);

@@ -3,10 +3,10 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
 import { useSalvarConfiguracao } from '../produtos/usar-salvar-configuracao';
 import { Alerta } from '../pedidos/alerta';
-import { useConfiguracao } from '../pedido/dados';
 import { COMO_MOSTRAR_TODAS_PADRAO, comoMostrarTodasDe, OPCOES_DE_TODAS, type ComoMostrarTodas } from '@/encomendas/dominio/todas-na-vitrine';
 import { MODO_DA_VITRINE_PADRAO, MODOS_DE_EXIBICAO, modoDaVitrineDe, type ModoDaVitrine, type ModoDeExibicao } from '@/encomendas/dominio/vitrine-publica';
 import { cn } from '@/lib/utils';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 const ICONES: Record<ModoDeExibicao, LucideIcon> = { lista: LayoutList, cartoes: LayoutGrid };
 const TELAS: { id: keyof ModoDaVitrine; nome: string; icone: LucideIcon }[] = [
@@ -20,7 +20,7 @@ const TELAS: { id: keyof ModoDaVitrine; nome: string; icone: LucideIcon }[] = [
  * Desde 12/11/2026, também "Como mostrar os produtos" em "Todas": com "Ver todas" (o padrão) ou o cardápio completo.
  */
 export function SecaoProdutosNaLoja() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const id = useId();
   const [modo, setModo] = useState<ModoDaVitrine>(MODO_DA_VITRINE_PADRAO);
   const [todas, setTodas] = useState<ComoMostrarTodas>(COMO_MOSTRAR_TODAS_PADRAO);

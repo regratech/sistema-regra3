@@ -2,11 +2,11 @@ import { Wallet } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { mascararTelefone } from '@/encomendas/dominio/contas';
 import { linkDoWhatsApp } from '@/encomendas/dominio/pagamentos';
-import { useConfiguracao } from '../pedido/dados';
 import { Alerta } from '../pedidos/alerta';
 import { useSalvarConfiguracao } from '../produtos/usar-salvar-configuracao';
 import { Campo } from './campo';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 /**
  * Pagamento: o titular, a chave PIX e o WhatsApp que o cliente vê. O "Titular do PIX" é só uma informação de pagamento, o
@@ -14,7 +14,7 @@ import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
  * cartão "Mudar nome da loja").
  */
 export function SecaoPagamento() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const [titular, setTitular] = useState('');
   const [chavePix, setChavePix] = useState('');
   const [whatsapp, setWhatsapp] = useState('');

@@ -6,16 +6,16 @@ import { Label } from '@/components/ui/label';
 import { ENDERECO_VAZIO, type Endereco } from '@/encomendas/dominio/contas';
 import { mascararHora } from '@/encomendas/dominio/recebimento';
 import { errosDoHorarioDeFuncionamento, HORARIO_VAZIO, horarioConfigurado, NOMES_DOS_DIAS, TEXTO_COMBINAR_O_HORARIO, type HorarioDeFuncionamento } from '@/encomendas/dominio/retirada';
-import { useConfiguracao } from '../pedido/dados';
 import { Alerta } from '../pedidos/alerta';
 import { useSalvarConfiguracao } from '../produtos/usar-salvar-configuracao';
 import { apararEndereco } from './aparar-endereco';
 import { CamposDoEndereco } from './campos-do-endereco';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 /** Endereço de retirada: os mesmos campos do endereço do cliente. Todos vazios: sem retirada no local. */
 function SecaoEnderecoDeRetirada() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const [retirada, setRetirada] = useState<Endereco>(ENDERECO_VAZIO);
   const [erroDoCep, setErroDoCep] = useState<string>();
   const [salvo, setSalvo] = useState(false);
@@ -72,7 +72,7 @@ function SecaoEnderecoDeRetirada() {
  */
 function SecaoHorarioDeRetirada() {
   const idDosDias = useId();
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const [horario, setHorario] = useState<HorarioDeFuncionamento>(HORARIO_VAZIO);
   const [erros, setErros] = useState<string[]>([]);
   const [salvo, setSalvo] = useState(false);

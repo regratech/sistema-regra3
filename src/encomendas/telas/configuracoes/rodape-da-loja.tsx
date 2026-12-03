@@ -14,12 +14,12 @@ import {
   type ContatoPublico,
   type LinkDoRodape,
 } from '@/encomendas/dominio/vitrine-publica';
-import { useConfiguracao } from '../pedido/dados';
 import { Alerta } from '../pedidos/alerta';
 import { useSalvarConfiguracao } from '../produtos/usar-salvar-configuracao';
 import { Campo } from './campo';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
 import { usePodeGravar } from './secao-regras';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 type Digitado = Record<CampoDoContato, string>;
 
@@ -38,7 +38,7 @@ const digitadoDe = (c: ContatoPublico | undefined): Digitado => ({
  * interno: não aparece na loja.
  */
 export function SecaoRodapeDaLoja() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const pode = usePodeGravar();
   const id = useId();
   const [campos, setCampos] = useState<Digitado>(() => digitadoDe(undefined));
@@ -151,7 +151,7 @@ export function SecaoRodapeDaLoja() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="mt-5 shrink-0"
+                            className="mt-[1.875rem] shrink-0"
                             aria-label={`Remover o link ${i + 1}`}
                             title="Remover"
                             onClick={() => mudarLinks(links.filter((_, j) => j !== i))}

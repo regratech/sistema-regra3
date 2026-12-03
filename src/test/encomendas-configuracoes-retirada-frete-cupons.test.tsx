@@ -469,17 +469,22 @@ describe('Frete', () => {
     await abrir(<SecaoFrete />);
     await lido();
     expect(screen.queryByText(SEM_SAIDA)).toBeNull();
-    expect(botao('Salvar frete')).toBeDisabled();
+    // nem os valores de fábrica, como se fossem os da loja
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Salvar frete' })).toBeNull();
     chegar();
     expect(await screen.findByText(SEM_SAIDA)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Editar em Retirada' })).toBeNull();
   });
 
-  it('sem conseguir ler o frete guardado, não salva por cima dele', async () => {
+  it.each(['adm', 'leitura'] as const)('sem conseguir ler o frete guardado (%s): avisa, sem os valores de fábrica e sem Salvar', async (papel) => {
+    servidor.papel = papel;
     servidor.falha = 'frete.obter';
     await abrir(<SecaoFrete />);
-    await lido();
-    expect(botao('Salvar frete')).toBeDisabled();
+    expect(await parte('Frete').findByRole('alert')).toHaveTextContent('Não foi possível carregar.');
+    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Salvar frete' })).toBeNull();
   });
 
   it('a falha ao salvar avisa', async () => {
@@ -667,6 +672,7 @@ describe('Cupons de desconto', () => {
   it('sem conseguir ler os cupons guardados, não cria', async () => {
     servidor.falha = 'cupons.listar';
     await abrir(<SecaoCuponsDeDesconto />);
+    expect(await parte('Cupons de desconto').findByRole('alert')).toHaveTextContent('Não foi possível carregar.');
     await lido();
     expect(botao('Novo cupom')).toBeDisabled();
   });

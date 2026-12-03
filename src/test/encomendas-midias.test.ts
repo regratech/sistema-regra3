@@ -90,6 +90,30 @@ describe('enderecoDaMidia', () => {
     await m.buscarEntrada().catch(() => undefined);
     expect(m.enderecoDaMidia('/api/midia/abc')).toBe('/api/midia/abc');
   });
+
+  it.each([401, 403, 404])('a entrada recusada (%d) esquece o endereço', async (status) => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    fetchFalso.mockImplementationOnce(async () => json({ erro: 'Recusada.' }, status));
+    await expect(m.buscarEntrada()).rejects.toMatchObject({ status });
+    expect(m.enderecoDaLojaDaEntrada()).toBeUndefined();
+  });
+
+  it.each([
+    ['sem rede', async () => { throw new TypeError('Failed to fetch'); }],
+    ['erro do servidor', async () => json({ erro: 'Erro interno.' }, 500)],
+    ['servidor fora do ar', async () => new Response('<html>', { status: 503 })],
+  ])('a releitura que não deu certo (%s) não esquece o endereço da mesma conta, mas não vale para outra', async (_caso, responder) => {
+    const m = await carregar();
+    await m.buscarEntrada();
+    fetchFalso.mockImplementationOnce(responder);
+    await expect(m.buscarEntrada()).rejects.toThrow();
+    expect(m.enderecoDaMidia('/api/midia/abc')).toBe('https://menu.festasalva.com.br/festa-salva/api/midia/abc');
+    estado.usuario = 'u2';
+    fetchFalso.mockImplementationOnce(responder);
+    await expect(m.buscarEntrada()).rejects.toThrow();
+    expect(m.enderecoDaMidia('/api/midia/abc')).toBe('/api/midia/abc');
+  });
 });
 
 describe('enderecoDaMidiaDoProduto (o enderecoDaMidia de lib/midia.ts das Encomendas)', () => {

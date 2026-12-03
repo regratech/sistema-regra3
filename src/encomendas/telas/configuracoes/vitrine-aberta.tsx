@@ -8,10 +8,10 @@ import { mascararHora } from '@/encomendas/dominio/recebimento';
 import { NOMES_DOS_DIAS, type DiaDeFuncionamento } from '@/encomendas/dominio/retirada';
 import { errosDaVitrineAberta, ORDEM_DOS_DIAS_DA_SEMANA, VITRINE_ABERTA_PADRAO, vitrineAbertaDe, type VitrineAberta } from '@/encomendas/dominio/vitrine-aberta';
 import { cn } from '@/lib/utils';
-import { useConfiguracao } from '../pedido/dados';
 import { Alerta } from '../pedidos/alerta';
 import { useSalvarConfiguracao } from '../produtos/usar-salvar-configuracao';
 import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
+import { useConfiguracaoDoCartao } from './usar-configuracao-da-pagina';
 
 /**
  * Vitrine aberta (06/11/2026): a chave manual (a vitrine ligada ou desligada a qualquer hora) e o horário automático,
@@ -19,7 +19,7 @@ import { CorpoDaSecao, RodapeDaSecao, SecaoDeConfiguracao } from './secao';
  * São Paulo.
  */
 export function SecaoVitrineAberta() {
-  const atual = useConfiguracao();
+  const atual = useConfiguracaoDoCartao();
   const id = useId();
   const [vitrine, setVitrine] = useState<VitrineAberta>(VITRINE_ABERTA_PADRAO);
   const [erros, setErros] = useState<string[]>([]);

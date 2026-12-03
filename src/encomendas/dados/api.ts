@@ -84,8 +84,9 @@ export interface VinculoDaLoja { donoId: string; buffetId: string }
 export interface VinculosDasEncomendas { vinculos: VinculoDaLoja[]; lojas: LojaDasEncomendas[] }
 
 // O endereço da loja da última entrada lida, com o usuário dela: os endereços das fotos e dos vídeos dos produtos levam
-// o caminho dela (`midias.ts`). Esquecido quando a entrada é recusada (sessão terminada, sem vínculo) e quando um
-// vínculo muda; com outro usuário na sessão, não vale: nunca fica o de outra loja.
+// o caminho dela (`midias.ts`). Esquecido quando a entrada é recusada (sessão terminada, sem vínculo), quando um vínculo
+// muda e quando o link da loja muda; com outro usuário na sessão, não vale: nunca fica o de outra loja. Uma releitura que
+// só não deu certo (sem rede, erro do servidor) não diz que a loja mudou: o da mesma conta continua.
 let lojaLembrada: { usuarioId: string | undefined; endereco: string } | undefined;
 
 const usuarioDaSessao = async (): Promise<string | undefined> => (await supabase.auth.getSession()).data?.session?.user?.id;
@@ -99,14 +100,22 @@ export async function enderecoDaLojaDaSessao(): Promise<string | undefined> {
   return (await usuarioDaSessao()) === lojaLembrada.usuarioId ? lojaLembrada.endereco : undefined;
 }
 
+export const esquecerOEnderecoDaLoja = (): void => {
+  lojaLembrada = undefined;
+};
+
+const RECUSAS = [401, 403, 404];
+
 export async function buscarEntrada(): Promise<EntradaNasEncomendas> {
+  let usuarioId: string | undefined;
   try {
-    const usuarioId = await usuarioDaSessao();
+    usuarioId = await usuarioDaSessao();
     const entrada = await chamarEncomendas<EntradaNasEncomendas>('/api/regramais/entrada');
     lojaLembrada = typeof entrada?.loja?.endereco === 'string' ? { usuarioId, endereco: entrada.loja.endereco } : undefined;
     return entrada;
   } catch (erro) {
-    lojaLembrada = undefined;
+    const recusada = !(erro instanceof ErroDasEncomendas) || RECUSAS.includes(erro.status);
+    if (recusada || lojaLembrada?.usuarioId !== usuarioId) lojaLembrada = undefined;
     throw erro;
   }
 }

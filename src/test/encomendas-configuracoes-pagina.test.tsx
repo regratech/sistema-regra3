@@ -39,6 +39,11 @@ const inicio = () => ({
   papel: 'adm' as 'adm' | 'leitura',
   configuracao: { chavePix: '', whatsapp: '', retirada: ENDERECO_VAZIO, enderecoRetirada: '', campoNovo: 1 } as Record<string, unknown>,
   configuracaoFalha: false,
+  frete: null as Parameters<typeof configuracaoDoFreteLida>[0],
+  contato: null as { nome: string; telefones: string[] } | null,
+  cupons: [] as unknown[],
+  /** As leituras (fora a configuração) que falham. */
+  falhas: [] as string[],
   /** A leitura da configuração que espera. */
   espera: undefined as Promise<void> | undefined,
   leituras: 0,
@@ -54,6 +59,7 @@ const fetchFalso = vi.fn(async (url: string, init: { body?: string } = {}) => {
   if (caminho !== '/api/repositorio') return json({ erro: 'Não encontrado.' }, 404);
   const { grupo, metodo, args } = JSON.parse(init.body!) as { grupo: string; metodo: string; args: unknown[] };
   const resposta = (resultado: unknown) => json({ resultado, versao: 1 });
+  if (servidor.falhas.includes(`${grupo}.${metodo}`)) return json({ erro: 'Erro interno.' }, 500);
   switch (`${grupo}.${metodo}`) {
     case 'configuracao.obter':
       servidor.leituras++;
@@ -67,12 +73,13 @@ const fetchFalso = vi.fn(async (url: string, init: { body?: string } = {}) => {
       return json({ vazio: true, versao: 2 });
     }
     case 'frete.obter':
-      return resposta(configuracaoDoFreteLida(null));
+      return resposta(configuracaoDoFreteLida(servidor.frete));
     case 'identidade.obter':
       return resposta({ conjunto: 'ocre' });
     case 'contatoDoBuffet.obter':
-      return resposta(null);
+      return resposta(servidor.contato);
     case 'cupons.listar':
+      return resposta(servidor.cupons);
     case 'usuarios.listar':
     case 'entregadores.listar':
     case 'pedidos.listar':
@@ -98,8 +105,7 @@ const Local = () => {
 };
 const onde = () => screen.getByTestId('local').textContent;
 
-function abrirApp(caminho: string) {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+function abrirApp(caminho: string, qc = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } })) {
   return { ...render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[caminho]}><Local /><AppRoutes /></MemoryRouter>
@@ -107,8 +113,8 @@ function abrirApp(caminho: string) {
   ), qc };
 }
 /** Abre as Configurações da loja; `aba` é o que vem em `?aba=`. Espera os cartões. */
-async function abrir(aba?: string) {
-  const tela = abrirApp(`/encomendas/configuracoes${aba ? `?aba=${aba}` : ''}`);
+async function abrir(aba?: string, qc?: QueryClient) {
+  const tela = abrirApp(`/encomendas/configuracoes${aba ? `?aba=${aba}` : ''}`, qc);
   await waitFor(() => expect(document.querySelectorAll('[role="tabpanel"]')).toHaveLength(6), NO_PRAZO);
   return tela;
 }
@@ -245,6 +251,66 @@ describe('Configurações da loja: nada se perde entre as abas', () => {
     await act(() => qc.invalidateQueries({ queryKey: ['encomendas', 'configuracao'] }));
     await waitFor(() => expect(qc.getQueryState(['encomendas', 'configuracao'])?.status).toBe('error'));
     expect(parte('Pagamento').getByLabelText('Chave PIX')).toHaveValue('pix@buffet.com');
+  });
+});
+
+describe('Configurações da loja: abrir de novo com a cópia de antes guardada', () => {
+  const CUPOM = { id: 'c1', codigo: 'NATAL10', tipo: 'porcentagem', desconto: 10, ativo: true, usos: 0 };
+  /** Abre e fecha a página (a cópia fica no cache) e só então outra pessoa muda tudo no servidor. */
+  async function comACopiaVelha() {
+    Object.assign(servidor.configuracao, { chavePix: 'pix@velho.com' });
+    servidor.frete = { modo: 'proprio', valorProprio: 10 };
+    servidor.contato = { nome: 'Regina', telefones: ['(11) 95555-4444'] };
+    servidor.cupons = [CUPOM];
+    const { qc, unmount } = await abrir();
+    await waitFor(() => expect(parte('Contato do responsável pela loja').getByLabelText('Nome do responsável')).toHaveValue('Regina'));
+    unmount();
+    servidor.configuracao = { ...servidor.configuracao, chavePix: 'pix@novo.com' };
+    servidor.frete = { modo: 'proprio', valorProprio: 25 };
+    servidor.contato = { nome: 'Sílvia', telefones: ['(11) 93333-2222'] };
+    servidor.cupons = [{ ...CUPOM, codigo: 'NATAL20' }];
+    return qc;
+  }
+
+  it('os campos vêm do que está no servidor agora, e não da cópia; o digitado depois não é trocado', async () => {
+    const qc = await comACopiaVelha();
+    await abrir(undefined, qc);
+    await waitFor(() => expect(parte('Pagamento').getByLabelText('Chave PIX')).toHaveValue('pix@novo.com'));
+    await waitFor(() => expect(parte('Contato do responsável pela loja').getByLabelText('Nome do responsável')).toHaveValue('Sílvia'));
+    abrirAba('Frete');
+    expect(await parte('Frete').findByLabelText('Valor do frete')).toHaveValue('25');
+    digitar('Frete', 'Valor do frete', '30');
+    abrirAba('Cupons de desconto');
+    expect(await parte('Cupons de desconto').findByText('NATAL20')).toBeInTheDocument();
+    await act(() => qc.invalidateQueries({ queryKey: ['encomendas', 'frete'] }));
+    abrirAba('Frete');
+    expect(parte('Frete').getByLabelText('Valor do frete')).toHaveValue('30');
+  });
+
+  it('enquanto a releitura não responde: o carregando, e não os campos da cópia', async () => {
+    const qc = await comACopiaVelha();
+    let chegar = () => {};
+    servidor.espera = new Promise<void>((ok) => { chegar = ok; });
+    abrirApp('/encomendas/configuracoes', qc);
+    await waitFor(() => expect(lista()).toBeInTheDocument(), NO_PRAZO);
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument();
+    expect(document.querySelector('[role="tabpanel"]')).toBeNull();
+    chegar();
+    await waitFor(() => expect(tituloDaParte('Pagamento')).toBeInTheDocument(), NO_PRAZO);
+    await waitFor(() => expect(parte('Pagamento').getByLabelText('Chave PIX')).toHaveValue('pix@novo.com'));
+  });
+
+  it('a releitura que falha: os cartões abrem com a cópia', async () => {
+    const qc = await comACopiaVelha();
+    servidor.configuracaoFalha = true;
+    servidor.falhas = ['frete.obter', 'contatoDoBuffet.obter', 'cupons.listar'];
+    await abrir(undefined, qc);
+    await waitFor(() => expect(parte('Pagamento').getByLabelText('Chave PIX')).toHaveValue('pix@velho.com'));
+    await waitFor(() => expect(parte('Contato do responsável pela loja').getByLabelText('Nome do responsável')).toHaveValue('Regina'));
+    abrirAba('Frete');
+    expect(await parte('Frete').findByLabelText('Valor do frete')).toHaveValue('10');
+    abrirAba('Cupons de desconto');
+    expect(await parte('Cupons de desconto').findByText('NATAL10')).toBeInTheDocument();
   });
 });
 
