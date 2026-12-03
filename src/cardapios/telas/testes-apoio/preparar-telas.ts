@@ -12,6 +12,7 @@ import { reiniciarApiParaTestes } from '@/cardapios/dados/api';
 // (o resto do Regra+ fica com o prazo padrão).
 vi.setConfig({ testTimeout: 30_000 });
 
+
 class ResizeObserverDeTeste {
   observe() {}
   unobserve() {}

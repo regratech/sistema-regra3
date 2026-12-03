@@ -28,8 +28,9 @@ export default function LayoutDosCardapios() {
     return () => document.body.classList.remove('em-cardapios');
   }, []);
 
-  // O admin trocou de buffet no seletor: o cardápio aberto era do outro buffet e o aviso de saída do gerador não cabe no
-  // seletor do app (MUDANÇA NO REGRA+), então a troca leva para a lista. As abas do banco e do buffet ficam onde estão.
+  // O admin trocou de buffet no seletor: o cardápio aberto era do outro buffet, então a troca leva para a lista (MUDANÇA NO
+  // REGRA+). As abas do banco e do buffet ficam onde estão. Com um cardápio novo aberto, o seletor já perguntou antes de
+  // trocar (`pedirParaSair`, em escopo-dos-cardapios.tsx; parte 3, Task 4): chegar aqui é ter respondido "Sair mesmo assim".
   const aoTrocarDeDono = useCallback(() => {
     const p = aqui.current;
     if (p !== caminhos.inicio && p !== caminhos.bancoDeItens && p !== caminhos.meuBuffet) navegar(caminhos.inicio, { replace: true });
@@ -58,7 +59,7 @@ function abaDoCaminho(pathname: string): string {
 }
 
 function Moldura() {
-  const { podeEditar, seletor } = useCardapiosEscopo();
+  const { podeEditar, seletor, seletorNoCelular } = useCardapiosEscopo();
   const { pathname } = useLocation();
   const [acaoDaTela, setAcaoDaTela] = useState<ReactNode>(null);
 
@@ -69,6 +70,12 @@ function Moldura() {
     [seletor, acaoDaTela],
   );
   useSetHeaderActions(noCabecalho, [noCabecalho]);
+
+  // A faixa do celular mostra o nome do buffet no seletor (no cabeçalho do app ele já aparece)
+  const naFaixa = useMemo(
+    () => (seletorNoCelular || acaoDaTela ? <>{seletorNoCelular}{acaoDaTela}</> : null),
+    [seletorNoCelular, acaoDaTela],
+  );
 
   if (!podeEditar) {
     return (
@@ -96,6 +103,14 @@ function Moldura() {
           </Link>
         ))}
       </nav>
+      {/* MUDANÇA NO REGRA+: o cabeçalho do app (TopBar) só existe de 1024 px para cima (`hidden lg:flex`); abaixo disso as
+          ações (seletor do admin, InfoDica e botões da tela) moram nesta faixa. As duas cópias montam juntas (como EventosPage):
+          as ações são botões soltos, sem id, ref nem diálogo dentro; os diálogos ficam nas telas. Limite: um popover (o do seletor, o da InfoDica) deixado aberto enquanto a janela cruza 1024 px perde o ponto de apoio até ser fechado. */}
+      {naFaixa && (
+        <div data-testid="acoes-no-celular" className="mb-4 flex min-w-0 flex-wrap items-center gap-2 lg:hidden [&>*]:max-w-full">
+          {naFaixa}
+        </div>
+      )}
       <AcoesDaMoldura.Provider value={setAcaoDaTela}>
         <Outlet />
       </AcoesDaMoldura.Provider>

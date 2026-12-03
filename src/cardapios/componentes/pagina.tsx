@@ -1,5 +1,5 @@
 import { AlertTriangle, Info, Loader2 } from 'lucide-react';
-import { useContext, type ReactNode } from 'react';
+import { useContext, useMemo, type ReactNode } from 'react';
 import InfoDica from '@/components/InfoDica';
 import { useSetHeaderActions } from '@/contexts/HeaderActionsContext';
 import { cn } from '@/lib/utils';
@@ -19,11 +19,31 @@ function AcaoNaMoldura({ acao }: { acao: ReactNode }) {
 }
 
 export function Cabecalho({ titulo, texto, acao }: { titulo: string; texto?: ReactNode; acao?: ReactNode }) {
-  const Acao = useContext(AcoesDaMoldura) ? AcaoNaMoldura : AcaoNoCabecalho;
+  const naMoldura = useContext(AcoesDaMoldura) !== null;
+  const Acao = naMoldura ? AcaoNaMoldura : AcaoNoCabecalho;
+  // MUDANÇA NO REGRA+: dentro da moldura a InfoDica vai junto com a ação para o lugar das ações (o cabeçalho do app no desktop
+  // e a faixa do alto do conteúdo no celular, ver LayoutDosCardapios), antes dela: nada de uma linha só para o "i". O botão
+  // redondo leva `!h-5 !w-5 !p-0` porque o cabeçalho do app encolhe todo botão das ações (`[&_button]:h-8 [&_button]:px-3`).
+  // Fora da moldura (telas de teste soltas) a InfoDica fica no corpo, como antes.
+  const naAcao = useMemo(
+    () =>
+      naMoldura && texto ? (
+        <>
+          {/* TEXTO NOVO: o rótulo do botão da InfoDica */}
+          <InfoDica rotulo={`Sobre ${titulo}`} className="!h-5 !w-5 !p-0">
+            {texto}
+          </InfoDica>
+          {acao}
+        </>
+      ) : (
+        (acao ?? null)
+      ),
+    [naMoldura, texto, titulo, acao],
+  );
   return (
     <>
-      <Acao acao={acao ?? null} />
-      {texto && (
+      <Acao acao={naAcao} />
+      {!naMoldura && texto && (
         <div className="mb-4 mt-6 flex items-center">
           {/* TEXTO NOVO: o rótulo do botão da InfoDica */}
           <InfoDica rotulo={`Sobre ${titulo}`}>{texto}</InfoDica>

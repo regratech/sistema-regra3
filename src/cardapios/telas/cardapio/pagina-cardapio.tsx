@@ -14,18 +14,14 @@ import { EtapaServicos } from '../modelo/etapa-servicos';
 import { caminhos } from '../caminhos'; // MUDANÇA NO REGRA+
 import { EtapaItens } from '../estrutura/etapa-estrutura';
 import { EtapaPlanilha } from '../planilha/etapa-planilha';
+import { EtapaFinalizar } from '../proposta/etapa-finalizar';
+import { concluirPeloRodape } from '../proposta/proposta';
 import { EtapaFormatos } from '../tipo/etapa-formatos';
 import { ProvedorDoEditor, useEditor } from './editor';
 import { useLojaCardapio } from './loja';
 import { Progresso } from './progresso';
 import { Rodape } from './rodape';
-import { SalvamentoContexto, useSalvamento, useSalvar, type EstadoDoSalvamento } from './salvamento';
-
-// MUDANÇA NO REGRA+: o passo Finalizar (o editor da proposta) vem na parte 3: até lá, o passo mostra este aviso.
-function EtapaFinalizar() {
-  // TEXTO NOVO
-  return <Alerta tipo="info">O passo Finalizar chega na próxima etapa.</Alerta>;
-}
+import { SalvamentoContexto, useDescartarIntocado, useSalvamento, useSalvar, type EstadoDoSalvamento } from './salvamento';
 
 const TELAS: Record<Etapa, ComponentType> = {
   1: EtapaModelo,
@@ -134,8 +130,7 @@ function EditorDoCardapio() {
       atalho={cardapio.uso === 'cliente' ? <VoltarParaATelaCurta /> : undefined}
     >
       <Tela />
-      {/* MUDANÇA NO REGRA+: sem o passo Finalizar não há o que concluir pelo rodapé (o botão volta com ele, na parte 3) */}
-      <Rodape etapa={cardapio.etapa} aoIr={irPara} />
+      <Rodape etapa={cardapio.etapa} aoIr={irPara} aoConcluir={cardapio.proposta.templateId ? concluirPeloRodape : undefined} />
     </MolduraDoEditor>
   );
 }
@@ -161,6 +156,7 @@ function VoltarParaATelaCurta() {
 export function MolduraDoEditor({ passos, atalho, children }: { passos: ReactNode; atalho?: ReactNode; children: ReactNode }) {
   const { cardapio, indice } = useEditor();
   const salvamento = useSalvamento(cardapio);
+  useDescartarIntocado(cardapio, salvamento); // MUDANÇA NO REGRA+ (parte 3, Task 4): quem sai sem passar pelo aviso
   // O cardápio novo e não concluído não sai sozinho: a tela pergunta, e "Sair mesmo assim" o descarta
   const antesDeSair = async (): Promise<boolean> => (salvamento.porDescartar() ? false : salvamento.salvar());
   // Em que cardápio se está: o serviço, o formato e os convidados, numa linha discreta

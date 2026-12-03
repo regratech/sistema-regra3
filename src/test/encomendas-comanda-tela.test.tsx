@@ -173,10 +173,15 @@ describe('Encomendas: comanda do pedido', () => {
     expect(await screen.findByText('DETALHE DO PEDIDO')).toBeInTheDocument();
   });
 
-  it('sem o menu do Regra+: a rota da comanda está em ROTA_DE_IMPRESSAO (e a da proposta continua)', () => {
+  it('sem o menu do Regra+: a rota da comanda está em ROTA_DE_IMPRESSAO (a da proposta continua e as dos Cardápios entram)', () => {
     expect(ROTA_DE_IMPRESSAO.test('/encomendas/pedidos/p-1/comanda')).toBe(true);
     expect(ROTA_DE_IMPRESSAO.test('/encomendas/pedidos/p-1/comanda/')).toBe(true);
     expect(ROTA_DE_IMPRESSAO.test('/produtos/precificacao/orc-1/proposta/imprimir')).toBe(true);
+    // os Cardápios: o cardápio em PDF e o resumo da proposta, sem o menu; o cardápio e a proposta abertos continuam com ele
+    expect(ROTA_DE_IMPRESSAO.test('/cardapios/abc/imprimir')).toBe(true);
+    expect(ROTA_DE_IMPRESSAO.test('/cardapios/propostas/abc/resumo')).toBe(true);
+    expect(ROTA_DE_IMPRESSAO.test('/cardapios/abc')).toBe(false);
+    expect(ROTA_DE_IMPRESSAO.test('/cardapios/propostas/abc')).toBe(false);
     // o detalhe e a lista de pedidos continuam com o menu
     expect(ROTA_DE_IMPRESSAO.test('/encomendas/pedidos/p-1')).toBe(false);
     expect(ROTA_DE_IMPRESSAO.test('/encomendas/pedidos')).toBe(false);

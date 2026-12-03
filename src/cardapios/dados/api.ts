@@ -183,6 +183,21 @@ function renomearCardapio(id: string, nome: string): Promise<Cardapio> {
   );
 }
 
+// MUDANÇA NO REGRA+ (parte 3, revisão final): o descarte do cardápio novo são três pedidos (arquivar, achar na Lixeira, apagar de
+// vez). Contam como um envio só: abrir o cardápio no meio deles espera o fim e diz que ele não existe, em vez de abrir um
+// cardápio que vai sumir. Dentro da tarefa, `api.cardapio` esperaria por ela mesma: a leitura é `api.cardapioGuardado`.
+/** Roda a tarefa como um envio do cardápio, depois do que estiver em andamento (sem nenhum, começa na hora). */
+function emSeguida<T>(id: string, tarefa: () => Promise<T>): Promise<T> {
+  const anterior = envios.get(id);
+  return registrarEnvio(
+    id,
+    (async () => {
+      if (anterior) await anterior;
+      return tarefa();
+    })(),
+  );
+}
+
 export const api = {
   catalogo: () => pedir<Catalogo>('/api/catalogo'),
   cardapios: () => pedir<ListaDeCardapios>('/api/cardapios'),
@@ -190,6 +205,9 @@ export const api = {
     while (envios.has(id)) await envios.get(id);
     return atualizarFluxo(await prepararAsImagensDo(await pedir<Cardapio>(enderecoDoCardapio(id))));
   },
+  /** MUDANÇA NO REGRA+: o cardápio como está no servidor agora, sem esperar os envios (para dentro de `emSeguida`). */
+  cardapioGuardado: (id: string) => pedir<Cardapio>(enderecoDoCardapio(id)),
+  emSeguida, // MUDANÇA NO REGRA+
   criarCardapio: (dados: { nome: string; convidados: number | null }) =>
     pedir<Cardapio>('/api/cardapios', { method: 'POST', body: JSON.stringify(dados) }),
   /** "Usar para um cliente": cria a proposta do cliente, cópia do cardápio pronto. */

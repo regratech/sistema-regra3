@@ -20,9 +20,11 @@ import { BotaoDaEquipe, MembrosDoBuffet } from '@/components/MembrosNoSeletor';
  * saber em qual cliente se está.
  */
 export default function BuffetPicker({
-  compacto = false, onMembro, membroFiltrado = null, rotuloMeu,
+  compacto = false, onMembro, membroFiltrado = null, rotuloMeu, nomeSempre = false,
 }: {
   compacto?: boolean;
+  /** MUDANÇA NO REGRA+: mostra o nome do buffet (truncado) também no celular, onde o padrão é só o ícone. Só a faixa de ações dos Cardápios usa. */
+  nomeSempre?: boolean;
   /** Como a opção do próprio admin se chama (padrão: "Meu buffet"). Os Cardápios a chamam de "Regra 3". */
   rotuloMeu?: string;
   /** A tela filtra por pessoa: cada buffet abre a equipe dele (ver MembrosNoSeletor). */
@@ -114,7 +116,7 @@ export default function BuffetPicker({
           {buffetEscolhido
             ? avatar(buffetEscolhido, 'h-5 w-5')
             : <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />}
-          <span className="hidden min-w-0 truncate text-left sm:inline sm:max-w-[160px]">{rotulo}</span>
+          <span className={cn('min-w-0 truncate text-left sm:max-w-[160px]', nomeSempre ? 'inline max-w-[40vw]' : 'hidden sm:inline')}>{rotulo}</span>
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>

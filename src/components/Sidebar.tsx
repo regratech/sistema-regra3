@@ -12,6 +12,7 @@ import { getPageTitle } from '@/lib/page-title';
 import logoRegra3 from '@/assets/logo-regra3.png';
 import logoRSelo from '@/assets/logo-r-selo.png';
 import AtalhoAgenda from '@/components/AtalhoAgenda';
+import { pedirParaSair } from '@/cardapios/lib/guarda-de-saida';
 import SinoDasEncomendas from '@/components/SinoDasEncomendas';
 import { LogOut, Menu, X, Settings, ChevronDown } from 'lucide-react';
 import { useAbasDoMenu } from '@/hooks/use-abas-do-menu';
@@ -66,6 +67,8 @@ export default function Sidebar() {
   const avatarUrl = meuPerfil.avatarUrl;
 
   const handleLogout = async () => {
+    // Um cardápio novo aberto pergunta antes, como o link (Cardápios, parte 3, Task 4). Fora dele não há guarda e segue na hora.
+    if (!(await pedirParaSair())) return;
     await signOut();
     navigate('/login', { replace: true });
   };

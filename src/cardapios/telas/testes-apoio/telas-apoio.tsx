@@ -15,6 +15,9 @@ import { catalogoGravado } from '@/cardapios/testes/catalogo-gravado';
 import { caminhos } from '../caminhos';
 import { RotaDoCardapio } from '../cardapio/pagina-cardapio';
 import { MeuBuffet } from '../buffet/meu-buffet'; // MUDANÇA NO REGRA+
+import { RotaDeImpressao } from '../proposta/impressao'; // MUDANÇA NO REGRA+
+import { RotaDoResumoImpresso } from '../proposta-cliente/resumo-impresso'; // MUDANÇA NO REGRA+
+import { RotaDaProposta } from '../proposta-cliente/pagina-proposta'; // MUDANÇA NO REGRA+
 import { MeusCardapios } from '../inicio/meus-cardapios';
 import { BancoDeItens } from '../itens/banco-de-itens'; // MUDANÇA NO REGRA+
 // MUDANÇA NO REGRA+: no gerador o vitest carregava este arquivo como setup das telas; aqui o setup do app é um só.
@@ -72,17 +75,28 @@ export function prepararApi(...iniciais: PosicionaisDoGerador): ApiDeTeste {
  * MUDANÇA NO REGRA+: o lugar da ação da tela. No app, a moldura (LayoutDosCardapios) leva a ação ao cabeçalho do app;
  * aqui ela aparece num cabeçalho de teste, para os botões do topo (ex.: "Criar novo cardápio") continuarem ao alcance.
  */
-function MoldeDeTeste() {
+/** MUDANÇA NO REGRA+: o cabeçalho de teste que mostra a ação que a tela pede à moldura (no app, ela vai ao cabeçalho do app). */
+export function ProvedorDeAcoesDeTeste({ antes, children }: { antes?: ReactNode; children: ReactNode }) {
   const [acao, setAcao] = useState<ReactNode>(null);
   return (
     <AcoesDaMoldura.Provider value={setAcao}>
       <header>
-        {/* A aba "Meus cardápios" da moldura (LayoutDosCardapios): era o link do topo do gerador, por onde os testes saem do cardápio */}
-        <Link to={caminhos.inicio}>Meus cardápios</Link>
+        {antes}
         {acao}
       </header>
-      <Outlet />
+      {children}
     </AcoesDaMoldura.Provider>
+  );
+}
+
+function MoldeDeTeste() {
+  return (
+    <ProvedorDeAcoesDeTeste
+      // A aba "Meus cardápios" da moldura (LayoutDosCardapios): era o link do topo do gerador, por onde os testes saem do cardápio
+      antes={<Link to={caminhos.inicio}>Meus cardápios</Link>}
+    >
+      <Outlet />
+    </ProvedorDeAcoesDeTeste>
   );
 }
 
@@ -95,8 +109,11 @@ const rotas = (
       {/* MUDANÇA NO REGRA+: o Banco de itens e o Meu buffet (Task 8) nos endereços do app */}
       <Route path={caminhos.bancoDeItens} element={<BancoDeItens />} />
       <Route path={caminhos.meuBuffet} element={<MeuBuffet />} />
-      <Route path="/cardapios/propostas/:id" element={<p>Proposta aberta</p>} />
-      {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5); a das propostas ainda só diz onde chegou */}
+      <Route path="/cardapios/propostas/:id" element={<RotaDaProposta />} />
+      {/* MUDANÇA NO REGRA+: as impressões (cardápio em PDF e resumo da proposta) de verdade (padrões de rota: `caminhos` codifica o id) */}
+      <Route path="/cardapios/:id/imprimir" element={<RotaDeImpressao />} />
+      <Route path="/cardapios/propostas/:id/resumo" element={<RotaDoResumoImpresso />} />
+      {/* MUDANÇA NO REGRA+: a rota do cardápio é a de verdade (Task 5) e a da proposta também (parte 3, Task 3) */}
       <Route path="/cardapios/:id" element={<RotaDoCardapio />} />
     </Route>
   </Routes>
